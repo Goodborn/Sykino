@@ -459,13 +459,14 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
     val twinkle by endless(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), still = 0.25f, label = "twinkle")
     val shimmer by endless(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), still = 0.25f, label = "shimmer")
     val time = rememberInfiniteTransition(label = "night")
-    // a TV fades out by dimming each thing it draws (painting the whole sky off-screen on every frame of
-    // the fade is too much for its graphics chip)
-    val tvFade = LocalIsTv.current
+    // with Smooth animations off it fades out by dimming each thing it draws (painting the whole sky
+    // off-screen on every frame of the fade is too much for a slow graphics chip); with them on, every
+    // device, a TV too, plays the very same opening
+    val lightFade = quick
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             alpha = (if (readyToLeave) 0.999f else 1f) * (1f - leave.value)
-            if (tvFade) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            if (lightFade) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         }.background(Jb.bgDeep)
             .onGloballyPositioned { stage = it }.drawBehind {
             // where the tile sits on this screen, unscaled
