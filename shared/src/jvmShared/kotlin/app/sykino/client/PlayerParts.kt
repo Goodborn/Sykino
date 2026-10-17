@@ -431,6 +431,7 @@ fun Controls(
         if (dock) ToolGroup(if (compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier) { topTools(); ToolDivider(); trackTools() }
         else ToolGroup { trackTools() }
     }
+    // the chapters open only from their button (Up out of them closes them)
     val chaptersButton: @Composable () -> Unit = {
         if (chapters.isNotEmpty()) PlayerButton(JbIcons.chapters, "Chapters", { onChapters(!showChapters) }, on = showChapters)
     }
@@ -439,15 +440,7 @@ fun Controls(
         if (onFullscreen != null) PlayerButton(if (fullscreen) JbIcons.exitFullscreen else JbIcons.fullscreen,
             if (fullscreen) "Leave full screen" else "Full screen", onFullscreen)
     }
-    Box(
-        Modifier.fillMaxSize()
-            // nothing below the buttons to move to: Down opens the chapters
-            .onKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && !showChapters && chapters.isNotEmpty()) {
-                    onChapters(true); true
-                } else false
-            },
-    ) {
+    Box(Modifier.fillMaxSize()) {
         // a light, short shade top and bottom, just enough for white to read on a bright scene
         Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(
             listOf(Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.18f), Color.Transparent))))
@@ -523,7 +516,12 @@ fun Controls(
                 // an upright phone with the play buttons down here: the dock gets its own line under them
                 if (dock && compact && at != Settings.ControlsAt.Middle) Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { trackButtons() }
                 AnimatedVisibility(showChapters, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    ChapterRow(chapters, position, chapterImage) { onSeekTo(it.startMs); onChapters(false) }
+                    ChapterRow(chapters, position, chapterImage, Modifier.onPreviewKeyEvent { e ->
+                        if (e.key == Key.DirectionUp) {
+                            if (e.type == KeyEventType.KeyDown) onChapters(false)
+                            true
+                        } else false
+                    }) { onSeekTo(it.startMs); onChapters(false) }
                 }
             }
         }
@@ -531,12 +529,12 @@ fun Controls(
 }
 
 @Composable
-fun ChapterRow(chapters: List<Chapter>, position: Long, image: (Int, Chapter) -> String?, onPick: (Chapter) -> Unit) {
+fun ChapterRow(chapters: List<Chapter>, position: Long, image: (Int, Chapter) -> String?, modifier: Modifier = Modifier, onPick: (Chapter) -> Unit) {
     val current = chapters.indexOfLast { it.startMs <= position }.coerceAtLeast(0)
     val first = remember { FocusRequester() }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp).tvRow()) {
+    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = modifier.padding(top = 12.dp).tvRow()) {
         itemsIndexed(chapters) { i, c ->
             val source = remember { MutableInteractionSource() }
             val focused by source.collectIsFocusedAsState()
