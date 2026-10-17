@@ -1,0 +1,1224 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import app.sykino.client.Prefs
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+class ApiException(val status: Int, message: String) : IOException(message)
+
+/** The signed-in server and user, kept across app starts. */
+class Session(private val prefs: Prefs) {
+
+    var serverUrl by mutableStateOf(prefs.getString("serverUrl", "")!!)
+        private set
+    var serverName by mutableStateOf(prefs.getString("serverName", "")!!)
+        private set
+    var token by mutableStateOf(prefs.getString("token", "")!!)
+        private set
+    var userId by mutableStateOf(prefs.getString("userId", "")!!)
+        private set
+    var userName by mutableStateOf(prefs.getString("userName", "")!!)
+        private set
+    var serverId: String = prefs.getString("serverId", "")!!
+        private set
+
+    val deviceId: String = prefs.getString("deviceId", null)
+        ?: ("sykino-" + UUID.randomUUID().toString().replace("-", "").take(16)).also { prefs.putString("deviceId", it) }
+
+    val signedIn get() = serverUrl.isNotEmpty() && token.isNotEmpty() && userId.isNotEmpty()
+
+    /** Family-friendly poster URLs for the sign-in screen's wall, saved while signed in. */
+    var wallPosters: List<String> = prefs.getString("wallPosters", null)
+        ?.let { runCatching { JSONArray(it).strings() }.getOrNull() } ?: emptyList()
+        private set
+
+    /** Signed in with an empty PIN: the profile's password was removed, so skip the box again. */
+    fun rememberOneTap(name: String) {
+        prefs.putStringSet("needsPassword", prefs.getStringSet("needsPassword") - name.lowercase())
+    }
+
+    /** Profiles that turned down an empty sign-in here, so the password box shows straight away. */
+    fun needsPassword(name: String) = name.lowercase() in prefs.getStringSet("needsPassword")
+
+    fun rememberNeedsPassword(name: String) {
+        prefs.putStringSet("needsPassword", prefs.getStringSet("needsPassword") + name.lowercase())
+    }
+
+    /** The face the picker showed for the signed-in profile (or its own picture). */
+    val avatarSlot get() = prefs.getInt("avatarSlot", 0)
+    val avatarTag: String? get() = prefs.getString("avatarTag", null)
+
+    fun saveAvatar(slot: Int, imageTag: String?) {
+        prefs.putInt("avatarSlot", slot); prefs.putString("avatarTag", imageTag)
+    }
+
+    // where a film or episode was left in its first minutes: Jellyfin forgets a stop inside the
+    // first 5% (it counts as never started), so the next play began at the intro again
+    private val earlyStops: JSONObject = prefs.getString("earlyStops", null)
+        ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+
+    fun earlyStop(itemId: String): Long? = synchronized(earlyStops) {
+        earlyStops.optJSONObject("$userId/$itemId")?.optLong("ms")?.takeIf { it > 0 }
+    }
+
+    /** null forgets it (the server knows better now). */
+    fun rememberEarlyStop(itemId: String, ms: Long?) = synchronized(earlyStops) {
+        val key = "$userId/$itemId"
+        if (ms == null) { if (earlyStops.remove(key) == null) return }
+        else earlyStops.put(key, JSONObject().put("ms", ms).put("at", System.currentTimeMillis()))
+        // only the latest few
+        if (earlyStops.length() > 60) earlyStops.keys().asSequence().toList()
+            .minByOrNull { earlyStops.getJSONObject(it).optLong("at") }?.let(earlyStops::remove)
+        prefs.putString("earlyStops", earlyStops.toString())
+    }
+
+    fun saveWallPosters(urls: List<String>) {
+        wallPosters = urls
+        prefs.putString("wallPosters", JSONArray(urls).toString())
+    }
+
+    fun setServer(url: String, name: String, id: String = "") {
+        if (url != serverUrl && (id.isEmpty() || id != serverId)) setUser("", "", "")
+        serverUrl = url
+        serverName = name
+        if (id.isNotEmpty()) serverId = id
+        prefs.putString("serverUrl", url); prefs.putString("serverName", name); prefs.putString("serverId", serverId)
+        if (url.isNotEmpty()) {
+            saveRecent(listOf(ServerInfo(serverId, name, url)) + recentServers.filter { it.address != url && (it.id.isEmpty() || it.id != serverId) })
+            if (serverId.isNotEmpty()) addAddress(serverId, url)
+        }
+    }
+
+    /** Every address this server answers on (home, Tailscale…); the app uses whichever works. */
+    fun addresses(id: String): List<String> =
+        prefs.getString("addr-$id", null)?.let { runCatching { JSONArray(it).strings() }.getOrNull() } ?: emptyList()
+
+    fun addAddress(id: String, url: String) {
+        val list = addresses(id)
+        if (url !in list) prefs.putString("addr-$id", JSONArray(list + url).toString())
+    }
+
+    fun removeAddress(id: String, url: String) {
+        prefs.putString("addr-$id", JSONArray(addresses(id) - url).toString())
+    }
+
+    /** Up to four servers/addresses shown at the top of the Servers screen, one tap to connect. */
+    val pinned: List<ServerInfo>
+        get() = prefs.getString("pinned", null)?.let { raw ->
+            runCatching { JSONArray(raw).objects().map { ServerInfo(it.optString("id"), it.optString("name"), it.optString("address")) } }.getOrNull()
+        } ?: emptyList()
+
+    fun pin(s: ServerInfo): Boolean {
+        val now = pinned
+        if (now.size >= 4 || now.any { it.address == s.address }) return false
+        savePinned(now + s)
+        return true
+    }
+
+    fun unpin(address: String) = savePinned(pinned.filter { it.address != address })
+
+    private fun savePinned(list: List<ServerInfo>) {
+        prefs.putString("pinned", JSONArray(list.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("address", it.address)
+        }).toString())
+    }
+
+    /** The address was picked by hand (a pinned one): keep it while it answers. */
+    var manualAddress: Boolean
+        get() = prefs.getBoolean("manualAddress", false)
+        set(v) = prefs.putBoolean("manualAddress", v)
+
+    /** Same server, other address: nothing else changes. */
+    fun useAddress(url: String) {
+        if (serverId.isNotEmpty()) addAddress(serverId, url)
+        serverUrl = url
+        prefs.putString("serverUrl", url)
+        saveRecent(listOf(ServerInfo(serverId, serverName, url)) + recentServers.filter { it.id != serverId })
+    }
+
+    private fun saveRecent(list: List<ServerInfo>) {
+        prefs.putString("recentServers", JSONArray(list.take(5).map {
+            JSONObject().put("id", it.id).put("name", it.name).put("address", it.address)
+        }).toString())
+    }
+
+    /** Removes a server from this device; forgetting the current one signs out of it too. */
+    fun forgetServer(address: String) {
+        saveRecent(recentServers.filter { it.address != address })
+        if (address == serverUrl) {
+            setUser("", "", "")
+            prefs.putString("addr-$serverId", null)
+            serverUrl = ""; serverName = ""; serverId = ""
+            prefs.putString("serverUrl", ""); prefs.putString("serverName", ""); prefs.putString("serverId", "")
+        }
+    }
+
+    /** Servers used on this device, most recent first (kept after "Change server"). */
+    val recentServers: List<ServerInfo>
+        get() = prefs.getString("recentServers", null)?.let { raw ->
+            runCatching { JSONArray(raw).objects().map { ServerInfo(it.optString("id"), it.optString("name"), it.optString("address")) } }.getOrNull()
+        } ?: serverUrl.takeIf { it.isNotEmpty() }?.let { listOf(ServerInfo(serverId, serverName, it)) }.orEmpty()
+
+    /** Signed-in profile runs the server (shows the Dashboard link). */
+    var isAdmin by mutableStateOf(prefs.getBoolean("isAdmin", false))
+        private set
+
+    fun markAdmin(admin: Boolean) { isAdmin = admin; prefs.putBoolean("isAdmin", admin) }
+
+    /**
+     * A profile's watching hours and whether it's paused, as last seen while it could watch: once
+     * the server shuts it out it won't say, and the rest screen wants to tell them when it opens.
+     */
+    fun rememberHours(name: String, hours: Hours, paused: Boolean) =
+        prefs.putString("hours-$serverId-${name.lowercase()}", JSONObject().put("s", hours.toSchedules("")).put("p", paused).toString())
+
+    /**
+     * Whether "Who's watching?" ever listed this profile. Paused profiles drop off that list (hidden
+     * ones never show), so one that showed before and is gone now has been paused.
+     */
+    fun markListed(name: String) = prefs.putBoolean("listed-$serverId-${name.lowercase()}", true)
+    fun wasListed(name: String) = prefs.getBoolean("listed-$serverId-${name.lowercase()}", false)
+
+    fun hoursOf(name: String): Pair<Hours, Boolean>? = prefs.getString("hours-$serverId-${name.lowercase()}", null)?.let { raw ->
+        runCatching { JSONObject(raw).let { Hours.from(it.optJSONArray("s")) to it.optBoolean("p") } }.getOrNull()
+    }
+
+    /**
+     * The features the admin switched off for the signed-in profile, as last read from the server: when it
+     * can't be asked, they stay off rather than coming back on.
+     */
+    fun featuresOff(): Set<String> =
+        prefs.getString("featuresOff-$serverId-$userId", null)?.let { runCatching { JSONArray(it).strings().toSet() }.getOrNull() }.orEmpty()
+
+    fun rememberFeaturesOff(off: Set<String>) = prefs.putString("featuresOff-$serverId-$userId", JSONArray(off.toList()).toString())
+
+    /** This device (signed in as an admin) has turned switches from before the markers into markers on this server. */
+    var featureMarkersMoved: Boolean
+        get() = prefs.getBoolean("featureMarkers-$serverId", false)
+        set(v) = prefs.putBoolean("featureMarkers-$serverId", v)
+
+    fun setUser(token: String, userId: String, userName: String) {
+        if (token.isEmpty()) markAdmin(false)
+        this.token = token
+        this.userId = userId
+        this.userName = userName
+        prefs.putString("token", token); prefs.putString("userId", userId); prefs.putString("userName", userName)
+    }
+}
+
+class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpClient = defaultClient()) {
+
+    fun authHeader(withToken: Boolean = true): String {
+        val base = """MediaBrowser Client="Sykino", Device="${deviceName.replace("\"", "")}", """ +
+            """DeviceId="${session.deviceId}", Version="$VERSION""""
+        return if (withToken && session.token.isNotEmpty()) """$base, Token="${session.token}"""" else base
+    }
+
+    // --- HTTP -----------------------------------------------------------------
+
+    /**
+     * Whether [url] is on the signed-in server. Only that server gets the sign-in token: probing other
+     * addresses (servers found on the network, a fresh one being set up, the update service) never
+     * hands it to whatever answers there.
+     */
+    internal fun ownServer(url: String): Boolean {
+        val base = session.serverUrl.trimEnd('/')
+        return base.isNotEmpty() && (url == base || url.startsWith("$base/") || url.startsWith("$base?"))
+    }
+
+    internal suspend fun call(method: String, url: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", authHeader(withToken = ownServer(url)))
+            .method(method, body?.toString()?.toRequestBody(JSON) ?: if (method == "POST") "".toRequestBody(JSON) else null)
+            .build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body.string()
+            if ((res.code == 403 || res.code == 401) && session.signedIn && !session.isAdmin && ownServer(url)) maybeShutOut.tryEmit(Unit)
+            if (!res.isSuccessful) throw ApiException(res.code, "HTTP ${res.code}")
+            text
+        }
+    }
+
+    internal suspend fun getObj(path: String) = JSONObject(call("GET", session.serverUrl + path))
+
+    private val policyLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Changes [userId]'s policy (admins only: the server refuses anyone else), read and saved whole. One
+     * change at a time, so two made together (two switches flipped quickly) never save over each other.
+     */
+    internal suspend fun changePolicy(userId: String, change: (JSONObject) -> Unit) = policyLock.withLock {
+        val policy = getObj("/Users/$userId").getJSONObject("Policy")
+        change(policy)
+        post("/Users/$userId/Policy", policy)
+    }
+    internal suspend fun delete(path: String) = call("DELETE", session.serverUrl + path)
+    internal suspend fun getArr(path: String) = JSONArray(call("GET", session.serverUrl + path))
+    internal suspend fun getText(path: String) = call("GET", session.serverUrl + path)
+
+    /**
+     * Every film and show with its story, cast and genres, kept a few minutes for story search; for one
+     * server and profile only ("server|user"), so another profile on this device never searches its films.
+     */
+    internal var storyCache: Triple<String, Long, List<Item>>? = null
+    internal suspend fun post(path: String, body: JSONObject) = call("POST", session.serverUrl + path, body)
+
+    // --- server & sign-in -------------------------------------------------------
+
+    /** "192.168.1.50" -> "http://192.168.1.50:8096" */
+    fun normalize(input: String): String {
+        var a = input.trim().trimEnd('/')
+        if (a.isEmpty()) return ""
+        val hadScheme = Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(a)
+        if (!hadScheme) a = "http://$a"
+        val host = a.substringAfter("://").substringBefore("/")
+        if (!hadScheme && !host.contains(":")) a = a.replaceFirst(host, "$host:8096")
+        return a.replace(Regex("/web(/.*)?$"), "")
+    }
+
+    private var knownVersion: Pair<String, List<Int>>? = null
+
+    /** Whether the connected server is Jellyfin [major].[minor] or newer (asked once per server; false if it can't tell). */
+    suspend fun serverAtLeast(major: Int, minor: Int): Boolean {
+        val url = session.serverUrl
+        val v = knownVersion?.takeIf { it.first == url }?.second
+            ?: probe(url)?.version?.split('.')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.isNotEmpty() }?.also { knownVersion = url to it }
+            ?: return false
+        return compareValues(v.getOrElse(0) { 0 } * 1000 + v.getOrElse(1) { 0 }, major * 1000 + minor) >= 0
+    }
+
+    suspend fun probe(address: String): ServerInfo? {
+        val url = normalize(address)
+        if (url.isEmpty()) return null
+        return try {
+            val o = JSONObject(call("GET", "$url/System/Info/Public"))
+            if (!o.optString("ProductName").contains("Jellyfin")) null
+            else ServerInfo(o.optString("Id"), o.optString("ServerName"), url, o.optString("Version"),
+                setUp = o.optBoolean("StartupWizardCompleted", true))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Switches to the best known address that answers, home network first. True if it changed. */
+    suspend fun pickAddress(): Boolean = coroutineScope {
+        val id = session.serverId.ifEmpty { return@coroutineScope false }
+        val all = (listOf(session.serverUrl) + session.addresses(id)).filter { it.isNotEmpty() }.distinct()
+        if (all.size < 2) return@coroutineScope false
+        // chosen by hand and still answering: leave it
+        if (session.manualAddress && quickProbe(session.serverUrl)?.id == id) return@coroutineScope false
+        val answers = all.map { a -> async { a to (quickProbe(a)?.id == id) } }.awaitAll().filter { it.second }.map { it.first }
+        val best = answers.minByOrNull { if (isHomeNetwork(it)) 0 else 1 } ?: return@coroutineScope false
+        if (best == session.serverUrl) return@coroutineScope false
+        session.useAddress(best)
+        session.manualAddress = false
+        true
+    }
+
+    private val quick by lazy { http.newBuilder().connectTimeout(2, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build() }
+
+    private suspend fun quickProbe(url: String): ServerInfo? = withContext(Dispatchers.IO) {
+        try {
+            quick.newCall(Request.Builder().url(url.trimEnd('/') + "/System/Info/Public").build()).execute().use { res ->
+                if (!res.isSuccessful) null
+                else JSONObject(res.body.string()).let { ServerInfo(it.optString("Id"), it.optString("ServerName"), url) }
+            }
+        } catch (_: Exception) { null }
+    }
+
+    /** Is this address answering right now (a quick check for the online dots)? */
+    suspend fun status(url: String): ServerInfo? = quickProbe(url)
+
+    enum class Connect { Unreachable, SameServer, NewServer }
+
+    /** Connects to exactly this address (a pinned server). */
+    suspend fun connectTo(s: ServerInfo): Connect {
+        val info = quickProbe(s.address) ?: probe(s.address) ?: return Connect.Unreachable
+        return if (info.id.isNotEmpty() && info.id == session.serverId) {
+            session.useAddress(s.address)
+            session.manualAddress = true
+            Connect.SameServer
+        } else {
+            session.setServer(s.address, info.name.ifEmpty { s.name }, info.id)
+            session.manualAddress = true
+            Connect.NewServer
+        }
+    }
+
+    /**
+     * Learns the server's Tailscale address from the host's update service (host.json) and keeps
+     * it as another address of this server, so the app can reach it away from home. Tries the
+     * Tailscale name and IPs on Jellyfin's two default ports (8096, and 8920 for https).
+     */
+    suspend fun learnTailscale() {
+        val id = session.serverId.ifEmpty { return }
+        val debug = System.getProperty("jb.debug") != null || System.getenv("JB_DEBUG") != null
+        if (debug) println("tailscale: looking via ${Updater.sources(session)}")
+        val info = Updater.sources(session).filter { it.endsWith(":${Updater.PORT}/") }.firstNotNullOfOrNull { base ->
+            runCatching { JSONObject(call("GET", base + "host.json")).optJSONObject("tailscale") }.getOrNull()
+        }
+        // no host file (servers without the update service): a Jellyfin installed straight on a
+        // machine is named after it by default, and Tailscale's DNS knows machines by name
+        val guess = session.serverName.lowercase().takeIf { Regex("[a-z0-9][a-z0-9-]{0,62}").matches(it) }
+        val hosts = if (info == null) listOfNotNull(guess) else listOfNotNull(info.optString("name").ifEmpty { null }) +
+            (info.optJSONArray("ips")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty())
+        for (h in hosts) for (url in listOf("http://$h:8096", "https://$h:8920")) {
+            if (url in session.addresses(id)) return
+            val found = quickProbe(url)
+            if (debug) println("tailscale: $url -> ${found?.id}")
+            if (found?.id == id) { session.addAddress(id, url); return }
+        }
+        // at home with Tailscale off nothing answers, yet these are needed once away:
+        // keep the host's own Tailscale addresses anyway (switching checks it's the same server)
+        if (info != null) hosts.forEach { session.addAddress(id, "http://$it:8096") }
+    }
+
+    /**
+     * A server on this very PC, used by its home-network address (the one the TV and phones find, e.g.
+     * http://192.168.1.20:8096) instead of 127.0.0.1, which stays as a spare for when the network's off.
+     * The address, or null when the server doesn't answer on one.
+     */
+    suspend fun adoptHomeAddress(): String? {
+        val id = session.serverId.ifEmpty { return null }
+        val here = session.serverUrl
+        val port = runCatching { java.net.URI(here).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        for (a in Discovery.homeAddresses()) {
+            val url = "http://${a.ip}:$port"
+            if (quickProbe(url)?.id == id) {
+                session.addAddress(id, here)
+                session.useAddress(url)
+                return url
+            }
+        }
+        return null
+    }
+
+    /** The saved address stopped answering: find the same server (by id) on the network. True if it moved. */
+    suspend fun refindServer(multicastLock: () -> AutoCloseable?): Boolean {
+        if (pickAddress()) return true
+        val here = probe(session.serverUrl)
+        if (here != null) {
+            if (session.serverId.isEmpty()) session.setServer(session.serverUrl, here.name, here.id)
+            return false
+        }
+        val id = session.serverId.ifEmpty { return false }
+        val found = findServers(multicastLock).firstOrNull { it.id == id } ?: return false
+        session.setServer(found.address, found.name, found.id)
+        return true
+    }
+
+    /** Reachable servers: recent ones, broadcast replies, and a port scan (Docker ignores broadcasts). */
+    suspend fun findServers(multicastLock: () -> AutoCloseable?): List<ServerInfo> = coroutineScope {
+        // every address a known server has (home, Tailscale…), so it's found wherever you are
+        val known = session.recentServers.flatMap { r -> listOf(r.address) + session.addresses(r.id) }.distinct()
+        val recent = known.map { a -> async { probe(a) } }
+        val broadcast = async { Discovery.search(multicastLock).map { async { probe(it.address) ?: it } }.awaitAll() }
+        val scanned = async { Discovery.scan().map { async { probe(it) } }.awaitAll().filterNotNull() }
+        // one entry per server, under its quickest address; the others are kept for switching
+        val found = recent.awaitAll().filterNotNull().mapIndexed { i, s -> s.copy(lastUsed = i == 0) } + broadcast.await() + scanned.await()
+        val order = listOf("Docker", "Virtual machine", "Home", "Tailscale", "Internet")
+        found.distinctBy { it.address }.groupBy { it.id.ifEmpty { it.address } }.values.map { routes ->
+            routes.forEach { r -> if (r.id.isNotEmpty()) session.addAddress(r.id, r.address) }
+            routes.minWith(compareBy({ order.indexOf(it.where) }, { ipOrder(it.address) })).copy(lastUsed = routes.any { it.lastUsed })
+        }.sortedWith(compareBy({ !it.lastUsed }, { order.indexOf(it.where) }, { ipOrder(it.address) }))
+    }
+
+    suspend fun publicUsers(): List<PublicUser> = try {
+        getArr("/Users/Public").objects().map {
+            PublicUser(it.getString("Id"), it.optString("Name"), it.optBoolean("HasPassword"), it.str("PrimaryImageTag"))
+        }.onEach { session.markListed(it.name) }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** Returns null on success, or a message to show. */
+    suspend fun login(name: String, password: String): String? = try {
+        val o = JSONObject(post("/Users/AuthenticateByName", JSONObject().put("Username", name).put("Pw", password)))
+        val user = o.getJSONObject("User")
+        session.setUser(o.getString("AccessToken"), user.getString("Id"), user.optString("Name"))
+        session.markAdmin(user.optJSONObject("Policy")?.optBoolean("IsAdministrator") ?: false)
+        user.optJSONObject("Policy")?.let { session.rememberHours(name, Hours.from(it.optJSONArray("AccessSchedules")), it.optBoolean("IsDisabled")) }
+        resting = null
+        rememberFace(user.getString("Id"))
+        null
+    } catch (e: ApiException) {
+        when (e.status) {
+            401 -> "Wrong name or password."
+            // paused by the admin, or outside the watching hours they set
+            403 -> { rest(name, listed = learnHours(name) != null); "This profile can't watch right now. Your Administrator can tell you when 🙂" }
+            else -> "Sign-in failed (${e.status})."
+        }
+    } catch (e: Exception) {
+        "Can't reach the server."
+    }
+
+    /** Same face as in "Who's watching?": profiles by id, Kids aside, each gets its own slot. */
+    private suspend fun rememberFace(userId: String) {
+        val users = publicUsers()
+        val slot = users.filterNot { it.name.equals("Kids", true) }.map { it.id }.sorted().indexOf(userId).coerceAtLeast(0)
+        session.saveAvatar(slot, users.firstOrNull { it.id == userId }?.imageTag)
+    }
+
+    /**
+     * Adds a profile to the server; only a signed-in admin can (Jellyfin refuses anyone else).
+     * The new profile shows on the picker, can't administer or delete anything, and Kids gets
+     * family ratings only. If its safety settings can't be saved, the profile is removed again.
+     * Returns null on success, or what to tell the admin.
+     */
+    suspend fun addProfile(name: String, password: String, kids: Boolean): String? {
+        val user = try {
+            JSONObject(post("/Users/New", JSONObject().put("Name", name).put("Password", password)))
+        } catch (e: ApiException) {
+            return when (e.status) {
+                400 -> "\"$name\" is already a profile. Pick another name."
+                401, 403 -> "Only an admin can add profiles."
+                else -> "The server couldn't make the profile. Nothing was changed."
+            }
+        } catch (_: Exception) {
+            return "Can't reach the server. Nothing was changed."
+        }
+        val id = user.getString("Id")
+        val policy = (user.optJSONObject("Policy") ?: JSONObject())
+            .put("IsHidden", false).put("IsAdministrator", false).put("IsDisabled", false)
+            .put("EnableContentDeletion", false).put("EnableContentDeletionFromFolders", JSONArray())
+            .put("EnableRemoteControlOfOtherUsers", false)
+            .put("EnableCollectionManagement", false).put("EnableSubtitleManagement", false).put("EnableLyricManagement", false)
+            .put("EnableLiveTvManagement", false)
+            // no downloads until the admin allows them for this person (Server admin → People)
+            .put("EnableContentDownloading", false)
+        if (kids) policy.put("MaxParentalRating", 10).put("BlockUnratedItems", JSONArray(listOf("Movie", "Series", "Trailer")))
+        return try {
+            post("/Users/$id/Policy", policy)
+            null
+        } catch (_: Exception) {
+            // never leave a profile behind without its safety settings
+            runCatching { delete("/Users/$id") }
+            "Couldn't finish setting up the profile. Nothing was changed."
+        }
+    }
+
+    /**
+     * This profile can't watch right now: [paused] by the admin, or outside its watching hours,
+     * which open again at [opens] (when known). The app shows its rest screen over everything.
+     */
+    data class Rest(val name: String, val opens: java.time.LocalDateTime?, val paused: Boolean, val signedIn: Boolean,
+                    /** Their watching hours, for the week shown on the screen (empty when not known). */
+                    val hours: Hours = Hours(emptyMap()),
+                    /** Outside its watching hours, but which hours this device hasn't seen yet. */
+                    val hoursUnknown: Boolean = false)
+
+    var resting by mutableStateOf<Rest?>(null)
+
+    /** A request was refused (403, or 401): the rest monitor checks at once whether the profile is shut out. */
+    val maybeShutOut = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * Shows the rest screen. Signed in, the server says which it is: 403 outside the watching hours,
+     * 401 paused ([status]). At sign-in both are a plain 403 ([status] null): then whether the profile is
+     * on "Who's watching?" ([listed]) decides, as paused ones drop off it; failing that, what this device
+     * last knew about the profile; knowing nothing, it says neither.
+     */
+    private fun rest(name: String, signedIn: Boolean = false, status: Int? = null, listed: Boolean? = null) {
+        val (hours, cachedPause) = session.hoursOf(name) ?: (Hours(emptyMap()) to false)
+        val now = java.time.LocalDateTime.now()
+        val outside = !hours.anyTime && !hours.allowsAt(now)
+        val paused = when {
+            status == 401 -> true
+            status == 403 || listed == true -> false
+            listed == false && session.wasListed(name) -> true
+            else -> cachedPause || (!outside && !hours.anyTime)
+        }
+        val known = paused || outside
+        resting = Rest(name, if (!paused && outside) hours.nextStart(now) else null, paused = paused, signedIn = signedIn,
+            hours = if (paused) Hours(emptyMap()) else hours, hoursUnknown = !known || (!paused && hours.anyTime))
+    }
+
+    /**
+     * Whether the signed-in profile may watch right now (null when the server can't be reached):
+     * keeps its hours up to date while it can, and shows or lifts the rest screen.
+     */
+    suspend fun checkRest(): Boolean? {
+        if (!session.signedIn || session.isAdmin) { resting = null; return true }
+        return try {
+            val policy = getObj("/Users/Me").optJSONObject("Policy") ?: JSONObject()
+            session.rememberHours(session.userName, Hours.from(policy.optJSONArray("AccessSchedules")), policy.optBoolean("IsDisabled"))
+            resting = null
+            true
+        } catch (e: ApiException) {
+            if (e.status == 403 || e.status == 401) { learnHours(session.userName); rest(session.userName, signedIn = true, status = e.status); false } else null
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * A profile's watching hours and whether it's paused, from the public profile list ("Who's
+     * watching?"), which the server shares without signing in; remembered for the rest screen.
+     * Null when the profile isn't listed there (hidden, or paused) or the server can't be reached.
+     */
+    suspend fun learnHours(name: String): Pair<Hours, Boolean>? = runCatching {
+        getArr("/Users/Public").objects().firstOrNull { it.optString("Name").equals(name, ignoreCase = true) }?.optJSONObject("Policy")
+    }.getOrNull()?.let { p ->
+        // admins are never held to hours
+        val hours = if (p.optBoolean("IsAdministrator")) Hours(emptyMap()) else Hours.from(p.optJSONArray("AccessSchedules"))
+        session.markListed(name)
+        (hours to p.optBoolean("IsDisabled")).also { (h, paused) -> session.rememberHours(name, h, paused) }
+    }
+
+    /**
+     * Before asking for a password: may [name] watch right now? When not (outside its hours, or
+     * paused), the rest screen shows and this is true. Not knowing (not listed), it lets sign-in try.
+     */
+    suspend fun restsNow(name: String): Boolean {
+        val (hours, paused) = learnHours(name) ?: return false
+        if (!paused && hours.allowsAt(java.time.LocalDateTime.now())) return false
+        rest(name, listed = true)
+        return true
+    }
+
+    suspend fun logout() {
+        try { post("/Sessions/Logout", JSONObject()) } catch (_: Exception) {}
+        session.setUser("", "", "")
+    }
+
+    // --- library ----------------------------------------------------------------
+
+    suspend fun homeRows(): List<HomeRow> = coroutineScope {
+        val u = "?userId=${session.userId}"
+        val f = "&Fields=$FIELDS&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb,Logo"
+        // Jellyfin's own Continue watching can leave out films in a collection (with movies grouped into
+        // collections), though they keep their place: everything half watched, newest first, fills it in
+        val resume = async {
+            val listed = runCatching { itemsOf("/UserItems/Resume$u&Limit=24&MediaTypes=Video$f") }.getOrDefault(emptyList())
+            val started = runCatching {
+                itemsOf("/Items$u&Recursive=true&Filters=IsResumable&IncludeItemTypes=Movie,Episode,Video,MusicVideo" +
+                    "&CollapseBoxSetItems=false&SortBy=DatePlayed&SortOrder=Descending&Limit=24$f")
+            }.getOrDefault(emptyList())
+            mergeResume(started, listed).take(24)
+        }
+        val hidden = async { hiddenNextUp() }
+        val nextUp = async { itemsOf("/Shows/NextUp$u&Limit=40&EnableResumable=false$f").filter { it.id !in hidden.await() }.take(24) }
+        val views = try { getObj("/UserViews$u").optJSONArray("Items").objects() } catch (_: Exception) { emptyList() }
+        val latest = views
+            .filter { it.optString("CollectionType") in setOf("movies", "tvshows", "boxsets", "homevideos", "musicvideos") }
+            .map { v ->
+                async {
+                    val items = try {
+                        getArr("/Items/Latest$u&parentId=${v.getString("Id")}&Limit=24$f").objects().parsed()
+                    } catch (_: Exception) { emptyList() }
+                    val movies = v.optString("CollectionType") == "movies"
+                    HomeRow(
+                        (if (movies) "recent-" else "latest-") + v.getString("Id"),
+                        when {
+                            movies -> "Recently added"
+                            // a series library: named after the series when it's all one ("New episodes · The Day of the Jackal")
+                            v.optString("CollectionType") == "tvshows" ->
+                                items.map { if (it.type == "Series") it.name else it.seriesName ?: it.name }.distinct().singleOrNull()
+                                    ?.let { "New episodes · $it" } ?: "New series & episodes"
+                            else -> "New in " + v.optString("Name")
+                        },
+                        items,
+                    )
+                }
+            }
+        val libs = latest.awaitAll()
+        val recent = libs.filter { it.key.startsWith("recent-") }
+        // with several film libraries, say which one
+        val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
+            views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
+        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("nextup", "Next up", nextUp.await())) +
+            named + libs.filter { it.key.startsWith("latest-") })
+            .filter { it.items.isNotEmpty() }
+    }
+
+    /** Caches family-friendly posters for the sign-in screen (kids see it first). */
+    suspend fun refreshWallPosters() {
+        val family = setOf("G", "PG", "TV-G", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-PG", "Approved")
+        try {
+            val items = getObj("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series" +
+                "&SortBy=Random&Limit=300&Fields=OfficialRating,ProductionYear&ImageTypes=Primary&EnableImageTypes=Primary&ImageTypeLimit=1")
+                .optJSONArray("Items").objects()
+            // enough for a big screen to show every film once; a film in two libraries counts once
+            val urls = items
+                .filter { it.optString("OfficialRating") in family }
+                .distinctBy { it.optString("Name").lowercase() + "|" + it.optInt("ProductionYear") }
+                .mapNotNull { o -> o.optJSONObject("ImageTags")?.str("Primary")?.let { image(o.getString("Id"), "Primary", 200, it) } }
+                .take(100)
+            if (urls.isNotEmpty()) session.saveWallPosters(urls)
+        } catch (_: Exception) {
+        }
+    }
+
+    // --- browsing -------------------------------------------------------------------
+
+    /** The item as the server describes it, kept with a download so it shows offline. */
+    suspend fun itemJson(id: String): JSONObject? = try {
+        getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,Chapters,MediaSources")
+    } catch (_: Exception) { null }
+
+    /** Whether the admin lets this person download (Jellyfin's own "Allow downloads"). */
+    suspend fun canDownload(): Boolean = try {
+        getObj("/Users/${session.userId}").optJSONObject("Policy")?.optBoolean("EnableContentDownloading") == true
+    } catch (_: Exception) { false }
+
+    /** Watch progress made offline, sent once the server is reachable again. */
+    suspend fun saveProgress(itemId: String, positionMs: Long, played: Boolean): Boolean = try {
+        post("/UserItems/$itemId/UserData?userId=${session.userId}", JSONObject()
+            .put("PlaybackPositionTicks", positionMs * 10_000).put("Played", played))
+        true
+    } catch (_: Exception) { false }
+
+    suspend fun item(id: String): Item? = try {
+        fromServer(getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,Chapters,MediaSources"))
+    } catch (_: Exception) { null }
+
+    /** Films and shows on this server that a person appears in. */
+    suspend fun filmography(personId: String): List<Item> =
+        itemsOf("/Items?userId=${session.userId}&PersonIds=$personId&Recursive=true&IncludeItemTypes=Movie,Series" +
+            "&SortBy=PremiereDate,SortName&SortOrder=Descending&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1")
+
+    suspend fun setPlayed(item: Item, played: Boolean): Boolean = try {
+        session.rememberEarlyStop(item.id, null)
+        if (played) post("/UserPlayedItems/${item.id}?userId=${session.userId}", JSONObject())
+        else delete("/UserPlayedItems/${item.id}?userId=${session.userId}")
+        true
+    } catch (_: Exception) { false }
+
+    suspend fun setFavorite(item: Item, favorite: Boolean): Boolean = try {
+        if (favorite) post("/UserFavoriteItems/${item.id}?userId=${session.userId}", JSONObject())
+        else delete("/UserFavoriteItems/${item.id}?userId=${session.userId}")
+        true
+    } catch (_: Exception) { false }
+
+    fun personImage(p: Person, width: Int): String? = p.imageTag?.let { image(p.id, "Primary", width, it) }
+
+    fun chapterImage(itemId: String, index: Int, c: Chapter, width: Int): String? =
+        c.imageTag?.let { "${session.serverUrl}/Items/$itemId/Images/Chapter/$index?maxWidth=$width&tag=$it" }
+
+    suspend fun seasons(seriesId: String): List<Item> =
+        itemsOf("/Shows/$seriesId/Seasons?userId=${session.userId}&Fields=$FIELDS")
+
+    suspend fun episodes(seriesId: String, seasonId: String): List<Item> =
+        itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
+
+    /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. */
+    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120): Pair<List<Item>, Int> = try {
+        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
+        val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=SortName&SortOrder=Ascending" +
+            "&Fields=$FIELDS,Genres&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        if (term.isNotBlank()) q.append("&SearchTerm=").append(enc(term.trim()))
+        filter.genre?.let { q.append("&Genres=").append(enc(it)) }
+        filter.decade?.let { d ->
+            val years = if (d == 0) (1900..1969) else (d..d + 9)
+            q.append("&Years=").append(years.joinToString(","))
+        }
+        when (filter.rating) {
+            Filter.Rating.Kids -> q.append("&MaxOfficialRating=PG")
+            Filter.Rating.Teens -> q.append("&MaxOfficialRating=PG-13")
+            Filter.Rating.Adults -> q.append("&MinOfficialRating=R")
+            Filter.Rating.Any -> {}
+        }
+        if (filter.quality == Filter.Quality.UHD) q.append("&Is4K=true")
+        if (filter.favorites) q.append("&IsFavorite=true")
+        q.append("&StartIndex=$start&Limit=$limit")
+        val o = getObj(q.toString())
+        o.optJSONArray("Items").objects().parsed() to o.optInt("TotalRecordCount")
+    } catch (_: Exception) { emptyList<Item>() to 0 }
+
+    /** Film series with 2+ films: Jellyfin collections plus TMDB series, named from the shared title. */
+    suspend fun franchises(): List<Franchise> = coroutineScope {
+        val u = "userId=${session.userId}"
+        val img = "&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1"
+        val sets = async {
+            itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=BoxSet&Fields=ChildCount,ProviderIds$img")
+        }
+        val movies = async {
+            itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds,$FIELDS&SortBy=PremiereDate,ProductionYear$img")
+        }
+        val all = movies.await()
+        val collections = sets.await().map { c ->
+            async { Franchise("set-" + c.id, c.name, itemsOf("/Items?$u&ParentId=${c.id}&SortBy=PremiereDate,ProductionYear&Fields=$FIELDS$img"),
+                collectionId = c.id, posterTag = c.imageTags["Primary"]) }
+        }.awaitAll().filter { it.films.size >= 2 }
+        val covered = collections.flatMap { f -> f.films.map { it.id } }.toSet()
+        val byTmdb = all.filter { it.tmdbCollection != null && it.id !in covered }.groupBy { it.tmdbCollection!! }
+            .filterValues { it.size >= 2 }
+            .map { (id, films) -> Franchise("tmdb-$id", seriesName(films.map { it.name }), films.sortedBy { it.year ?: 0 }) }
+        (collections + byTmdb).sortedBy { it.name.lowercase() }
+    }
+
+    /** A random handful from the whole library (only what this profile may see), for the home banner. */
+    suspend fun randomBackdrops(limit: Int = 30): List<Item> =
+        itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=Random&Limit=$limit" +
+            "&ImageTypes=Backdrop&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+
+    /** [franchises] as [nextFilm] last saw them, for one server and profile ("server|user"). */
+    private var franchiseCache: Triple<String, Long, List<Franchise>>? = null
+
+    /**
+     * The film after [film] in its collection, in release order, however the film was started. Finding it
+     * reads the whole film list, so it's kept for ten minutes: the next film, an episode or Clarity starting the
+     * film again don't read it all over again.
+     */
+    suspend fun nextFilm(film: Item): Item? {
+        if (film.type != "Movie") return null
+        val owner = "${session.serverUrl}|${session.userId}"
+        val all = franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
+            ?: (try { franchises() } catch (_: Exception) { return null }).also { if (it.isNotEmpty()) franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
+        val films = all.firstOrNull { f -> f.films.any { it.id == film.id } }?.films ?: return null
+        return films.getOrNull(films.indexOfFirst { it.id == film.id } + 1)
+    }
+
+    /** True once the server answers again (after the network dropped). */
+    suspend fun reachable(): Boolean {
+        val ok = withContext(Dispatchers.IO) {
+            try {
+                quick.newCall(Request.Builder().url(session.serverUrl.trimEnd('/') + "/System/Ping").build()).execute().use { it.isSuccessful }
+            } catch (_: Exception) { false }
+        }
+        // left home (or came back): the same server may answer on its other address
+        return ok || pickAddress()
+    }
+
+    private fun seriesName(titles: List<String>): String {
+        var prefix = titles.first()
+        for (t in titles) while (!t.startsWith(prefix, ignoreCase = true)) prefix = prefix.dropLast(1)
+        prefix = prefix.trimEnd(' ', ':', '-', '–', '(').trim()
+        return if (prefix.length >= 3) prefix else titles.first()
+    }
+
+    data class ProfileInfo(
+        val name: String, val admin: Boolean, val maxRating: Int?, val lastLogin: String?,
+        val films: Int, val episodes: Int, val favorites: Int,
+        val hours: Int = 0, val topGenre: String? = null,
+        /** Genres by how many watched films have them, most first. */
+        val genres: List<Pair<String, Int>> = emptyList(),
+        /** "the 2010s": the decade most of the watched films are from. */
+        val decade: String? = null,
+        /** Films and episodes watched lately, newest first. */
+        val recent: List<Item> = emptyList(),
+        /** Plays by hour of day (local time, 0..23) and how many fell on a weekend. */
+        val byHour: List<Int> = List(24) { 0 }, val weekendPlays: Int = 0, val plays: Int = 0,
+        /** The day each watched film was last watched (Jellyfin keeps only the last time), for the graph over time. */
+        val filmDays: List<java.time.LocalDate> = emptyList(),
+    )
+
+    /** What the "View profile" page shows. */
+    /** Rights can change on the server; checked again on every start. */
+    suspend fun refreshAdmin() {
+        try { session.markAdmin(getObj("/Users/${session.userId}").optJSONObject("Policy")?.optBoolean("IsAdministrator") ?: false) } catch (_: Exception) {}
+    }
+
+    /** The server's own admin pages, in the browser. */
+    val dashboardUrl get() = session.serverUrl.trimEnd('/') + "/web/#/dashboard"
+
+    suspend fun profileInfo(): ProfileInfo? = coroutineScope {
+        val u = "userId=${session.userId}"
+        suspend fun count(q: String) = try { getObj("/Items?$u&Recursive=true&Limit=0&$q").optInt("TotalRecordCount") } catch (_: Exception) { 0 }
+        val me = async { try { getObj("/Users/${session.userId}") } catch (_: Exception) { null } }
+        val films = async { count("IncludeItemTypes=Movie&IsPlayed=true") }
+        val eps = async { count("IncludeItemTypes=Episode&IsPlayed=true") }
+        val favs = async { count("IncludeItemTypes=Movie,Series&IsFavorite=true") }
+        // every watched film: hours and the favourite genre
+        val watchedRaw = async {
+            try {
+                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie&IsPlayed=true&Fields=Genres,$FIELDS&EnableImageTypes=Primary&ImageTypeLimit=1")
+                    .optJSONArray("Items").objects()
+            } catch (_: Exception) { emptyList() }
+        }
+        val watched = async { watchedRaw.await().mapNotNull { runCatching { Item.from(it) }.getOrNull() } }
+        // when things are watched (the hour and the day), and what was watched lately
+        val history = async {
+            try {
+                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie,Episode&IsPlayed=true&SortBy=DatePlayed&SortOrder=Descending&Limit=400" +
+                    "&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1").optJSONArray("Items").objects()
+            } catch (_: Exception) { emptyList() }
+        }
+        val o = me.await() ?: return@coroutineScope null
+        val policy = o.optJSONObject("Policy")
+        ProfileInfo(
+            name = o.optString("Name"),
+            admin = policy?.optBoolean("IsAdministrator") ?: false,
+            maxRating = policy?.takeIf { it.has("MaxParentalRating") && !it.isNull("MaxParentalRating") }?.optInt("MaxParentalRating"),
+            lastLogin = o.str("LastLoginDate")?.let { formatDate(it) },
+            films = films.await(), episodes = eps.await(), favorites = favs.await(),
+            hours = (watched.await().sumOf { it.runTimeTicks } / 36_000_000_000L).toInt(),
+            topGenre = watched.await().flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+            genres = watched.await().flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value },
+            decade = watched.await().mapNotNull { it.year }.groupingBy { it / 10 * 10 }.eachCount().maxByOrNull { it.value }?.key?.let { "the ${it}s" },
+            recent = history.await().mapNotNull { runCatching { Item.from(it) }.getOrNull() }.distinctBy { it.seriesId ?: it.id }.take(14),
+            byHour = history.await().mapNotNull { localTime(it.optJSONObject("UserData")?.str("LastPlayedDate")) }
+                .groupingBy { it.hour }.eachCount().let { m -> List(24) { h -> m[h] ?: 0 } },
+            weekendPlays = history.await().mapNotNull { localTime(it.optJSONObject("UserData")?.str("LastPlayedDate")) }
+                .count { it.dayOfWeek == java.time.DayOfWeek.SATURDAY || it.dayOfWeek == java.time.DayOfWeek.SUNDAY },
+            plays = history.await().count { it.optJSONObject("UserData")?.str("LastPlayedDate") != null },
+            filmDays = watchedRaw.await().mapNotNull { localTime(it.optJSONObject("UserData")?.str("LastPlayedDate"))?.toLocalDate() },
+        )
+    }
+
+    /** A Jellyfin date as this device's local date and time. */
+    private fun localTime(iso: String?): java.time.LocalDateTime? = iso?.let {
+        runCatching { java.time.OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime() }
+            .recoverCatching { _ -> java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()
+    }
+
+    suspend fun genres(types: String): List<String> = try {
+        getObj("/Genres?userId=${session.userId}&IncludeItemTypes=$types&Recursive=true&SortBy=SortName")
+            .optJSONArray("Items").objects().map { it.optString("Name") }
+    } catch (_: Exception) { emptyList() }
+
+    /** Up to 10 genre rows (8+ films each), each film in one row only, short rows dropped. */
+    suspend fun genreRows(): List<HomeRow> {
+        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&Limit=4000" +
+            "&Fields=Genres,ProductionYear,OfficialRating,Overview&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        val byGenre = HashMap<String, MutableList<Item>>()
+        for (m in movies.distinctBy { it.id }) for (g in m.genres.distinct()) byGenre.getOrPut(g) { mutableListOf() }.add(m)
+        val names = byGenre.keys.filter { byGenre[it]!!.size >= 8 }.sortedByDescending { byGenre[it]!!.size }.take(10)
+        val used = HashSet<String>()
+        val rows = HashMap<String, List<Item>>()
+        for (g in names.sortedBy { byGenre[it]!!.size }) {
+            rows[g] = byGenre[g]!!.shuffled().filter { it.id !in used }.take(20).also { r -> r.forEach { used += it.id } }
+        }
+        return names.filter { rows[it]!!.size >= 6 }.map { HomeRow("genre-$it", it, rows[it]!!) }
+    }
+
+    /** The web theme's ×: forget the position so it leaves Continue watching. */
+    suspend fun removeFromResume(item: Item): Boolean = try {
+        session.rememberEarlyStop(item.id, null)
+        post("/UserItems/${item.id}/UserData?userId=${session.userId}", JSONObject().put("PlaybackPositionTicks", 0))
+        true
+    } catch (_: Exception) { false }
+
+    internal suspend fun itemsOf(path: String): List<Item> = try {
+        getObj(path).optJSONArray("Items").objects().parsed()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /**
+     * The items a list holds, each once. One the app can't read (odd details from a plugin or a broken
+     * scan) is left out, instead of the whole row or page coming up empty.
+     */
+    private fun List<JSONObject>.parsed(): List<Item> = mapNotNull { runCatching { fromServer(it) }.getOrNull() }.distinctBy { it.id }
+
+    /** The item as the server has it, plus an early stop only this device remembers ([Session.earlyStop]). */
+    private fun fromServer(o: JSONObject): Item {
+        val item = Item.from(o)
+        val early = session.earlyStop(item.id) ?: return item
+        // watched or further along since (maybe on another device): the server knows better
+        if (item.played || item.positionTicks > 0) { session.rememberEarlyStop(item.id, null); return item }
+        return item.copy(positionTicks = early * 10_000)
+    }
+
+    /** A series or season plays the episode left half-watched last, else its next episode. */
+    suspend fun playable(item: Item): Item? {
+        if (item.type != "Series" && item.type != "Season") return item
+        val seriesId = if (item.type == "Series") item.id else item.seriesId ?: return null
+        val u = "?userId=${session.userId}&Fields=$FIELDS"
+        // Next Up only counts finished episodes: with E1 done and E3 half-watched it says E2
+        val last = itemsOf("/Items$u&ParentId=$seriesId&Recursive=true&IncludeItemTypes=Episode" +
+            "&SortBy=DatePlayed&SortOrder=Descending&Limit=1").firstOrNull()
+        if (last != null && last.progress > 0.01f) return last
+        return itemsOf("/Shows/NextUp$u&seriesId=$seriesId&Limit=1").firstOrNull()
+            ?: itemsOf("/Shows/$seriesId/Episodes$u&Limit=1").firstOrNull()
+    }
+
+    suspend fun nextEpisode(item: Item): Item? {
+        val seriesId = item.seriesId ?: return null
+        val eps = itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&startItemId=${item.id}&Limit=2&Fields=$FIELDS")
+        return eps.getOrNull(1)
+    }
+
+    // --- playback -----------------------------------------------------------------
+
+    /** The original file when the device can decode it ([canDecode]); otherwise the server converts it. */
+    suspend fun playbackInfo(
+        item: Item, fromStart: Boolean = false, sourceId: String? = null,
+        canDecode: (String, Int, Int, Double) -> Boolean = { _, _, _, _ -> true },
+        allowConvert: Boolean = true,
+        // smoother playback: a real re-encode to 8-bit H.264, never the same picture copied over
+        reencode: Boolean = false,
+        // whether the device can play this sound format (codec name, e.g. "dts"); if not, the server
+        // converts just the sound and copies the picture as it is
+        canPlayAudio: (String) -> Boolean = { true },
+        // picked on the film's page (Jellyfin stream indexes; subtitles -1 = off), for a conversion
+        audioIndex: Int? = null, subtitleIndex: Int? = null,
+        // the HEVC picture kinds this device shows as they are (Jellyfin names: "HDR10", "DOVIWithHDR10"…),
+        // so a conversion of just the sound keeps them; null = leave it to the server
+        pictureRanges: List<String>? = null,
+        // Clarity: the most the server sends; a bigger film is converted down to it (Full = as it is)
+        clarity: Settings.Clarity = Settings.Clarity.Full,
+    ): PlayInfo {
+        val subs = JSONArray()
+        for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub"))
+            subs.put(JSONObject().put("Format", fmt).put("Method", "Embed"))
+        for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt"))
+            subs.put(JSONObject().put("Format", fmt).put("Method", "External"))
+        var soundOnly = ""   // the picture's codec, when only the sound needs converting
+        var convertAudio = audioIndex   // unless picked: the film's own default sound track, set below
+        var smaller = false   // Clarity asks for less than the film has: the picture is made again at that size
+        fun request(convert: Boolean): JSONObject {
+            val fresh = reencode || smaller
+            val profile = JSONObject()
+                .put("Name", "Sykino (Media3)")
+                .put("MaxStreamingBitrate", if (smaller) clarity.bitrate else 1_000_000_000)
+                .put("DirectPlayProfiles", if (convert) JSONArray() else
+                    JSONArray().put(JSONObject().put("Type", "Video")).put(JSONObject().put("Type", "Audio")))
+                .put("TranscodingProfiles", if (!convert) JSONArray() else JSONArray().put(JSONObject()
+                    .put("Type", "Video").put("Protocol", "hls").put("Context", "Streaming")
+                    // fMP4 pieces can carry Dolby Vision; the older TS ones make the server strip it
+                    .put("Container", if (fresh) "ts" else "mp4")
+                    .put("VideoCodec", when { fresh -> "h264"; soundOnly.isNotEmpty() -> soundOnly; else -> "hevc,h264" })
+                    .put("AudioCodec", "aac,ac3,eac3").put("MaxAudioChannels", "6")
+                    .put("BreakOnNonKeyFrames", true)))
+                .put("SubtitleProfiles", subs)
+                // conversions in full-quality H.264 (High): without this the server picks
+                // "constrained baseline", soft and meant for small screens
+                .put("CodecProfiles", if (!convert) JSONArray() else JSONArray().put(JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray()
+                    .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoProfile").put("Value", "high|main"))
+                    .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoBitDepth").put("Value", "8"))
+                    .apply {
+                        // Clarity: no bigger than asked for (16:9 width for those lines)
+                        if (smaller) {
+                            put(JSONObject().put("Condition", "LessThanEqual").put("Property", "Height").put("Value", clarity.lines.toString()))
+                            put(JSONObject().put("Condition", "LessThanEqual").put("Property", "Width").put("Value", (clarity.lines * 16 / 9).toString()))
+                        }
+                    }))
+                    .apply {
+                        // the picture copied as it is: Dolby Vision stays when this device can show it
+                        if (!fresh && pictureRanges != null) put(JSONObject().put("Type", "Video").put("Codec", "hevc").put("Conditions", JSONArray()
+                            .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoRangeType").put("Value", pictureRanges.joinToString("|")))))
+                    })
+            return JSONObject()
+                .put("UserId", session.userId)
+                .put("EnableDirectPlay", !convert)
+                .put("EnableDirectStream", false)
+                .put("EnableTranscoding", convert)
+                .apply { if (convert) { convertAudio?.let { put("AudioStreamIndex", it) }; subtitleIndex?.let { put("SubtitleStreamIndex", it) } } }
+                .apply { if (fresh) put("AllowVideoStreamCopy", false) }
+                .apply { if (smaller) { put("MaxStreamingBitrate", clarity.bitrate); put("MaxHeight", clarity.lines); put("MaxWidth", clarity.lines * 16 / 9) } }
+                .put("AutoOpenLiveStream", true)
+                .put("DeviceProfile", profile)
+                .apply { sourceId?.let { put("MediaSourceId", it) } }
+        }
+        suspend fun ask(convert: Boolean) = JSONObject(post("/Items/${item.id}/PlaybackInfo?userId=${session.userId}", request(convert)))
+
+        val start = if (fromStart) 0.0 else item.startSeconds
+        val o = ask(false)
+        val srcJson = o.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == sourceId } ?: l.firstOrNull() }
+            ?: throw IOException("No playable file")
+        val source = Source.from(srcJson)
+        val external = srcJson.optJSONArray("MediaStreams").objects()
+            .filter { it.optString("Type") == "Subtitle" && it.optBoolean("IsExternal") && it.str("DeliveryUrl") != null }
+            .map {
+                ExternalSubtitle(
+                    url = session.serverUrl + it.getString("DeliveryUrl"),
+                    codec = it.optString("Codec").lowercase(),
+                    language = it.str("Language"),
+                    title = it.str("DisplayTitle") ?: it.str("Title") ?: "External",
+                )
+            }
+        val codec = source.video?.lowercase()
+        // the sound that plays first: the file's default track, else its first
+        val streams = srcJson.optJSONArray("MediaStreams").objects()
+        val audio = (streams.firstOrNull { it.optString("Type") == "Audio" && it.optInt("Index") == srcJson.optInt("DefaultAudioStreamIndex", -1) }
+            ?: streams.firstOrNull { it.optString("Type") == "Audio" })?.optString("Codec")?.lowercase()
+        val soundOk = audio == null || canPlayAudio(audio)
+        val pictureOk = codec == null || canDecode(codec, source.width, source.height, source.fps)
+        // a film taller (or wider) than the Clarity picked, with a little room for odd sizes like 1920×1088
+        smaller = allowConvert && clarity.lines > 0 &&
+            (source.height > clarity.lines * 1.05 || source.width > clarity.lines * 16 / 9 * 1.05)
+        if ((pictureOk && soundOk && !smaller) || !allowConvert) {
+            val sessionId = o.optString("PlaySessionId")
+            return PlayInfo(
+                url = "${session.serverUrl}/Videos/${item.id}/stream?static=true&mediaSourceId=${source.id}" +
+                    "&playSessionId=$sessionId&deviceId=${session.deviceId}",
+                mediaSourceId = source.id, playSessionId = sessionId, startSeconds = start, subtitles = external, source = source,
+            )
+        }
+        // this device can't decode the picture (or only the sound): let the server convert just this film
+        if (pictureOk && codec != null && !smaller) soundOnly = codec
+        if (convertAudio == null) convertAudio = streams.firstOrNull { it.optString("Type") == "Audio" && it.optBoolean("IsDefault") }?.optInt("Index")
+            ?: streams.firstOrNull { it.optString("Type") == "Audio" }?.optInt("Index")
+        val c = ask(true)
+        val cs = c.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == source.id } ?: l.firstOrNull() }
+            ?: throw IOException("No playable file")
+        val url = cs.str("TranscodingUrl") ?: throw IOException("The server couldn't convert this file")
+        return PlayInfo(
+            url = session.serverUrl + url,
+            mediaSourceId = cs.optString("Id"), playSessionId = c.optString("PlaySessionId"), startSeconds = start,
+            subtitles = external, source = source, converted = true,
+            soundOnly = soundOnly.isNotEmpty(),
+            why = when {
+                soundOnly.isNotEmpty() -> {
+                    val name = source.audio.firstOrNull { it.index == convertAudio }?.format ?: audio.orEmpty().uppercase()
+                    "$name can't play here, so the server converts the sound. The picture is untouched."
+                }
+                smaller -> "Clarity ${clarity.label}: the server sends the picture at that size."
+                reencode -> "Smoother playback: the server converts the picture to a lighter format."
+                else -> "${codec.orEmpty().uppercase()} can't play here, so the server converts the picture."
+            },
+        )
+    }
+
+    /** The server's video encoder, e.g. "NVIDIA GPU (NVENC)". Admins only; null for others. */
+    suspend fun serverEncoder(): String? = try {
+        encoderLabel(getObj("/System/Configuration/encoding").optString("HardwareAccelerationType"))
+    } catch (_: Exception) { null }
+
+    /** While a conversion runs, what the server is really using for it (visible to everyone). */
+    suspend fun conversionHardware(): String? = try {
+        getArr("/Sessions?deviceId=${session.deviceId}").objects().firstOrNull()
+            ?.optJSONObject("TranscodingInfo")?.let { t ->
+                val hw = encoderLabel(t.optString("HardwareAccelerationType"))
+                val direct = t.optBoolean("IsVideoDirect")
+                if (direct) "video copied, audio converted" else hw
+            }
+    } catch (_: Exception) { null }
+
+    private fun encoderLabel(type: String?) = when (type?.lowercase()) {
+        "nvenc" -> "NVIDIA GPU (NVENC)"
+        "qsv" -> "Intel graphics (Quick Sync)"
+        "amf" -> "AMD GPU (AMF)"
+        "vaapi" -> "GPU via VA-API (AMD / Intel)"
+        "videotoolbox" -> "Apple (VideoToolbox)"
+        "rkmpp" -> "Rockchip hardware"
+        "v4l2m2m" -> "ARM hardware (V4L2)"
+        null, "", "none" -> "CPU (no hardware acceleration)"
+        else -> type
+    }
+
+    /** Stops the server's conversion for this device (after leaving a converted film). */
+    suspend fun stopConversion(info: PlayInfo) {
+        if (!info.converted) return
+        try { delete("/Videos/ActiveEncodings?deviceId=${session.deviceId}&playSessionId=${info.playSessionId}") } catch (_: Exception) {}
+    }
+
+    enum class Report(val path: String) { Start("/Sessions/Playing"), Progress("/Sessions/Playing/Progress"), Stop("/Sessions/Playing/Stopped") }
+
+    /**
+     * The server stopped letting this profile watch while a film played: paused by the admin, or
+     * its watching hours ran out. A film already streaming would carry on, so the player closes.
+     * True when paused (the server answers 401 then, 403 outside the hours).
+     */
+    val refused = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+
+    suspend fun report(kind: Report, item: Item, info: PlayInfo, positionMs: Long, paused: Boolean) {
+        // stopped in the first minutes: the server won't keep that, so this device does (anything later
+        // is the server's to remember; 10% covers servers set to forget more than the usual 5%)
+        if (kind == Report.Stop && item.runTimeTicks > 0)
+            session.rememberEarlyStop(item.id, positionMs.takeIf { it >= 10_000 && it * 10_000 < item.runTimeTicks / 10 })
+        try {
+            post(kind.path, JSONObject()
+                .put("ItemId", item.id)
+                .put("MediaSourceId", info.mediaSourceId)
+                .put("PlaySessionId", info.playSessionId)
+                .put("PositionTicks", positionMs * 10_000)
+                .put("IsPaused", paused)
+                .put("CanSeek", true)
+                .put("PlayMethod", if (info.converted) "Transcode" else "DirectPlay"))
+        } catch (e: ApiException) {
+            if ((e.status == 403 || e.status == 401) && kind == Report.Progress && !session.isAdmin) refused.tryEmit(e.status == 401)
+        } catch (_: Exception) {
+        }
+    }
+
+    // --- images -------------------------------------------------------------------
+
+    fun image(id: String?, type: String, width: Int, tag: String?): String? =
+        id?.let { "${session.serverUrl}/Items/$it/Images/$type?maxWidth=$width&quality=90" + (tag?.let { t -> "&tag=$t" } ?: "") }
+
+    fun userImage(user: PublicUser, width: Int): String? =
+        user.imageTag?.let { "${session.serverUrl}/Users/${user.id}/Images/Primary?maxWidth=$width&tag=$it" }
+
+    /** Wide 3:2 picture: episode still, film thumb/backdrop, series thumb. */
+    fun wideImage(it: Item, width: Int): String? = when {
+        it.isEpisode && it.imageTags["Primary"] != null -> image(it.id, "Primary", width, it.imageTags["Primary"])
+        it.imageTags["Thumb"] != null -> image(it.id, "Thumb", width, it.imageTags["Thumb"])
+        it.backdropTags.isNotEmpty() -> image(it.id, "Backdrop", width, it.backdropTags[0])
+        it.parentThumbItemId != null -> image(it.parentThumbItemId, "Thumb", width, it.parentThumbTag)
+        it.parentBackdropItemId != null && it.parentBackdropTags.isNotEmpty() ->
+            image(it.parentBackdropItemId, "Backdrop", width, it.parentBackdropTags[0])
+        it.imageTags["Primary"] != null -> image(it.id, "Primary", width, it.imageTags["Primary"])
+        else -> null
+    }
+
+    fun backdrop(it: Item, width: Int): String? = when {
+        it.backdropTags.isNotEmpty() -> image(it.id, "Backdrop", width, it.backdropTags[0])
+        it.parentBackdropItemId != null && it.parentBackdropTags.isNotEmpty() ->
+            image(it.parentBackdropItemId, "Backdrop", width, it.parentBackdropTags[0])
+        else -> wideImage(it, width)
+    }
+
+    /** The upright poster (a show's poster for an episode). */
+    fun poster(it: Item, width: Int): String? = when {
+        !it.isEpisode && it.imageTags["Primary"] != null -> image(it.id, "Primary", width, it.imageTags["Primary"])
+        it.seriesId != null -> image(it.seriesId, "Primary", width, null)
+        else -> null
+    }
+
+    /** Background for a box: a wide backdrop crops away most of the picture in a tall box, so those get the poster. */
+    fun background(it: Item, width: Int, tall: Boolean): String? =
+        (if (tall) poster(it, width) else null) ?: backdrop(it, width)
+
+    fun logo(it: Item, width: Int): String? = when {
+        it.imageTags["Logo"] != null -> image(it.id, "Logo", width, it.imageTags["Logo"])
+        it.parentLogoItemId != null -> image(it.parentLogoItemId, "Logo", width, it.parentLogoTag)
+        else -> null
+    }
+
+    companion object {
+        const val VERSION = "0.1.0"
+        const val FIELDS = "Overview,PrimaryImageAspectRatio,ProductionYear,OfficialRating,ChildCount"
+        private val JSON = "application/json".toMediaType()
+
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+}
+
+/** A private home-network address (not Tailscale's 100.64.0.0/10, not a public one). */
+fun isHomeNetwork(url: String): Boolean {
+    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
+    val p = host.split('.').mapNotNull { it.toIntOrNull() }
+    if (p.size != 4) return host.endsWith(".local")
+    return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
+}
+
+/** Tailscale hands out 100.64.0.0/10 addresses (and *.ts.net names). */
+fun isTailscale(url: String): Boolean {
+    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
+    val p = host.split('.').mapNotNull { it.toIntOrNull() }
+    return host.endsWith(".ts.net") || (p.size == 4 && p[0] == 100 && p[1] in 64..127)
+}
+
+/** Sorts addresses numerically (10.0.0.9 before 10.0.0.10), so the numbers in the names stay put. */
+fun ipOrder(url: String): Long = runCatching { java.net.URI(url).host }.getOrNull()
+    ?.split('.')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 4 }
+    ?.fold(0L) { acc, p -> acc * 256 + p } ?: Long.MAX_VALUE
+
+/**
+ * Continue watching from both lists: the half-watched ones newest first ([started]), then whatever Jellyfin's
+ * own list ([listed]) has that they don't, each film or episode once.
+ */
+internal fun mergeResume(started: List<Item>, listed: List<Item>): List<Item> = (started + listed).distinctBy { it.id }

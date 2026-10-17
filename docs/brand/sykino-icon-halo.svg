@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 148 148">
+  <!-- Sykino: sy (eye) + kino (cinema). A projector lens, the eye, pours a cone of light across a starry night sky. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#070B22"/><stop offset="1" stop-color="#22306E"/></linearGradient>
+    <linearGradient id="beam" x1="22" y1="74.4" x2="104.8" y2="4.9" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFF4D6"/><stop offset=".55" stop-color="#FFD27A" stop-opacity=".55"/><stop offset="1" stop-color="#FFB547" stop-opacity=".08"/></linearGradient>
+    <radialGradient id="halo" cx=".946" cy=".133" r=".8" gradientTransform="rotate(-40 .946 .133) translate(.946 .133) scale(1.25 .8) translate(-.946 -.133)"><stop offset="0" stop-color="#FFE7A8" stop-opacity=".95"/><stop offset=".45" stop-color="#FFB547" stop-opacity=".42"/><stop offset="1" stop-color="#3D5BD9" stop-opacity=".22"/></radialGradient>
+    <filter id="haloBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="soft" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation=".8"/></filter>
+    <clipPath id="square"><rect width="100" height="100" rx="23"/></clipPath>
+    <radialGradient id="lens" cx=".38" cy=".36" r=".75"><stop offset="0" stop-color="#B5CCFF"/><stop offset=".55" stop-color="#3D5BD9"/><stop offset="1" stop-color="#16236B"/></radialGradient>
+  </defs>
+  <rect x="-6" y="-6" width="112" height="112" rx="28" fill="url(#halo)" filter="url(#haloBlur)"/>
+  <g clip-path="url(#square)">
+    <rect width="100" height="100" fill="url(#tile)"/>
+    <circle cx="3" cy="44.7" r="0.36" fill="#fff" opacity="0.91"/>
+    <circle cx="28.2" cy="21.9" r="0.4" fill="#fff" opacity="0.6"/>
+    <circle cx="58.8" cy="82.7" r="0.36" fill="#fff" opacity="0.49"/>
+    <circle cx="23.5" cy="30.8" r="0.35" fill="#fff" opacity="0.48"/>
+    <circle cx="3" cy="38.4" r="0.56" fill="#fff" opacity="0.41"/>
+    <circle cx="61.1" cy="95.9" r="0.48" fill="#fff" opacity="0.36"/>
+    <circle cx="71.7" cy="80.8" r="0.47" fill="#fff" opacity="0.46"/>
+    <circle cx="80.0" cy="94.8" r="0.68" fill="#fff" opacity="0.87"/>
+    <circle cx="43.1" cy="25.5" r="0.36" fill="#fff" opacity="0.97"/>
+    <circle cx="87.4" cy="3" r="0.64" fill="#fff" opacity="0.71"/>
+    <circle cx="92.8" cy="97" r="0.51" fill="#fff" opacity="0.68"/>
+    <circle cx="22.6" cy="4.8" r="0.37" fill="#fff" opacity="0.42"/>
+    <circle cx="14" cy="14" r="3" fill="#FFE7A8" opacity=".5" filter="url(#soft)"/>
+    <path d="M14 9.8 Q14.756 13.244 18.2 14 Q14.756 14.756 14 18.2 Q13.244 14.756 9.8 14 Q13.244 13.244 14 9.8 Z" fill="#FFF6DD" opacity="1"/>
+    <path d="M44 6.6 Q44.432 8.568 46.4 9 Q44.432 9.432 44 11.4 Q43.568 9.432 41.6 9 Q43.568 8.568 44 6.6 Z" fill="#FFFFFF" opacity="0.9"/>
+    <path d="M80 79.2 Q80.504 81.496 82.8 82 Q80.504 82.504 80 84.8 Q79.496 82.504 77.2 82 Q79.496 81.496 80 79.2 Z" fill="#FFE7A8" opacity="0.85"/>
+    <path d="M32 66 L102.4 -66.4 L174.7 19.6 Z" fill="url(#beam)" filter="url(#glow)" opacity=".7"/>
+    <path d="M32 66 L102.4 -66.4 L174.7 19.6 Z" fill="url(#beam)"/>
+    <circle cx="56.1" cy="41.8" r="0.9" fill="#fff" opacity="0.8"/><circle cx="76.6" cy="35.1" r="0.7" fill="#fff" opacity="0.6"/><circle cx="62.1" cy="30.3" r="0.6" fill="#fff" opacity="0.6"/>
+    <!-- the lens: a cream ring round a blue glass lens with one highlight -->
+    <circle cx="32" cy="66" r="21" fill="#070B22" stroke="#FFF1C7" stroke-width="4.5"/>
+    <circle cx="32" cy="66" r="12.5" fill="url(#lens)"/>
+    <circle cx="27.5" cy="61.5" r="3.4" fill="#fff" opacity=".9"/>
+  </g>
+</svg>

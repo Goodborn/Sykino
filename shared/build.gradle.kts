@@ -1,0 +1,77 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Everything the phone/TV app and the PC app share: screens, Jellyfin, look & feel.
+plugins {
+    kotlin("multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+kotlin {
+    android {
+        namespace = "app.sykino.shared"
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
+        minSdk = 26
+        androidResources { enable = true }
+    }
+    jvm("desktop")
+    jvmToolchain(21)
+
+    sourceSets {
+        // both apps run on the JVM, so the shared code can use JVM libraries (OkHttp, org.json)
+        commonMain.dependencies {
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.ui)
+            implementation(compose.material3)
+            implementation(compose.components.resources)
+        }
+        val jvmShared by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+                implementation("com.squareup.okhttp3:okhttp:5.5.0")
+                implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+                implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+                implementation("org.json:json:20260814")
+            }
+        }
+        androidMain {
+            dependsOn(jvmShared)
+            dependencies {
+                implementation("androidx.activity:activity-compose:1.13.0")
+                implementation("androidx.core:core-ktx:1.19.1")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+                val media3 = "1.9.4"
+                implementation("androidx.media3:media3-exoplayer:$media3")
+                implementation("androidx.media3:media3-ui-compose:$media3")
+                implementation("androidx.media3:media3-ui:$media3")
+                implementation("androidx.media3:media3-datasource-okhttp:$media3")
+                implementation("androidx.media3:media3-exoplayer-hls:$media3")
+            }
+        }
+        // checks against a real (test) Jellyfin server; they skip themselves when JB_TEST_SERVER isn't set
+        val desktopTest by getting {
+            dependencies {
+                implementation(kotlin("test")); implementation(compose.desktop.currentOs)
+                // clicks and typing on real screens (the setup wizard)
+                implementation(compose.desktop.uiTestJUnit4)
+            }
+        }
+        val desktopMain by getting {
+            dependsOn(jvmShared)
+            dependencies {
+                implementation(compose.desktop.common)
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+                implementation("net.java.dev.jna:jna:5.19.1")
+            }
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "app.sykino.client.res"
+    publicResClass = true
+}

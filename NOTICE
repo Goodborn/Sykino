@@ -1,0 +1,39 @@
+Sykino: a Jellyfin client for phones, Google TV and Linux PCs
+Copyright (C) 2026 Goodborn
+https://github.com/Goodborn/Sykino
+
+Sykino is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version, together with the additional terms below. The
+full licence is in the LICENSE file.
+
+Sykino is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+Public License for more details.
+
+
+Additional terms (GNU GPL version 3, section 7)
+-----------------------------------------------
+
+1. Credit (section 7b). Any work that contains Sykino's code, in whole or in part, or is based on
+   it, must keep this credit, with the link, in its Appropriate Legal Notices (in an app: the
+   screen that shows its licences, credits or "About"), and in its README or description where it
+   has one:
+
+       Based on Sykino by Goodborn (https://github.com/Goodborn/Sykino)
+
+2. Changed versions (section 7c). A changed version must say that it has been changed, and must
+   not be presented as the original Sykino or as made or endorsed by Goodborn.
+
+3. Name and logo (section 7e). This licence gives no permission to use the Sykino name or logo
+   for a changed version: a fork needs its own name and icon. Unchanged copies of the official
+   apps may keep them.
+
+
+Other licences
+--------------
+
+Sykino uses open-source components under their own licences (Apache License 2.0, the SIL Open
+Font License 1.1 and public-domain code); they are listed, with their full licence texts, in the
+app under User settings > About > Open-source licences. Sykino works with Jellyfin servers but is
+not made by or affiliated with the Jellyfin project.

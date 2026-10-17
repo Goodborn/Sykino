@@ -1,0 +1,58 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Session
+import app.sykino.client.data.Settings
+import app.sykino.client.ui.SykinoTheme
+
+class MainActivity : ComponentActivity() {
+    private var platform: AndroidPlatform? = null
+
+    // back in front: home Wi-Fi or away, the server may now answer on its other address
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.visible = true
+        platform?.onForeground?.invoke()
+    }
+
+    // in the background: lookups that only feed the screen wait (see AppVisibility)
+    override fun onStop() {
+        AppVisibility.visible = false
+        super.onStop()
+    }
+
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        val platform = AndroidPlatform(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), canUpdate = BuildConfig.UPDATES).also { platform = it }
+        val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
+        val settings = Settings(platform.prefs("settings"))
+        // automated test run (debug builds only): am start ... --es server URL --es user NAME --es pass PW --ez play true
+        if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("noresume", false)) System.setProperty("jb.test.noresume", "1")
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("tour", false)) System.setProperty("jb.test.tour", "1")
+        if (BuildConfig.DEBUG && (intent.hasExtra("room") || intent.getBooleanExtra("debug", false))) System.setProperty("jb.debug", "1")
+        val test = intent.takeIf { BuildConfig.DEBUG }?.getStringExtra("server")?.let {
+            TestRun(it, intent.getStringExtra("user").orEmpty(), intent.getStringExtra("pass").orEmpty(),
+                intent.getBooleanExtra("play", false), intent.getStringExtra("open"), room = intent.getStringExtra("room"))
+        }
+        setContent {
+            CompositionLocalProvider(LocalPlatform provides platform) {
+                SykinoTheme { SykinoApp(api, settings, test) }
+            }
+        }
+    }
+}

@@ -1,0 +1,574 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.LocalPlatformContext
+import app.sykino.client.LocalPlatform
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Item
+import app.sykino.client.data.storyMatches
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Filter
+import app.sykino.client.data.Settings
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+
+const val GITHUB_URL = "https://github.com/Goodborn/Sykino"
+/** Sykino's website. Not online yet: a stand-in address until it is. */
+const val WEBSITE_URL = "https://sykino.app"
+
+/**
+ * What a Browse page had loaded and where it was scrolled: kept while the page is in the back
+ * stack, so opening a film and coming back lands where you were, not at the top.
+ */
+class BrowseMemory(base: Filter) {
+    var filter by mutableStateOf(base)
+    var query by mutableStateOf("")
+    val items = mutableStateListOf<Item>()
+    var total by mutableIntStateOf(-1)
+    /** the filter, layout and search the items are for; a change loads them again */
+    internal var loadedFor: Any? = null
+    /** bumped on every fresh load: a page still on its way for an older one is dropped, not added */
+    internal var generation = 0
+    val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    val list = androidx.compose.foundation.lazy.LazyListState()
+    val rows = androidx.compose.foundation.lazy.LazyListState()
+}
+
+enum class Section(val label: String) {
+    Home("Home"), Movies("Movies"), Shows("Series"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
+    val icon get() = when (this) {
+        Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv
+        Favorites -> JbIcons.heart; Franchises -> JbIcons.stack; Search -> JbIcons.search
+    }
+}
+
+@Composable
+internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: () -> Unit, onLogout: () -> Unit, size: Dp, frame: Frame, onClose: () -> Unit) {
+    val hint = rememberHint()
+    val name = LocalApi.current?.session?.userName.orEmpty()
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    // lights up (a brand ring, a touch bigger) while pointed at, picked by the remote or open
+    val lit by animateFloatAsState(if (focused || hovered || isOpen) 1f else 0f,
+        tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "face")
+    Box {
+        // every edge is drawn as a smooth circle rather than cut out, so nothing looks jagged: a soft shadow and a
+        // dark rim lift it off the picture, and the brand look's champagne ring comes in only while it's lit
+        val inset = if (frame == Frame.Ring) 4.5.dp else 0.dp
+        Box(Modifier.hint(hint).size(size)
+            .then(if (LocalIsTv.current) Modifier else Modifier.focusProperties { canFocus = false })
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onToggle)
+            .semantics { contentDescription = "Profile and settings" }
+            .graphicsLayer { val k = 1f + 0.06f * lit; scaleX = k; scaleY = k }
+            .drawBehind {
+                val c = center
+                val face = this.size.minDimension / 2 - inset.toPx()
+                val stroke = 2.dp.toPx()
+                val ring = face + 2.5.dp.toPx() + stroke / 2
+                val a = lit
+                // a soft shadow just outside the face (or its ring) lifts it off bright pictures
+                val edge = if (frame == Frame.Ring) ring + stroke / 2 else face
+                val glow = edge * 1.3f
+                val at = c + Offset(0f, edge * 0.06f)
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.45f), edge / glow to Color.Black.copy(alpha = 0.45f),
+                    1f to Color.Transparent, center = at, radius = glow), glow, at)
+                drawCircle(Color.Black.copy(alpha = 0.35f * (1f - a)), face + 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                if (a > 0.01f) drawCircle(Jb.logoGradient, ring, c, alpha = a, style = Stroke(stroke))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            ProfileFace(size - inset * 2, Modifier.drawWithContent {
+                drawContent()
+                // a little light from above and a fine glassy edge
+                val r = this.size.minDimension / 2
+                drawCircle(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.Transparent), r)
+                drawCircle(Color.White.copy(alpha = 0.18f), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+            })
+        }
+        if (!isOpen) HintBubble(hint, if (name.isEmpty()) "Profile and settings" else "$name · Profile and settings")
+        DropDown(isOpen, onClose, size + 8.dp) {
+            ProfileMenu(onClose = onClose, onAdvanced = { onClose(); onSettings() }, onLogout = { onClose(); onLogout() })
+        }
+    }
+}
+
+/** A small card that opens just below its button and closes when tapping elsewhere; it slides back up as it closes. */
+@Composable
+private fun DropDown(open: Boolean, onDismiss: () -> Unit, below: Dp, content: @Composable () -> Unit) {
+    val gap = with(LocalDensity.current) { below.roundToPx() }
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    var shown by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        if (open) { shown = true; appear.animateTo(1f, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))) }
+        else { appear.animateTo(0f, tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing)); shown = false }
+    }
+    if (!open && !shown) return
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopEnd,
+        offset = androidx.compose.ui.unit.IntOffset(0, gap),
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        // slides and fades down out of the button
+        Column(
+            Modifier.graphicsLayer {
+                alpha = appear.value
+                translationY = (1 - appear.value) * -14.dp.toPx()
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+                scaleY = 0.92f + 0.08f * appear.value
+            }
+                .width(IntrinsicSize.Max)   // as wide as its longest line, no empty space
+                .shadow(18.dp, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xF21C1C21), Color(0xF2141417))))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .padding(vertical = 8.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: () -> Unit) {
+    val openProfile = LocalOpenProfile.current
+    MenuLine("User settings", JbIcons.gear, Modifier, onAdvanced)
+    // admins only: the server's own dashboard (users, libraries, logs) in the browser
+    val api = LocalApi.current
+    val platform = LocalPlatform.current
+    if (api != null && api.session.isAdmin) {
+        val openAdmin = LocalOpenAdmin.current
+        MenuLine("Server admin", JbIcons.people, Modifier) { onClose(); openAdmin() }
+        MenuLine("Dashboard", JbIcons.server, Modifier) { onClose(); platform.openUrl(api.dashboardUrl) }
+    }
+    MenuLine("View profile", JbIcons.user, Modifier) { onClose(); openProfile() }
+    val openMagic = LocalOpenMagic.current
+    MenuLine("Magic!", JbIcons.wand, Modifier) { onClose(); openMagic() }
+    if (platform.downloads != null) {
+        val openDownloads = LocalOpenDownloads.current
+        MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }
+    }
+    MenuLine("Log out", JbIcons.logout, Modifier, onLogout)
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+}
+
+/** The signed-in profile's face: its own picture, or the smiley it had in the picker. */
+@Composable
+fun ProfileFace(size: Dp, modifier: Modifier = Modifier) {
+    val api = LocalApi.current ?: return
+    val s = api.session
+    Box(modifier.size(size).clip(CircleShape).background(Jb.surfaceHi)) {
+        GenericAvatars.Face(s.avatarSlot, s.userName.equals("Kids", true), Modifier.fillMaxSize())
+        s.avatarTag?.let { tag ->
+            AsyncImage("${s.serverUrl}/Users/${s.userId}/Images/Primary?maxWidth=200&tag=$tag", null,
+                Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+@Composable
+private fun MenuLine(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    Row(
+        modifier.fillMaxWidth().background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(if (focused) Jb.text else Jb.textDim))
+        Spacer(Modifier.width(12.dp))
+        Text(label, fontSize = 15.sp, color = if (focused) Jb.text else Jb.textDim)
+    }
+}
+
+/** Movies, shows, a genre or search, with filters and grid / rows / list layouts. */
+@Composable
+fun BrowseScreen(
+    api: Jellyfin,
+    settings: Settings,
+    section: Section,
+    genre: String?,
+    onSection: (Section) -> Unit,
+    onOpen: (Item) -> Unit,
+    onSettings: () -> Unit,
+    onSwitchProfile: () -> Unit,
+    onBack: () -> Unit,
+    memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
+) {
+    BackHandler(onBack = onBack)
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; else -> "Movie,Series" }
+    val base = Filter(genre = genre, favorites = section == Section.Favorites)
+    var filter by memory::filter
+    var query by memory::query
+    val items = memory.items
+    var total by memory::total
+    var loading by remember(section, genre) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<String?>(null) }
+    var genreNames by remember(section) { mutableStateOf<List<String>>(emptyList()) }
+    val layout = settings.browseLayout
+    val isSearch = section == Section.Search
+    val storySearch = app.sykino.client.LocalFeatures.current.storySearch
+    val scope = rememberCoroutineScope()
+
+    suspend fun more() {
+        if (loading || (total >= 0 && items.size >= total)) return
+        if (isSearch && query.isBlank() && !filter.active) return
+        loading = true
+        val gen = memory.generation
+        // rows need everything at once to group it by genre
+        val (page, count) = api.library(types, items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+        // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
+        // results in, and a film there twice crashed the grid)
+        if (gen != memory.generation) return
+        val seen = items.map { it.id }.toHashSet()
+        items += page.filter { seen.add(it.id) }
+        total = count
+        // after the name matches: films whose story, cast or crew mention the words (admin can switch it off)
+        if (isSearch && storySearch && query.isNotBlank() && items.size >= count && !filter.active) {
+            val story = api.storyMatches(query, types)
+            if (gen != memory.generation) return
+            items += story.filter { seen.add(it.id) }
+            total = items.size
+        }
+        loading = false
+    }
+    fun reload() { memory.generation++; items.clear(); total = -1; loading = false; scope.launch { more() } }
+    // back from a film's page: what was loaded is still here, so only a real change loads again
+    fun reloadIfChanged() {
+        val key = Triple(filter, layout, query)
+        if (memory.loadedFor == key && total >= 0) return
+        memory.loadedFor = key
+        reload()
+    }
+
+    // pull down at the top: find the server again, then the list fresh and its pictures asked for again
+    var refreshes by remember { mutableIntStateOf(0) }
+    val refresh: suspend () -> Unit = {
+        runCatching { api.pickAddress() }
+        memory.generation++
+        items.clear(); total = -1; loading = false
+        memory.loadedFor = Triple(filter, layout, query)
+        runCatching { more() }
+        loading = false
+        runCatching { genreNames = api.genres(types) }
+        refreshes++
+    }
+
+    LaunchedEffect(section) { genreNames = api.genres(types) }
+    LaunchedEffect(filter, layout) { reloadIfChanged() }
+    if (isSearch) LaunchedEffect(query) { delay(350); reloadIfChanged() }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+        val compact = maxWidth < 600.dp
+        val gutter = pageGutter(maxWidth, compact)
+        val cell = if (compact) 104.dp else 150.dp
+        val top = barSpace(compact)
+        val title = when {
+            genre != null -> genre
+            isSearch -> "Search"
+            section == Section.Favorites -> "Favorites"
+            else -> "All ${section.label}"
+        }
+        val header: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (genre != null) {
+                        JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    LayoutSwitch(layout) { settings.browseLayout = it }
+                }
+                if (isSearch) {
+                    // opening Search puts the cursor in the field, ready to type
+                    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
+                    JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
+                }
+                FilterChips(filter, genre == null, onOpen = { menu = it }, onClear = { filter = base })
+                if (total == 0 && !loading) Text(when {
+                    isSearch && query.isBlank() && !filter.active -> "Type a name, or pick a filter."
+                    section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
+                    else -> "Nothing found."
+                }, color = Jb.textDim)
+            }
+        }
+
+        val onTop by remember { mutableStateOf(0f) }
+        val page = remember { androidx.compose.ui.focus.FocusRequester() }
+        PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = top - 20.dp) { androidx.compose.runtime.key(refreshes) {
+        when (layout) {
+            Settings.Layout.Grid -> {
+                val grid = memory.grid
+                LaunchedEffect(grid) {
+                    snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                        .distinctUntilChanged().filter { it >= items.size - 24 }.collect { more() }
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(cell),
+                    state = grid,
+                    flingBehavior = rememberGlide(),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, top = top, bottom = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp),
+                    modifier = Modifier.fillMaxSize().tvPage(page),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                    items(items, key = { it.id }) { PosterTile(api, it, cell) { onOpen(it) } }
+                    if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                }
+            }
+            Settings.Layout.List -> {
+                val list = memory.list
+                LaunchedEffect(list) {
+                    snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                        .distinctUntilChanged().filter { it >= items.size - 12 }.collect { more() }
+                }
+                LazyColumn(
+                    state = list,
+                    flingBehavior = rememberGlide(),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, top = top, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize().tvPage(page),
+                ) {
+                    item { header() }
+                    items(items, key = { it.id }) { ListRow(api, it) { onOpen(it) } }
+                    if (loading) item { Loading() }
+                }
+            }
+            Settings.Layout.Rows -> {
+                val groups = remember(items.size) {
+                    val by = LinkedHashMap<String, MutableList<Item>>()
+                    // a genre named twice in a film's details would put it in that row twice (two of one key crash the row)
+                    for (it in items) for (g in it.genres.ifEmpty { listOf("Other") }.distinct()) by.getOrPut(g) { mutableListOf() }.add(it)
+                    by.entries.sortedByDescending { it.value.size }.map { it.key to it.value.toList() }
+                }
+                LazyColumn(
+                    state = memory.rows,
+                    flingBehavior = rememberGlide(),
+                    contentPadding = PaddingValues(top = top, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier.fillMaxSize().tvPage(page),
+                ) {
+                    item { Box(Modifier.padding(horizontal = gutter)) { header() } }
+                    items(groups, key = { it.first }) { (name, list) ->
+                        Column {
+                            Text(name, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = gutter, bottom = 10.dp))
+                            EagerSideways {
+                                val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                                LazyRow(
+                                    state = rowState,
+                                    modifier = Modifier.mouseDrag(rowState).tvRow(),
+                                    flingBehavior = rememberGlide(),
+                                    contentPadding = PaddingValues(horizontal = gutter),
+                                    horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
+                                ) { itemsIndexed(list, key = { _, it -> it.id }) { i, it -> Box(Modifier.width(cell).rowEdges(i, list.size)) { PosterTile(api, it, cell) { onOpen(it) } } } }
+                            }
+                        }
+                    }
+                    if (loading) item { Loading() }
+                }
+            }
+        }
+        } }
+        NavBar(section, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page)
+
+        Leaving(menu) { open -> when (open) {
+            "genre" -> ChoiceSheet("Genre", listOf("All genres") + genreNames,
+                selected = filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
+                onPick = { i -> filter = filter.copy(genre = if (i == 0) null else genreNames[i - 1]); menu = null },
+                onDismiss = { menu = null })
+            "decade" -> {
+                val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
+                ChoiceSheet("Years", decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
+                    onPick = { i -> filter = filter.copy(decade = decades[i]); menu = null }, onDismiss = { menu = null })
+            }
+            "quality" -> ChoiceSheet("Quality", Filter.Quality.entries.map { it.label }, filter.quality.ordinal,
+                onPick = { i -> filter = filter.copy(quality = Filter.Quality.entries[i]); menu = null }, onDismiss = { menu = null })
+            "rating" -> ChoiceSheet("Age rating", Filter.Rating.entries.map { it.label }, filter.rating.ordinal,
+                onPick = { i -> filter = filter.copy(rating = Filter.Rating.entries[i]); menu = null }, onDismiss = { menu = null })
+        } }
+    }
+}
+
+private fun decadeLabel(d: Int?) = when (d) { null -> "Any year"; 0 -> "Before 1970"; else -> "${d}s" }
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
+}
+
+@Composable
+private fun FilterChips(filter: Filter, genreChip: Boolean, onOpen: (String) -> Unit, onClear: () -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (genreChip) item { Chip(filter.genre ?: "Genre", filter.genre != null) { onOpen("genre") } }
+        item { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") } }
+        item { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") } }
+        item { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") } }
+        if (filter.copy(genre = if (genreChip) filter.genre else null).active) item { Chip("Clear", false, quiet = true, onClick = onClear) }
+    }
+}
+
+@Composable
+private fun Chip(label: String, on: Boolean, quiet: Boolean = false, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    Text(
+        if (quiet || on) label else "$label ▾", fontSize = 14.sp,
+        color = when { focused -> Jb.onAccent; on -> Jb.onAccent; else -> Jb.textDim },
+        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .background(when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> Color.White.copy(alpha = 0.08f) })
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun LayoutSwitch(current: Settings.Layout, onPick: (Settings.Layout) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f)).padding(3.dp)) {
+        Settings.Layout.entries.forEach { l ->
+            val icon = when (l) { Settings.Layout.Grid -> JbIcons.grid; Settings.Layout.Rows -> JbIcons.rows; Settings.Layout.List -> JbIcons.list }
+            JbButton(null, { onPick(l) }, icon = icon, round = true, iconSize = 18.dp, description = l.name,
+                tint = if (l == current) Jb.accent else Jb.textFaint, modifier = Modifier.size(40.dp))
+        }
+    }
+}
+
+/** Compact list row: small poster, title, year · runtime · rating, a line of the story. */
+@Composable
+private fun ListRow(api: Jellyfin, item: Item, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val density = LocalDensity.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.03f))
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Jb.surface)) {
+            item.imageTags["Primary"]?.let { tag ->
+                AsyncImage(api.image(item.id, "Primary", with(density) { 80.dp.roundToPx() }, tag), null,
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.subtitle, color = Jb.textFaint, fontSize = 13.sp, maxLines = 1)
+            item.overview?.let { Text(it, color = Jb.textDim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp) }
+        }
+    }
+}
+
+/** 2:3 poster with title below. */
+@Composable
+fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = LocalShowTitles.current, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focusedAny by source.collectIsFocusedAsState()
+    val focused = (focusedAny && LocalIsTv.current) || hovered   // title colour
+    val density = LocalDensity.current
+    Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp)).background(Jb.surface)) {
+            Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
+            api.image(item.id, "Primary", with(density) { (width * 1.2f).roundToPx() }, item.imageTags["Primary"])
+                ?.takeIf { item.imageTags["Primary"] != null }?.let {
+                    AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
+                        Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+        }
+        if (showTitles) Text(item.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+    }
+}

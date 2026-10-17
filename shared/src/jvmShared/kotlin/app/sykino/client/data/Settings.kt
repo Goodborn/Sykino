@@ -1,0 +1,209 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import app.sykino.client.Prefs
+import androidx.compose.runtime.mutableStateOf
+
+/** Subtitle size limits, in percent. */
+const val SUB_MIN = 50
+const val SUB_MAX = 250
+const val SUB_STEP = 10
+/**
+ * Subtitle position: above 0, lifted that many percent of the screen's height; below 0, that share of the way
+ * from their usual place down to the bottom edge, for whichever subtitles are showing ([LIFT_MIN] right on it).
+ */
+const val LIFT_MIN = -10
+const val LIFT_MAX = 40
+const val LIFT_STEP = 2
+
+/** How far down towards the bottom edge [lift] goes, 0 (the usual place, or higher) to 1 (on the edge). */
+fun subDown(lift: Int): Float = if (lift >= 0) 0f else (lift.toFloat() / LIFT_MIN).coerceIn(0f, 1f)
+
+/** The room under subtitles, as a fraction of the screen's height, when their usual room is [usual]. */
+fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100f).coerceAtMost(0.9f) else usual * (1 - subDown(lift))
+
+/** Per-device app settings. */
+class Settings(private val prefs: Prefs) {
+
+    // the old Small / Normal / Large choice carries over as its nearest percent
+    private val _subPercent = mutableStateOf(prefs.getInt("subPercent",
+        when (prefs.getString("subSize", null)) { "Small" -> 80; "Large" -> 130; else -> 100 }).coerceIn(SUB_MIN, SUB_MAX))
+    private val _subLift = mutableStateOf(prefs.getInt("subLift", 0).coerceIn(LIFT_MIN, LIFT_MAX))
+    private val _subBackground = mutableStateOf(prefs.getBoolean("subBackground", false))
+    private val _volumeBoost = mutableStateOf(prefs.getBoolean("volumeBoost", false))
+    private val _roomShare = mutableStateOf(prefs.getBoolean("roomShare", true))
+    // a new key: everyone starts on Tags, whatever the old Card/Badges choice was
+    private val _filmDetails = mutableStateOf(runCatching { FilmDetails.valueOf(prefs.getString("filmInfo", null) ?: "") }.getOrDefault(FilmDetails.Tags))
+    private val _filmFacts = mutableStateOf(runCatching { FilmFacts.valueOf(prefs.getString("filmFacts", null) ?: "") }.getOrDefault(FilmFacts.More))
+    private val _roomStyle = mutableStateOf(runCatching { RoomStyle.valueOf(prefs.getString("roomStyle", null) ?: "") }.getOrDefault(RoomStyle.Pill))
+    private val _passthrough = mutableStateOf(prefs.getBoolean("passthrough", true))
+    private val _performance = mutableStateOf(prefs.getBoolean("performance", false))
+    private val _showTitles = mutableStateOf(prefs.getBoolean("showTitles", false))
+    private val _layout = mutableStateOf(runCatching { Layout.valueOf(prefs.getString("layout", "Grid")!!) }.getOrDefault(Layout.Grid))
+
+    enum class Layout { Grid, Rows, List }
+    /** How a film's page shows its picture/sound quality and the sound and subtitle pickers. */
+    enum class FilmDetails(val label: String) {
+        Tags("Format tags"), Lines("Lines"), Glass("Tinted glass"), Badges("Badges on the picture")
+    }
+    enum class FilmFacts(val label: String) { More("A “More info” link"), Sheet("An “About this film” button") }
+    enum class RoomStyle(val label: String) { Pill("Name in a corner pill"), Dimmed("Dimmed picture"), Band("Band along the bottom") }
+
+    /** Where the play / skip buttons sit in the player. */
+    enum class ControlsAt(val label: String, val short: String) {
+        Middle("Middle of the screen", "Middle"), Left("Bottom left", "Left"), Center("Bottom middle", "Centre"), Right("Bottom right", "Right")
+    }
+
+    /** How the player's tool buttons look (play, pause and the skips always stay the same). */
+    enum class PlayerButtons(val label: String, val short: String) {
+        Champagne("Champagne", "Champagne"), Capsules("Glass capsules", "Capsules"), Ticket("Ticket", "Ticket"), Dock("One dock", "Dock")
+    }
+
+    /** The first start's "looking for your server" was shown (it plays once, then the plain list is the way in). */
+    var firstFindShown: Boolean
+        get() = prefs.getBoolean("firstFindShown", false)
+        set(v) = prefs.putBoolean("firstFindShown", v)
+
+    /** Home's rows, in the order picked under Settings → Home rows. */
+    enum class HomeRowKind(val label: String) {
+        Resume("Continue watching"), NextUp("Next up"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
+    }
+
+    private val _homeOrder = mutableStateOf(readHomeOrder(prefs.getString("homeOrder", null)))
+
+    /** Home's rows from the top; every kind is in it once. */
+    var homeOrder: List<HomeRowKind>
+        get() = _homeOrder.value
+        set(v) { _homeOrder.value = readHomeOrder(v.joinToString(",") { it.name }); prefs.putString("homeOrder", _homeOrder.value.joinToString(",") { it.name }) }
+
+    private val _playerButtons = mutableStateOf(runCatching { PlayerButtons.valueOf(prefs.getString("playerButtons", null) ?: "") }.getOrDefault(PlayerButtons.Champagne))
+
+    var playerButtons: PlayerButtons
+        get() = _playerButtons.value
+        set(v) { _playerButtons.value = v; prefs.putString("playerButtons", v.name) }
+
+    private val _controlsAt = mutableStateOf(runCatching { ControlsAt.valueOf(prefs.getString("controlsAt", "Middle")!!) }.getOrDefault(ControlsAt.Middle))
+
+    private val _viewMode = mutableStateOf(prefs.getString("viewMode", "Fill")!!)
+
+    /** Player picture mode (Fit / Fill / Stretch / Original). */
+    var viewMode: String
+        get() = _viewMode.value
+        set(v) { _viewMode.value = v; prefs.putString("viewMode", v) }
+
+    /**
+     * The picture mode each kind of screen starts with: Fit on TVs and PCs (the whole picture, no
+     * cropping), Fill on phones. Set once for everyone, new and existing; later changes are kept.
+     */
+    fun defaultViewModeOnce(tvOrPc: Boolean) {
+        if (prefs.getBoolean("viewModeDefaulted", false)) return
+        viewMode = if (tvOrPc) "Fit" else "Fill"
+        prefs.putBoolean("viewModeDefaulted", true)
+    }
+
+    private val _skipSeconds = mutableStateOf(prefs.getInt("skipSeconds", 10))
+
+    /** How far the skip buttons, double-tap and the remote's arrows jump. */
+    var skipSeconds: Int
+        get() = _skipSeconds.value
+        set(v) { _skipSeconds.value = v; prefs.putInt("skipSeconds", v) }
+
+    var controlsAt: ControlsAt
+        get() = _controlsAt.value
+        set(v) { _controlsAt.value = v; prefs.putString("controlsAt", v.name) }
+
+    /** How the Movies / Shows / Search pages lay things out. */
+    var browseLayout: Layout
+        get() = _layout.value
+        set(v) { _layout.value = v; prefs.putString("layout", v.name) }
+
+    /** Subtitle size, in percent of the usual ([SUB_MIN] to [SUB_MAX], steps of [SUB_STEP]). */
+    var subPercent: Int
+        get() = _subPercent.value
+        set(v) { val p = v.coerceIn(SUB_MIN, SUB_MAX); _subPercent.value = p; prefs.putInt("subPercent", p) }
+
+    /**
+     * Where subtitles sit: 0 their usual place (in the black bars when there are some), above it lifted, below it
+     * lowered towards the bottom edge (see [LIFT_MIN]).
+     */
+    var subLift: Int
+        get() = _subLift.value
+        set(v) { val p = v.coerceIn(LIFT_MIN, LIFT_MAX); _subLift.value = p; prefs.putInt("subLift", p) }
+
+    /** How much bigger than a player's own default subtitles are drawn (100 % is a touch over it, as before). */
+    val subScale: Float get() = 1.1f * subPercent / 100f
+    var subBackground: Boolean
+        get() = _subBackground.value
+        set(v) { _subBackground.value = v; prefs.putBoolean("subBackground", v) }
+    /** PC player: let the volume go past 100% (up to 150%). */
+    var volumeBoost: Boolean
+        get() = _volumeBoost.value
+        set(v) { _volumeBoost.value = v; prefs.putBoolean("volumeBoost", v) }
+    val maxVolume get() = if (volumeBoost) 150 else 100
+    /** Where open watch parties show on the home screen. */
+    var filmDetails: FilmDetails
+        get() = _filmDetails.value
+        set(v) { _filmDetails.value = v; prefs.putString("filmInfo", v.name) }
+
+    /** Where a film's director, writers, studios and genres wait until asked for. */
+    var filmFacts: FilmFacts
+        get() = _filmFacts.value
+        set(v) { _filmFacts.value = v; prefs.putString("filmFacts", v.name) }
+
+    var roomStyle: RoomStyle
+        get() = _roomStyle.value
+        set(v) { _roomStyle.value = v; prefs.putString("roomStyle", v.name) }
+
+    /** Watch party: show others which film it's on (in the party's name). */
+    var roomShare: Boolean
+        get() = _roomShare.value
+        set(v) { _roomShare.value = v; prefs.putBoolean("roomShare", v) }
+
+    /** Send Dolby/DTS untouched to a soundbar or receiver when the device supports it (TVs). */
+    var passthrough: Boolean
+        get() = _passthrough.value
+        set(v) { _passthrough.value = v; prefs.putBoolean("passthrough", v) }
+
+    /** Smooth animations off: nothing moves on its own and pages change at once, for slower TVs and phones. */
+    var performance: Boolean
+        get() = _performance.value
+        set(v) { _performance.value = v; prefs.putBoolean("performance", v) }
+
+    /**
+     * Clarity: how sharp a picture the server sends. Full is the film as it is; the others are the
+     * most it sends (lines tall, and the bit rate that size needs), converted when the film is bigger.
+     */
+    enum class Clarity(val label: String, val lines: Int, val bitrate: Int) {
+        Full("Full", 0, 0), Q4K("4K", 2160, 40_000_000), Q1080("1080p", 1080, 12_000_000),
+        Q720("720p", 720, 5_000_000), Q480("480p", 480, 2_500_000)
+    }
+    private val _clarity = mutableStateOf(runCatching { Clarity.valueOf(prefs.getString("clarity", "Full")!!) }.getOrDefault(Clarity.Full))
+    var clarity: Clarity
+        get() = _clarity.value
+        set(v) { _clarity.value = v; prefs.putString("clarity", v.name) }
+
+    private val _filmPace = mutableStateOf(prefs.getBoolean("filmPace", true))
+    /** Film Pace: the screen switches to the film's own frame rate (24, 25, 30, 60…), so pans glide. */
+    var filmPace: Boolean
+        get() = _filmPace.value
+        set(v) { _filmPace.value = v; prefs.putBoolean("filmPace", v) }
+
+    private val _hush = mutableStateOf(prefs.getBoolean("hush", false))
+    /** Hush: loud scenes softened and voices lifted, for late nights and sleeping children. */
+    var hush: Boolean
+        get() = _hush.value
+        set(v) { _hush.value = v; prefs.putBoolean("hush", v) }
+
+    /** Names under the posters; off = pictures only. */
+    var showTitles: Boolean
+        get() = _showTitles.value
+        set(v) { _showTitles.value = v; prefs.putBoolean("showTitles", v) }
+}
+
+/** A saved row order: the kinds it names (known ones, once each), then any it leaves out in their usual place. */
+internal fun readHomeOrder(saved: String?): List<Settings.HomeRowKind> {
+    val named = saved.orEmpty().split(",").mapNotNull { n -> Settings.HomeRowKind.entries.firstOrNull { it.name == n.trim() } }.distinct()
+    return named + Settings.HomeRowKind.entries.filterNot { it in named }
+}

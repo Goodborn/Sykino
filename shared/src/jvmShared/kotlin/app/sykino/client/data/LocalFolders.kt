@@ -1,0 +1,132 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** What a folder holds: its videos (at least, when [complete] is false) and whether they look like episodes. */
+data class FolderLook(val videos: Int, val shows: Boolean, val complete: Boolean = true)
+
+/** Where the folder chooser looks: this PC's own disk, or a server's over its API. */
+interface FolderSource {
+    /** Places to jump to: home, Videos, the drives… */
+    suspend fun places(): List<ServerFolder>
+    /** The folders inside [path]. */
+    suspend fun list(path: String): List<ServerFolder>
+    /** The folder above [path], or null at the top. */
+    suspend fun parent(path: String): String?
+    /** What's in [path], when this source can tell (this PC can, a server can't). */
+    suspend fun look(path: String): FolderLook? = null
+}
+
+/** This PC's folders: where the films are, picked before Jellyfin is even on it. */
+class LocalFolders(
+    val home: File = File(System.getProperty("user.home")),
+    private val user: String = System.getProperty("user.name"),
+    /** Where removable and extra drives are mounted (tests point these elsewhere). */
+    private val mountRoots: List<File> = listOf(File("/run/media/$user"), File("/media/$user"), File("/media"), File("/mnt")),
+) : FolderSource {
+
+    override suspend fun places(): List<ServerFolder> = withContext(Dispatchers.IO) {
+        val mine = listOf("Home" to home, "Videos" to File(home, "Videos"), "Downloads" to File(home, "Downloads"), "Desktop" to File(home, "Desktop"))
+            .filter { it.second.isDirectory }.map { ServerFolder(it.first, it.second.path) }
+        mine + drives().map { ServerFolder(it.name, it.path, drive = true) }
+    }
+
+    override suspend fun list(path: String): List<ServerFolder> = withContext(Dispatchers.IO) { children(File(path)).map { ServerFolder(it.name, it.path) } }
+
+    override suspend fun parent(path: String): String? = File(path).parentFile?.path
+
+    override suspend fun look(path: String): FolderLook = withContext(Dispatchers.IO) { look(File(path)) }
+
+    /** Drives plugged in or mounted: USB disks, a second disk under /mnt… */
+    fun drives(): List<File> = mountRoots.flatMap { root ->
+        root.listFiles()?.filter { it.isDirectory && it.canRead() && !it.isHidden && it.path != "/media/$user" }.orEmpty()
+    }.distinctBy { it.canonicalPath }.sortedBy { it.name.lowercase() }
+
+    /**
+     * Folders that probably hold films or shows, most specific first: ~/Videos and what's in it, the usual
+     * names in the home folder, and media-looking folders on each drive (two levels down). Only folders
+     * with videos in them; a folder is left out when the more precise folders inside it are suggested.
+     */
+    suspend fun suggested(budgetMs: Long = 4000): List<Pair<File, FolderLook>> = withContext(Dispatchers.IO) {
+        val until = System.currentTimeMillis() + budgetMs
+        val candidates = mutableListOf<File>()
+        val videos = File(home, "Videos")
+        candidates += children(videos)
+        candidates += videos
+        candidates += listOf("Movies", "Films", "TV Shows", "TV", "Shows", "Series", "Anime").map { File(home, it) }.filter { it.isDirectory }
+        for (d in drives()) {
+            val first = children(d)
+            candidates += first.filter { mediaName(it.name) }
+            candidates += first.flatMap { children(it) }.filter { mediaName(it.name) }
+        }
+        val looked = candidates.distinctBy { it.path }.mapNotNull { f ->
+            if (System.currentTimeMillis() > until) return@mapNotNull null
+            look(f, budgetMs = 400).takeIf { it.videos > 0 }?.let { f to it }
+        }
+        looked.filterNot { (f, _) -> looked.any { (o, _) -> o != f && o.path.startsWith(f.path + "/") } }.take(8)
+    }
+
+    /** The folders inside [dir] you'd want to see: not hidden, readable, by name. */
+    fun children(dir: File): List<File> =
+        dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.canRead() }?.sortedBy { it.name.lowercase() }.orEmpty()
+
+    companion object {
+        private val videoTypes = setOf("mkv", "mp4", "m4v", "avi", "mov", "wmv", "webm", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "iso", "ogv", "flv", "divx", "3gp")
+        private val episode = Regex("(?i)(\\bS\\d{1,2}\\s?E\\d{1,3}\\b|\\b\\d{1,2}x\\d{2}\\b|\\bEpisode\\s?\\d+)")
+        private val season = Regex("(?i)^(season|series|staffel|saison|temporada|stagione|seizoen|sezon)\\s*\\d+$|^S\\d{1,2}$")
+        // "TV Shows", "tv-shows" and "tvshows" (one word) too
+        private val showsName = Regex("(?i)tv[-_. ]?shows?|\\b(tv|shows?|series|serie[sn]?|anime|cartoons?)\\b")
+        private val media = Regex("(?i)(movie|film|show|series|serie|tv|anime|kino|media|video|cartoon|docu)")
+
+        fun isVideo(f: File) = isVideoName(f.name)
+        fun isVideoName(name: String) = name.substringAfterLast('.', "").lowercase() in videoTypes
+        /** An episode's file (S01E01, 1x01, Episode 1) or a season's folder (Season 1, S01). */
+        fun episodeName(name: String) = episode.containsMatchIn(name)
+        fun seasonName(name: String) = season.matches(name.trim())
+        fun mediaName(name: String) = media.containsMatchIn(name)
+
+        /** Films or shows, by the folder's name when it says, else by whether its videos look like episodes. */
+        fun kindOf(name: String, look: FolderLook?): String = when {
+            showsName.containsMatchIn(name) -> "tvshows"
+            look?.shows == true -> "tvshows"
+            else -> "movies"
+        }
+
+        /** A drive's own folder (/run/media/mia/BACKUP, /mnt/data): its name is the disk's, not the films'. */
+        fun isDriveRoot(f: File): Boolean {
+            val up = f.parentFile?.path ?: return true
+            return up == "/" || up == "/mnt" || up == "/media" || f.parentFile?.parentFile?.path in setOf("/run/media", "/media")
+        }
+
+        /** What to call a library: the folder's own name, unless that says nothing (a drive, "Videos", home). */
+        fun libraryName(folder: File, kind: String, home: File? = null): String {
+            val n = folder.name
+            val vague = n.isEmpty() || folder == home || n.equals("Videos", true) || n.equals("Media", true) || n.equals("Downloads", true) ||
+                !mediaName(n) && isDriveRoot(folder)
+            return if (vague) if (kind == "tvshows") "TV Shows" else "Movies" else n
+        }
+
+        /** Counts the videos in [dir] and below for at most [budgetMs], and whether most look like episodes. */
+        fun look(dir: File, budgetMs: Long = 800, maxDepth: Int = 6): FolderLook {
+            val until = System.currentTimeMillis() + budgetMs
+            var videos = 0; var episodes = 0; var complete = true
+            val queue = ArrayDeque(listOf(dir to 0))
+            while (queue.isNotEmpty()) {
+                if (System.currentTimeMillis() > until) { complete = false; break }
+                val (d, depth) = queue.removeFirst()
+                val inSeason = season.containsMatchIn(d.name)
+                for (f in d.listFiles().orEmpty()) {
+                    if (f.name.startsWith(".")) continue
+                    if (f.isDirectory) { if (depth < maxDepth) queue.addLast(f to depth + 1) }
+                    else if (isVideo(f)) { videos++; if (inSeason || episode.containsMatchIn(f.name)) episodes++ }
+                }
+            }
+            return FolderLook(videos, videos > 0 && episodes * 2 >= videos, complete)
+        }
+    }
+}

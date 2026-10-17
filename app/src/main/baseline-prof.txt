@@ -1,0 +1,5 @@
+# Sykino's own code, compiled ahead of time once the app is installed, so the first start, the first
+# moves along a row and the first screens opened are smooth on a TV's slower chip instead of running
+# through the interpreter first. (Compose and the other libraries bring their own profiles.)
+HSPLapp/sykino/**->**(**)**
+Lapp/sykino/**;

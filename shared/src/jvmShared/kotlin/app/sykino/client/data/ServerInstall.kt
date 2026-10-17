@@ -1,0 +1,289 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+/** How Jellyfin runs on this PC when Sykino puts it there. */
+enum class InstallWay {
+    /** The Jellyfin Flatpak, just for this person, started with the computer: any Linux, no Docker. */
+    Flatpak,
+    /** Docker put on first, then Jellyfin in it. */
+    NewDocker,
+    /** A Jellyfin container added to the Docker that's already here. */
+    OwnDocker,
+}
+
+/**
+ * This PC, looked over before asking: the ways it can take ([InstallWay.Flatpak] first), the ones that
+ * need the computer's password once, and whether something that isn't Jellyfin holds Jellyfin's port.
+ * [firewall]: the commands, as typed in a terminal, that let Jellyfin in from the home network when a
+ * firewall would keep it out (the password again, unless the person runs them); [homeNetworks]: from where.
+ */
+data class PcCheck(
+    val ways: List<InstallWay>,
+    val password: Set<InstallWay> = emptySet(),
+    val portTaken: Boolean = false,
+    val firewall: List<String> = emptyList(),
+    val homeNetworks: List<String> = emptyList(),
+)
+
+/** A setup's parts, in order, as its checklist shows them. */
+enum class SetupStep { Prepare, Download, Start, Owner, Films }
+
+/** Where a setup is: its step, how far into it (null when it can't tell), and the raw lines behind Show details. */
+interface SetupProgress {
+    fun step(s: SetupStep)
+    fun fraction(f: Float?)
+    fun log(line: String)
+}
+
+/**
+ * Puts Jellyfin on this computer (the PC app only), able to read the film folders, and keeps it
+ * running. Its first-time setup (owner, libraries) is [ServerSetup]'s, afterwards.
+ */
+interface ServerInstaller {
+    /** Looks this PC over; a second or so, so off the main thread and once. */
+    suspend fun check(): PcCheck
+    /** What to call the person setting it up (their first name, from their account), or null. */
+    fun ownerName(): String? = null
+    /**
+     * Installs Jellyfin the [way] chosen, [folders] readable by it, and starts it; with [openFirewall] it
+     * also runs [PcCheck.firewall]. Null once it answers at [address], else the problem in words.
+     */
+    suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress): String?
+    /**
+     * Lets the Jellyfin Sykino put here read more [folders] (a library added later), restarting it when
+     * it has to; nothing for a Jellyfin it didn't put here. Null once it answers again, else the problem in words.
+     */
+    suspend fun share(folders: List<String>): String? = null
+    /** Where Jellyfin answers on this PC. */
+    val address: String get() = "http://127.0.0.1:8096"
+}
+
+/**
+ * The commands behind each way, kept apart from running them so they can be checked. Everything runs
+ * as plain programs or POSIX sh, never the person's own shell or terminal, so fish, zsh or anything
+ * else makes no difference.
+ */
+object JellyfinInstall {
+    const val FLATPAK_ID = "org.jellyfin.JellyfinServer"
+    const val FLATPAK_UNIT = "jellyfin-flatpak.service"
+    const val FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+    /** linuxserver.io's image: Jellyfin runs as the person (PUID/PGID), so their own films need no extra rights. */
+    const val IMAGE = "linuxserver/jellyfin:latest"
+    /** On the containers Sykino makes, so it only ever replaces its own. */
+    const val LABEL = "app.sykino.server"
+    /** Jellyfin's discovery port: phones and TVs at home find the server through it. */
+    const val DISCOVERY = 7359
+
+    /** A shell word: the text in single quotes, its own single quotes kept. */
+    fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
+
+    /** The system's package manager, only for putting Flatpak or Docker on when they're missing. */
+    enum class Packages(val command: String, val flatpak: String, val docker: String) {
+        Pacman("pacman", "flatpak", "docker"),
+        Apt("apt-get", "flatpak", "docker.io"),
+        Dnf("dnf", "flatpak", "moby-engine"),
+        Zypper("zypper", "flatpak", "docker");
+
+        fun installLines(names: List<String>): List<String> {
+            val n = names.joinToString(" ") { quote(it) }
+            return when (this) {
+                Pacman -> listOf("pacman -S --needed --noconfirm $n")
+                Apt -> listOf("apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get install -y $n")
+                Dnf -> listOf("dnf install -y $n")
+                Zypper -> listOf("zypper --non-interactive install $n")
+            }
+        }
+    }
+
+    enum class Firewall { Ufw, Firewalld }
+
+    /** Tailscale's addresses: the person's own devices, away from home. */
+    const val TAILSCALE = "100.64.0.0/10"
+
+    /** The firewall's own entry for Jellyfin (a ufw app profile, a firewalld service): its two ports, under its name. */
+    const val UFW_APP = "Jellyfin-Sykino"
+    const val FIREWALLD_SERVICE = "sykino-jellyfin"
+
+    /**
+     * Lets Jellyfin, and only Jellyfin, in from the home [networks] (and the person's Tailscale devices
+     * when [tailscale]): an entry for Jellyfin is made in the firewall holding just its two ports
+     * (watching, being found), and only that entry is allowed, only from there. A firewall goes by ports,
+     * not programs, so it's Jellyfin's because Jellyfin is what keeps those ports. [sudo] for the person
+     * to type them; without, as root. The same words whichever shell runs them (single quotes, no escapes).
+     */
+    fun firewallCommands(fw: Firewall, port: Int, networks: List<String>, tailscale: Boolean, sudo: Boolean = false): List<String> {
+        val s = if (sudo) "sudo " else ""
+        val from = networks + if (tailscale) listOf(TAILSCALE) else emptyList()
+        return when (fw) {
+            Firewall.Ufw -> listOf(
+                "printf '[$UFW_APP]\\ntitle=Jellyfin\\ndescription=Jellyfin, set up by Sykino\\nports=$port/tcp|$DISCOVERY/udp\\n' | ${s}tee /etc/ufw/applications.d/sykino >/dev/null",
+            ) + from.map { "${s}ufw allow from $it to any app $UFW_APP comment Jellyfin" }
+            Firewall.Firewalld -> listOf(
+                "printf '<?xml version=\"1.0\" encoding=\"utf-8\"?>\\n<service><short>Jellyfin</short><description>Jellyfin, set up by Sykino</description>" +
+                    "<port protocol=\"tcp\" port=\"$port\"/><port protocol=\"udp\" port=\"$DISCOVERY\"/></service>\\n' | ${s}tee /etc/firewalld/services/$FIREWALLD_SERVICE.xml >/dev/null",
+                // known to firewalld before a rule can name it
+                "${s}firewall-cmd --reload",
+            ) + from.map { "${s}firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"$it\" service name=\"$FIREWALLD_SERVICE\" accept'" } +
+                "${s}firewall-cmd --reload"
+        }
+    }
+
+    /** Everything that needs root, done behind one password. */
+    data class RootJob(
+        val packages: Packages? = null,
+        val install: List<String> = emptyList(),
+        val startDocker: Boolean = false,
+        /** [firewallCommands], when they're to be run. */
+        val firewall: List<String> = emptyList(),
+        /** Starts this person's services at boot, before anyone signs in (the Flatpak's). */
+        val linger: String? = null,
+    ) {
+        val empty get() = install.isEmpty() && !startDocker && firewall.isEmpty() && linger == null
+    }
+
+    /** Lines a running script prints to say which step it's on ("@@ Download"). */
+    const val MARK = "@@ "
+
+    /** The root part as a POSIX sh script, then [then] (more sh, e.g. the Docker part when only root can use Docker). */
+    fun rootScript(job: RootJob, then: String = ""): String = buildString {
+        appendLine("set -e")
+        // pkexec starts with a bare environment
+        appendLine("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        appendLine("export PATH")
+        appendLine("echo '${MARK}Prepare'")
+        if (job.install.isNotEmpty()) job.packages?.installLines(job.install)?.forEach(::appendLine)
+        if (job.startDocker) {
+            appendLine("systemctl enable --now docker.service")
+            appendLine("i=0")
+            appendLine("until docker info >/dev/null 2>&1; do i=\$((i+1)); [ \"\$i\" -lt 30 ] || break; sleep 1; done")
+        }
+        job.firewall.forEach(::appendLine)
+        job.linger?.let { appendLine("loginctl enable-linger ${quote(it)} || true") }
+        append(then)
+    }
+
+    // --- Flatpak --------------------------------------------------------------------------------
+
+    /** Flathub for this person only, then Jellyfin from it (or brought up to date): no password. */
+    fun flatpakGet(flatpak: String = "flatpak"): List<List<String>> = listOf(
+        listOf(flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB),
+        // not --noninteractive: without it flatpak says how far it is ("Installing 1/2… 45%")
+        listOf(flatpak, "install", "--user", "-y", "--or-update", "flathub", FLATPAK_ID),
+    )
+
+    /** Lets the Flatpak read each film folder (and nothing else of the home folder). */
+    fun flatpakFolders(folders: List<String>, flatpak: String = "flatpak"): List<List<String>> =
+        folders.distinct().map { listOf(flatpak, "override", "--user", "--filesystem=${grant(it)}:ro", FLATPAK_ID) }
+
+    /** Flatpak reads the part after a path's last ':' as how to share it, so a ':' in a name is escaped. */
+    internal fun grant(path: String) = path.replace("\\", "\\\\").replace(":", "\\:")
+
+    /**
+     * The user service that keeps it running and brings it back after a restart: the package's own
+     * template, run as this person. --service, because without it Jellyfin opens its web page in a browser.
+     */
+    fun flatpakUnit(flatpak: String = "/usr/bin/flatpak", env: Map<String, String> = emptyMap()) = buildString {
+        appendLine("[Unit]")
+        appendLine("Description=Jellyfin (Flatpak), set up by Sykino")
+        appendLine()
+        appendLine("[Service]")
+        for ((k, v) in env) appendLine("Environment=\"" + "$k=$v".replace("\\", "\\\\").replace("\"", "\\\"").replace("%", "%%") + "\"")
+        appendLine("ExecStart=$flatpak run --user --command=jellyfin $FLATPAK_ID --service")
+        appendLine("ExecStop=$flatpak kill $FLATPAK_ID")
+        appendLine("Restart=on-failure")
+        appendLine("SuccessExitStatus=0 143")
+        appendLine()
+        appendLine("[Install]")
+        appendLine("WantedBy=default.target")
+    }
+
+    /** Without systemd: started at sign-in instead (~/.config/autostart). */
+    fun flatpakAutostart(flatpak: String = "flatpak") = """
+        [Desktop Entry]
+        Type=Application
+        Name=Jellyfin
+        Comment=Keeps your films for Sykino
+        Exec=$flatpak run --user --command=jellyfin $FLATPAK_ID --service
+        NoDisplay=true
+        X-GNOME-Autostart-enabled=true
+    """.trimIndent() + "\n"
+
+    /** How far an install is from one of flatpak's lines ("Installing 2/3… 45%"), or null when the line doesn't say. */
+    fun flatpakProgress(line: String): Float? {
+        val pct = Regex("(\\d{1,3})%").findAll(line).lastOrNull()?.groupValues?.get(1)?.toFloat() ?: return null
+        val part = Regex("(\\d+)/(\\d+)").find(line)?.groupValues
+        val i = part?.get(1)?.toIntOrNull() ?: 1
+        val n = part?.get(2)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        return (((i - 1).coerceIn(0, n) + pct.coerceIn(0f, 100f) / 100f) / n).coerceIn(0f, 1f)
+    }
+
+    // --- Docker ---------------------------------------------------------------------------------
+
+    /** A Jellyfin container: [config] for its settings, the [folders] read-only at the same paths as on the PC. */
+    data class DockerJob(
+        val folders: List<String>,
+        val config: String,
+        val uid: Int,
+        val gid: Int,
+        val timeZone: String,
+        val port: Int = 8096,
+        /** Rootless Docker can't share the PC's network, so the ports are mapped instead. */
+        val rootless: Boolean = false,
+        /** The graphics chip, for converting films quickly when a device needs it. */
+        val gpu: Boolean = false,
+        /** Names to try, in order; one that's taken by a container Sykino didn't make is skipped. */
+        val names: List<String> = listOf("jellyfin", "jellyfin-sykino"),
+    )
+
+    /** One --mount value; Docker reads it as CSV, so a field with a comma or quote is quoted. */
+    fun mount(source: String, target: String, readOnly: Boolean): String {
+        fun field(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+        return (listOf("type=bind", field("source=$source"), field("target=$target")) + if (readOnly) listOf("readonly") else emptyList()).joinToString(",")
+    }
+
+    /** The `docker run` words (already quoted for sh); the name comes from the script's `$name`. */
+    fun dockerRun(job: DockerJob): List<String> = buildList {
+        addAll(listOf("docker", "run", "-d", "--name", "\"\$name\"", "--label", "$LABEL=yes", "--restart", "unless-stopped"))
+        addAll(listOf("-e", "PUID=${job.uid}", "-e", "PGID=${job.gid}", "-e", quote("TZ=${job.timeZone}")))
+        if (job.rootless) addAll(listOf("-p", "${job.port}:8096", "-p", "$DISCOVERY:$DISCOVERY/udp"))
+        else addAll(listOf("--network", "host"))
+        if (job.gpu) addAll(listOf("--device", "/dev/dri:/dev/dri"))
+        addAll(listOf("--mount", quote(mount(job.config, "/config", false))))
+        for (f in job.folders.distinct()) addAll(listOf("--mount", quote(mount(f, f, true))))
+        add(IMAGE)
+    }
+
+    /**
+     * Downloads the image and starts the container, as POSIX sh. It's named jellyfin, or
+     * jellyfin-sykino when something else has that name; only containers Sykino made are replaced.
+     */
+    fun dockerScript(job: DockerJob): String = buildString {
+        appendLine("set -e")
+        appendLine("echo '${MARK}Download'")
+        appendLine("docker pull $IMAGE")
+        appendLine("echo '${MARK}Start'")
+        appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$LABEL\"}}' \"\$1\")\" = yes ]; }")
+        appendLine("name=")
+        appendLine("for n in ${job.names.joinToString(" ") { quote(it) }}; do")
+        appendLine("  if ! docker inspect \"\$n\" >/dev/null 2>&1; then name=\$n; break; fi")
+        appendLine("  if ours \"\$n\"; then docker rm -f \"\$n\" >/dev/null; name=\$n; break; fi")
+        appendLine("done")
+        appendLine("[ -n \"\$name\" ] || { echo ${quote("Other containers already have the names " + job.names.joinToString(" and ") + ".")}; exit 3; }")
+        appendLine(dockerRun(job).joinToString(" "))
+    }
+
+    /** How far `docker pull` is, from its lines ("a1b2c3d4e5f6: Pull complete"): layers done of layers seen. */
+    class PullProgress {
+        private val layers = mutableSetOf<String>()
+        private val done = mutableSetOf<String>()
+        fun line(l: String): Float? {
+            val m = Regex("^([0-9a-f]{12}): (.+)$").find(l.trim()) ?: return null
+            val (id, what) = m.destructured
+            layers += id
+            if (what.startsWith("Pull complete") || what.startsWith("Already exists")) done += id
+            return done.size.toFloat() / layers.size
+        }
+    }
+}

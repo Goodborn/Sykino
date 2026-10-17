@@ -1,0 +1,245 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import app.sykino.client.Platform
+import app.sykino.client.Prefs
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Settings
+import app.sykino.client.data.Updater
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
+import java.util.Properties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONArray
+
+class DesktopPlatform(override val versionName: String, override val versionCode: Long) : Platform {
+    override val deviceName: String =
+        runCatching { File("/etc/hostname").readText().trim() }.getOrNull()?.ifEmpty { null } ?: "Linux PC"
+    override val isTv = false
+    override val hasOwnVolume = true
+    override val updateChannel = "linux"
+    override val serverInstaller: app.sykino.client.data.ServerInstaller = LinuxServerInstaller()
+    override var onForeground: (() -> Unit)? = null
+
+    /** ~/.config/sykino: only this user can read it (the sign-in token lives there). */
+    private val dir = File(System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.config"), "sykino")
+        .apply { mkdirs(); runCatching { Files.setPosixFilePermissions(toPath(), PosixFilePermissions.fromString("rwx------")) } }
+
+    override fun prefs(name: String): Prefs = FilePrefs(File(dir, "$name.properties"))
+
+    override fun openUrl(url: String) {
+        runCatching { ProcessBuilder("xdg-open", url).start() }
+    }
+
+    override fun multicastLock(): AutoCloseable? = null
+
+    override fun canInstallUpdates() = true
+    override fun requestInstallPermission() {}
+
+    /** The package's root helper (and its polkit rule) installs signed updates without a password. */
+    private val helper = File("/usr/lib/sykino/update")
+    private val silentUpdates get() = helper.canExecute()
+
+    /**
+     * Downloads the package (and its signature), checks it, and installs it with the password-free
+     * helper (or pacman via pkexec, which asks for the password, on older installs without it). The
+     * running app carries on; the new version starts when they restart it.
+     */
+    override suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+        val cache = File(System.getenv("XDG_CACHE_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.cache"), "sykino").apply { mkdirs() }
+        val file = File(cache, update.apkUrl.substringAfterLast('/'))
+        val sig = File(cache, file.name + ".sig")
+        try {
+            val sum = api.http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
+                if (!res.isSuccessful) return@withContext "The update couldn't be downloaded. Try again in a moment."
+                val total = res.body.contentLength().coerceAtLeast(1)
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.outputStream().use { out ->
+                    res.body.byteStream().use { input ->
+                        val buf = ByteArray(64 * 1024); var done = 0L
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); digest.update(buf, 0, n); done += n
+                            onProgress((done.toFloat() / total).coerceAtMost(0.99f))
+                        }
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            // no checksum, no install: this runs as root
+            if (update.sha256 == null || !sum.equals(update.sha256, ignoreCase = true)) {
+                file.delete()
+                return@withContext "The download didn't check out. Try again."
+            }
+            // signed with Sykino's release key, checked here before anything runs as root: the update service
+            // is plain http on the home network, so whatever answers there could hand over any package. Without
+            // a good signature nothing is installed (never the password-asking pacman instead)
+            val signature = update.sigUrl?.let { url ->
+                runCatching { api.http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } }.getOrNull()
+            }
+            if (signature == null || !signedBySykino(file.name, sum, signature)) {
+                file.delete()
+                return@withContext "The download didn't check out. Try again."
+            }
+            sig.writeBytes(signature)
+            onProgress(1f)
+            val cmd = if (silentUpdates) listOf("pkexec", helper.path, file.absolutePath, sig.absolutePath)
+                else listOf("pkexec", "pacman", "-U", "--noconfirm", file.absolutePath)
+            // the PC can be busy installing its own updates (pacman takes one at a time): wait for it to
+            // finish and go then, instead of failing; up to half an hour
+            var code: Int
+            var log: String
+            var tries = 0
+            while (true) {
+                waitForPacman()
+                val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                log = p.inputStream.bufferedReader().readText()
+                code = p.waitFor()
+                if (code == 0 || !pacmanBusy(log) || ++tries >= 60) break
+                kotlinx.coroutines.delay(30_000)
+            }
+            file.delete(); sig.delete()
+            when {
+                code == 0 -> null
+                code == 126 || code == 127 -> "The update needs your password to install."
+                pacmanBusy(log) -> "Your PC is busy installing other updates. Tap Install again once they're done."
+                else -> {
+                    System.err.println("update failed ($code): $log")
+                    "The update couldn't be installed. It'll try again later."
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // no addresses or ports in front of people: the download failed, it'll be offered again
+            "The update couldn't be downloaded. Try again in a moment."
+        }
+    }
+
+    /**
+     * Whether [signature] is the release key's over "<file name> <sha256>" (what tools/publish.sh signs and
+     * the root helper checks again). The public half of packaging/linux/update-key.pub.
+     */
+    private fun signedBySykino(name: String, sha256: String, signature: ByteArray): Boolean = runCatching {
+        val key = java.security.KeyFactory.getInstance("Ed25519").generatePublic(
+            java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(UPDATE_KEY)))
+        java.security.Signature.getInstance("Ed25519").run {
+            initVerify(key)
+            update("$name $sha256\n".toByteArray())
+            verify(signature)
+        }
+    }.getOrDefault(false)
+
+    /** Pacman's lock: there while the PC installs or updates something. */
+    private val pacmanLock = File("/var/lib/pacman/db.lck")
+
+    /** Pacman refused because it's busy with something else. */
+    private fun pacmanBusy(log: String) = "unable to lock database" in log || "could not lock database" in log
+
+    /** Waits (up to half an hour) while the PC's own package manager is busy. */
+    private suspend fun waitForPacman() {
+        repeat(360) { if (!pacmanLock.exists()) return; kotlinx.coroutines.delay(5_000) }
+    }
+
+    /**
+     * Starts the new version after this one quits. It needs its own systemd scope: the desktop's
+     * unit for this app ends when we quit, taking anything we started with it.
+     */
+    override fun restart() {
+        relaunch()
+        kotlin.system.exitProcess(0)
+    }
+
+    private fun relaunch() {
+        val start = "sleep 1; exec sykino"
+        val systemd = runCatching {
+            ProcessBuilder("systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit=sykino-${System.currentTimeMillis()}", "sh", "-c", start)
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        }.getOrNull()
+        Thread.sleep(400)
+        if (systemd == null || (!systemd.isAlive && systemd.exitValue() != 0))
+            runCatching { ProcessBuilder("setsid", "-f", "sh", "-c", start).start() }
+    }
+
+    // Esc goes back, like the phone's back gesture: the newest enabled handler wins
+    private class Back(var enabled: Boolean, var onBack: () -> Unit)
+    private val backs = mutableListOf<Back>()
+
+    fun back(): Boolean {
+        val b = backs.lastOrNull { it.enabled } ?: return false
+        b.onBack(); return true
+    }
+
+    @Composable
+    override fun BackHandler(enabled: Boolean, onBack: () -> Unit) {
+        val latest = rememberUpdatedState(onBack)
+        val entry = androidx.compose.runtime.remember { Back(enabled) { latest.value() } }
+        entry.enabled = enabled
+        DisposableEffect(entry) {
+            backs += entry
+            onDispose { backs -= entry }
+        }
+    }
+
+    private val player = prefs("player")
+
+    /** Player volume, kept between films (0–100, or up to 150 with the boost setting). */
+    var volume: Int
+        get() = player.getInt("volume", 100)
+        set(v) = player.putInt("volume", v)
+
+    /** The main window (the player puts mpv's video and its controls layer on it). */
+    var window: java.awt.Window? = null
+
+    /** Closes a playing film at once (its windows sit above the main one), e.g. when quitting. */
+    var closePlayer: (() -> Unit)? = null
+
+    /** The player's keyboard shortcuts while a film is open (handled at window level). */
+    var playerKeys: ((androidx.compose.ui.input.key.Key) -> Boolean)? = null
+    /** A key let go while a film is open (the player's lock is opened by holding one). */
+    var playerKeyUp: ((androidx.compose.ui.input.key.Key) -> Unit)? = null
+
+    /** Full screen while a film plays (and F11 anywhere). */
+    val fullscreen = mutableStateOf(false)
+
+    @Composable
+    override fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit) =
+        MpvPlayerScreen(api, settings, item, fromStart, sourceId, this, onClose)
+}
+
+/** Sykino's release key for PC updates (Ed25519, X.509 DER in base64), the same as packaging/linux/update-key.pub. */
+private const val UPDATE_KEY = "MCowBQYDK2VwAyEAgE8ywvNbnKMCS3FXoWVSFLQ0kC1Mkv53RAohKljQB8U="
+
+/** A small properties file; written whole on every change (atomically). */
+private class FilePrefs(private val file: File) : Prefs {
+    private val p = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }
+
+    @Synchronized private fun save() {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.outputStream().use { p.store(it, null) }
+        runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------")) }
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    override fun getString(key: String, def: String?): String? = p.getProperty(key) ?: def
+    override fun putString(key: String, value: String?) { if (value == null) p.remove(key) else p.setProperty(key, value); save() }
+    override fun getBoolean(key: String, def: Boolean) = p.getProperty(key)?.toBooleanStrictOrNull() ?: def
+    override fun putBoolean(key: String, value: Boolean) { p.setProperty(key, value.toString()); save() }
+    override fun getInt(key: String, def: Int) = p.getProperty(key)?.toIntOrNull() ?: def
+    override fun putInt(key: String, value: Int) { p.setProperty(key, value.toString()); save() }
+    override fun getStringSet(key: String): Set<String> =
+        p.getProperty(key)?.let { runCatching { JSONArray(it).let { a -> (0 until a.length()).map(a::getString).toSet() } }.getOrNull() } ?: emptySet()
+    override fun putStringSet(key: String, value: Set<String>) { p.setProperty(key, JSONArray(value.toList()).toString()); save() }
+}

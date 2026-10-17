@@ -1,0 +1,32 @@
+#!/bin/sh
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Installs a Sykino update for the PC app, run as root by pkexec without a password
+# (app.sykino.update.policy). It only installs a package named "sykino" that is signed
+# with Sykino's release key and newer than the installed one; anything else is refused.
+#   sykino-update <package file> <signature file>
+set -eu
+PATH=/usr/bin
+[ $# -eq 2 ] || { echo "usage: sykino-update <package> <signature>" >&2; exit 2; }
+name=$(basename -- "$1")
+case "$name" in sykino-*-x86_64.pkg.tar.zst) ;; *) echo "not a Sykino package" >&2; exit 3 ;; esac
+
+# work on root-only copies, so the files can't be swapped after they're checked
+work=$(mktemp -d /var/cache/sykino-update.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+cp -- "$1" "$work/$name"
+cp -- "$2" "$work/sig"
+
+# signed by the release key: the signature covers the file name and its SHA-256
+printf '%s %s\n' "$name" "$(sha256sum "$work/$name" | cut -d' ' -f1)" > "$work/manifest"
+openssl pkeyutl -verify -pubin -inkey /usr/lib/sykino/update-key.pub -rawin \
+    -in "$work/manifest" -sigfile "$work/sig" >/dev/null 2>&1 || { echo "signature check failed" >&2; exit 4; }
+
+info=$(bsdtar -xOf "$work/$name" .PKGINFO)
+[ "$(printf '%s\n' "$info" | sed -n 's/^pkgname = //p')" = sykino ] || { echo "not the sykino package" >&2; exit 5; }
+new=$(printf '%s\n' "$info" | sed -n 's/^pkgver = //p')
+old=$(pacman -Q sykino 2>/dev/null | cut -d' ' -f2 || true)
+if [ -n "$old" ] && [ "$(vercmp "$new" "$old")" -le 0 ]; then echo "not newer than $old" >&2; exit 6; fi
+
+pacman -U --noconfirm "$work/$name"

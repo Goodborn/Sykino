@@ -1,0 +1,787 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.hoverable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.LocalPlatformContext
+import app.sykino.client.LocalPlatform
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Person
+import app.sykino.client.data.formatRuntime
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+
+/** What a film or show's page last showed, so opening it again draws it whole at once. */
+private class Shown(val item: Item, val nextUp: Item?, val seasons: List<Item>, val season: Item?, val episodes: List<Item>?)
+private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shown>?) = size > 40
+}
+
+/** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
+@Composable
+fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
+                 onWatchTogether: ((Item, Boolean) -> Unit)? = null) {
+    var roomFor by remember { mutableStateOf<Item?>(null) }
+    val scope = rememberCoroutineScope()
+    val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
+    val before = remember(key) { synchronized(shown) { shown[key] } }
+    var item by remember(start.id) { mutableStateOf(before?.item ?: start) }
+    // test runs: JB_TEST_TOGETHER=1 opens "Watch … together?" on a film (for screenshots)
+    if (System.getenv("JB_TEST_TOGETHER") != null) LaunchedEffect(start.id) {
+        kotlinx.coroutines.delay(2500)
+        if (onWatchTogether != null && item.type == "Movie") roomFor = item
+    }
+    var seasons by remember(start.id) { mutableStateOf(before?.seasons ?: emptyList()) }
+    var season by remember(start.id) { mutableStateOf(before?.season) }
+    var episodes by remember(start.id) { mutableStateOf(before?.episodes) }
+    var episodesOf by remember(start.id) { mutableStateOf(before?.episodes?.let { before.season?.id }) }
+    var nextUp by remember(start.id) { mutableStateOf(before?.nextUp) }
+    // the lower part (title, buttons, cast, seasons and episodes) shows once the details are in, all at
+    // once, so nothing pops in later and pushes the page up; never waits more than a moment
+    var ready by remember(start.id) { mutableStateOf(before != null) }
+    val shownAlpha by animateFloatAsState(if (ready) 1f else 0f, tween(if (before != null || LocalPerformance.current) 0 else 260), label = "ready")
+    val isSeries = start.type == "Series"
+    val playFocus = rememberStartFocus()
+    var version by remember(start.id) { mutableStateOf<String?>(null) }   // chosen file when a film has several
+    var versionMenu by remember { mutableStateOf(false) }
+    // sound and subtitles picked here (Jellyfin stream index; subtitle -1 = off), null = Jellyfin's own pick
+    var audioPick by remember(start.id, version) { mutableStateOf<Int?>(null) }
+    var subPick by remember(start.id, version) { mutableStateOf<Int?>(null) }
+    var trackMenu by remember { mutableStateOf<String?>(null) }
+    var about by remember { mutableStateOf(false) }
+
+    BackHandler(onBack = onBack)
+
+    LaunchedEffect(start.id) {
+        val giveUp = launch { delay(1200); ready = true }
+        try {
+            val full = runCatching { api.item(start.id) }.getOrNull()
+            if (isSeries) {
+                val next = runCatching { api.playable(start) }.getOrNull()
+                val all = runCatching { api.seasons(start.id) }.getOrDefault(emptyList())
+                // keep the season the person was looking at when the page comes back
+                val pick = all.firstOrNull { it.id == season?.id } ?: all.firstOrNull { it.id == next?.seasonId } ?: all.firstOrNull()
+                val eps = pick?.let { runCatching { api.episodes(start.id, it.id) }.getOrNull() }
+                nextUp = next; seasons = all
+                if (eps != null) { episodes = eps; episodesOf = pick.id }
+                season = pick
+            }
+            full?.let { item = it }
+        } finally {
+            giveUp.cancel(); ready = true
+        }
+        synchronized(shown) { shown[key] = Shown(item, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }) }
+    }
+    LaunchedEffect(season?.id) {
+        val s = season ?: return@LaunchedEffect
+        if (episodesOf == s.id) return@LaunchedEffect
+        episodes = null
+        episodes = runCatching { api.episodes(start.id, s.id) }.getOrNull() ?: emptyList()
+        episodesOf = s.id
+        synchronized(shown) { shown[key] = Shown(item, nextUp, seasons, s, episodes) }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+        val compact = maxWidth < 600.dp
+        val pageWidth = maxWidth
+        // TVs are ~540dp tall: tighter, so the cast (with names) still fits on the first screen
+        val short = maxHeight < 600.dp
+        // content starts where the player's seek bar does, the back button sits where the
+        // player's does; TVs keep a small margin of their own
+        val isTv = LocalIsTv.current
+        val gutter = if (isTv) pageGutter(maxWidth, false) else 16.dp
+        val density = LocalDensity.current
+        val px = with(density) { maxWidth.roundToPx() }.coerceAtMost(1920)
+
+        val tall = maxWidth < maxHeight * 0.8f
+        Box(Modifier.fillMaxWidth().height(maxHeight * 0.8f).paintOnce()) {
+            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
+            // lighter veils than they were, the picture plainly there (a touch darker than Home's): a soft shade at
+            // the top, the bottom fading into the page, and the left kept darker for the title and words
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+                0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
+        }
+
+        val list = rememberLazyListState()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = list,
+            // a film's page fits on one screen: no pulling or bouncing unless there is really more below
+            userScrollEnabled = isSeries || list.canScrollForward || list.canScrollBackward,
+            flingBehavior = rememberGlide(),
+            contentPadding = PaddingValues(bottom = if (isSeries) 50.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 16.dp),
+        ) {
+            item {
+              val cast = castOf(item)
+              val bars = WindowInsets.safeDrawing.asPaddingValues()
+              TopAndBottom(minHeight = maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding(),
+                  modifier = Modifier.safeDrawingPadding()) {
+                // only the back arrow at the top; everything else sits low, the backdrop shows above it. The
+                // room is kept for real (not just drawn lower), so the film's title never slides under it
+                PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
+                Column(Modifier.padding(bottom = 12.dp).graphicsLayer {
+                    alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx()
+                }, verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
+                  Column(
+                    Modifier.padding(horizontal = gutter).widthIn(max = 680.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // the poster behind already shows the title artwork: plain text here then
+                        val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)
+                        var logoOk by remember(logo) { mutableStateOf(false) }
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (!logoOk) Text(item.name, fontSize = if (compact) 28.sp else if (short) 34.sp else 44.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.6).sp, lineHeight = if (compact) 32.sp else 48.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (logo != null) AsyncImage(logo, item.name,
+                                Modifier.heightIn(max = if (short) 64.dp else if (compact) 76.dp else 110.dp).widthIn(max = if (compact) 250.dp else 420.dp),
+                                contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, onSuccess = { logoOk = true })
+                        }
+                    }
+                    MetaLine(item, isSeries)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp)) {
+                        val target = if (isSeries) nextUp else item
+                        val resume = target != null && target.progress > 0.01f
+                        val label = when {
+                            isSeries && target != null && target.isEpisode ->
+                                (if (resume) "Resume " else "Play ") + "S${target.parentIndexNumber ?: 1}:E${target.indexNumber ?: 1}"
+                            resume -> "Resume"
+                            else -> "Play"
+                        }
+                        // the picks travel with the film to the player
+                        fun play(t: Item, fromStart: Boolean) {
+                            if (!isSeries && (audioPick != null || subPick != null)) app.sykino.client.startTracks =
+                                app.sykino.client.StartTracks(t.id, audioPick, subPick)
+                            onPlay(t, fromStart, version)
+                        }
+                        JbButton(label, { target?.let { play(it, false) } }, icon = JbIcons.play, primary = true,
+                            enabled = target != null, modifier = Modifier.startFocus(playFocus))
+                        if (resume) JbButton(if (compact) null else "From start", { target?.let { play(it, true) } },
+                            icon = JbIcons.replay, round = compact, description = "From start")
+                        // a SyncPlay room: everyone who joins watches in step
+                        if (onWatchTogether != null && target != null)
+                            JbButton(if (compact) null else "Watch party", { roomFor = target }, icon = JbIcons.people, round = compact,
+                                description = "Watch party")
+                        // download for offline viewing (phones, when the admin allows it)
+                        if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
+                        JbButton(null, {
+                            val was = item
+                            val now = !item.played
+                            item = item.copy(played = now, positionTicks = 0)
+                            // the server didn't take it (offline): back to how it was, so the page doesn't say otherwise
+                            scope.launch { if (!api.setPlayed(item, now) && item.played == now) item = item.copy(played = was.played, positionTicks = was.positionTicks) }
+                        }, icon = JbIcons.check, round = true, iconSize = 22.dp, tint = if (item.played) Jb.accent else null,
+                            description = if (item.played) "Mark as unwatched" else "Mark as watched")
+                        JbButton(null, {
+                            val now = !item.favorite
+                            item = item.copy(favorite = now)
+                            scope.launch { if (!api.setFavorite(item, now) && item.favorite == now) item = item.copy(favorite = !now) }
+                        }, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
+                            tint = if (item.favorite) Jb.gold else null,
+                            description = if (item.favorite) "Remove from favorites" else "Add to favorites")
+                    }
+                    val source = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
+                    val style = LocalSettings.current?.filmDetails ?: app.sykino.client.data.Settings.FilmDetails.Tags
+                    if (!isSeries && source != null && style != app.sykino.client.data.Settings.FilmDetails.Badges)
+                        PictureSoundCard(source, style, item.sources.size > 1, audioPick, subPick,
+                            onVersion = { versionMenu = true }, onAudio = { trackMenu = "audio" }, onSubs = { trackMenu = "subs" })
+                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (item.sources.size > 1) Chip("Version  ·  ${(source ?: item.sources.first()).label}") { versionMenu = true }
+                        if (!isSeries && source != null) {
+                            if (source.audio.isNotEmpty()) Chip("🔊  " + (audioOf(source, audioPick)?.let(::short) ?: "Sound")) { trackMenu = "audio" }
+                            if (source.subtitles.isNotEmpty()) Chip("💬  " + (subOf(source, subPick)?.let { it.languageName ?: it.format } ?: "Off")) { trackMenu = "subs" }
+                        }
+                    }
+                    if (item.progress > 0.01f && !isSeries) ProgressLine(item.progress, item.runTimeTicks, item.positionTicks)
+                    item.overview?.let {
+                        ExpandableText(it, lines = 2, fontSize = if (short) 14.sp else 15.sp,
+                            lineHeight = if (short) 20.sp else 23.sp)
+                    }
+                    Facts(item, onGenre, onAbout = { about = true })
+                  }
+                  if (cast.isNotEmpty() && !isSeries) CastRow(api, cast, gutter, compact || short, onPerson)
+                  // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
+                  // so the title and buttons stand at the same height on both
+                  if (isSeries && seasons.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(if (short) 10.dp else 16.dp)) {
+                    LazyRow(
+                        flingBehavior = rememberGlide(),
+                        contentPadding = PaddingValues(horizontal = gutter),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.tvRow(),
+                    ) {
+                        itemsIndexed(seasons, key = { _, it -> it.id }) { i, s ->
+                            Box(Modifier.rowEdges(i, seasons.size)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
+                        }
+                    }
+                    val tileW = ((pageWidth - gutter * 2) / (if (compact) 1.6f else 4.3f)).coerceIn(200.dp, 380.dp)
+                    val eps = episodes
+                    // another season loading keeps the row's height, so the page doesn't jump
+                    var rowHeight by remember { mutableStateOf(0) }
+                    val density2 = LocalDensity.current
+                    if (eps == null) Box(Modifier.fillMaxWidth().height(maxOf(tileW * 0.66f, with(density2) { rowHeight.toDp() })),
+                        contentAlignment = Alignment.Center) { Spinner() }
+                    else {
+                        val epState = rememberLazyListState()
+                        LazyRow(
+                            state = epState,
+                            modifier = Modifier.mouseDrag(epState).tvRow().onSizeChanged { rowHeight = maxOf(rowHeight, it.height) },
+                            flingBehavior = rememberGlide(),
+                            contentPadding = PaddingValues(horizontal = gutter),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
+                        }
+                    }
+                  }
+                }
+              }
+            }
+
+            val cast = castOf(item)
+
+            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { CastRow(api, cast, gutter, compact, onPerson) } }
+        }
+        // quality badges on the film's picture (the "Badges" look)
+        val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
+        if (!isSeries && badgeSource != null && LocalSettings.current?.filmDetails == app.sykino.client.data.Settings.FilmDetails.Badges)
+            QualityBadges(badgeSource, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 18.dp, end = 22.dp))
+        val trackSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
+        Leaving(trackSource.takeIf { trackMenu == "audio" }) { trackSource ->
+            val list = trackSource.audio
+            ChoiceSheet("Sound", list.map { long(it) }, list.indexOf(audioOf(trackSource, audioPick)),
+                onPick = { audioPick = list[it].index; trackMenu = null }, onDismiss = { trackMenu = null })
+        }
+        Leaving(trackSource.takeIf { trackMenu == "subs" }) { trackSource ->
+            val list = trackSource.subtitles
+            val now = subOf(trackSource, subPick)
+            ChoiceSheet("Subtitles", listOf("Off") + list.map { long(it) }, if (now == null) 0 else list.indexOf(now) + 1,
+                onPick = { subPick = if (it == 0) -1 else list[it - 1].index; trackMenu = null }, onDismiss = { trackMenu = null })
+        }
+        Leaving(about) { AboutSheet(item, compact, onGenre = { about = false; onGenre(it) }, onDismiss = { about = false }) }
+        Leaving(versionMenu) {
+            val list = item.sources
+            ChoiceSheet("Version", list.map { it.label }, list.indexOfFirst { it.id == (version ?: list.first().id) },
+                onPick = { version = list[it].id; versionMenu = false }, onDismiss = { versionMenu = false })
+        }
+        Leaving(roomFor) { film ->
+            val settings = LocalSettings.current
+            var share by remember { mutableStateOf(settings?.roomShare ?: true) }
+            ConfirmDialog(
+                "Start a watch party for ${film.title}?", "Start party",
+                onConfirm = { settings?.roomShare = share; roomFor = null; onWatchTogether?.invoke(film, share) },
+                onDismiss = { roomFor = null },
+                detail = "Anyone on this server can join your watch party and watch in step with you.",
+                image = api.backdrop(film, 800),
+                extra = { ToggleRow("Show others what's playing", share) { share = it } },
+            )
+        }
+    }
+}
+
+/**
+ * A page's back arrow (a film's, a person's): the player's own back button in the player's look, in the
+ * same spot, 14 dp in from the screen's side (6 on a narrow phone) and 14 dp under the top. [inset]: how far
+ * in from the screen's side the page puts it otherwise (its side insets and margins).
+ */
+@Composable
+internal fun PageBack(onBack: () -> Unit, inset: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val playerCompact = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp
+    val look = LocalSettings.current?.playerButtons ?: app.sykino.client.data.Settings.PlayerButtons.Champagne
+    Box(modifier.padding(top = 14.dp).offset(x = (if (playerCompact) 6.dp else 14.dp) - inset)) {
+        androidx.compose.runtime.CompositionLocalProvider(app.sykino.client.LocalPlayerLook provides look) {
+            if (look == app.sykino.client.data.Settings.PlayerButtons.Capsules) app.sykino.client.ToolGroup { app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack) }
+            else app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack)
+        }
+    }
+}
+
+@Composable
+private fun ProgressLine(progress: Float, runTicks: Long, posTicks: Long) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(180.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Jb.accent))
+        }
+        Text(formatRuntime((runTicks - posTicks) / 10_000_000) + " left", color = Jb.textFaint, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SeasonPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val bg by animateColorAsState(when {
+        focused -> Jb.focus
+        selected -> Color.White.copy(alpha = 0.18f)
+        else -> Color.White.copy(alpha = 0.06f)
+    }, tween(160), label = "pill")
+    Text(
+        label,
+        color = if (focused) Jb.onAccent else if (selected) Jb.text else Jb.textDim,
+        fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(bg)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+    )
+}
+
+@Composable
+private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(400), label = "s")
+    val density = LocalDensity.current
+    Column(Modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
+                .focusRing(focused, RoundedCornerShape(10.dp), 3.dp),
+        ) {
+            api.wideImage(ep, with(density) { width.roundToPx() })?.let {
+                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            if (ep.progress > 0.01f) Box(
+                Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
+            ) { Box(Modifier.fillMaxHeight().fillMaxWidth(ep.progress).background(Jb.accent)) }
+            if (ep.played) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50))
+                    .background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
+        }
+        Text("${ep.indexNumber ?: ""}. ${ep.name}", color = if (focused) Jb.text else Jb.textDim, fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(listOfNotNull(ep.runTimeTicks.takeIf { it > 0 }?.let { formatRuntime(it / 10_000_000) }).joinToString(),
+            color = Jb.textFaint, fontSize = 13.sp)
+        ep.overview?.let { Text(it, color = Jb.textFaint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
+/** "2001 · 1h 30m · PG · ★ 7.9 · 🍅 88%" */
+@Composable
+private fun MetaLine(item: Item, isSeries: Boolean) {
+    val bits = buildList {
+        item.year?.let { add(it.toString()) }
+        if (!isSeries && item.runTimeTicks > 0) add(formatRuntime(item.runTimeTicks / 10_000_000))
+        if (isSeries && (item.childCount ?: 0) > 0) add(if (item.childCount == 1) "1 season" else "${item.childCount} seasons")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        item.officialRating?.let {
+            Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+        }
+        item.communityRating?.let { Text("★ %.1f".format(it), color = Color(0xFFF5C518), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+        item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 15.sp) }
+    }
+}
+
+/** Released / Director / Writers / Studios / Genres, like Jellyfin's film page. */
+@Composable
+private fun Facts(item: Item, onGenre: (String) -> Unit, onAbout: () -> Unit) {
+    // folded away (Settings), so the cast sits right under the story
+    if (factRows(item).isEmpty() && item.genres.isEmpty()) return
+    if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet) {
+        JbButton("About this film", onAbout, icon = JbIcons.info, modifier = Modifier.padding(top = 2.dp))
+        return
+    }
+    var open by remember(item.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(if (open) "Less  ▴" else "More info  ▾", fontSize = 14.sp, color = Jb.accent,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableQuiet { open = !open }.padding(vertical = 4.dp))
+        androidx.compose.animation.AnimatedVisibility(open) { FactRows(item, onGenre) }
+    }
+}
+
+@Composable
+private fun FactRow(label: String, value: String) {
+    Row {
+        Text(label, color = Jb.textFaint, fontSize = 14.sp, modifier = Modifier.width(88.dp))
+        Text(value, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun factRows(item: Item) = buildList {
+    item.releaseDate?.let { add("Released" to it) }
+    item.people.filter { it.type == "Director" }.takeIf { it.isNotEmpty() }?.let { add("Director" to it.joinToString { p -> p.name }) }
+    item.people.filter { it.type == "Writer" }.takeIf { it.isNotEmpty() }?.let { add("Writers" to it.take(4).joinToString { p -> p.name }) }
+    item.studios.takeIf { it.isNotEmpty() }?.let { add("Studios" to it.take(3).joinToString()) }
+}
+
+@Composable
+private fun FactRows(item: Item, onGenre: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        factRows(item).forEach { (k, v) -> FactRow(k, v) }
+        // genres open a page with just that genre
+        if (item.genres.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Genres", color = Jb.textFaint, fontSize = 14.sp, modifier = Modifier.width(88.dp))
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.tvRow()) {
+                itemsIndexed(item.genres) { i, g -> Box(Modifier.rowEdges(i, item.genres.size)) { GenreLink(g) { onGenre(g) } } }
+            }
+        }
+    }
+}
+
+/** "About this film": the details in a panel, from the bottom on a phone, in the middle on bigger screens. */
+@Composable
+private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, onDismiss: () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val close = rememberStartFocus()
+    val appear by rememberAppear()
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.55f)).clickableQuiet(onDismiss),
+        contentAlignment = if (compact) Alignment.BottomCenter else Alignment.Center,
+    ) {
+        Column(
+            Modifier.then(if (compact) Modifier.fillMaxWidth() else Modifier.padding(24.dp).widthIn(max = 560.dp))
+                // rises from the bottom on a phone, settles from a touch smaller elsewhere
+                .graphicsLayer {
+                    if (compact) translationY = (1f - appear) * 48.dp.toPx()
+                    else { scaleX = 0.96f + 0.04f * appear; scaleY = scaleX }
+                }
+                .clip(if (compact) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(16.dp))
+                .background(Jb.surface).clickable(enabled = false) {}
+                .windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("About this film", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                JbButton("Close", onDismiss, modifier = Modifier.startFocus(close))
+            }
+            FactRows(item, onGenre)
+        }
+    }
+}
+
+@Composable
+private fun GenreLink(name: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (focused) Jb.onAccent else Jb.text,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (focused) Jb.focus else Color.White.copy(alpha = 0.1f))
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 11.dp, vertical = 4.dp))
+}
+
+@Composable
+private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit) {
+    Column(Modifier.padding(top = 2.dp)) {
+        Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = gutter, bottom = 12.dp))
+        val castState = rememberLazyListState()
+        LazyRow(
+            state = castState,
+            modifier = Modifier.mouseDrag(castState).tvRow(),
+            flingBehavior = rememberGlide(),
+            contentPadding = PaddingValues(horizontal = gutter),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+        ) {
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size)) { PersonCard(api, p, if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+        }
+    }
+}
+
+@Composable
+fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(350), label = "s")
+    val density = LocalDensity.current
+    Column(Modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(RoundedCornerShape(8.dp)).background(Jb.surface)
+                .focusRing(focused, RoundedCornerShape(8.dp), 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
+                color = Jb.textFaint, fontSize = 22.sp)
+            api.personImage(p, with(density) { (width * 1.3f).roundToPx() })?.let {
+                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Text(p.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        val role = p.role?.takeIf { it.isNotBlank() } ?: p.type.takeIf { it != "Actor" }
+        role?.let { Text(it, color = Jb.textFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/**
+ * The cast and crew shown, actors first. Each person and part once: the server sometimes lists the same
+ * one twice, and two of one key in the row crashed the page.
+ */
+private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", "GuestStar", "Director", "Writer", "Producer") }
+    .distinctBy { it.id + it.type + (it.role ?: "") }
+    .sortedBy { if (it.type == "Actor" || it.type == "GuestStar") 0 else 1 }
+
+/** First child at the top, second at the bottom, backdrop between; stacks when they don't fit. */
+@Composable
+private fun TopAndBottom(minHeight: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        val top = measurables[0].measure(loose)
+        val bottom = measurables[1].measure(loose)
+        val height = maxOf(minHeight.roundToPx(), top.height + bottom.height)
+        layout(constraints.maxWidth, height) {
+            top.place(0, 0)
+            bottom.place(0, height - bottom.height)
+        }
+    }
+}
+
+/** A few lines, then "… more"; tapping shows the whole text (and folds it again). */
+@Composable
+private fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf<Int?>(null) }   // where the short version ends, once it's known to overflow
+    val shown = if (!expanded && cut != null) androidx.compose.ui.text.buildAnnotatedString {
+        append(text.take(cut!!).trimEnd())
+        append("… ")
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = Jb.accent, fontWeight = FontWeight.SemiBold))
+        append("more")
+        pop()
+    } else androidx.compose.ui.text.AnnotatedString(text)
+    Text(
+        shown, color = Color(0xFFE6E9F0), fontSize = fontSize, lineHeight = lineHeight,
+        maxLines = if (expanded) Int.MAX_VALUE else lines, overflow = TextOverflow.Clip,
+        onTextLayout = { r ->
+            if (!expanded && cut == null && r.hasVisualOverflow)
+                cut = (r.getLineEnd(lines - 1, visibleEnd = true) - 10).coerceAtLeast(0)
+        },
+        modifier = Modifier.animateContentSize().clickableQuiet { if (cut != null) expanded = !expanded },
+    )
+}
+
+/** "Download · 2.1 GB", its progress, or "Downloaded" (tap to delete). Only where downloads exist and are allowed. */
+@Composable
+private fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean) {
+    val downloads = app.sykino.client.LocalPlatform.current.downloads ?: return
+    var allowed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { allowed = api.canDownload() }
+    var state by remember(item.id) { mutableStateOf(downloads.get(item.id)) }
+    // follow the download while it runs
+    LaunchedEffect(item.id, state?.done) {
+        while (state != null && state?.done == false && state?.failed == false) {
+            kotlinx.coroutines.delay(1000)
+            state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads.get(item.id) }
+        }
+    }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (!allowed && state == null) return
+    val size = item.sources.firstOrNull()?.size?.takeIf { it > 0 }
+    val s = state
+    val label = when {
+        s == null -> "Download" + (size?.let { " · ${formatBytes(it)}" } ?: "")
+        s.failed -> "Download failed · retry"
+        !s.done -> "Downloading ${(s.progress * 100).toInt()}%"
+        else -> "Downloaded"
+    }
+    JbButton(if (compact) null else label, {
+        when {
+            s == null || s.failed -> scope.launch {
+                if (s?.failed == true) downloads.remove(item.id)
+                problem = downloads.start(api, item)
+                state = downloads.get(item.id)
+            }
+            else -> confirm = true
+        }
+    }, icon = if (s?.done == true) JbIcons.check else JbIcons.download, round = compact, description = label,
+        tint = if (s?.done == true) Jb.accent else null)
+    Leaving(problem) { ConfirmDialog(it, "OK", onConfirm = { problem = null }, onDismiss = { problem = null }) }
+    Leaving(confirm) {
+        ConfirmDialog(if (s?.done == true) "Delete the download?" else "Stop downloading?", "Delete",
+            onConfirm = { confirm = false; downloads.remove(item.id); state = null }, onDismiss = { confirm = false },
+            detail = "${item.title} stays on the server; only this phone's copy goes.")
+    }
+}
+
+internal fun formatBytes(b: Long): String = when {
+    b >= 1L shl 30 -> "%.1f GB".format(java.util.Locale.ROOT, b / (1L shl 30).toDouble())
+    else -> "${b / (1L shl 20)} MB"
+}
+
+// unless picked: the file's own default sound, and no subtitles
+private fun audioOf(s: app.sykino.client.data.Source, pick: Int?) =
+    s.audio.firstOrNull { it.index == (pick ?: app.sykino.client.originalAudio(s)) } ?: s.audio.firstOrNull()
+
+private fun subOf(s: app.sykino.client.data.Source, pick: Int?) =
+    pick?.let { i -> s.subtitles.firstOrNull { it.index == i } }
+
+/** "English · Dolby Atmos 7.1" (just the format when the track doesn't say its language) */
+private fun short(t: app.sykino.client.data.Stream) = listOfNotNull(t.languageName, listOfNotNull(t.format, t.channelLabel).joinToString(" ")).joinToString(" · ")
+
+/** For the pick lists: adds forced / separate file / the track's own name when it says more. */
+private fun long(t: app.sykino.client.data.Stream): String = buildList {
+    add(t.languageName ?: "Track ${t.index}")
+    add(if (t.type == "Audio") listOfNotNull(t.format, t.channelLabel).joinToString(" ") else t.format)
+    if (t.isForced) add("forced")
+    if (t.isExternal) add("separate file")
+    if (t.isDefault) add("default")
+}.joinToString(" · ")
+
+@Composable
+private fun Chip(text: String, onClick: () -> Unit) {
+    Text("$text  ▾", fontSize = 13.sp, color = Jb.text, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+            .clickableQuiet(onClick).padding(horizontal = 14.dp, vertical = 7.dp))
+}
+
+/**
+ * Picture, sound and subtitles with their pickers, on the backdrop itself: format tags above the
+ * pickers, rows between hairlines, or rows on a soft dark tint.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino.client.data.Settings.FilmDetails,
+                             versions: Boolean, audioPick: Int?, subPick: Int?,
+                             onVersion: () -> Unit, onAudio: () -> Unit, onSubs: () -> Unit) {
+    val lines = style == app.sykino.client.data.Settings.FilmDetails.Lines
+    Column(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().then(
+            if (style == app.sykino.client.data.Settings.FilmDetails.Glass) Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x6105070C)).padding(horizontal = 14.dp, vertical = 6.dp)
+            else Modifier),
+    ) {
+        val mbps = s.bitrate.takeIf { it > 0 }?.let { "${(it / 1_000_000.0).let { v -> if (v >= 10) v.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, v) }} Mb/s" }
+        val sound = audioOf(s, audioPick)
+        val subs = if (s.subtitles.isEmpty()) null else
+            (subOf(s, subPick)?.let { listOfNotNull(it.languageName, it.format).joinToString(" · ") } ?: "Off") + " · ${s.subtitles.size} available"
+        if (style == app.sykino.client.data.Settings.FilmDetails.Tags) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 2.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val res = when { s.width >= 3200 || s.height >= 1800 -> "4K"; s.height >= 1000 -> "1080p"; s.height >= 700 -> "720p"; else -> null }
+                val hdr = s.range?.takeIf { it != "SDR" && it != "Unknown" }?.let { if (it.startsWith("DOVI")) "Dolby Vision" else it }
+                listOfNotNull(res, hdr, sound?.let { listOfNotNull(it.format, it.channelLabel).joinToString(" ") },
+                    listOfNotNull(s.video?.uppercase(), mbps).joinToString(" · ").ifEmpty { null }).forEach { FormatTag(it) }
+            }
+            if (versions) CardRow("Version", s.name, "Change", onVersion)
+            if (sound != null) CardRow("Sound", sound.languageName ?: sound.format, if (s.audio.size > 1) "Change" else null, onAudio)
+            subs?.let { CardRow("Subtitles", it, "Change", onSubs) }
+        } else {
+            val rows = buildList<@Composable () -> Unit> {
+                add { CardRow("Picture", listOfNotNull(s.label, mbps).joinToString(" · "), if (versions) "Version" else null, onVersion) }
+                if (sound != null) add { CardRow("Sound", short(sound), if (s.audio.size > 1) "Change" else null, onAudio) }
+                subs?.let { add { CardRow("Subtitles", it, "Change", onSubs) } }
+            }
+            rows.forEachIndexed { i, row ->
+                if (lines && i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
+                row()
+            }
+        }
+    }
+}
+
+/** One outlined format tag ("4K", "Dolby Vision"), see-through so the picture shows. */
+@Composable
+private fun FormatTag(text: String) {
+    Text(text, fontSize = 12.sp, color = Jb.text, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color(0x2E000000))
+            .border(1.dp, Jb.text.copy(alpha = 0.35f), RoundedCornerShape(7.dp)).padding(horizontal = 9.dp, vertical = 4.dp))
+}
+
+@Composable
+private fun CardRow(label: String, value: String, action: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).then(if (action != null) Modifier.clickableQuiet(onClick) else Modifier)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.width(78.dp))
+        Text(value, fontSize = 13.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (action != null) Text("$action ▾", fontSize = 12.sp, color = Jb.accent, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** The "Badges" look: what makes the film special, on its picture ("4K ULTRA HD", "DOLBY VISION", "DOLBY ATMOS"). */
+@Composable
+private fun QualityBadges(s: app.sykino.client.data.Source, modifier: Modifier) {
+    val picture = when { s.width >= 3200 || s.height >= 1800 -> "4K ULTRA HD"; s.height >= 1000 -> "FULL HD"; else -> null }
+    val range = s.range?.let { r -> when {
+        r.startsWith("DOVI") -> "DOLBY VISION"; r.contains("HDR10Plus", true) -> "HDR10+"; r.contains("HDR10", true) -> "HDR10"
+        r.contains("HLG", true) -> "HLG"; r != "SDR" && r != "Unknown" -> "HDR"; else -> null } }
+    val formats = s.audio.map { it.format }
+    val sound = listOf("Dolby Atmos", "DTS:X", "DTS-HD MA", "Dolby TrueHD", "DTS-HD", "Dolby Digital+").firstOrNull { it in formats }?.uppercase()
+        ?: s.audio.maxOfOrNull { it.channels }?.takeIf { it >= 6 }?.let { if (it >= 8) "7.1 SURROUND" else "5.1 SURROUND" }
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOfNotNull(picture, range, sound).forEach {
+            Text(it, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = Jb.text,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xB8080809)).padding(horizontal = 10.dp, vertical = 5.dp))
+        }
+    }
+}

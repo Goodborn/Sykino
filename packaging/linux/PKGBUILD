@@ -1,0 +1,30 @@
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Sykino for Arch-based systems. Built by tools/package-linux.sh from the desktop app image.
+pkgname=sykino
+pkgver=0
+pkgrel=1
+pkgdesc="Jellyfin client: your films and shows, with the Sykino look"
+arch=('x86_64')
+url="https://github.com/Goodborn/Sykino"
+license=('GPL-3.0-or-later')
+depends=('mpv' 'libglvnd' 'polkit' 'hicolor-icon-theme' 'openssl' 'libarchive')
+options=('!strip' '!debug')
+
+package() {
+    install -d "$pkgdir/opt/sykino"
+    cp -a "$srcdir/app/." "$pkgdir/opt/sykino/"
+    install -Dm755 "$srcdir/sykino.sh" "$pkgdir/usr/bin/sykino"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/sykino/LICENSE"
+    install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/sykino/NOTICE"
+    install -Dm644 "$srcdir/sykino.desktop" "$pkgdir/usr/share/applications/sykino.desktop"
+    # password-free updates: a root helper that installs only signed, newer Sykino packages, and the
+    # polkit rule that lets it run without a password
+    install -Dm755 "$srcdir/sykino-update" "$pkgdir/usr/lib/sykino/update"
+    install -Dm644 "$srcdir/update-key.pub" "$pkgdir/usr/lib/sykino/update-key.pub"
+    install -Dm644 "$srcdir/app.sykino.update.policy" "$pkgdir/usr/share/polkit-1/actions/app.sykino.update.policy"
+    for s in 16 22 24 32 48 64 128 256 512; do
+        install -Dm644 "$srcdir/icon-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/sykino.png"
+    done
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sykino
+GenericName=Film player
+Comment=Watch your Jellyfin films and shows
+Exec=sykino
+Icon=sykino
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupWMClass=sykino

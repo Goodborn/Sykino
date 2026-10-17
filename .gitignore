@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.keystore
+*.jks
+*.p12
+.idea/
+*.iml
+keystore.properties
+KEY-INFO.txt
+upstream/
+dist/
+__pycache__/
+*.pyc

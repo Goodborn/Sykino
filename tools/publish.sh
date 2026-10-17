@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds signed releases for in-app updates. A platform is only rebuilt when its files changed
+# (PLATFORMS=android|linux|all to force).
+#
+#   tools/publish.sh ["what's new"]
+#       to ~/Android/sykino-updates (served on port 8097 by tools/update-container.sh)
+#   tools/publish.sh --dir <folder> ["what's new"]
+#       to a folder the Jellyfin server copies to <server>/web/sykino-app/
+#   tools/publish.sh --container <name> ["what's new"]
+#       straight into a running Jellyfin container (test servers)
+#
+# Jellyfin only serves file types it knows, so for it the APK is named Sykino.apk.zip.
+#
+# version.json: phones/TVs read its "app" entry, the PC app its "pc" entry.
+#
+# Publishing to the home update service also makes a release on GitHub (Goodborn/Sykino), where
+# everyone else gets theirs; JB_GITHUB=0 skips it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+
+mode=lan dest="$HOME/Android/sykino-updates"
+case "${1:-}" in
+  --dir) mode=dir dest="${2:?folder}"; shift 2 ;;
+  --container) mode=container dest="${2:?container name}"; shift 2 ;;
+esac
+# what users see in the update, one line each: "New: …", "Changed: …", "Removed: …", and
+# "Tweak: …" for work behind the scenes, kept vague ("Security update", "Performance update").
+# Admin-only changes get "Admin " in front ("Admin New: …"): only admins see those lines.
+notes="${1:-Tweak: Performance and stability improvements}"
+apkname=Sykino.apk; [ "$mode" = lan ] || apkname=Sykino.apk.zip
+git diff --quiet HEAD -- || { echo "commit your changes first (releases record the commit they're built from)"; exit 1; }
+head=$(git rev-parse HEAD)
+old="$dest/version.json"; [ "$mode" = lan ] && [ -f "$old" ] || old=""
+
+# which platforms changed since their last release
+changed() {  # $1 = android|linux
+  local since
+  since=$([ -n "$old" ] && python3 -c 'import json,sys;v=json.load(open(sys.argv[1]));print(v.get("app" if sys.argv[2]=="android" else "pc",{}).get("commit",""))' "$old" "$1" || true)
+  [ -z "$since" ] && return 0
+  git cat-file -e "$since^{commit}" 2>/dev/null || return 0
+  local skip='^shared/src/desktopMain/'; [ "$1" = linux ] && skip='^shared/src/androidMain/'
+  local paths='^(app/|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
+  [ "$1" = linux ] && paths='^(desktop/|packaging/|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
+  git diff --name-only "$since" HEAD | grep -E "$paths" | grep -vqE "$skip"
+}
+want="${PLATFORMS:-auto}"
+github="${JB_GITHUB:-$([ "$mode" = lan ] && echo 1 || echo 0)}"
+# a GitHub release carries every app, so it always builds both
+[ "$github" = 1 ] && want=all
+do_android=0 do_linux=0
+case "$want" in
+  all) do_android=1 do_linux=1 ;;
+  android) do_android=1 ;;
+  linux) do_linux=1 ;;
+  auto) changed android && do_android=1; [ "$mode" != container ] && changed linux && do_linux=1 ;;
+esac
+[ "$mode" = container ] && do_linux=0
+command -v makepkg >/dev/null || do_linux=0
+[ $do_android = 1 ] || [ $do_linux = 1 ] || { echo "nothing changed for phone/TV or PC since the last release"; exit 0; }
+
+code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
+name=$(date +%Y.%m.%d-%H%M)
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+if [ $do_android = 1 ]; then
+./gradlew -q assembleGithubRelease -Pjb.versionCode="$code" -Pjb.versionName="$name"
+
+apk=app/build/outputs/apk/github/release/app-github-release.apk
+[ -f "$apk" ] || apk=app/build/outputs/apk/github/release/app-github-release-unsigned.apk
+# never hand out an unsigned or debug-signed build
+signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+"$signer" verify "$apk" 2>/dev/null || { echo "release APK isn't signed (keystore.properties missing?)"; exit 1; }
+"$signer" verify --print-certs "$apk" | grep -q "CN=Android Debug" && { echo "release APK has the debug key"; exit 1; }
+
+cp "$apk" "$tmp/$apkname"
+fi
+
+# the PC app (pacman package); only where plain files are served (not inside Jellyfin)
+linux=""
+if [ $do_linux = 1 ]; then
+  pkg=$(tools/package-linux.sh "$code" "$name")
+  linux=$(basename "$pkg")
+  cp "$pkg" "$tmp/$linux"
+  # signed for password-free updates: the app's root helper installs only packages this key signed.
+  # The key stays outside the repo; without it there's no PC release.
+  key="${JB_UPDATE_KEY:-$(dirname "$PWD")/sykino-signing/update-ed25519.pem}"
+  [ -f "$key" ] || { echo "PC update key not found ($key)"; exit 1; }
+  sign() {
+    printf '%s %s\n' "$1" "$(sha256sum "$tmp/$1" | cut -d' ' -f1)" > "$tmp/manifest"
+    openssl pkeyutl -sign -inkey "$key" -rawin -in "$tmp/manifest" -out "$tmp/$1.sig"
+    openssl pkeyutl -verify -pubin -inkey packaging/linux/update-key.pub -rawin -in "$tmp/manifest" -sigfile "$tmp/$1.sig" >/dev/null \
+      || { echo "PC package signature doesn't check out"; exit 1; }
+  }
+  sign "$linux"
+fi
+# version.json: the platform not rebuilt keeps its entry as it was
+python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" <<'PY'
+import hashlib, json, sys
+code, name, apk, notes, linux, tmp, old, do_android, head = sys.argv[1:]
+# only the two current entries are kept
+v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc")}
+# each platform keeps its recent notes, so someone who skipped updates sees everything since theirs
+def history(entry):
+    return ([{"versionCode": int(code), "versionName": name, "notes": notes}] + entry.get("history", []))[:30]
+if do_android == "1":
+    h = hashlib.sha256(open(f"{tmp}/{apk}", "rb").read()).hexdigest()
+    v["app"] = {"versionCode": int(code), "versionName": name, "apk": apk, "notes": notes, "sha256": h, "commit": head,
+                "history": history(v.get("app", {}))}
+if linux:
+    h = hashlib.sha256(open(f"{tmp}/{linux}", "rb").read()).hexdigest()
+    v["pc"] = {"versionCode": int(code), "versionName": name, "file": linux, "sig": linux + ".sig", "notes": notes, "sha256": h, "commit": head,
+               "history": history(v.get("pc", {}))}
+json.dump(v, open(f"{tmp}/version.json", "w"))
+PY
+
+if [ "$mode" = container ]; then
+  docker exec "$dest" mkdir -p /usr/share/jellyfin/web/sykino-app
+  [ $do_android = 1 ] && docker cp "$tmp/$apkname" "$dest:/usr/share/jellyfin/web/sykino-app/$apkname"
+  docker cp "$tmp/version.json" "$dest:/usr/share/jellyfin/web/sykino-app/version.json"
+else
+  mkdir -p "$dest"
+  # APK first, version file last, so a phone never sees a version whose APK isn't there yet
+  [ $do_android = 1 ] && cp "$tmp/$apkname" "$dest/$apkname.part" && mv "$dest/$apkname.part" "$dest/$apkname"
+  if [ -n "$linux" ]; then
+    find "$dest" -maxdepth 1 -name 'sykino-*.pkg.tar.zst*' ! -name "$linux" ! -name "$linux.sig" -delete
+    cp "$tmp/$linux.sig" "$dest/$linux.sig"
+    cp "$tmp/$linux" "$dest/$linux.part" && mv "$dest/$linux.part" "$dest/$linux"
+  fi
+  cp "$tmp/version.json" "$dest/version.json"
+  tools/host-info.sh "$dest"   # keeps the Tailscale address current
+  cp tools/install-pc.sh "$dest/install"
+fi
+# the release on GitHub: the apps ask it as well as the home update service (Updater.check)
+if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
+  cp "$tmp/$linux" "$tmp/sykino-x86_64.pkg.tar.zst"   # stable name for the README's download button
+  # readable notes for the release page: headings and bullets, admin-only lines marked as such
+  body=$(printf '%s\n' "$notes" | python3 -c '
+import sys
+groups = {}
+for l in sys.stdin.read().splitlines():
+    l = l.strip()
+    if not l: continue
+    admin = l.startswith("Admin ")
+    l = l.removeprefix("Admin ")
+    tag, _, text = l.partition(": ")
+    if not text: tag, text = "Tweak", l
+    title = {"New": "New", "Changed": "Changed", "Removed": "Removed"}.get(tag, "Tweaks")
+    groups.setdefault(title, []).append(("(Admins) " if admin else "") + text)
+for t in ["New", "Changed", "Removed", "Tweaks"]:
+    if t in groups: print("### " + t); print("\n".join("- " + x for x in groups[t])); print()
+')
+  # tagged on the commit it was built from, so that commit has to be pushed first
+  gh release create "v$name" --repo Goodborn/Sykino --target "$head" --title "Sykino $name" --notes "$body" --latest \
+    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/sykino-x86_64.pkg.tar.zst" >/dev/null \
+    && echo "released v$name on GitHub" || echo "GitHub release failed (the home update service is still current)"
+fi
+echo "published Sykino $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC") -> $dest"

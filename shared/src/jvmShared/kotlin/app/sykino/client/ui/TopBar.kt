@@ -1,0 +1,258 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.Favorites, Section.Franchises)
+
+/** Sizes for the screen it's on: a phone, a TV (seen from the sofa), a PC window or something in between. */
+private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean) {
+    /** A PC window: search sits with the tabs, and the face is big. */
+    val pc = !phone && !tv
+    val logo = when { wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
+    val face = when { wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
+    /** How far the logo and face sit below the words' middle on a PC, so they're level with the words and their gold line together. */
+    val level = if (pc) 6.dp else 0.dp
+    val text = when { wide || tv -> 17.sp; phone -> 14.sp; else -> 15.sp }
+    val icon = when { wide || tv -> 22.dp; phone -> 19.dp; else -> 20.dp }
+    val word = when { wide -> 21.sp; tv -> 20.sp; phone -> 18.sp; else -> 19.sp }
+}
+
+@Composable
+private fun isWide() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 1000.dp && !LocalIsTv.current
+
+/** How far down pages start, so they begin under the bar. */
+@Composable
+fun barSpace(compact: Boolean): Dp = (if (compact) 110.dp else 100.dp) + barExtra(compact)
+
+/** The extra room the bar needs when its tabs go on a line of their own (phones). */
+@Composable
+fun barExtra(compact: Boolean): Dp = if (compact) (if (compact) 30.dp else 40.dp) else 0.dp
+
+/** Top bar for home and browse pages: logo, sections and the profile face. */
+@Composable
+fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, onSection: (Section) -> Unit,
+           onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null) {
+    var open by remember { mutableStateOf(false) }
+    val tv = LocalIsTv.current
+    val s = BarSizes(compact, tv, isWide())
+    // Down on the remote goes back to where it was on the page; set on every button of the bar itself, as a
+    // scrolling row of tabs would otherwise keep it from the tabs inside
+    val down = if (page != null) Modifier.focusProperties { this.down = page } else Modifier
+    val profile: @Composable (Frame) -> Unit = { frame ->
+        ProfileButton(open, { open = !open }, onSettings, onLogout, s.face, frame) { open = false }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalBarDown provides page) {
+    Column(
+        Modifier.fillMaxWidth()
+            // read while drawing, so the page scrolling only repaints the bar instead of rebuilding the page
+            .drawBehind {
+                // a soft shade from the top keeps the words readable over a bright picture
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent))
+                solid().let { a -> drawRect(Brush.verticalGradient(0f to Jb.bg.copy(alpha = a), 0.82f to Jb.bg.copy(alpha = a), 1f to Color.Transparent)) }
+            }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),
+    ) {
+        Underline(current, s, down, onSection, profile)
+    }
+    }
+}
+
+/** Where Down goes from the bar's buttons: the page under it. */
+internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusRequester?> { null }
+
+/** Plain tab words; the one you're on has a glowing gold line under it. Face in a brand ring. */
+@Composable
+private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit) {
+    @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
+        tabs.forEach { t ->
+            BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+                // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
+                Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
+                    color = ink(if (t == current || lit) Jb.text else Jb.textDim),
+                    modifier = Modifier.padding(vertical = 6.dp).goldLine(t == current))
+            }
+        }
+        // on a PC, search is the last tab: an icon as tall as the words
+        if (s.pc) BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
+            val on = current == Section.Search
+            val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
+            Box(contentAlignment = Alignment.Center) {
+                // an empty line of words gives it the words' height, so its gold line hangs where theirs do
+                Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp).goldLine(on))
+                // lifted onto the middle of the capitals (the words' own middle is lower, room left for tails)
+                Image(JbIcons.search, "Search", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+            }
+        }
+    }
+    Row(down, verticalAlignment = Alignment.CenterVertically) {
+        BarLogo(s, Modifier.offset(y = s.level))
+        if (!s.phone) Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
+        Spacer(Modifier.weight(1f))
+        if (!s.pc) {
+            SearchButton(current, s, onSection)
+            Spacer(Modifier.width(14.dp))
+        }
+        // the big PC face hangs past the bar's line of words rather than making it taller
+        Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)) { profile(Frame.Ring) }
+    }
+    if (s.phone) Words(down.padding(top = 8.dp).offset(x = (-14).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp))
+}
+
+/** How far the remote's white pill has come in on this bar item (0 to 1); its words and icons turn dark with it. */
+private val LocalBarFocus = androidx.compose.runtime.compositionLocalOf { 0f }
+private val barInk = Color(0xFF0B0B0E)
+
+/** [c], turning dark as the remote's white pill comes in behind it. */
+@Composable
+private fun ink(c: Color): Color = androidx.compose.ui.graphics.lerp(c, barInk, LocalBarFocus.current)
+
+/**
+ * The tab the remote just switched to. Every page has its own bar, so the new page's bar puts the
+ * remote back on that tab (and Home doesn't pull it down to the first poster).
+ */
+internal object BarRemote {
+    private var tab: Section? = null
+    private var at = 0L
+    fun switched(t: Section) { tab = t; at = System.currentTimeMillis() }
+    /** True for a moment after the remote switched to [t] from the bar. */
+    fun wants(t: Section) = tab == t && System.currentTimeMillis() - at < 2000
+}
+
+/**
+ * Something in the bar you can press: the remote lands on it as a white pill with dark words, the mouse gets a hint.
+ * Moving over a [tab] only lights it up; OK opens its page, and the remote stays on that tab in the new page's bar.
+ */
+@Composable
+private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = null, current: Section? = null,
+                    spread: Dp = 0.dp, content: @Composable (lit: Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val isTv = LocalIsTv.current
+    val h = rememberHint()
+    val page = LocalBarDown.current
+    val follows = isTv && tab != null && tab != Section.Search
+    // the page just opened from this tab: the remote stays on it, and its pill is already there,
+    // so it doesn't blink out and grow back while the new page takes over
+    val fromBar = remember { follows && tab == current && BarRemote.wants(tab!!) }
+    var arriving by remember { mutableStateOf(fromBar) }
+    // the tab OK was pressed on keeps its pill while its page gives way to the new one
+    var leaving by remember { mutableStateOf(false) }
+    if (fromBar) LaunchedEffect(focused) { if (focused) arriving = false else { kotlinx.coroutines.delay(1200); arriving = false } }
+    val back = rememberStartFocus(fromBar)
+    val press = { if (follows && tab != current) { BarRemote.switched(tab!!); leaving = true }; onClick() }
+    val shown = isTv && (focused || arriving || leaving)
+    val k by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f,
+        androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "fill")
+    Box(
+        Modifier.then(if (follows) Modifier.startFocus(back) else Modifier)
+            .hint(h).focusGrow(shown, 0.06f)
+            // [spread] reaches the light out past bare words, which have no room of their own around them
+            .drawBehind {
+                val x = spread.toPx()
+                if (k > 0f) drawRoundRect(Color.White.copy(alpha = k), androidx.compose.ui.geometry.Offset(-x, 0f), androidx.compose.ui.geometry.Size(size.width + 2 * x, size.height),
+                    androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+            }
+            // only the TV remote moves focus here; a click or tap mustn't leave an outline. Down: the page
+            .then(if (isTv) Modifier.focusProperties { if (page != null) down = page } else Modifier.focusProperties { canFocus = false })
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = press),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalBarFocus provides k) { content(lit) }
+        if (hint != null) HintBubble(h, hint)
+    }
+}
+
+/** The logo, just the logo. */
+@Composable
+private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier) = Logo(s.logo, showName = false, modifier)
+
+/** The open tab's glowing gold line, hanging just under it without taking room. */
+private fun Modifier.goldLine(on: Boolean) = if (!on) this else drawBehind {
+    val top = size.height + 5.dp.toPx()
+    val h = 3.dp.toPx()
+    // a soft glow, then the line
+    drawRoundRect(Jb.gold.copy(alpha = 0.28f), androidx.compose.ui.geometry.Offset(-2.dp.toPx(), top - 2.dp.toPx()),
+        androidx.compose.ui.geometry.Size(size.width + 4.dp.toPx(), h + 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(h + 2.dp.toPx()))
+    drawRoundRect(Jb.logoGradient, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h),
+        androidx.compose.ui.geometry.CornerRadius(h / 2))
+}
+
+/** "sykino", "sy" in the beam's gold. */
+@Composable
+fun Wordmark(size: TextUnit) = Text(
+    sykinoName(),
+    fontSize = size, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, maxLines = 1,
+)
+
+/** Search, beside the profile face; lit up while you're searching. */
+@Composable
+private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> Unit) {
+    BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
+        Box(Modifier.size(s.icon + 18.dp).clip(CircleShape).background(if (current == Section.Search) Color.White.copy(alpha = 0.16f) else Color.Transparent),
+            contentAlignment = Alignment.Center) {
+            Image(JbIcons.search, "Search", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || current == Section.Search) Jb.text else Jb.text.copy(alpha = 0.85f))))
+        }
+    }
+}
+
+/** What goes around the profile face. */
+enum class Frame { None, Ring }

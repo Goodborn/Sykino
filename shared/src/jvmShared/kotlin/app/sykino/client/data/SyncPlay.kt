@@ -1,0 +1,279 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Jellyfin SyncPlay: rooms where everyone watches in step. The server decides when the room
+ * plays, pauses and seeks; each member follows its commands and reports when it's ready.
+ * Works with the official Jellyfin apps in the same room.
+ */
+class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
+    data class Room(val id: String, val name: String, val state: String, val people: List<String>, val progress: Float? = null) {
+        /** "Mia's room · Interstellar" -> host part and film (when the host shares it). */
+        val host get() = name.substringBefore(" · ")
+        val film get() = name.substringAfter(" · ", "").ifEmpty { null }
+        /** Whose room: "Mia's room" (ours) or "Mia's group" (Jellyfin's own apps) -> "Mia". */
+        val who get() = host.replace(Regex("'s (room|group)$", RegexOption.IGNORE_CASE), "")
+    }
+
+    /** What the server wants done, at [atLocalMs] (this device's clock). */
+    data class Command(val kind: String, val atLocalMs: Long, val positionMs: Long, val playlistItemId: String?)
+
+    /** The film the room is on. */
+    data class Queue(val itemId: String, val playlistItemId: String, val startMs: Long, val playing: Boolean)
+
+    /** Open rooms on the server (refreshed while the home screen shows). */
+    var rooms by mutableStateOf<List<Room>>(emptyList())
+        private set
+    /** The room we're in, if any. */
+    var room by mutableStateOf<Room?>(null)
+        private set
+    /** A short message for the player: someone joined or left, or something about the room. */
+    data class Notice(val text: String, val who: String? = null, val kind: Kind = Kind.Info, val at: Long = System.nanoTime()) {
+        enum class Kind { Joined, Left, Info }
+    }
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+
+    val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
+    /** A message from an admin (Admin → Message): shown over whatever is on screen, the player too. */
+    data class Message(val header: String, val text: String, val timeoutMs: Long, val at: Long = System.nanoTime())
+    val messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
+    /** An admin pressed Stop on this device's film (Admin → Stop): the player closes. */
+    val stops = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Diagnostics (the PC app writes these to its player log). */
+    var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("syncplay: $it") }
+    val queue = MutableStateFlow<Queue?>(null)
+
+    /** Server clock minus ours, in ms. */
+    @Volatile private var offsetMs = 0L
+    private var socket: WebSocket? = null
+    private var connection: Job? = null
+    private var keepAlive: Job? = null
+    @Volatile private var opened = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /** Room messages only reach an open connection, so create / join wait for it. */
+    private suspend fun awaitConnected() { connect(); kotlinx.coroutines.withTimeoutOrNull(6000) { opened.await() } }
+
+    fun serverNow() = System.currentTimeMillis() + offsetMs
+    private fun toLocal(iso: String) = runCatching { Instant.parse(iso).toEpochMilli() - offsetMs }.getOrDefault(System.currentTimeMillis())
+    private fun whenNow() = Instant.ofEpochMilli(serverNow()).toString()
+
+    // --- the live connection ------------------------------------------------------------------
+
+    /** Keeps a live connection to the server while signed in (reconnects on its own). */
+    fun connect() {
+        if (connection?.isActive == true) return
+        connection = scope.launch {
+            var wait = 2000L
+            while (isActive) {
+                // sign-in goes in the header (newer servers refuse it in the address)
+                val url = api.session.serverUrl.replaceFirst("http", "ws").trimEnd('/') + "/socket?deviceId=${api.session.deviceId}"
+                val closed = kotlinx.coroutines.CompletableDeferred<Unit>()
+                if (opened.isCompleted) opened = kotlinx.coroutines.CompletableDeferred()
+                runCatching {
+                    socket = api.http.newBuilder().pingInterval(30, TimeUnit.SECONDS).build()
+                        .newWebSocket(Request.Builder().url(url).header("Authorization", api.authHeader()).build(), object : WebSocketListener() {
+                            override fun onOpen(ws: WebSocket, response: Response) { wait = 2000L; log("connected"); opened.complete(Unit); scope.launch { reportCapabilities() } }
+                            override fun onMessage(ws: WebSocket, text: String) { handle(text) }
+                            override fun onClosed(ws: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
+                            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) { log("connection failed: $t ${response?.code ?: ""}"); closed.complete(Unit) }
+                        })
+                }
+                closed.await()
+                socket = null
+                delay(wait); wait = (wait * 2).coerceAtMost(30_000)
+            }
+        }
+        scope.launch { syncClock() }
+    }
+
+    fun disconnect() {
+        connection?.cancel(); connection = null
+        keepAlive?.cancel()
+        socket?.close(1000, null); socket = null
+        room = null; queue.value = null
+    }
+
+    private fun handle(text: String) {
+        val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
+        when (msg.optString("MessageType")) {
+            "ForceKeepAlive" -> {
+                val every = (msg.optInt("Data", 60) * 1000L / 2).coerceAtLeast(5000)
+                keepAlive?.cancel()
+                keepAlive = scope.launch { while (isActive) { socket?.send("""{"MessageType":"KeepAlive"}"""); delay(every) } }
+            }
+            "SyncPlayCommand" -> msg.optJSONObject("Data")?.let { d ->
+                log("room: ${d.optString("Command")} at ${d.optLong("PositionTicks") / 10_000} ms")
+                commands.tryEmit(Command(
+                    kind = d.optString("Command"),
+                    atLocalMs = toLocal(d.optString("When")),
+                    positionMs = d.optLong("PositionTicks") / 10_000,
+                    playlistItemId = d.optString("PlaylistItemId").ifEmpty { null },
+                ))
+            }
+            "SyncPlayGroupUpdate" -> msg.optJSONObject("Data")?.let(::groupUpdate)
+            "Playstate" -> if (msg.optJSONObject("Data")?.optString("Command") == "Stop") { log("stop from the server"); stops.tryEmit(Unit) }
+            "GeneralCommand" -> msg.optJSONObject("Data")?.let { d ->
+                if (d.optString("Name") != "DisplayMessage") return@let
+                val args = d.optJSONObject("Arguments") ?: JSONObject()
+                val text = args.optString("Text").ifBlank { return@let }
+                log("message: $text")
+                messages.tryEmit(Message(args.optString("Header"), text, args.optString("TimeoutMs").toLongOrNull() ?: 0L))
+            }
+        }
+    }
+
+    /** Tells the server this device can show messages (so admins' messages are sent here). */
+    private suspend fun reportCapabilities() {
+        runCatching {
+            api.post("/Sessions/Capabilities/Full", JSONObject()
+                .put("PlayableMediaTypes", JSONArray(listOf("Video", "Audio")))
+                .put("SupportedCommands", JSONArray(listOf("DisplayMessage")))
+                .put("SupportsMediaControl", true))
+        }.onFailure { log("capabilities: $it") }
+    }
+
+    private fun groupUpdate(d: JSONObject) {
+        log("room update: ${d.optString("Type")}")
+        when (d.optString("Type")) {
+            "GroupJoined" -> d.optJSONObject("Data")?.let { room = parseRoom(it); scope.launch { syncClock() } }
+            "UserJoined" -> d.optString("Data").let { notice = Notice("$it joined", it, Notice.Kind.Joined); refreshRoom() }
+            "UserLeft" -> d.optString("Data").let { notice = Notice("$it left", it, Notice.Kind.Left); refreshRoom() }
+            "GroupLeft", "NotInGroup", "GroupDoesNotExist" -> { room = null; queue.value = null }
+            "LibraryAccessDenied" -> notice = Notice("Someone in the watch party can't see this film")
+            "StateUpdate" -> d.optJSONObject("Data")?.let { s ->
+                room = room?.copy(state = s.optString("State"))
+                if (s.optString("State") == "Waiting") notice = Notice("Syncing everyone…")
+            }
+            "PlayQueue" -> d.optJSONObject("Data")?.let { q ->
+                val list = q.optJSONArray("Playlist") ?: JSONArray()
+                val i = q.optInt("PlayingItemIndex", -1)
+                val entry = if (i in 0 until list.length()) list.getJSONObject(i) else null
+                queue.value = entry?.let {
+                    Queue(it.optString("ItemId"), it.optString("PlaylistItemId"), q.optLong("StartPositionTicks") / 10_000, q.optBoolean("IsPlaying"))
+                }
+            }
+        }
+    }
+
+    private fun parseRoom(o: JSONObject) = Room(
+        o.optString("GroupId"), o.optString("GroupName"), o.optString("State"),
+        o.optJSONArray("Participants")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+    )
+
+    private fun refreshRoom() {
+        val id = room?.id ?: return
+        scope.launch { runCatching { room = parseRoom(api.getObj("/SyncPlay/$id")) } }
+    }
+
+    /**
+     * Server clock offset, NTP style: the reply with the shortest round trip wins. The server
+     * also gets our ping, so it can allow for slow members.
+     */
+    private suspend fun syncClock() {
+        var best: Pair<Long, Long>? = null   // round trip, offset
+        repeat(5) {
+            runCatching {
+                val t0 = System.currentTimeMillis()
+                val o = api.getObj("/GetUtcTime")
+                val t3 = System.currentTimeMillis()
+                val t1 = Instant.parse(o.getString("RequestReceptionTime")).toEpochMilli()
+                val t2 = Instant.parse(o.getString("ResponseTransmissionTime")).toEpochMilli()
+                val rtt = (t3 - t0) - (t2 - t1)
+                val off = ((t1 - t0) + (t2 - t3)) / 2
+                if (best == null || rtt < best!!.first) best = rtt to off
+            }
+            delay(150)
+        }
+        best?.let { (rtt, off) ->
+            offsetMs = off
+            log("room clock: offset $off ms, round trip $rtt ms")
+            if (room != null) runCatching { api.post("/SyncPlay/Ping", JSONObject().put("Ping", rtt)) }
+        }
+    }
+
+    // --- rooms ------------------------------------------------------------------------------
+
+    suspend fun refreshRooms() {
+        val list = runCatching { api.getArr("/SyncPlay/List").let { a -> (0 until a.length()).map { parseRoom(a.getJSONObject(it)) } } }
+            .getOrDefault(rooms)
+        // only admins can see other people's playback, so only they get the progress bar
+        rooms = if (!api.session.isAdmin || list.none { it.film != null }) list else runCatching {
+            val sessions = api.getArr("/Sessions?activeWithinSeconds=300").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            list.map { r ->
+                val s = sessions.firstOrNull { it.optString("UserName") in r.people && it.optJSONObject("NowPlayingItem")?.optString("Name") == r.film }
+                val total = s?.optJSONObject("NowPlayingItem")?.optLong("RunTimeTicks") ?: 0L
+                val pos = s?.optJSONObject("PlayState")?.optLong("PositionTicks") ?: 0L
+                if (total > 0) r.copy(progress = (pos.toFloat() / total).coerceIn(0f, 1f)) else r
+            }
+        }.onFailure { log("room progress failed: $it") }.getOrDefault(list)
+    }
+
+    /** Opens a room, joins it, and starts [item] there at [startMs] for everyone. */
+    suspend fun startRoom(name: String, item: Item, startMs: Long) = runCatching {
+        awaitConnected()
+        api.post("/SyncPlay/New", JSONObject().put("GroupName", name))
+        // the server confirms the room over the live connection; if that's slow, look it up
+        repeat(30) { if (room == null) delay(100) }
+        if (room == null) { refreshRooms(); room = rooms.firstOrNull { it.name == name } }
+        setQueue(item.id, startMs).getOrThrow()
+    }.onFailure { log("start room failed: $it") }.isSuccess
+
+    suspend fun join(r: Room) = runCatching {
+        awaitConnected()
+        api.post("/SyncPlay/Join", JSONObject().put("GroupId", r.id))
+    }.onFailure { log("join failed: $it") }.isSuccess
+
+    suspend fun leave() {
+        runCatching { api.post("/SyncPlay/Leave", JSONObject()) }
+        room = null; queue.value = null
+    }
+
+    suspend fun setQueue(itemId: String, startMs: Long) = runCatching {
+        api.post("/SyncPlay/SetNewQueue", JSONObject()
+            .put("PlayingQueue", JSONArray().put(itemId)).put("PlayingItemPosition", 0).put("StartPositionTicks", startMs * 10_000))
+    }
+
+    // --- playback requests (the server turns them into commands for everyone) ---------------
+
+    fun requestPause() = fire("/SyncPlay/Pause", JSONObject())
+    fun requestPlay() = fire("/SyncPlay/Unpause", JSONObject())
+    fun requestSeek(ms: Long) = fire("/SyncPlay/Seek", JSONObject().put("PositionTicks", ms * 10_000))
+
+    /** This device has the film loaded (or finished a seek / buffering) at [positionMs]. */
+    fun ready(positionMs: Long, playing: Boolean) = fire("/SyncPlay/Ready", state(positionMs, playing))
+
+    /** This device is waiting for data; the room waits with it. */
+    fun buffering(positionMs: Long, playing: Boolean) = fire("/SyncPlay/Buffering", state(positionMs, playing))
+
+    private fun state(positionMs: Long, playing: Boolean) = JSONObject()
+        .put("When", whenNow()).put("PositionTicks", positionMs * 10_000).put("IsPlaying", playing)
+        .put("PlaylistItemId", queue.value?.playlistItemId ?: "00000000-0000-0000-0000-000000000000")
+
+    private fun fire(path: String, body: JSONObject) {
+        scope.launch { runCatching { api.post(path, body) }.onFailure { log("$path failed: $it") } }
+    }
+
+    fun clearNotice() { notice = null }
+}

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <!-- Android TV banner: the lens on the left, its light rising across the whole starry banner to the top-right corner -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#070B22"/><stop offset="1" stop-color="#22306E"/></linearGradient>
+    <linearGradient id="beam" x1="40" y1="113" x2="312.3" y2="2.9" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFF4D6" stop-opacity=".85"/><stop offset=".5" stop-color="#FFD27A" stop-opacity=".28"/><stop offset="1" stop-color="#FFB547" stop-opacity=".04"/></linearGradient>
+    <linearGradient id="y" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE7A8"/><stop offset=".5" stop-color="#FFC65C"/><stop offset="1" stop-color="#FFA63D"/></linearGradient>
+    <filter id="glow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <radialGradient id="lens" cx=".38" cy=".36" r=".75"><stop offset="0" stop-color="#B5CCFF"/><stop offset=".55" stop-color="#3D5BD9"/><stop offset="1" stop-color="#16236B"/></radialGradient>
+  </defs>
+  <rect width="320" height="180" fill="url(#tile)"/>
+  <circle cx="105.0" cy="29.9" r="1.02" fill="#fff" opacity="0.39"/>
+  <circle cx="15.7" cy="78.6" r="0.56" fill="#fff" opacity="0.4"/>
+  <circle cx="136.4" cy="146.2" r="0.6" fill="#fff" opacity="0.48"/>
+  <circle cx="199.8" cy="167.0" r="0.96" fill="#fff" opacity="0.59"/>
+  <circle cx="308.6" cy="12.0" r="1.19" fill="#fff" opacity="0.52"/>
+  <circle cx="49.0" cy="24.3" r="0.75" fill="#fff" opacity="0.84"/>
+  <circle cx="174.9" cy="14.8" r="0.55" fill="#fff" opacity="0.47"/>
+  <circle cx="167.9" cy="154.5" r="1.08" fill="#fff" opacity="0.52"/>
+  <circle cx="134.5" cy="134.2" r="0.62" fill="#fff" opacity="0.64"/>
+  <circle cx="16.2" cy="118.9" r="1.11" fill="#fff" opacity="0.69"/>
+  <circle cx="266.1" cy="166.5" r="0.88" fill="#fff" opacity="0.75"/>
+  <circle cx="22.9" cy="124.7" r="1.02" fill="#fff" opacity="0.95"/>
+  <circle cx="11.0" cy="83.4" r="0.63" fill="#fff" opacity="0.42"/>
+  <circle cx="22.4" cy="136.1" r="0.6" fill="#fff" opacity="0.5"/>
+  <circle cx="126.0" cy="153.9" r="0.56" fill="#fff" opacity="0.62"/>
+  <circle cx="175.4" cy="155.9" r="1.16" fill="#fff" opacity="0.87"/>
+  <circle cx="115.9" cy="156.1" r="1.27" fill="#fff" opacity="0.44"/>
+  <circle cx="59.0" cy="43.9" r="0.69" fill="#fff" opacity="0.64"/>
+  <circle cx="187.8" cy="49.2" r="0.5" fill="#fff" opacity="0.6"/>
+  <circle cx="215.0" cy="13.3" r="1.22" fill="#fff" opacity="0.82"/>
+  <circle cx="23.4" cy="15.6" r="0.67" fill="#fff" opacity="0.45"/>
+  <circle cx="110.1" cy="13.0" r="0.5" fill="#fff" opacity="0.44"/>
+  <path d="M28 21 Q29.26 26.74 35 28 Q29.26 29.26 28 35 Q26.74 29.26 21 28 Q26.74 26.74 28 21 Z" fill="#FFF6DD" opacity="1"/>
+  <path d="M150 20 Q150.72 23.28 154 24 Q150.72 24.72 150 28 Q149.28 24.72 146 24 Q149.28 23.28 150 20 Z" fill="#FFFFFF" opacity="0.9"/>
+  <path d="M292 155.5 Q292.81 159.19 296.5 160 Q292.81 160.81 292 164.5 Q291.19 160.81 287.5 160 Q291.19 159.19 292 155.5 Z" fill="#FFE7A8" opacity="0.85"/>
+  <path d="M62 104 L318.5 -103.7 L390.7 75.2 Z" fill="url(#beam)" filter="url(#glow)" opacity=".8"/>
+  <path d="M62 104 L334.0 -82.9 L387.5 49.5 Z" fill="url(#beam)"/>
+  <!-- the lens: a cream ring round a blue glass lens with one highlight -->
+  <circle cx="62" cy="104" r="30" fill="#070B22" stroke="#FFF1C7" stroke-width="6"/>
+  <circle cx="62" cy="104" r="18" fill="url(#lens)"/>
+  <circle cx="55.5" cy="97.5" r="5" fill="#fff" opacity=".9"/>
+</svg>

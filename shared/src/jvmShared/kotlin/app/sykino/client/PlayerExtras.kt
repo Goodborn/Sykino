@@ -1,0 +1,257 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Features
+import app.sykino.client.data.formatClock
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Line
+import app.sykino.client.data.Segment
+import app.sykino.client.data.segments
+import app.sykino.client.data.subtitleLines
+import app.sykino.client.ui.Jb
+import app.sykino.client.ui.JbIcons
+import app.sykino.client.ui.JbField
+import app.sykino.client.ui.LocalIsTv
+
+const val FIND_MENU = 1003
+
+/** The admin's feature switches for this person (Server admin → Features). */
+val LocalFeatures = androidx.compose.runtime.compositionLocalOf { Features() }
+
+/** What's known about the playing file beyond the picture: its skippable parts. */
+class PlayerExtras {
+    var segments by mutableStateOf<List<Segment>>(emptyList())
+}
+
+@Composable
+fun rememberPlayerExtras(api: Jellyfin, item: Item, sourceId: String?): PlayerExtras {
+    val extras = remember(item.id) { PlayerExtras() }
+    LaunchedEffect(item.id, sourceId) {
+        extras.segments = api.segments(item.id)
+    }
+    return extras
+}
+
+/**
+ * "Skip intro" / "Skip recap" / "Skip credits" while one plays; it never skips by itself. [position] is read
+ * here only, and only a change of part redraws anything: the player itself isn't built again every time the
+ * film's clock ticks.
+ */
+@Composable
+fun SkipButton(segments: List<Segment>, position: () -> Long, onSkip: (Long) -> Unit, modifier: Modifier = Modifier,
+               onShown: (Long?) -> Unit = {}) {
+    val at = androidx.compose.runtime.rememberUpdatedState(position)
+    val now by remember(segments) {
+        androidx.compose.runtime.derivedStateOf { val p = at.value(); segments.firstOrNull { p >= it.startMs && p < it.endMs - 1000 } }
+    }
+    // tells the player where OK on a TV remote should skip to while the button shows
+    LaunchedEffect(now) { onShown(now?.endMs) }
+    // keeps its words while fading out
+    var shown by remember { mutableStateOf<Segment?>(null) }
+    if (now != null) shown = now
+    val focus = remember { FocusRequester() }
+    val isTv = LocalIsTv.current
+    Box(modifier) {
+        AnimatedVisibility(now != null, enter = fadeIn() + slideInHorizontally { it / 4 }, exit = fadeOut()) {
+            // on a TV the button takes focus, so OK skips
+            LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
+            PlayerWhiteButton("Skip ${shown?.let(::label)?.lowercase() ?: "intro"}",
+                { now?.let { onSkip(it.endMs) } }, Modifier.focusRequester(focus), icon = JbIcons.forward)
+        }
+    }
+}
+
+private fun label(s: Segment) = when (s.type) { "Outro" -> "Credits"; "Recap" -> "Recap"; else -> "Intro" }
+
+/** Type a few words of a line, pick it, and the film jumps there (from its subtitles). */
+@Composable
+fun FindLineDialog(api: Jellyfin, item: Item, sourceId: String?, onPick: (Long) -> Unit, onDismiss: () -> Unit, startWith: String = "") {
+    var lines by remember(item.id) { mutableStateOf<List<Line>?>(null) }
+    var query by remember { mutableStateOf(startWith) }
+    LaunchedEffect(item.id) {
+        lines = api.subtitleLines(item.id, sourceId, runCatching { java.util.Locale.getDefault().isO3Language }.getOrNull())
+    }
+    val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotBlank() }
+    val found = if (words.isEmpty()) emptyList() else lines.orEmpty().filter { l -> l.text.lowercase().let { t -> words.all { it in t } } }.take(60)
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    // fades in and drops softly into place
+    val appear by app.sykino.client.ui.rememberAppear()
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.55f)).tapToClose(onDismiss),
+        contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.padding(top = 60.dp, start = 16.dp, end = 16.dp).widthIn(max = tvDp(560.dp)).fillMaxWidth()
+                .graphicsLayer { translationY = (1f - appear) * -16.dp.toPx() }.keepsFocus()
+                .clip(RoundedCornerShape(18.dp)).background(playerGlass)
+                .border(1.dp, playerEdge, RoundedCornerShape(18.dp))
+                .swallowsTaps().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Find a line", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            JbField(query, { query = it }, placeholder = "A few words someone says", modifier = Modifier.fillMaxWidth().focusRequester(field))
+            when {
+                lines == null -> Text("Reading the subtitles…", color = Jb.textDim, fontSize = 14.sp)
+                lines!!.isEmpty() -> Text("This film has no text subtitles to search.", color = Jb.textDim, fontSize = 14.sp)
+                words.isNotEmpty() && found.isEmpty() -> Text("No line with those words.", color = Jb.textDim, fontSize = 14.sp)
+            }
+            if (found.isNotEmpty()) LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(found) { l ->
+                    // the line the remote (or mouse) is on: lit up light champagne, plain to see from the sofa
+                    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    val focused by source.collectIsFocusedAsState()
+                    val hovered by source.collectIsHoveredAsState()
+                    val lit = focused || hovered
+                    val bg by androidx.compose.animation.animateColorAsState(if (lit) Jb.focus else Color.Transparent,
+                        androidx.compose.animation.core.tween(140), label = "row")
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg)
+                            .clickable(interactionSource = source, indication = null) { onPick(l.startMs) }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(formatClock(l.startMs), color = if (lit) Color(0xFF555555) else Jb.textDim, fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp))
+                        Text(l.text, color = if (lit) Color(0xFF0D0D0D) else Jb.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (lit) FontWeight.Medium else null)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dropped frames per second, the last five: a film "keeps stuttering" when frames dropped in every
+ * one of them (15+ in all). A device that can't keep up drops frames steadily, second after second;
+ * one hiccup, or a pause to buffer on a weak network, never counts. The players also want 10+
+ * seconds downloaded ahead, so a slow connection can never be mistaken for it.
+ */
+fun keepsStuttering(perSecond: List<Int>) = perSecond.size >= 5 && perSecond.takeLast(5).let { w -> w.all { it > 0 } && w.sum() >= 15 }
+
+/**
+ * Paused this long, the TV may have gone to its screensaver and the server dropped the idle
+ * connection: playing again starts from a fresh read of the same moment.
+ */
+const val LONG_PAUSE_MS = 5 * 60_000L
+
+/**
+ * Pictures shown per second while the film plays, the last four: none in any of them means the
+ * picture froze while the sound runs on (a decoder or screen that didn't come back from a pause).
+ */
+fun pictureFrozen(perSecond: List<Int>) = perSecond.size >= 4 && perSecond.takeLast(4).all { it == 0 }
+
+/**
+ * A film that fails mid-way is quietly restarted at the same moment, but at most twice in two
+ * minutes ([healedAt]: when it was done before), so a film that truly can't play still says so.
+ */
+fun mayHealQuietly(healedAt: List<Long>, now: Long) = healedAt.count { now - it < 120_000 } < 2
+
+/**
+ * Moving on to [nextId] (the next episode, or the next film) while [playingId] played: a fresh player,
+ * as if it were opened again. The same one again (a restart at the same moment) keeps its player.
+ */
+fun needsFreshPlayer(playingId: String?, nextId: String) = playingId != null && playingId != nextId
+
+/**
+ * The version to start [playingId] again with: the one playing now ([playingSource], unless it's the
+ * phone's downloaded copy), else the one picked on the page ([picked]), which belongs to [startId] only.
+ */
+fun restartSource(playingSource: String?, downloaded: Boolean, picked: String?, playingId: String?, startId: String) =
+    playingSource?.takeIf { !downloaded } ?: picked?.takeIf { playingId == startId }
+
+/**
+ * The sound and subtitles picked on a film's page, for the player to start with (Jellyfin stream
+ * indexes; subtitle -1 = off). Taken once by the player that plays [itemId].
+ */
+data class StartTracks(val itemId: String, val audio: Int?, val subtitle: Int?)
+
+var startTracks: StartTracks? = null
+
+/** The picks for [itemId], if the film page made any; handed over once. */
+fun takeStartTracks(itemId: String): StartTracks? = startTracks?.takeIf { it.itemId == itemId }?.also { startTracks = null }
+
+/** The sound a film starts with: the file's own default track (not a language guess), else its first. */
+fun originalAudio(source: app.sykino.client.data.Source?): Int? =
+    source?.audio?.let { a -> (a.firstOrNull { it.isDefault } ?: a.firstOrNull())?.index }
+
+/** What a film starts with when nothing was picked: its original sound, subtitles off. */
+fun defaultTracks(itemId: String, source: app.sykino.client.data.Source?) = StartTracks(itemId, originalAudio(source), -1)
+
+/**
+ * Where a picked stream sits among the player's own tracks: sound tracks in file order; subtitles
+ * inside the file first, then the separate subtitle files in the order they were added.
+ */
+fun audioOrdinal(source: app.sykino.client.data.Source?, index: Int) = source?.audio?.indexOfFirst { it.index == index }?.takeIf { it >= 0 }
+fun subtitleOrdinal(source: app.sykino.client.data.Source?, index: Int): Int? {
+    val subs = source?.subtitles ?: return null
+    val inFile = subs.filter { !it.isExternal }
+    val external = subs.filter { it.isExternal }
+    inFile.indexOfFirst { it.index == index }.takeIf { it >= 0 }?.let { return it }
+    return external.indexOfFirst { it.index == index }.takeIf { it >= 0 }?.let { inFile.size + it }
+}
+
+/**
+ * Film Pace: the refresh rate to switch the screen to for a film of [fps] frames a second, from the
+ * [rates] the screen offers at its current size; null when [current] already fits (or nothing does).
+ * A rate fits when it's a whole multiple of the film's: 23.976 plays on 23.976, 47.952 or 119.88 Hz,
+ * 25 on 50 Hz. The closest match wins (23.976 rather than 24), then the lowest such rate, which TVs
+ * are made for; a nearly-there rate (24 for 23.976) only when nothing better exists.
+ */
+fun paceRate(current: Float, rates: List<Float>, fps: Double): Float? {
+    if (fps < 10 || fps > 125) return null
+    fun miss(rate: Float): Double {
+        val k = kotlin.math.round(rate / fps)
+        return if (k < 1) 1.0 else kotlin.math.abs(rate - k * fps) / rate
+    }
+    for (tolerance in listOf(0.0005, 0.002)) {
+        if (miss(current) < tolerance) return null
+        val fits = rates.filter { it >= 23f && miss(it) < tolerance }
+        if (fits.isNotEmpty()) return fits.minWith(compareBy<Float> { miss(it) > 0.0001 }.thenBy { it })
+    }
+    return null
+}

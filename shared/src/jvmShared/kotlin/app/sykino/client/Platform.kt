@@ -1,0 +1,82 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.first
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Settings
+import app.sykino.client.data.Updater
+
+/** Small key/value store (SharedPreferences on Android, a file on the PC). */
+interface Prefs {
+    fun getString(key: String, def: String?): String?
+    fun putString(key: String, value: String?)
+    fun getBoolean(key: String, def: Boolean): Boolean
+    fun putBoolean(key: String, value: Boolean)
+    fun getInt(key: String, def: Int): Int
+    fun putInt(key: String, value: Int)
+    fun getStringSet(key: String): Set<String>
+    fun putStringSet(key: String, value: Set<String>)
+}
+
+/** What differs between the phone/TV app and the PC app. */
+interface Platform {
+    val deviceName: String
+    val versionName: String
+    val versionCode: Long
+    val isTv: Boolean
+    /** The app has its own volume (the PC player); phones and TVs use the device's. */
+    val hasOwnVolume: Boolean get() = false
+    /** Which entry of the server's version.json this app updates from ("android" or "linux"). */
+    val updateChannel: String
+
+    /** Set by the app: runs whenever the app comes back to the front (to re-check the server address). */
+    var onForeground: (() -> Unit)?
+
+    fun prefs(name: String): Prefs
+    fun openUrl(url: String)
+    /** Lets UDP broadcast replies in while searching for servers (Wi-Fi on Android). */
+    fun multicastLock(): AutoCloseable?
+
+    /** Updates itself from Sykino's releases (not the Google Play version, which Play updates). */
+    val canUpdate: Boolean get() = true
+
+    /** Installs Jellyfin itself on this computer (the PC app; phones and TVs only explain how). */
+    val serverInstaller: app.sykino.client.data.ServerInstaller? get() = null
+
+    /** Films kept for offline viewing (phones only). */
+    val downloads: app.sykino.client.data.Downloads? get() = null
+
+    fun canInstallUpdates(): Boolean
+    fun requestInstallPermission()
+    /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */
+    suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String?
+    /** Restarts the app, when they tap Restart now after an update. */
+    fun restart() {}
+
+    @Composable fun BackHandler(enabled: Boolean, onBack: () -> Unit)
+    @Composable fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit)
+}
+
+val LocalPlatform = staticCompositionLocalOf<Platform> { error("no platform") }
+
+/**
+ * Whether the app is on screen (set by the phone/TV app as it comes and goes, and by the PC app's
+ * window). Looking things up over and over only for what's shown (open watch parties, who's online,
+ * the server taking films in) waits while it isn't, instead of using the network and battery in the
+ * background.
+ */
+object AppVisibility {
+    var visible by androidx.compose.runtime.mutableStateOf(true)
+
+    /** Returns at once while the app is on screen; otherwise once it's back. */
+    suspend fun awaitVisible() {
+        if (!visible) androidx.compose.runtime.snapshotFlow { visible }.first { it }
+    }
+}

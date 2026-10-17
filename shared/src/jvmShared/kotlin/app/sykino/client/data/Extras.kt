@@ -1,0 +1,239 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A marked part of a film or episode that can be skipped: "Intro", "Outro" (credits) or "Recap". */
+data class Segment(val type: String, val startMs: Long, val endMs: Long)
+
+/** One subtitle line, for "Find a line". */
+data class Line(val startMs: Long, val text: String)
+
+/** Where Jellyfin marked the intro, credits or recap (Intro Skipper or its own detection). */
+suspend fun Jellyfin.segments(itemId: String): List<Segment> = try {
+    getObj("/MediaSegments/$itemId?includeSegmentTypes=Intro&includeSegmentTypes=Outro&includeSegmentTypes=Recap")
+        .optJSONArray("Items").objects()
+        .map { Segment(it.optString("Type"), it.optLong("StartTicks") / 10_000, it.optLong("EndTicks") / 10_000) }
+        .filter { it.endMs > it.startMs }
+} catch (_: Exception) { emptyList() }
+
+/**
+ * The film's lines from its text subtitles, the server converting whatever format they're in.
+ * Picks [language] when there is one, else the first full (not forced) track.
+ */
+suspend fun Jellyfin.subtitleLines(itemId: String, sourceId: String?, language: String?): List<Line> = try {
+    val sources = getObj("/Items/$itemId?userId=${session.userId}&Fields=MediaSources").optJSONArray("MediaSources").objects()
+    val source = sources.firstOrNull { it.optString("Id") == sourceId } ?: sources.firstOrNull()
+    val subs = source?.optJSONArray("MediaStreams").objects()
+        .filter { it.optString("Type") == "Subtitle" && it.optBoolean("IsTextSubtitleStream") }
+    val pick = subs.firstOrNull { language != null && it.optString("Language").equals(language, true) && !it.optBoolean("IsForced") }
+        ?: subs.firstOrNull { !it.optBoolean("IsForced") } ?: subs.firstOrNull()
+    if (source == null || pick == null) emptyList()
+    else parseSrt(getText("/Videos/$itemId/${source.optString("Id")}/Subtitles/${pick.optInt("Index")}/0/Stream.srt"))
+} catch (_: Exception) { emptyList() }
+
+/** One subtitle line with when it shows and goes, for drawing subtitles shifted in time. */
+data class TimedLine(val startMs: Long, val endMs: Long, val text: String)
+
+/**
+ * The text subtitle track in [language] (ISO 639, two or three letters) as timed lines, for
+ * showing it earlier or later than the film says. Empty when that track is pictures (PGS, VobSub),
+ * which can't be redrawn.
+ */
+suspend fun Jellyfin.timedSubtitles(itemId: String, sourceId: String?, language: String?): List<TimedLine> = try {
+    val sources = getObj("/Items/$itemId?userId=${session.userId}&Fields=MediaSources").optJSONArray("MediaSources").objects()
+    val source = sources.firstOrNull { it.optString("Id") == sourceId } ?: sources.firstOrNull()
+    val subs = source?.optJSONArray("MediaStreams").objects().filter { it.optString("Type") == "Subtitle" }
+    fun iso3(l: String?) = l?.takeIf { it.isNotBlank() && it != "und" }?.let { runCatching { java.util.Locale.forLanguageTag(it).isO3Language }.getOrNull() ?: it }
+    val want = iso3(language)
+    val pick = subs.filter { want == null || iso3(it.optString("Language")) == want }
+        .sortedBy { it.optBoolean("IsForced") }.firstOrNull()
+    if (source == null || pick == null || !pick.optBoolean("IsTextSubtitleStream")) emptyList()
+    else parseSrtTimed(getText("/Videos/$itemId/${source.optString("Id")}/Subtitles/${pick.optInt("Index")}/0/Stream.srt"))
+} catch (_: Exception) { emptyList() }
+
+/**
+ * The lines on screen at [positionMs] of the film when subtitles are shifted by [delayMs]
+ * (+ later, - earlier): a line meant for 0:10 shows at 0:11 with a 1 s delay.
+ */
+fun activeLines(lines: List<TimedLine>, positionMs: Long, delayMs: Long): List<TimedLine> {
+    val at = positionMs - delayMs
+    return lines.filter { at >= it.startMs && at < it.endMs }
+}
+
+internal fun parseSrtTimed(text: String): List<TimedLine> {
+    val time = Regex("""(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)""")
+    fun ms(h: String, m: String, s: String, f: String) = ((h.toLong() * 60 + m.toLong()) * 60 + s.toLong()) * 1000 + f.padEnd(3, '0').take(3).toLong()
+    return text.replace("\r", "").split(Regex("\n\\s*\n")).mapNotNull { block ->
+        val rows = block.trim().lines()
+        val at = rows.indexOfFirst { time.containsMatchIn(it) }.takeIf { it >= 0 } ?: return@mapNotNull null
+        val g = time.find(rows[at])!!.groupValues
+        // keeps its line breaks, as the film shows them
+        val words = rows.drop(at + 1).joinToString("\n") { it.replace(Regex("<[^>]*>|\\{[^}]*\\}"), "").trim() }.trim()
+        if (words.isEmpty()) null else TimedLine(ms(g[1], g[2], g[3], g[4]), ms(g[5], g[6], g[7], g[8]), words)
+    }
+}
+
+internal fun parseSrt(text: String): List<Line> {
+    val time = Regex("""(\d+):(\d+):(\d+)[,.](\d+)\s*-->""")
+    return text.replace("\r", "").split(Regex("\n\\s*\n")).mapNotNull { block ->
+        val rows = block.trim().lines()
+        val at = rows.indexOfFirst { time.containsMatchIn(it) }.takeIf { it >= 0 } ?: return@mapNotNull null
+        val (h, m, s, ms) = time.find(rows[at])!!.destructured
+        val words = rows.drop(at + 1).joinToString(" ")
+            .replace(Regex("<[^>]*>|\\{[^}]*\\}"), "").replace(Regex("\\s+"), " ").trim()
+        if (words.isEmpty()) null
+        else Line(((h.toLong() * 60 + m.toLong()) * 60 + s.toLong()) * 1000 + ms.padEnd(3, '0').take(3).toLong(), words)
+    }
+}
+
+/**
+ * App features the admin switches on or off for everyone (Server admin → Features). A feature switched off
+ * gets a marker in the person's Jellyfin policy, among its blocked tags ("sykino-off:find-a-line"): only an
+ * admin can change a policy (the server refuses anyone else, whatever app or tool they use), while the
+ * person's own app can still read it, so nobody can switch a feature back on for themselves. No film carries
+ * such a tag, so the marker hides nothing. Missing means on.
+ */
+class Features {
+    var findLine by mutableStateOf(true)
+    var storySearch by mutableStateOf(true)
+    var skipIntro by mutableStateOf(true)
+    var chapterPictures by mutableStateOf(true)
+    var smoother by mutableStateOf(true)
+
+    companion object {
+        const val FIND_LINE = "jb.findLine"
+        const val STORY_SEARCH = "jb.storySearch"
+        const val SKIP_INTRO = "jb.skipIntro"
+        const val CHAPTER_PICTURES = "jb.chapterPictures"
+        const val SMOOTHER = "jb.smoother"
+        internal val KEYS = listOf(FIND_LINE, STORY_SEARCH, SKIP_INTRO, CHAPTER_PICTURES, SMOOTHER)
+        /** What marks a switched-off feature in a policy's blocked tags. */
+        internal const val MARKER = "sykino-off:"
+
+        /** The marker for the feature [key]: readable in Jellyfin's own dashboard too ("sykino-off:find-a-line"). */
+        internal fun marker(key: String) = MARKER + when (key) {
+            FIND_LINE -> "find-a-line"; STORY_SEARCH -> "story-search"; SKIP_INTRO -> "skip-intro"
+            CHAPTER_PICTURES -> "chapter-pictures"; SMOOTHER -> "smoother-playback"; else -> key
+        }
+    }
+}
+
+private fun prefsPath(userId: String) = "/DisplayPreferences/sykino?userId=$userId&client=sykino"
+
+/** This person's Sykino preferences on the server. */
+private suspend fun Jellyfin.storedPrefs(userId: String): JSONObject? = runCatching { getObj(prefsPath(userId)) }.getOrNull()
+
+/**
+ * The preferences to change and save back: none yet (404) starts empty, but a failed read throws, so a
+ * dropped connection can never save one switch over everything else (the admin's other switches, the
+ * hidden Next up episodes).
+ */
+private suspend fun Jellyfin.prefsToChange(userId: String): JSONObject = try {
+    getObj(prefsPath(userId))
+} catch (e: ApiException) {
+    if (e.status == 404) JSONObject() else throw e
+}
+
+private suspend fun Jellyfin.savePrefs(userId: String, prefs: JSONObject) =
+    post(prefsPath(userId), prefs.put("Id", "sykino").put("Client", "sykino"))
+
+/**
+ * This person's feature switches: the markers in their policy (as last read, when the server can't be
+ * asked), and switches from before the markers, in their own display preferences, until an admin's app
+ * has turned those into markers too ([markOldFeatureSwitches]).
+ */
+suspend fun Jellyfin.loadFeatures(into: Features) {
+    val off = runCatching {
+        getObj("/Users/Me").optJSONObject("Policy")?.optJSONArray("BlockedTags").strings().filter { it.startsWith(Features.MARKER) }.toSet()
+    }.getOrNull()?.also { session.rememberFeaturesOff(it) } ?: session.featuresOff()
+    val custom = storedPrefs(session.userId)?.optJSONObject("CustomPrefs")
+    fun on(key: String) = Features.marker(key) !in off && custom?.optString(key) != "false"
+    into.findLine = on(Features.FIND_LINE)
+    into.storySearch = on(Features.STORY_SEARCH)
+    into.skipIntro = on(Features.SKIP_INTRO)
+    into.chapterPictures = on(Features.CHAPTER_PICTURES)
+    into.smoother = on(Features.SMOOTHER)
+}
+
+/**
+ * Sets one switch for [userId]: its marker in their policy, which only an admin can change (the server
+ * refuses anyone else), and the old way too, in their display preferences, keeping their other preferences.
+ */
+suspend fun Jellyfin.setFeature(userId: String, key: String, on: Boolean) {
+    val marker = Features.marker(key)
+    changePolicy(userId) { policy ->
+        val tags = policy.optJSONArray("BlockedTags").strings().filter { it != marker }
+        policy.put("BlockedTags", JSONArray(if (on) tags else tags + marker))
+    }
+    val prefs = prefsToChange(userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    custom.put(key, on.toString())
+    savePrefs(userId, prefs.put("CustomPrefs", custom))
+}
+
+/**
+ * Switches turned off before the markers existed (only in each person's display preferences, which they
+ * could change themselves) get their markers. Done by an admin's app, as only an admin can; true once
+ * everyone's were looked at (a person whose preferences couldn't be read is tried again next time).
+ */
+suspend fun Jellyfin.markOldFeatureSwitches(): Boolean = runCatching {
+    for (u in getArr("/Users").objects()) {
+        val id = u.getString("Id")
+        val custom = prefsToChange(id).optJSONObject("CustomPrefs") ?: continue
+        val off = Features.KEYS.filter { custom.optString(it) == "false" }.map(Features::marker)
+        val has = u.optJSONObject("Policy")?.optJSONArray("BlockedTags").strings()
+        if (off.any { it !in has }) changePolicy(id) { p ->
+            p.put("BlockedTags", JSONArray((p.optJSONArray("BlockedTags").strings() + off).distinct()))
+        }
+    }
+}.isSuccess
+
+/** Next up episodes taken off Home (kept with the person on the server, so every device agrees). */
+private const val NEXT_UP_HIDDEN = "jb.nextUpHidden"
+
+suspend fun Jellyfin.hiddenNextUp(): Set<String> =
+    storedPrefs(session.userId)?.optJSONObject("CustomPrefs")?.optString(NEXT_UP_HIDDEN)
+        ?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+/**
+ * Takes [episode] off Next up. Only that episode: once they watch on, the show's next one shows again.
+ * The newest 300 are kept.
+ */
+suspend fun Jellyfin.hideFromNextUp(episode: Item): Boolean = try {
+    val prefs = prefsToChange(session.userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    val ids = custom.optString(NEXT_UP_HIDDEN).split(",").filter { it.isNotBlank() && it != episode.id } + episode.id
+    custom.put(NEXT_UP_HIDDEN, ids.takeLast(300).joinToString(","))
+    savePrefs(session.userId, prefs.put("CustomPrefs", custom))
+    true
+} catch (_: Exception) { false }
+
+/**
+ * Films and shows whose story, cast, crew or genres hold every word of [query] (no AI: plain words,
+ * so it's instant and private). The whole list is fetched once and kept for five minutes.
+ */
+suspend fun Jellyfin.storyMatches(query: String, types: String): List<Item> {
+    val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.length >= 2 }
+    if (words.isEmpty()) return emptyList()
+    val owner = "${session.serverUrl}|${session.userId}"
+    val cached = storyCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 5 * 60_000 }?.third
+    val all = cached ?: itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series" +
+        "&Fields=${Jellyfin.FIELDS},Genres,People&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        .also { if (it.isNotEmpty()) storyCache = Triple(owner, System.currentTimeMillis(), it) }
+    val wanted = types.split(",").toSet()
+    return all.filter { it.type in wanted }.filter { item ->
+        val text = buildString {
+            append(item.overview.orEmpty()).append(' ')
+            item.people.forEach { append(it.name).append(' ').append(it.role.orEmpty()).append(' ') }
+            item.genres.forEach { append(it).append(' ') }
+        }.lowercase()
+        words.all { it in text }
+    }
+}

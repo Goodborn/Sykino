@@ -1,0 +1,636 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import app.sykino.client.data.Settings
+
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.HomeRow
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.hideFromNextUp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.compose.LocalPlatformContext
+import app.sykino.client.LocalPlatform
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+
+/** Builds the next screenful of rows and posters while idle, so a remote press never waits on them. */
+@OptIn(ExperimentalFoundationApi::class)
+fun aheadState() = LazyListState(androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(1f, 0.5f))
+
+/** Home state survives trips to the player, so the page comes back where it was. */
+class HomeState {
+    var rows by mutableStateOf<List<HomeRow>?>(null)
+    var featured by mutableStateOf<Item?>(null)
+    // the remote is on the banner's buttons: it stays on this film
+    var heroFocused by mutableStateOf(false)
+    // when the remote was last pressed on Home
+    var lastPress = 0L
+    val listState = aheadState()
+    val rowStates = mutableStateMapOf<String, LazyListState>()
+    var lastFocus: Pair<String, Int>? = null
+    var genres: List<HomeRow>? = null
+    /** the rows as the server gave them, before [arrange] put them in the picked order */
+    var loaded: List<HomeRow>? = null
+    /** bumped by pull-to-refresh: every picture is asked for again (ones that failed offline included) */
+    var refreshes by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+fun HomeScreen(
+    api: Jellyfin,
+    state: HomeState,
+    updates: UpdateState,
+    onPlay: (Item) -> Unit,
+    onOpen: (Item) -> Unit,
+    onGenre: (String) -> Unit,
+    onSection: (Section) -> Unit,
+    onSettings: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val isTv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    // what is being taken off Home: the row (Continue watching or Next up) and the tile
+    var removing by remember { mutableStateOf<Pair<String, Item>?>(null) }
+
+    val settings = LocalSettings.current
+    fun order() = settings?.homeOrder ?: Settings.HomeRowKind.entries
+    // the order changed in Settings: Home follows straight away, without asking the server again
+    LaunchedEffect(settings?.homeOrder) { state.loaded?.let { state.rows = arrange(it, state.genres, order()) } }
+
+    suspend fun load() {
+        var rows = api.homeRows()
+        // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
+        (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
+            api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
+                val shown = film.copy(positionTicks = film.runTimeTicks / 3, played = false)
+                rows = rows.map { if (it.key == "resume") it.copy(items = listOf(shown)) else it }
+            }
+        }
+        val arranged = arrange(rows, state.genres, order())
+        // the banner's film straight away, so its picture loads behind the start animation…
+        if (state.featured == null) state.featured = arranged.filter { it.key != "resume" }.flatMap { it.items }.randomOrNull()
+        // …but the rows, heavier to build, once the animation is over (it finishes before it fades out)
+        kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
+        state.loaded = rows
+        state.rows = arrange(rows, state.genres, order())
+        if (state.genres == null) {
+            state.genres = api.genreRows()
+            kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
+            state.rows = arrange(rows, state.genres, order())
+        }
+    }
+    LaunchedEffect(api.session.serverUrl) { load() }
+    // pull down at the top: find the server again (it may have moved while offline), then every
+    // row fresh (Continue watching, films just added) and every picture asked for again
+    val syncPlay = app.sykino.client.LocalSyncPlay.current
+    val refresh: suspend () -> Unit = {
+        runCatching { api.pickAddress() }
+        runCatching { syncPlay?.refreshRooms() }
+        runCatching { state.genres = api.genreRows() }
+        runCatching { load() }
+        runCatching { api.refreshWallPosters() }
+        state.refreshes++
+    }
+
+    LaunchedEffect(Unit) { api.refreshWallPosters() }
+
+    // The banner cycles on its own, crossfading every 8 s, through a shuffled mix of the rows and
+    // random picks from the whole library, so it isn't the same few films every time.
+    // With Smooth animations off it stays on one film.
+    val perf = LocalPerformance.current
+    LaunchedEffect(state.rows, perf) {
+        if (state.rows == null) return@LaunchedEffect
+        // screenshots: JB_TEST_BANNER=<title> (or the debug "banner" extra) pins that film in the banner
+        (System.getProperty("jb.test.banner") ?: System.getenv("JB_TEST_BANNER"))?.let { t ->
+            api.library("Movie,Series", 0, term = t, limit = 3).first.firstOrNull()?.let { state.featured = it }
+            return@LaunchedEffect
+        }
+        val resume = resumeIds(state.rows)
+        val pool = (api.randomBackdrops() + state.rows.orEmpty().filter { it.key != "resume" }.flatMap { it.items })
+            .filterNot { it.inside(resume) }
+            .distinctBy { it.seriesId ?: it.id }
+            .filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }
+            .shuffled()
+        if (pool.size < 2 || perf) return@LaunchedEffect
+        var i = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
+        while (true) {
+            delay(8000)
+            // not while the remote is on the banner or moving: the crossfade repaints the whole
+            // backdrop every frame, which a TV can't do while also scrolling the rows
+            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000) continue
+            i = (i + 1) % pool.size
+            state.featured = pool[i]
+        }
+    }
+
+    val restore = remember { FocusRequester() }
+    val page = remember { FocusRequester() }
+    // opened from the top bar with the remote: it stays up there, on Home
+    var restored by remember { mutableStateOf(BarRemote.wants(Section.Home)) }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg).onPreviewKeyEvent { state.lastPress = System.currentTimeMillis(); false }) {
+        val w = maxWidth
+        val compact = w < 600.dp
+        val gutter = pageGutter(w, compact)
+        val tileWidth = ((w - gutter * 2) / (if (compact) 2.25f else 5.2f)).coerceIn(140.dp, 340.dp)
+        // TVs are 540dp tall: keep hero + first row on one screen there.
+        val short = maxHeight < 600.dp
+        // the first screen shows the banner, Continue watching and Next up
+        val heroHeight = when { compact -> maxHeight * 0.615f; short -> maxHeight * 0.56f; else -> maxHeight * 0.64f }
+        val density = LocalDensity.current
+        // How far the page has scrolled, in px (items above the first visible one are estimated
+        // from the hero's and the first visible row's heights).
+        val scrolled by remember {
+            derivedStateOf {
+                val ls = state.listState
+                val info = ls.layoutInfo
+                val first = info.visibleItemsInfo.firstOrNull()
+                if (ls.firstVisibleItemIndex == 0 || first == null) ls.firstVisibleItemScrollOffset.toFloat()
+                else {
+                    val hero = with(density) { heroHeight.toPx() }
+                    val rowPx = (first.size + info.mainAxisItemSpacing).toFloat()
+                    hero + info.mainAxisItemSpacing + (ls.firstVisibleItemIndex - 1) * rowPx + ls.firstVisibleItemScrollOffset
+                }
+            }
+        }
+        // The backdrop stays put and darkens as the rows slide over it; by the time
+        // Continue watching has scrolled past it is nearly black (90 %).
+        val dimPx = with(density) { (heroHeight * 0.85f).toPx() }
+        val barPx = with(density) { 160.dp.toPx() }
+
+        // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
+        val featured = state.featured
+        Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
+            val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
+            val tall = w < heroHeight + 80.dp
+            // upright phones: the poster starts just under the top icons and fades up into them
+            val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
+                .asPaddingValues().calculateTopPadding() else 0.dp
+            Box(Modifier.fillMaxSize().paintOnce()) {
+                Box(Modifier.fillMaxSize().padding(top = below)) {
+                    Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = motion(tween(1200)), label = "backdrop") { url ->
+                        if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
+                            crossfadeMs = if (perf) 0 else 400)
+                    }
+                }
+                // lighter veils: the rotating backdrop should read clearly
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                    0f to Jb.bg.copy(alpha = 0.4f), 0.16f to Color.Transparent, 0.62f to Color.Transparent, 1f to Jb.bg)))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+                    0f to Jb.bg.copy(alpha = 0.78f), 0.4f to Jb.bg.copy(alpha = 0.2f), 0.7f to Color.Transparent)))
+            }
+            // a flat colour, not a faded layer: cheap to redraw on every scroll frame
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Jb.bg.copy(alpha = (scrolled / dimPx).coerceIn(0f, 1f) * 0.9f)) })
+        }
+
+        val rows = state.rows
+        val topKeep = with(density) { 110.dp.toPx() }
+        val bottomKeep = with(density) { 36.dp.toPx() }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(topKeep, bottomKeep) { KeepVisible(topKeep, bottomKeep) }) {
+        val rooms = openRooms()
+        PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = barSpace(compact)) {
+        androidx.compose.runtime.key(state.refreshes) {
+        LazyColumn(
+            flingBehavior = rememberGlide(),
+            state = state.listState,
+            modifier = Modifier.fillMaxSize().tvPage(page),
+            contentPadding = PaddingValues(bottom = 60.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
+        ) {
+            item(key = "hero") {
+                // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
+                Box {
+                    Hero(api, featured, heroHeight, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
+                        onButtonsFocused = {
+                            state.heroFocused = it
+                            // back on the banner: the whole backdrop shows again, as when Home opens
+                            // (just after the focus scroll, which only nudges it into view)
+                            if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
+                        })
+                    RoomCards(rooms, gutter, w, compact, tileWidth,
+                        Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
+                            .padding(top = if (compact) barSpace(compact) - 18.dp else 0.dp, bottom = if (compact) 0.dp else 8.dp))
+                }
+            }
+            if (rows != null) rows.forEach { row ->
+                item(key = row.key) {
+                    val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
+                    Column {
+                        // on a TV the remote goes straight from row to row, so the genre name isn't a stop
+                        val isGenre = row.key.startsWith("genre-") && !isTv
+                        Text(if (isGenre) row.title + "  ›" else row.title, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = gutter, bottom = 2.dp)
+                                .then(if (isGenre) Modifier.clickableQuiet { onGenre(row.title) } else Modifier))
+                        EagerSideways {
+                        // the extra top/bottom padding is part of the row, so there's more to grab when swiping
+                        // always comes to rest on a poster's edge, lined up with the other rows
+                        val snap = rowSnap(rowState)
+                        LazyRow(
+                            flingBehavior = snap,
+                            state = rowState,
+                            // back to the same poster when the remote returns to this row
+                            modifier = Modifier.mouseDrag(rowState, snap).tvRow(),
+                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
+                        ) {
+                            itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
+                                val target = state.lastFocus
+                                    ?.takeIf { (key, idx) -> rows.any { r -> r.key == key && idx < r.items.size } }
+                                    ?: (rows.first().key to 0)
+                                val isRestore = target.first == row.key && target.second == i
+                                Tile(
+                                    api, item, tileWidth,
+                                    modifier = (if (isRestore) Modifier.focusRequester(restore) else Modifier).rowEdges(i, row.items.size),
+                                    onFocus = { state.lastFocus = row.key to i },
+                                    onClick = {
+                                        state.lastFocus = row.key to i
+                                        // every tile opens its page (Resume is one tap from there); an episode opens its show
+                                        onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item)
+                                    },
+                                    onRemove = if (row.key == "resume" || row.key == "nextup") ({ removing = row.key to item }) else null,
+                                )
+                            }
+                        }
+                        }
+                    }
+                }
+            }
+        }
+        }
+        }
+
+        }
+
+        // With a remote, start on the first tile (or where we left off).
+        LaunchedEffect(rows) {
+            if (rows != null && isTv && !restored) {
+                delay(50)
+                restored = runCatching { restore.requestFocus() }.isSuccess
+            }
+        }
+
+        NavBar(Section.Home, { (scrolled / barPx).coerceIn(0f, 1f) }, compact, gutter, onSection, onSettings, onSignOut, page)
+
+        // films still going in (after setup or a folder added): a small bar just under the top bar, right
+        ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(top = barSpace(compact) - 18.dp, end = gutter)) { scope.launch { refresh() } }
+
+        // a small card in the bottom-right corner, clear of the gesture bar
+        UpdateBanner(api, updates, Modifier.align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 14.dp), compact = true)
+
+        Leaving(removing) { (key, item) ->
+            val nextUp = key == "nextup"
+            ConfirmDialog(
+                if (nextUp) "Remove from Next up?" else "Remove from Continue watching?", "Remove",
+                detail = if (nextUp) "“${item.title}” leaves Next up. It comes back once you watch more of it."
+                    else "“${item.title}” will start from the beginning next time.",
+                image = api.wideImage(item, 800),
+                onConfirm = {
+                    removing = null
+                    scope.launch {
+                        if (if (nextUp) api.hideFromNextUp(item) else api.removeFromResume(item)) state.rows = state.rows?.map { r ->
+                            if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r
+                        }?.filter { it.items.isNotEmpty() }
+                    }
+                },
+                onDismiss = { removing = null },
+            )
+        }
+
+        if (rows == null) Spinner(modifier = Modifier.align(Alignment.Center))
+        else if (rows.isEmpty()) Text(
+            "Nothing here yet. Add films or shows to your Jellyfin libraries.",
+            color = Jb.textDim, modifier = Modifier.align(Alignment.Center).padding(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onOpen: (Item) -> Unit,
+                 onButtonsFocused: (Boolean) -> Unit = {}) {
+    val perf = LocalPerformance.current
+    val bottom = 18.dp
+    Box(Modifier.fillMaxWidth().heightIn(min = height).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = bottom)
+            .widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimatedContent(
+            item,
+            transitionSpec = { fadeIn(if (perf) snap() else tween(320, delayMillis = 100)) togetherWith fadeOut(if (perf) snap() else tween(140)) },
+            contentKey = { it?.id },
+            label = "hero",
+        ) { it ->
+            if (it == null) return@AnimatedContent
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val logo = if (onPoster && api.poster(it, 1) != null) null else api.logo(it, 800)
+                var logoOk by remember(logo) { mutableStateOf(false) }
+                Box(contentAlignment = Alignment.BottomStart) {
+                    if (!logoOk) Text(it.title, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 34.sp else 44.sp)
+                    if (logo != null) AsyncImage(
+                        logo, it.title,
+                        Modifier.heightIn(max = if (compact || short) 70.dp else 110.dp).widthIn(max = if (compact) 260.dp else 420.dp),
+                        contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                        onSuccess = { logoOk = true },
+                    )
+                }
+                if (it.subtitle.isNotEmpty()) Text(it.subtitle, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                if (!compact && !it.overview.isNullOrEmpty()) Text(it.overview, color = Jb.textDim, fontSize = 15.sp,
+                    maxLines = if (short) 2 else 3, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
+            }
+        }
+        // outside the fade, so the buttons (and the remote on them) stay put when the film changes
+        if (item != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(top = 6.dp).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
+            JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true)
+            JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) })
+        }
+        }
+    }
+}
+
+/** Scrolls just enough to show a focused row whole (the TV default centres it and hides the banner). */
+@OptIn(ExperimentalFoundationApi::class)
+internal class KeepVisible(private val top: Float, private val bottom: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val start = offset - top
+        val end = offset + size + bottom
+        return when {
+            start >= 0 && end <= containerSize -> 0f
+            start < 0 || end - start > containerSize -> start
+            else -> end - containerSize
+        }
+    }
+}
+
+/** A wide 3:2 picture tile with title, subtitle and watch progress. */
+@Composable
+fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, onFocus: () -> Unit, onClick: () -> Unit,
+         onRemove: (() -> Unit)? = null) {
+    val isTv = LocalIsTv.current
+    val source = remember { MutableInteractionSource() }
+    val focusedAny by source.collectIsFocusedAsState()
+    val focused = focusedAny && isTv
+    val density = LocalDensity.current
+    Column(
+        modifier
+            .width(width)
+            .onFocusChanged { if (it.isFocused) onFocus() }
+            // long-press (hold OK on a remote) = remove from Continue watching
+            .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
+                onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface)) {
+            Text(item.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2,
+                modifier = Modifier.align(Alignment.Center).padding(12.dp))
+            val px = with(density) { (width * 1.1f).roundToPx() }
+            api.wideImage(item, px)?.let {
+                AsyncImage(
+                    ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(),
+                    null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                )
+            }
+            // an episode says which one, over the bottom of its picture
+            if (item.isEpisode) Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))))
+                    .padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = if (item.progress > 0.01f) 20.dp else 9.dp),
+            ) {
+                val se = listOfNotNull(item.parentIndexNumber?.let { "S$it" }, item.indexNumber?.let { "E$it" }).joinToString(" · ")
+                if (se.isNotEmpty()) Text(se, color = Jb.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1)
+                Text(item.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (item.progress > 0.01f) Box(
+                Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(item.progress).background(Jb.accent))
+            }
+            // the web theme's ×; on a TV: hold OK
+            if (onRemove != null && !isTv) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) { Text("×", fontSize = 20.sp, color = Jb.text, modifier = Modifier.padding(bottom = 2.dp)) }
+        }
+        if (LocalShowTitles.current) Text(item.title, color = if (focused) Jb.text else Jb.textDim, fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** Which of Settings → Home rows a row is. */
+internal fun HomeRow.kind(): Settings.HomeRowKind = when {
+    key == "resume" -> Settings.HomeRowKind.Resume
+    key == "nextup" -> Settings.HomeRowKind.NextUp
+    key.startsWith("recent-") -> Settings.HomeRowKind.Recent
+    key.startsWith("genre-") -> Settings.HomeRowKind.Genres
+    else -> Settings.HomeRowKind.Shows
+}
+
+/**
+ * The rows in the order picked under Settings → Home rows (usually Continue watching, Next up, Recently added,
+ * the genre rows, then the shows' "New in" rows).
+ */
+internal fun arrange(rows: List<HomeRow>, genres: List<HomeRow>?, order: List<Settings.HomeRowKind>): List<HomeRow> {
+    // screenshots: JB_TEST_NO_RESUME (or the debug "noresume" extra) hides Continue watching
+    val hideResume = (System.getProperty("jb.test.noresume") ?: System.getenv("JB_TEST_NO_RESUME")) != null
+    val all = rows.filterNot { hideResume && it.key == "resume" } + genres.orEmpty()
+    // what's in Continue watching shows only there on home (search and the library still list it)
+    val hide = resumeIds(rows)
+    return order.flatMap { k -> all.filter { it.kind() == k } }
+        .map { r -> if (r.key == "resume" || r.key == "nextup") r else r.copy(items = r.items.filterNot { it.inside(hide) }) }
+        .filter { it.items.isNotEmpty() }
+}
+
+/** The films and series in Continue watching. */
+private fun resumeIds(rows: List<HomeRow>?): Set<String> =
+    rows?.firstOrNull { it.key == "resume" }?.items.orEmpty().flatMap { listOfNotNull(it.id, it.seriesId) }.toSet()
+
+private fun Item.inside(ids: Set<String>) = id in ids || seriesId in ids
+
+
+private val ROOM_HEIGHT = 118.dp
+// at least the room row's own 10dp edge, or the padding below goes negative (which crashes)
+
+/** Open Watch together rooms (Jellyfin SyncPlay) you can join, checked every few seconds (the server doesn't
+ *  tell anyone outside a room that one opened) and on a refresh. */
+@Composable
+private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
+    val sp = app.sykino.client.LocalSyncPlay.current ?: return emptyList()
+    val api = LocalApi.current ?: return emptyList()
+    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
+    val open = sp.rooms.filter { it.id != sp.room?.id }
+    // only rooms on a film this profile can watch (Kids don't see rooms on older films)
+    val allowed = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    LaunchedEffect(open.mapNotNull { it.film }.toSet()) {
+        for (t in open.mapNotNull { it.film }.distinct()) if (t !in allowed)
+            allowed[t] = api.library("Movie,Series", 0, term = t, limit = 3).first.any { it.name == t }
+    }
+    return open.filter { r -> r.film == null || allowed[r.film] == true }
+}
+
+@Composable
+private fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: Dp, screen: Dp, compact: Boolean, tile: Dp, modifier: Modifier) {
+    val sp = app.sykino.client.LocalSyncPlay.current ?: return
+    val api = LocalApi.current ?: return
+    val scope = rememberCoroutineScope()
+    if (open.isEmpty()) return
+    // they keep to the banner's right side (the title and buttons are on the left), the size and shape of a
+    // Continue watching tile, so a party looks like one more film to pick; many of them scroll
+    val space = if (compact) screen * 0.5f else (screen * 0.4f - gutter).coerceAtMost(720.dp)
+    val width = tile
+    val height = width * 2f / 3f
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier.widthIn(max = space + gutter * 2).tvRow(),
+        contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+    ) {
+        itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) { RoomCard(api, r, Modifier.width(width), height) { scope.launch { sp.join(r) } } } }
+    }
+}
+
+/** A room to join: the film's picture fills the card, the film in the middle, whose room it is in the corner. */
+@Composable
+private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, modifier: Modifier, height: Dp = ROOM_HEIGHT, onJoin: () -> Unit) {
+    // the shared film's picture, looked up by its title
+    var film by remember(r.film) { mutableStateOf<Item?>(null) }
+    LaunchedEffect(r.film) { r.film?.let { t -> film = api.library("Movie,Series", 0, term = t, limit = 3).first.firstOrNull { it.name == t } } }
+    // smaller cards (several parties) get smaller words
+    val k = (height / ROOM_HEIGHT).coerceIn(0.75f, 1f)
+    val style = LocalSettings.current?.roomStyle ?: app.sykino.client.data.Settings.RoomStyle.Pill
+    val source = remember { MutableInteractionSource() }
+    val hint = rememberHint()
+    val veil = Color(0xFF08080A)
+    val lift = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f))
+    Box(
+        modifier.height(height).hint(hint).posterHover(source, RoundedCornerShape(10.dp), strength = 0.4f).background(Jb.surface)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin),
+    ) {
+        // a scene from the film (its backdrop), not its title art
+        val pic = film?.let { api.backdrop(it, 640) }
+        if (pic != null) AsyncImage(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Image(JbIcons.people, null, Modifier.size(28.dp).align(Alignment.Center),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent.copy(alpha = 0.35f)))
+        val title = r.film ?: "Watch party"
+        @Composable fun Host(m: Modifier) = Row(m, verticalAlignment = Alignment.CenterVertically) {
+            // green while the film plays, grey while paused or starting
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (r.state == "Playing") Color(0xFF3DDC84) else Jb.textFaint))
+            Text("${r.who}'s party", fontSize = (13 * k).sp, color = Color(0xFFD3D9E6), maxLines = 1, modifier = Modifier.padding(start = 7.dp),
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        when (style) {
+            app.sykino.client.data.Settings.RoomStyle.Band -> {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(42.dp).background(veil.copy(alpha = 0.8f)))
+                Text(title, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = lift,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 150.dp, bottom = 11.dp))
+                Host(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 13.dp))
+            }
+            else -> {
+                val dimmed = style == app.sykino.client.data.Settings.RoomStyle.Dimmed
+                Box(Modifier.fillMaxSize().background(veil.copy(alpha = if (dimmed) 0.55f else 0.35f)))
+                Text(title, fontSize = ((if (dimmed) 18 else 20) * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, style = lift,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = (24 * k).sp,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                if (dimmed) Host(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 11.dp))
+                else Host(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp)
+                    .clip(RoundedCornerShape(50)).background(veil.copy(alpha = 0.78f)).padding(horizontal = 11.dp, vertical = 4.dp))
+            }
+        }
+        r.progress?.let { p ->
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(Jb.accent))
+            }
+        }
+        HintBubble(hint, "Join ${r.who}'s watch party")
+    }
+}

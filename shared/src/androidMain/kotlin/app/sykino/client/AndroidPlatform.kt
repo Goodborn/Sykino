@@ -1,0 +1,264 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import android.app.PendingIntent
+import android.app.UiModeManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageInstaller
+import android.content.res.Configuration
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.runtime.Composable
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Settings
+import app.sykino.client.data.Updater
+import java.security.KeyStore
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+class AndroidPlatform(
+    private val context: Context,
+    override val versionName: String,
+    override val versionCode: Long,
+    /** False in the Google Play version: Play does the updating. */
+    override val canUpdate: Boolean = true,
+) : Platform {
+    override val deviceName: String = Build.MODEL ?: "Android"
+    override val isTv: Boolean =
+        (context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    override val updateChannel = "android"
+    override var onForeground: (() -> Unit)? = null
+    // phones only: a TV has little storage and is always at home
+    override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }
+
+    override fun prefs(name: String): Prefs = AndroidPrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE))
+
+    override fun openUrl(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    override fun multicastLock(): AutoCloseable? {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
+        val lock = wifi.createMulticastLock("sykino-discovery").apply { setReferenceCounted(false); acquire() }
+        return AutoCloseable { if (lock.isHeld) lock.release() }
+    }
+
+    /** Android asks once per app before it may install updates ("Install unknown apps"). */
+    override fun canInstallUpdates() = context.packageManager.canRequestPackageInstalls()
+
+    override fun requestInstallPermission() {
+        context.startActivity(
+            Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    /** Downloads the APK (cached for retries) and waits for Android's installer. Null on success, else a message. */
+    // Android closes the app the moment its update is installed (the card says so first)
+    override suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+        val dir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
+        val file = java.io.File(dir, "update-${update.versionCode}.apk")
+        dir.listFiles { f -> f != file }?.forEach { it.delete() }
+        fun sha(f: java.io.File): String {
+            val d = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { input -> val buf = ByteArray(64 * 1024); while (true) { val n = input.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
+            return d.digest().joinToString("") { "%02x".format(it) }
+        }
+        try {
+            val ready = file.exists() && (update.sha256 == null || sha(file).equals(update.sha256, ignoreCase = true))
+            if (!ready) {
+                val part = java.io.File(dir, file.name + ".part")
+                api.http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
+                    if (!res.isSuccessful) return@withContext "Download failed (${res.code})."
+                    val total = res.body.contentLength().coerceAtLeast(1)
+                    part.outputStream().use { out ->
+                        res.body.byteStream().use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            var done = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                onProgress((done.toFloat() / total).coerceAtMost(0.99f))
+                            }
+                        }
+                    }
+                }
+                // Android also refuses an APK signed with another key; this catches a damaged download early
+                if (update.sha256 != null && !sha(part).equals(update.sha256, ignoreCase = true)) {
+                    part.delete()
+                    return@withContext "The download was damaged. Try again."
+                }
+                part.renameTo(file)
+            }
+            onProgress(1f)
+
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setSize(file.length())
+                if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            val id = installer.createSession(params)
+            val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+            pendingInstalls[id] = answer
+            try {
+                installer.openSession(id).use { session ->
+                    session.openWrite("Sykino.apk", 0, file.length()).use { out ->
+                        file.inputStream().use { it.copyTo(out, 64 * 1024) }
+                        session.fsync(out)
+                    }
+                    val intent = Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName)
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
+                }
+            } catch (e: Exception) {
+                pendingInstalls.remove(id)
+                runCatching { installer.abandonSession(id) }
+                throw e
+            }
+            // Android's own screens (and Google's check) come up now; on success this app is replaced
+            val result = kotlinx.coroutines.withTimeoutOrNull(15 * 60_000L) { answer.await() }
+            pendingInstalls.remove(id)
+            if (result == STOPPED) {
+                // some phones (Google's check) stop this kind of install: hand the file to Android's
+                // normal installer instead, the same way as opening it from Files
+                withContext(Dispatchers.Main) { openInInstaller(file) }
+                null
+            } else result
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // no addresses or ports in front of people: the download failed, it'll be offered again
+            "The update couldn't be downloaded. Try again in a moment."
+        }
+    }
+
+    private fun openInInstaller(apk: java.io.File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    @Composable
+    override fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
+
+    @Composable
+    override fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit) =
+        PlayerScreen(api, settings, item, fromStart, sourceId, onClose)
+}
+
+/** Answer meaning "the install was stopped": the app then falls back to Android's normal installer. */
+internal const val STOPPED = "\u0000stopped"
+
+/** Installs waiting for Android's answer, by session id. */
+internal val pendingInstalls = java.util.concurrent.ConcurrentHashMap<Int, kotlinx.coroutines.CompletableDeferred<String?>>()
+
+/** Shows Android's install confirmation when asked, and passes the final answer back to the update card. */
+class InstallResultReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                else intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
+            }
+            PackageInstaller.STATUS_SUCCESS -> pendingInstalls.remove(id)?.complete(null)
+            else -> {
+                val msg = when (status) {
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> STOPPED
+                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install. Tap Update again, then allow it."
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough free space for the update."
+                    PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                        "This update doesn't fit the installed app (${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: status})."
+                    else -> "Update failed (${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: status})."
+                }
+                pendingInstalls.remove(id)?.complete(msg)
+            }
+        }
+    }
+}
+
+/** SharedPreferences, with the sign-in token encrypted by a key that never leaves the phone's keystore. */
+private class AndroidPrefs(private val p: SharedPreferences) : Prefs {
+    override fun getString(key: String, def: String?): String? {
+        val raw = p.getString(key, null) ?: return def
+        if (key !in SECRET) return raw
+        if (!raw.startsWith(TAG)) {
+            // stored before encryption existed: encrypt it now
+            putString(key, raw)
+            return raw
+        }
+        return Vault.open(raw.removePrefix(TAG)) ?: def
+    }
+
+    override fun putString(key: String, value: String?) {
+        val stored = if (key in SECRET && !value.isNullOrEmpty()) Vault.seal(value)?.let { TAG + it } else value
+        p.edit().putString(key, stored).apply()
+    }
+
+    override fun getBoolean(key: String, def: Boolean) = p.getBoolean(key, def)
+    override fun putBoolean(key: String, value: Boolean) = p.edit().putBoolean(key, value).apply()
+    override fun getInt(key: String, def: Int) = p.getInt(key, def)
+    override fun putInt(key: String, value: Int) = p.edit().putInt(key, value).apply()
+    override fun getStringSet(key: String): Set<String> = p.getStringSet(key, emptySet())!!.toSet()
+    override fun putStringSet(key: String, value: Set<String>) = p.edit().putStringSet(key, value).apply()
+
+    companion object {
+        val SECRET = setOf("token")
+        const val TAG = "k1:"
+    }
+}
+
+/** AES-GCM with a key kept in the Android Keystore. If the key is ever lost, the user just signs in again. */
+private object Vault {
+    private const val ALIAS = "sykino-session"
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    fun seal(plain: String): String? = runCatching {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        Base64.encodeToString(c.iv + c.doFinal(plain.toByteArray()), Base64.NO_WRAP)
+    }.getOrNull()
+
+    fun open(sealed: String): String? = runCatching {
+        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        String(c.doFinal(bytes, 12, bytes.size - 12))
+    }.getOrNull()
+}

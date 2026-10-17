@@ -1,0 +1,578 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.loadFeatures
+import app.sykino.client.data.markOldFeatureSwitches
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import app.sykino.client.data.Item
+import app.sykino.client.data.Person
+import app.sykino.client.data.Franchise
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Session
+import app.sykino.client.data.Settings
+import app.sykino.client.data.Updater
+import app.sykino.client.ui.HomeScreen
+import app.sykino.client.ui.HomeState
+import app.sykino.client.ui.Jb
+import app.sykino.client.ui.SykinoTheme
+import app.sykino.client.ui.LoginScreen
+import app.sykino.client.ui.ServerScreen
+import app.sykino.client.ui.ServerFinder
+import app.sykino.client.ui.ManageServersScreen
+import app.sykino.client.ui.BrowseScreen
+import app.sykino.client.ui.DetailScreen
+import app.sykino.client.ui.Section
+import app.sykino.client.ui.SettingsScreen
+import app.sykino.client.ui.UpdateState
+import app.sykino.client.ui.Spinner
+import app.sykino.client.ui.Splash
+import app.sykino.client.ui.LocalPerformance
+import app.sykino.client.ui.LocalShowTitles
+import app.sykino.client.ui.PersonScreen
+import app.sykino.client.ui.FranchisesScreen
+import app.sykino.client.ui.FranchisePage
+import app.sykino.client.ui.LocalSettings
+import app.sykino.client.ui.LocalApi
+import app.sykino.client.ui.LocalOpenAdmin
+import app.sykino.client.ui.LocalOpenProfile
+import app.sykino.client.ui.ProfileScreen
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.FastOutSlowInEasing
+
+internal data class Page(val screen: Screen, val depth: Int)
+
+internal sealed interface Screen {
+    data object Loading : Screen
+    data object Server : Screen
+    data object Servers : Screen
+    data object Login : Screen
+    data object Home : Screen
+    data class Browse(val section: Section, val genre: String? = null) : Screen
+    data class Details(val item: Item) : Screen
+    data class People(val person: Person) : Screen
+    data class FranchiseOpen(val franchise: Franchise) : Screen
+    data object Profile : Screen
+    data object Magic : Screen
+    data object Settings : Screen
+    data object Admin : Screen
+    data object Downloads : Screen
+    data object ServerHelp : Screen
+    data object GetJellyfin : Screen
+    /** Jellyfin set up from the app: put on this PC (no [server]), or a fresh one found on the network. */
+    data class SetupWizard(val server: app.sykino.client.data.ServerInfo? = null) : Screen
+    data class Player(val item: Item, val fromStart: Boolean = false, val sourceId: String? = null) : Screen
+}
+
+/** Automated test run (debug builds only): adb shell am start ... --es server URL --es user NAME --es pass PW --ez play true */
+/** [open]: "films", "shows", "profile", "profiles", "servers" or "details:<title>" (for screenshots). */
+/** [room]: "start:<title>" opens a Watch together room with that film, "join" joins the first open one. */
+data class TestRun(val server: String, val user: String, val pass: String, val play: Boolean, val open: String? = null, val replays: Int = 0,
+                   val room: String? = null)
+
+/** The app's moves, for timing tests that walk from page to page (set while the app is showing). */
+internal object TestNav {
+    var go: ((Screen) -> Unit)? = null
+    var back: (() -> Unit)? = null
+    var section: ((Section) -> Unit)? = null
+}
+
+/** The whole app: screens, navigation, updates. The phone/TV and PC apps both start here. */
+@Composable
+fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
+    val platform = LocalPlatform.current
+    val session = api.session
+    val scope = rememberCoroutineScope()
+    val home = remember { HomeState() }
+    val updates = remember { UpdateState() }
+    // Screens stack up (home -> details -> player); Back / closing returns to the one below.
+    val stack = remember {
+        mutableStateListOf<Screen>(
+            when {
+                test != null -> Screen.Loading
+                session.signedIn -> Screen.Home
+                session.serverUrl.isNotEmpty() -> Screen.Login
+                else -> Screen.Server
+            },
+        )
+    }
+    val screen = stack.last()
+    // each Browse / Franchises page in the stack keeps what it loaded and its scroll position, so
+    // coming back from a film lands where you were; forgotten once the page leaves the stack
+    val browseMemory = remember { mutableMapOf<Screen.Browse, app.sykino.client.ui.BrowseMemory>() }
+    var franchisesMemory by remember { mutableStateOf<app.sykino.client.ui.FranchisesMemory?>(null) }
+    browseMemory.keys.retainAll(stack.filterIsInstance<Screen.Browse>().toSet())
+    if (stack.none { it is Screen.Browse && it.section == Section.Franchises }) franchisesMemory = null
+    fun go(s: Screen) { stack.add(s) }
+    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun reset(s: Screen) { stack.clear(); stack.add(s) }
+    /** Signed out (or on to another profile): Home forgets what it showed for this one, then "Who's watching?". */
+    fun signOut() {
+        scope.launch {
+            api.logout()
+            api.resting = null
+            home.rows = null; home.featured = null; home.genres = null; home.loaded = null; home.lastFocus = null
+            reset(Screen.Login)
+        }
+    }
+    fun section(s: Section) {
+        while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex)
+        if (s != Section.Home) go(Screen.Browse(s))
+    }
+    TestNav.go = ::go; TestNav.back = ::back; TestNav.section = ::section
+
+    // The server got a new address? Find it again by its id; then look for app updates.
+    DisposableEffect(Unit) {
+        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api) } }
+        onDispose { platform.onForeground = null }
+    }
+    LaunchedEffect(Unit) {
+        if (session.serverUrl.isNotEmpty() && test == null) api.refindServer(platform::multicastLock)
+        if (session.serverUrl.isNotEmpty()) launch { api.learnTailscale() }
+        if (session.signedIn) api.refreshAdmin()
+        // watch progress from downloaded films, made while offline
+        if (session.signedIn) platform.downloads?.sync(api)
+    }
+
+    // Watch together (Jellyfin SyncPlay)
+    val syncPlay = remember { app.sykino.client.data.SyncPlay(api, scope) }
+
+    // Updates: one check when the app opens; the card on the home screen offers Install or Later.
+    // Nothing installs or restarts by itself (Settings → Check for updates shows the same card).
+    val updatePrefs = remember { platform.prefs("updates") }
+    remember { settings.defaultViewModeOnce(platform.isTv || platform.updateChannel == "linux") }
+    updates.remember = { u ->
+        // the notes, shown once after the restart until "Got it"
+        updatePrefs.putString("from", platform.versionCode.toString())
+        updatePrefs.putString("notes", u.notes)
+    }
+    LaunchedEffect(Unit) {
+        val from = updatePrefs.getString("from", null)?.toLongOrNull()
+        if (from != null && from < platform.versionCode) updates.justUpdated = platform.versionName to updatePrefs.getString("notes", "").orEmpty()
+        updatePrefs.putString("from", null)
+        // after the start animation (asking for and reading the answer cost a long frame in the middle of it),
+        // and after the server's found again
+        androidx.compose.runtime.snapshotFlow { app.sykino.client.ui.Intro.covering }.first { !it }
+        kotlinx.coroutines.delay(1500)
+        // test runs stay quiet unless they're about updates (JB_TEST_UPDATES=1)
+        if (platform.canUpdate && session.serverUrl.isNotEmpty() && (test == null || System.getenv("JB_TEST_UPDATES") != null))
+            updates.available = runCatching { Updater.check(api, platform.updateChannel, platform.versionCode) }.getOrNull()
+    }
+
+    LaunchedEffect(test) {
+        if (test == null) return@LaunchedEffect
+        val info = api.probe(test.server)
+        if (info != null) {
+            session.setServer(info.address, info.name, info.id)
+            val err = api.login(test.user, test.pass)
+            if (err == null) {
+                reset(Screen.Home)
+                if (test.play) api.homeRows().firstOrNull()?.items?.firstOrNull()?.let { film ->
+                    // replays: open the player again each time it closes
+                    repeat(1 + test.replays) {
+                        go(Screen.Player(film))
+                        androidx.compose.runtime.snapshotFlow { stack.lastOrNull() }.first { it !is Screen.Player }
+                        kotlinx.coroutines.delay(1500)
+                    }
+                }
+                test.room?.let { r ->
+                    if (r.startsWith("start:")) api.library("Movie", 0, term = r.removePrefix("start:"), limit = 1).first.firstOrNull()
+                        ?.let { syncPlay.startRoom(System.getenv("JB_TEST_ROOM_NAME") ?: "${test.user}'s room · ${it.title}", it, 0) }
+                    else for (i in 1..40) {
+                        syncPlay.refreshRooms()
+                        val r = syncPlay.rooms.firstOrNull()
+                        if (r != null) {
+                            syncPlay.join(r)
+                            // JB_TEST_ROOM_DO="pause@10,seek:60000@15,play@20": room requests at seconds after joining
+                            System.getenv("JB_TEST_ROOM_DO")?.split(",")?.forEach { step ->
+                                val (what, at) = step.split("@")
+                                scope.launch {
+                                    kotlinx.coroutines.delay(at.toLong() * 1000)
+                                    syncPlay.log("test: asking the room to $what")
+                                    when {
+                                        what == "pause" -> syncPlay.requestPause()
+                                        what == "play" -> syncPlay.requestPlay()
+                                        what.startsWith("seek:") -> syncPlay.requestSeek(what.removePrefix("seek:").toLong())
+                                    }
+                                }
+                            }
+                            break
+                        }
+                        kotlinx.coroutines.delay(1000)
+                    }
+                }
+                // JB_TEST_TOUR=1 (or the "tour" launch extra): Home, a film, Settings, Profile and Movies, each opened and left again
+                // with pauses between (for recording the screen while moving around)
+                // JB_TEST_TOUR=settings: Settings opened, then each setting in turn, as the dock would
+                if (TourProbe.on && TourProbe.settingsOnly) {
+                    kotlinx.coroutines.delay(10_000)
+                    go(Screen.Settings); kotlinx.coroutines.delay(2500)
+                    repeat(2) { round ->
+                        for (i in (1..7) + 0) {
+                            println("jb-tour setting $round $i ${System.currentTimeMillis()}"); TourProbe.move(); TourProbe.showSetting?.invoke(i)
+                            kotlinx.coroutines.delay(800); TourProbe.report("setting $round $i", 45); kotlinx.coroutines.delay(400)
+                        }
+                    }
+                    println("jb-tour done")
+                }
+                else if (TourProbe.on) {
+                    println("jb-tour start ${System.currentTimeMillis()}")
+                    kotlinx.coroutines.delay(10_000)
+                    val film = api.homeRows().flatMap { it.items }.first { it.type == "Movie" }
+                    for ((name, open) in listOf<Pair<String, () -> Unit>>("film" to { go(Screen.Details(film)) }, "settings" to { go(Screen.Settings) },
+                            "profile" to { go(Screen.Profile) }, "movies" to { section(Section.Movies) })) {
+                        println("jb-tour open $name ${System.currentTimeMillis()}"); TourProbe.move(); open(); kotlinx.coroutines.delay(1200)
+                        TourProbe.report("open $name"); kotlinx.coroutines.delay(1300)
+                        println("jb-tour back $name ${System.currentTimeMillis()}"); TourProbe.move(); if (name == "movies") section(Section.Home) else back()
+                        kotlinx.coroutines.delay(1200); TourProbe.report("back $name"); kotlinx.coroutines.delay(1300)
+                    }
+                    println("jb-tour done")
+                }
+                when (val o = test.open) {
+                    null -> {}
+                    "films" -> go(Screen.Browse(Section.Movies))
+                    "shows" -> go(Screen.Browse(Section.Shows))
+                    "franchises" -> go(Screen.Browse(Section.Franchises))
+                    "profile" -> go(Screen.Profile)
+                    "magic" -> go(Screen.Magic)
+                    "profiles" -> reset(Screen.Login)
+                    "admin" -> go(Screen.Admin)
+                    "help" -> go(Screen.ServerHelp)
+                    "settings" -> go(Screen.Settings)
+                    "servers" -> go(Screen.Servers)
+                    // "play:<title>": straight into the player on that film (for screenshots)
+                    else -> if (o.startsWith("play:")) {
+                        api.library("Movie", 0, term = o.removePrefix("play:"), limit = 5).first
+                            .firstOrNull { it.name.equals(o.removePrefix("play:"), true) }?.let { go(Screen.Player(it)) }
+                    // "film:<title>": that film's page
+                    } else if (o.startsWith("film:")) {
+                        val q = o.removePrefix("film:")
+                        api.library("Movie", 0, term = q, limit = 5).first.firstOrNull { it.name.equals(q, true) }?.let { go(Screen.Details(it)) }
+                    // "download:<title>": download it, then play the phone's copy (logs "jb-test download …")
+                    } else if (o.startsWith("download:")) {
+                        val q = o.removePrefix("download:")
+                        val film = api.library("Movie", 0, term = q, limit = 5).first.firstOrNull { it.name.equals(q, true) }
+                        val d = platform.downloads
+                        if (film == null || d == null) println("jb-test download: no film or no downloads ($q)")
+                        else {
+                            println("jb-test download start: ${d.start(api, film) ?: "ok"}")
+                            for (i in 1..120) {
+                                val s = d.get(film.id)
+                                println("jb-test download progress ${((s?.progress ?: 0f) * 100).toInt()}% done=${s?.done} failed=${s?.failed}")
+                                if (s == null || s.done || s.failed) break
+                                kotlinx.coroutines.delay(2000)
+                            }
+                            println("jb-test download file: ${d.file(film.id)}")
+                            if (d.file(film.id) != null) go(Screen.Player(film))
+                        }
+                    } else o.substringAfter("details:").let { q ->
+                        (api.homeRows().flatMap { it.items } + api.library("Movie,Series", 0, term = q, limit = 5).first)
+                            .firstOrNull { it.name.contains(q, true) }?.let { go(Screen.Details(it)) }
+                    }
+                }
+                return@LaunchedEffect
+            }
+        }
+        reset(Screen.Login)
+    }
+
+    var splash by remember { mutableStateOf(true) }
+    // never connected before: look for servers while the splash plays
+    val firstRun = remember { session.serverUrl.isEmpty() && test == null }
+    val finder = remember { ServerFinder(api) }
+
+    // SyncPlay stays connected while signed in; when the room starts a
+    // film, everyone in it gets the player on that film
+    val signedIn = session.token.isNotEmpty() && screen !is Screen.Login && screen !is Screen.Server && screen !is Screen.Loading
+    LaunchedEffect(signedIn) { if (signedIn) syncPlay.connect() else syncPlay.disconnect() }
+    // everyone's smiley, for the faces on Server admin and in watch parties
+    LaunchedEffect(signedIn, session.serverId) {
+        if (signedIn) api.publicUsers().takeIf { it.isNotEmpty() }?.let { u -> app.sykino.client.ui.GenericAvatars.learn(u.map { it.id to it.name }) }
+    }
+    // the admin's feature switches for this person
+    val features = remember { app.sykino.client.data.Features() }
+    LaunchedEffect(signedIn, session.userId) {
+        if (!signedIn) return@LaunchedEffect
+        api.loadFeatures(features)
+        // an admin's app gives switches set before the markers existed their markers, once per server
+        if (session.isAdmin && !session.featureMarkersMoved && api.markOldFeatureSwitches()) session.featureMarkersMoved = true
+    }
+    // a short message over everything ("This film isn't available on this profile")
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
+    // a message from an admin (Admin → Message), over everything, the player too
+    var message by remember { mutableStateOf<app.sykino.client.data.SyncPlay.Message?>(null) }
+    LaunchedEffect(syncPlay) { syncPlay.messages.collect { message = it } }
+    // the server stopped letting this profile watch mid-film (paused, or past its watching hours):
+    // the player closes, its place saved
+    LaunchedEffect(api) {
+        api.refused.collect { paused ->
+            if (stack.last() !is Screen.Player) return@collect
+            if (syncPlay.room != null) scope.launch { syncPlay.leave() }
+            back()
+            message = app.sykino.client.data.SyncPlay.Message("Sykino",
+                if (paused) "Your Administrator has paused watching for now. Your place is saved." else "Watching time is over for now. Your place is saved.", 8000)
+        }
+    }
+    // shut out (paused, or outside the watching hours): checked now and then and whenever a request is
+    // refused; the rest screen lifts by itself when watching opens, and Home loads afresh
+    LaunchedEffect(signedIn, session.userId) {
+        if (!signedIn) return@LaunchedEffect
+        while (true) {
+            AppVisibility.awaitVisible()
+            val was = api.resting != null
+            if (api.checkRest() == true && was) { home.rows = null; home.featured = null; home.genres = null; reset(Screen.Home) }
+            kotlinx.coroutines.withTimeoutOrNull(if (api.resting != null) 20_000L else 60_000L) { api.maybeShutOut.first() }
+        }
+    }
+    // shut out for hours: still look for app updates now and then (they don't need the sign-in), so
+    // the rest screen can offer one
+    LaunchedEffect(api.resting != null) {
+        while (api.resting != null && platform.canUpdate && test == null) {
+            if (!updates.installed) runCatching { Updater.check(api, platform.updateChannel, platform.versionCode) }.getOrNull()?.let { updates.available = it; updates.dismissed = false }
+            kotlinx.coroutines.delay(3 * 60 * 60 * 1000L)
+        }
+    }
+    // a film playing when it starts closes (its place is kept)
+    LaunchedEffect(api.resting != null) {
+        if (api.resting != null && stack.last() is Screen.Player) { if (syncPlay.room != null) scope.launch { syncPlay.leave() }; back() }
+    }
+    // an admin stopped this device's film: the player closes (its place is saved, as with Back)
+    LaunchedEffect(syncPlay) {
+        syncPlay.stops.collect {
+            if (stack.last() !is Screen.Player) return@collect
+            if (syncPlay.room != null) scope.launch { syncPlay.leave() }
+            back()
+            message = app.sykino.client.data.SyncPlay.Message("Sykino", "Movie stopped by Administrator, you can resume anytime 🙂", 6000)
+        }
+    }
+    LaunchedEffect(syncPlay) {
+        syncPlay.queue.collect { q ->
+            if (q == null) return@collect
+            val cur = stack.last()
+            if (cur is Screen.Player && cur.item.id == q.itemId) return@collect
+            // a room on a film this profile may not watch (Kids and an older film): say so and leave
+            val film = api.item(q.itemId) ?: run {
+                notice = "This watch party's film isn't available on this profile."
+                syncPlay.leave()
+                return@collect
+            }
+            if (cur is Screen.Player) stack.removeAt(stack.lastIndex)
+            go(Screen.Player(film.copy(positionTicks = q.startMs * 10_000, played = false), fromStart = q.startMs == 0L))
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!firstRun) return@LaunchedEffect
+        finder.search(platform::multicastLock)
+        // a PC with no Jellyfin anywhere: straight to setting one up (behind the splash when it's quick)
+        if (platform.serverInstaller != null && finder.servers.isEmpty() && session.pinned.isEmpty() && stack.lastOrNull() == Screen.Server)
+            go(Screen.SetupWizard())
+    }
+    val perf = settings.performance
+    val tv = app.sykino.client.ui.LocalIsTv.current
+
+    CompositionLocalProvider(LocalPerformance provides perf, LocalShowTitles provides settings.showTitles,
+        LocalSettings provides settings, LocalApi provides api,
+        LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenMagic provides { go(Screen.Magic) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
+        app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
+        LocalFeatures provides features) {
+    // Going deeper slides in from the right, going back from the left; both with a soft fade.
+    // Every move starts a moment after it's asked for: building the new page takes a frame or two
+    // longer than usual, and with the move already running those frames were a jump at its start.
+    // They now pass while the new page is still invisible
+    val wait = if (tv) 90 else 50
+    // how long the new page takes to fade in
+    fun fadeMs(s: Screen) = when { perf -> 0; tv -> 260; s is Screen.Player -> 320; else -> 300 }
+    // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC
+    // fades the whole page at once: its drawing doesn't pass that dimming on to the parts of a page
+    // with their own layers (pictures, moving parts), which then popped in at full strength
+    val wholeFade = platform.updateChannel == "linux"
+    AnimatedContent(
+        Page(screen, stack.size),
+
+        transitionSpec = {
+            // The new page fades in over the old one, which stays as it is underneath until it's covered:
+            // no dip towards black halfway, and the top bar stays perfectly still between tabs.
+            // Going deeper also glides in a little from the right, going back from the left.
+            fun Screen.isTab() = this is Screen.Home || (this is Screen.Browse && genre == null)
+            val keep = androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
+            // into and out of the player: only the fade, no glide or zoom. The film's picture is drawn on
+            // its own layer that can't move with the page, so moving the page showed it half-placed
+            val player = initialState.screen is Screen.Player || targetState.screen is Screen.Player
+            val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
+            // the fade eases in and out (a fade that starts fast reads as a pop); the glide lands softly
+            val fade = if (wholeFade) fadeIn(tween(fadeMs(targetState.screen), wait, FastOutSlowInEasing)) else androidx.compose.animation.EnterTransition.None
+            if (player || perf || (initialState.screen.isTab() && targetState.screen.isTab())) fade togetherWith keep
+            else {
+                val dir = if (targetState.depth >= initialState.depth) 1 else -1
+                (fade + slideInHorizontally(tween(420, wait, ease)) { it / 16 * dir } +
+                    scaleIn(tween(420, wait, ease), initialScale = 0.985f)) togetherWith keep
+            }
+        },
+        contentKey = { it.screen },
+        label = "screen",
+        modifier = Modifier.fillMaxSize().background(Jb.bg)
+            // not drawn while the start animation hides it all (it was painted underneath on every frame)
+            .drawWithContent { if (!(splash && app.sykino.client.ui.Intro.covering)) drawContent() }
+            // "Updated to …" goes away at a click anywhere in the app, as well as at Got it; the click
+            // still does what it would (it's only watched on its way down, never taken)
+            .pointerInput(updates.justUpdated != null) {
+                if (updates.justUpdated == null) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) updates.justUpdated = null
+                    }
+                }
+            },
+    ) { page ->
+        val s = page.screen
+        // the new page fades in by dimming each thing it draws, over the old page left as it is. A plain
+        // fade paints the whole page off-screen on every frame first, which a TV's or phone's graphics
+        // chip can't keep up with, so opening a film or switching tabs stuttered
+        val fade = if (wholeFade) Modifier.then(if (s is Screen.Player) Modifier else Modifier.background(Jb.bg)) else run {
+            val ms = fadeMs(s)
+            val a by transition.animateFloat({
+                // the old page goes once the new one covers it, so it isn't painted underneath for nothing
+                if (targetState == androidx.compose.animation.EnterExitState.PostExit) androidx.compose.animation.core.snap(ms + wait)
+                else tween(ms, wait, FastOutSlowInEasing)
+            }, label = "fade") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+            Modifier.graphicsLayer { alpha = a; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+                .drawWithContent { if (a > 0f) drawContent() }
+                // every page is solid, so the one underneath never shows through it (the player's
+                // picture is a hole in the window that must stay clear)
+                .then(if (s is Screen.Player) Modifier else Modifier.background(Jb.bg))
+        }
+        Box(fade) {
+        CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides
+            (transition.targetState == androidx.compose.animation.EnterExitState.PostExit)) {
+        when (s) {
+            Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
+            Screen.Server -> ServerScreen(api, finder, onConnected = { reset(Screen.Login) }, onHelp = { go(Screen.ServerHelp) },
+                onSetUp = { go(Screen.SetupWizard(it)) },
+                onGetJellyfin = { go(if (platform.serverInstaller != null) Screen.SetupWizard() else Screen.GetJellyfin) },
+                firstTime = !settings.firstFindShown, onFirstShown = { settings.firstFindShown = true })
+            Screen.GetJellyfin -> app.sykino.client.ui.GetJellyfinScreen(onBack = ::back)
+            is Screen.SetupWizard -> app.sykino.client.ui.SetupWizard(api, s.server,
+                onDone = { scope.launch { api.refreshAdmin() }; reset(Screen.Home) },
+                onHaveOne = { if (stack.size > 1) back() else reset(Screen.Server) },
+                onUseServer = { info -> session.setServer(info.address, info.name, info.id); reset(Screen.Login) },
+                onBack = { if (stack.size > 1) back() else reset(Screen.Server) })
+            Screen.ServerHelp -> app.sykino.client.ui.ServerHelpScreen(onBack = ::back)
+            Screen.Login -> LoginScreen(api, onSignedIn = { reset(Screen.Home) }, onChangeServer = { go(Screen.Servers) })
+            Screen.Servers -> ManageServersScreen(api,
+                onSwitched = { reset(Screen.Login) },
+                onFindMore = { reset(Screen.Server) },
+                onBack = { if (session.serverUrl.isEmpty()) reset(Screen.Server) else back() },
+                onHelp = { go(Screen.ServerHelp) })
+            Screen.Home -> HomeScreen(
+                api, home, updates,
+                onPlay = { go(Screen.Player(it, fromStart = !it.resumable)) },
+                onOpen = { go(Screen.Details(it)) },
+                onGenre = { go(Screen.Browse(Section.Movies, it)) },
+                onSection = ::section,
+                onSettings = { go(Screen.Settings) },
+                onSignOut = ::signOut,
+            )
+            is Screen.Browse -> if (s.section == Section.Franchises) FranchisesScreen(
+                api, onSection = ::section, onOpen = { go(Screen.FranchiseOpen(it)) },
+                onSettings = { go(Screen.Settings) },
+                onSwitchProfile = ::signOut,
+                // kept by the page itself too: as it fades out after leaving the stack it still shows what it had
+                memory = remember { franchisesMemory ?: app.sykino.client.ui.FranchisesMemory().also { franchisesMemory = it } },
+            ) else BrowseScreen(
+                api, settings, s.section, s.genre, onSection = ::section, onOpen = { go(Screen.Details(it)) },
+                onSettings = { go(Screen.Settings) },
+                onSwitchProfile = ::signOut,
+                onBack = { if (s.genre != null) back() else section(Section.Home) },
+                // kept by the page itself too: as it fades out after leaving the stack it still shows what it
+                // had (it was blank for a moment going back to Home)
+                memory = remember(s) { browseMemory.getOrPut(s) { app.sykino.client.ui.BrowseMemory(
+                    app.sykino.client.data.Filter(genre = s.genre, favorites = s.section == Section.Favorites)) } },
+            )
+            is Screen.Details -> DetailScreen(api, s.item, onPlay = { item, fromStart, source -> go(Screen.Player(item, fromStart || !item.resumable, source)) },
+                onPerson = { go(Screen.People(it)) }, onGenre = { go(Screen.Browse(Section.Movies, it)) }, onBack = ::back,
+                onWatchTogether = { film, share ->
+                    scope.launch {
+                        val name = session.userName.ifEmpty { "My" }
+                        val from = if (film.resumable) film.positionTicks / 10_000 else 0L
+                        // sharing puts the film in the room's name, which everyone on the server can see
+                        syncPlay.startRoom(if (share) "$name's room · ${film.title}" else "$name's room", film, from)
+                    }
+                })
+            is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
+            Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
+            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
+            Screen.Magic -> app.sykino.client.ui.MagicShow(onBack = ::back)
+            Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
+            Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
+            Screen.Settings -> SettingsScreen(api, settings, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
+            is Screen.Player -> platform.Player(api, settings, s.item, s.fromStart, s.sourceId, onClose = {
+                // leaving the player leaves the room too
+                if (syncPlay.room != null) scope.launch { syncPlay.leave() }
+                back()
+            })
+        }
+        }
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(notice != null, enter = fadeIn(), exit = fadeOut(),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
+            androidx.compose.material3.Text(notice.orEmpty(), color = app.sykino.client.ui.Jb.text, fontSize = 15.sp,
+                modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f)).padding(horizontal = 20.dp, vertical = 12.dp))
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(api.resting != null, enter = fadeIn(tween(if (perf) 0 else 900)), exit = fadeOut(tween(if (perf) 0 else 700))) {
+        // the last one stays while it fades out
+        val rest = remember { mutableStateOf(api.resting) }.apply { api.resting?.let { value = it } }.value
+        if (rest != null) app.sykino.client.ui.RestScreen(rest, api, updates, onSwitchProfile = {
+            if (rest.signedIn) signOut() else api.resting = null
+        })
+    }
+    app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
+    if (!splash) Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomEnd) {
+        app.sykino.client.ui.UpdatedCard(updates, Modifier.padding(20.dp))
+    }
+    TourProbe.Frames()
+    if (splash) Splash(quick = perf, holdMs = if (firstRun) 5000 else 0,
+        caption = if (firstRun) "Looking for your Jellyfin server…" else null) { splash = false; if (TourProbe.on) TourProbe.report("intro", 3000) }
+    }
+}
