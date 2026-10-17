@@ -49,19 +49,6 @@ sudo pacman -U ~/Downloads/sykino-x86_64.pkg.tar.zst
 <p align="center">Every line of Sykino is here, under the <a href="LICENSE">GNU GPL 3.0</a>. Read it, build it yourself, or help make it better.<br>
 <sub>Forks stay open source, keep the credit <i>"Based on Sykino by Goodborn"</i> and pick their own name and icon (<a href="NOTICE">NOTICE</a>).</sub></p>
 
-<details>
-<summary><b>Build it yourself</b></summary>
-
-You need JDK 21 and, for the phone/TV app, the Android SDK.
-
-```bash
-./gradlew :desktop:run                 # the PC app (plays films through mpv, so install mpv)
-./gradlew :app:assembleGithubDebug     # the phone and TV app, in app/build/outputs/apk/
-./gradlew :shared:desktopTest          # the tests
-```
-Kotlin Multiplatform and Compose: `shared/` holds the screens and everything the apps share, `app/` is Android (phone and Google TV), `desktop/` is the Linux PC app.
-</details>
-
 ---
 
 <p align="center"><sub>Pictures: Blender Studio's open films, CC BY · An unofficial client for <a href="https://jellyfin.org">Jellyfin</a>, not affiliated with or endorsed by the Jellyfin project · © 2026 Goodborn, open source under the <a href="LICENSE">GNU GPL 3.0</a> · <a href="PRIVACY.md">Privacy</a></sub></p>
