@@ -83,8 +83,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
                 file.delete()
                 return@withContext "The download didn't check out. Try again."
             }
-            // signed with Sykino's release key, checked here before anything runs as root: the update service
-            // is plain http on the home network, so whatever answers there could hand over any package. Without
+            // signed with Sykino's release key, checked here before anything runs as root: the download
+            // could be swapped on the way, and only the signature proves it's Sykino's. Without
             // a good signature nothing is installed (never the password-asking pacman instead)
             val signature = update.sigUrl?.let { url ->
                 runCatching { api.http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } }.getOrNull()

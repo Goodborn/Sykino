@@ -126,25 +126,36 @@ object Discovery {
         return p.size == 4 && p[0] == 100 && p[1] in 64..127
     }
 
-    /** Online devices in this PC's Tailscale network (none on phones: no tailscale command there). */
-    private fun tailscalePeers(): List<String> = try {
+    /** `tailscale status --json` on this PC, or null (phones have no tailscale command). */
+    private fun tailscaleStatus(): JSONObject? = try {
         val bin = listOf("/usr/bin/tailscale", "/usr/local/bin/tailscale").firstOrNull { java.io.File(it).canExecute() }
-        if (bin == null) emptyList() else {
+        if (bin == null) null else {
             val p = ProcessBuilder(bin, "status", "--json").redirectErrorStream(false).start()
             // read alongside, so a big network's answer can't fill the pipe; and given up after 3 s: a tailscale
             // that hangs (its daemon stuck) used to keep the whole server search waiting for ever
             val out = java.util.concurrent.CompletableFuture.supplyAsync<String> { p.inputStream.bufferedReader().readText() }
-            if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return emptyList() }
-            val root = JSONObject(out.get(2, java.util.concurrent.TimeUnit.SECONDS))
-            val peers = root.optJSONObject("Peer")
-            val all = mutableListOf<JSONObject>()
-            root.optJSONObject("Self")?.let { all += it }
-            peers?.keys()?.forEach { k -> peers.optJSONObject(k)?.let { all += it } }
-            all.filter { it.optBoolean("Online", true) }.mapNotNull { d ->
-                d.optJSONArray("TailscaleIPs")?.let { a -> (0 until a.length()).map(a::getString).firstOrNull { it.contains('.') } }
-            }
+            if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); null }
+            else JSONObject(out.get(2, java.util.concurrent.TimeUnit.SECONDS))
         }
-    } catch (_: Exception) { emptyList() }
+    } catch (_: Exception) { null }
+
+    private fun ipv4s(d: JSONObject) = d.optJSONArray("TailscaleIPs")?.let { a -> (0 until a.length()).map(a::getString).filter { it.contains('.') } }.orEmpty()
+
+    /** Online devices in this PC's Tailscale network. */
+    private fun tailscalePeers(): List<String> {
+        val root = tailscaleStatus() ?: return emptyList()
+        val peers = root.optJSONObject("Peer")
+        val all = mutableListOf<JSONObject>()
+        root.optJSONObject("Self")?.let { all += it }
+        peers?.keys()?.forEach { k -> peers.optJSONObject(k)?.let { all += it } }
+        return all.filter { it.optBoolean("Online", true) }.mapNotNull { ipv4s(it).firstOrNull() }
+    }
+
+    /** This PC's own names in its Tailscale network: its MagicDNS name and its IP, or none. */
+    fun ownTailscale(): List<String> {
+        val self = tailscaleStatus()?.optJSONObject("Self") ?: return emptyList()
+        return listOfNotNull(self.optString("DNSName").trimEnd('.').ifEmpty { null }) + ipv4s(self)
+    }
 
     /** Answers of [whereIs] for a few seconds: it's asked while drawing, and going through the network cards each time added up. */
     private val places = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()

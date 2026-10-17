@@ -459,7 +459,7 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     val tv = LocalIsTv.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
-    // what this version and the one before it brought, from the update service
+    // what this version and the one before it brought, from the release on GitHub
     var releases by remember { mutableStateOf<List<Updater.Release>?>(null) }
     LaunchedEffect(Unit) { releases = runCatching { Updater.releases(api, platform.updateChannel, platform.versionCode) }.getOrDefault(emptyList()) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

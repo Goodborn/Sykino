@@ -141,7 +141,12 @@ fun PinnedServers(
                             busy = false
                             if (info == null) addError = "No Jellyfin answered there. ${hintFor(api.normalize(typed))}"
                             else if (!session.pin(ServerInfo(info.id, info.name, info.address))) addError = "Already pinned."
-                            else { typed = ""; adding = false; onPinsChanged() }
+                            else {
+                                // also one more address of that server: an admin's Tailscale one is shared with every device
+                                if (info.id.isNotEmpty()) session.addAddress(info.id, info.address)
+                                if (info.id == session.serverId) runCatching { api.learnTailscale() }
+                                typed = ""; adding = false; onPinsChanged()
+                            }
                         }
                     }, primary = true, busy = busy, enabled = typed.isNotBlank())
                 }

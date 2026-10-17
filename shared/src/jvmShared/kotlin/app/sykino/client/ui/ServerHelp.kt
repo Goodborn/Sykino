@@ -63,8 +63,9 @@ fun ServerHelpScreen(onBack: () -> Unit) {
                 HelpCard("🌍  Away from home (Tailscale)") {
                     Step("Tailscale is installed and switched on (Connected) on both this device and the server, with the same account.")
                     Step("Phones with a strict battery saver (Xiaomi, POCO, Samsung…) can freeze Tailscale in the background: in its App info, set Battery to No restrictions and allow Autostart.")
-                    Step("Open Sykino once at home: it learns the server's Tailscale address by itself when it can.")
-                    Step("Or add it yourself: Manage servers → Add address, with the server's Tailscale name or IP and :8096.")
+                    Step("In Tailscale's split tunneling (excluded apps), Sykino must not be left out.")
+                    Step("Open Sykino once at home: it learns the server's Tailscale address from the server. Sykino on the server's own PC puts it there by itself.")
+                    Step("Server not on a PC with Sykino? An admin adds it once (Manage servers → Add address, the server's Tailscale name or IP and :8096) and every other device learns it from the server.")
                     Command("Example", "myserver.tailnet-name.ts.net:8096")
                     Step("Jellyfin in Docker: publish the port on every network, not only localhost.")
                     Command("Docker", "-p 8096:8096 -p 7359:7359/udp")

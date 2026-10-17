@@ -71,7 +71,7 @@ private class Star(val x: Float, val y: Float, val r: Float, val phase: Float, v
  * This profile can't watch right now (paused, or outside its watching hours): a quiet night sky
  * over everything instead of empty shelves. Slow light drifts behind a floating moon, stars
  * twinkle, and it says when watching opens again; it lifts by itself when it does. An app update
- * still shows (bottom right): updates come from the update service, not the Jellyfin sign-in, so
+ * still shows (bottom right): updates come from GitHub, not the Jellyfin sign-in, so
  * a profile outside its hours can still install one.
  */
 @Composable

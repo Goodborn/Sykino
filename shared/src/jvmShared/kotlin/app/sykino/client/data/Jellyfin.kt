@@ -237,7 +237,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /**
      * Whether [url] is on the signed-in server. Only that server gets the sign-in token: probing other
-     * addresses (servers found on the network, a fresh one being set up, the update service) never
+     * addresses (servers found on the network, a fresh one being set up) never
      * hands it to whatever answers there.
      */
     internal fun ownServer(url: String): Boolean {
@@ -366,31 +366,51 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     }
 
     /**
-     * Learns the server's Tailscale address from the host's update service (host.json) and keeps
-     * it as another address of this server, so the app can reach it away from home. Tries the
-     * Tailscale name and IPs on Jellyfin's two default ports (8096, and 8920 for https).
+     * Learns the server's Tailscale addresses and keeps them as more addresses of this server, so the
+     * app switches to them away from home (switching checks it's the same server). They come from the
+     * server itself, saved there by an admin's Sykino ([shareTailscale]); a server without them is tried
+     * under its own name, which Tailscale's DNS knows when Jellyfin is named after its machine.
      */
     suspend fun learnTailscale() {
         val id = session.serverId.ifEmpty { return }
-        val debug = System.getProperty("jb.debug") != null || System.getenv("JB_DEBUG") != null
-        if (debug) println("tailscale: looking via ${Updater.sources(session)}")
-        val info = Updater.sources(session).filter { it.endsWith(":${Updater.PORT}/") }.firstNotNullOfOrNull { base ->
-            runCatching { JSONObject(call("GET", base + "host.json")).optJSONObject("tailscale") }.getOrNull()
-        }
-        // no host file (servers without the update service): a Jellyfin installed straight on a
-        // machine is named after it by default, and Tailscale's DNS knows machines by name
-        val guess = session.serverName.lowercase().takeIf { Regex("[a-z0-9][a-z0-9-]{0,62}").matches(it) }
-        val hosts = if (info == null) listOfNotNull(guess) else listOfNotNull(info.optString("name").ifEmpty { null }) +
-            (info.optJSONArray("ips")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty())
-        for (h in hosts) for (url in listOf("http://$h:8096", "https://$h:8920")) {
+        runCatching { shareTailscale() }
+        val saved = savedTailscale()
+        saved.forEach { session.addAddress(id, it) }
+        if (saved.isNotEmpty()) return
+        val guess = session.serverName.lowercase().takeIf { Regex("[a-z0-9][a-z0-9-]{0,62}").matches(it) } ?: return
+        for (url in listOf("http://$guess:8096", "https://$guess:8920")) {
             if (url in session.addresses(id)) return
-            val found = quickProbe(url)
-            if (debug) println("tailscale: $url -> ${found?.id}")
-            if (found?.id == id) { session.addAddress(id, url); return }
+            if (quickProbe(url)?.id == id) { session.addAddress(id, url); return }
         }
-        // at home with Tailscale off nothing answers, yet these are needed once away:
-        // keep the host's own Tailscale addresses anyway (switching checks it's the same server)
-        if (info != null) hosts.forEach { session.addAddress(id, "http://$it:8096") }
+    }
+
+    /** The server's saved Tailscale addresses (readable before signing in), or none. */
+    internal suspend fun savedTailscale(): List<String> = runCatching {
+        TAILSCALE_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
+            ?.split(' ')?.filter { it.startsWith("http") && isTailscale(it) }.orEmpty()
+    }.getOrDefault(emptyList())
+
+    /**
+     * An admin's Sykino saves the server's Tailscale addresses in the server, for every other device to
+     * find: on the server's own PC it reads them from Tailscale itself (and keeps them current); anywhere
+     * else it shares the ones typed in by hand, if the server has none yet. They go into Jellyfin's custom
+     * CSS as a comment, the one setting every app can read before signing in, which changes nothing on screen.
+     */
+    internal suspend fun shareTailscale() {
+        val id = session.serverId.ifEmpty { return }
+        if (!session.signedIn || !session.isAdmin) return
+        val port = runCatching { java.net.URI(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val onThisPc = quickProbe("http://127.0.0.1:$port")?.id == id
+        val saved = savedTailscale()
+        val urls = if (onThisPc) withContext(Dispatchers.IO) { Discovery.ownTailscale() }.map { "http://$it:$port" }
+            else if (saved.isEmpty()) session.addresses(id).filter { isTailscale(it) }
+            else return
+        if (urls.isEmpty() || urls == saved) return
+        val config = getObj("/System/Configuration/branding")
+        val rest = config.optString("CustomCss").replace(TAILSCALE_MARK, "").trim()
+        val line = "/* sykino-tailscale: ${urls.joinToString(" ")} */"
+        config.put("CustomCss", if (rest.isEmpty()) line else "$rest\n$line")
+        post("/System/Configuration/branding", config)
     }
 
     /**
@@ -1204,6 +1224,9 @@ fun isHomeNetwork(url: String): Boolean {
     if (p.size != 4) return host.endsWith(".local")
     return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
 }
+
+/** Where a server keeps its Tailscale addresses: a comment in Jellyfin's custom CSS (see Jellyfin.shareTailscale). */
+internal val TAILSCALE_MARK = Regex("""/\* sykino-tailscale: ([^*]*?) ?\*/""")
 
 /** Tailscale hands out 100.64.0.0/10 addresses (and *.ts.net names). */
 fun isTailscale(url: String): Boolean {

@@ -37,8 +37,8 @@ import java.io.File
 import kotlin.test.Test
 
 /**
- * The README's feature pictures, from the README pictures' server (the Blender open films on
- * 127.0.0.1:18297, see ~/Android/sykino-shots-server): JB_SHOT_SERVER, JB_SHOT_USER, JB_SHOT_PW, into
+ * The README's feature pictures, from a test server holding the Blender open films (CC BY):
+ * JB_SHOT_SERVER, JB_SHOT_USER, JB_SHOT_PW, into
  * JB_RENDER_DIR/features. Nothing runs without them.
  */
 class FeatureShotsTest {

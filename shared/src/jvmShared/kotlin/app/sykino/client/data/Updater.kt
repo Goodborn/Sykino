@@ -8,41 +8,24 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 
-/** In-app updates from Sykino's GitHub releases and the home update service on port 8097 (or <server>/web/sykino-app/). */
+/** In-app updates from Sykino's releases on GitHub. */
 object Updater {
-    const val PATH = "/web/sykino-app/"
-
     data class Update(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String, val sha256: String? = null,
                       /** The PC package's signature, which the password-free installer insists on. */
                       val sigUrl: String? = null)
 
-    const val PORT = 8097
-
-    /**
-     * Releases on GitHub, where everyone without a home update service gets theirs. Asked as well as
-     * the home service, not instead of it (see [check]). Same signature checks either way.
-     */
+    /** The newest release's files. Same signature checks as ever before anything installs. */
     const val GITHUB = "https://github.com/Goodborn/Sykino/releases/latest/download/"
-    const val GITHUB_ON = true
 
-    /** The source asked before the home ones: GitHub (tests point this at a stand-in, jb.update.primary). */
-    private fun primary(): String? = System.getProperty("jb.update.primary") ?: GITHUB.takeIf { GITHUB_ON }
+    /** Where releases come from: GitHub (tests point it at a stand-in, jb.update.source). */
+    internal fun source(): String = System.getProperty("jb.update.source") ?: GITHUB
 
-    /** The service runs on the host, not in Jellyfin's container: try every server address, and localhost for local containers. */
-    internal fun sources(session: Session): List<String> {
-        val current = session.serverUrl
-        val all = listOf(current) + session.addresses(session.serverId).filter { it != current }
-        val hosts = all.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.toMutableList()
-        if (all.any { Discovery.whereIs(it).let { w -> w == "Docker" || w == "Virtual machine" } }) hosts += "127.0.0.1"
-        return listOfNotNull(primary()) + hosts.distinct().map { "http://$it:$PORT/" } + (current.trimEnd('/') + PATH)
-    }
-
-    /** A release as the update service lists it. */
+    /** A release as version.json lists it. */
     data class Release(val versionCode: Long, val versionName: String, val notes: String)
 
-    /** This app's entry in version.json from the first update source that answers, or null. */
-    private fun entry(api: Jellyfin, base: String, channel: String): JSONObject? = try {
-        api.http.newCall(Request.Builder().url(base + "version.json").header("Cache-Control", "no-cache").build()).execute().use { res ->
+    /** This app's entry in the newest release's version.json, or null when GitHub can't be reached. */
+    private fun entry(api: Jellyfin, channel: String): JSONObject? = try {
+        api.http.newCall(Request.Builder().url(source() + "version.json").header("Cache-Control", "no-cache").build()).execute().use { res ->
             if (!res.isSuccessful) null
             // phones/TVs: the "app" entry, the PC app: "pc"
             else JSONObject(res.body.string()).optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; else -> channel })
@@ -51,41 +34,25 @@ object Updater {
 
     /** This build's release and the ones before it, newest first, [count] at most (About's latest changes). */
     suspend fun releases(api: Jellyfin, channel: String, installed: Long, count: Int = 2): List<Release> = withContext(Dispatchers.IO) {
-        if (api.session.serverUrl.isEmpty()) return@withContext emptyList()
-        for (base in sources(api.session)) {
-            val o = entry(api, base, channel) ?: continue
-            val h = o.optJSONArray("history") ?: return@withContext emptyList()
-            return@withContext (0 until h.length()).map { h.getJSONObject(it) }
-                .map { Release(it.optLong("versionCode"), it.optString("versionName"), it.optString("notes")) }
-                .filter { it.versionCode <= installed && it.notes.isNotBlank() }.sortedByDescending { it.versionCode }.take(count)
-        }
-        emptyList()
+        val h = entry(api, channel)?.optJSONArray("history") ?: return@withContext emptyList()
+        (0 until h.length()).map { h.getJSONObject(it) }
+            .map { Release(it.optLong("versionCode"), it.optString("versionName"), it.optString("notes")) }
+            .filter { it.versionCode <= installed && it.notes.isNotBlank() }.sortedByDescending { it.versionCode }.take(count)
     }
 
-    /** True when the last check couldn't reach any update source. */
+    /** True when the last check couldn't reach GitHub. */
     var unreachable = false
         private set
 
-    /**
-     * [channel] picks the entry for this kind of app; [installed] is this build's number. GitHub and
-     * the first home source that answers are both asked and the newer release wins, so neither can
-     * hold the other back; a tie goes to the home one, which is closer.
-     */
-    suspend fun check(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null): Update? = withContext(Dispatchers.IO) {
-        unreachable = false
-        if (api.session.serverUrl.isEmpty()) return@withContext null
-        val primary = primary()
-        var newest: Update? = null
-        for (base in from ?: sources(api.session)) {
-            val found = entry(api, base, channel)?.let { o ->
-                Update(o.optLong("versionCode"), o.optString("versionName"), base + o.optString("apk", o.optString("file", "Sykino.apk")),
-                    notesSince(o, installed), o.optString("sha256").ifEmpty { null }, o.optString("sig").ifEmpty { null }?.let { base + it })
-            } ?: continue
-            if (newest == null || found.versionCode >= newest.versionCode) newest = found
-            if (base != primary) break
-        }
-        if (newest == null) unreachable = true
-        newest?.takeIf { it.versionCode > installed }
+    /** [channel] picks the entry for this kind of app; [installed] is this build's number. A newer release, or null. */
+    suspend fun check(api: Jellyfin, channel: String, installed: Long): Update? = withContext(Dispatchers.IO) {
+        val base = source()
+        val o = entry(api, channel)
+        unreachable = o == null
+        o?.let {
+            Update(it.optLong("versionCode"), it.optString("versionName"), base + it.optString("apk", it.optString("file", "Sykino.apk")),
+                notesSince(it, installed), it.optString("sha256").ifEmpty { null }, it.optString("sig").ifEmpty { null }?.let { s -> base + s })
+        }?.takeIf { it.versionCode > installed }
     }
 
     /**
