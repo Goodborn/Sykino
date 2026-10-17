@@ -51,6 +51,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -214,7 +216,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     MetaLine(item, isSeries)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 4.dp)) {
+                        modifier = Modifier.padding(top = 4.dp).enterFirst(playFocus.requester)) {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
                         val label = when {
@@ -278,14 +280,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
                   // so the title and buttons stand at the same height on both
                   if (isSeries && seasons.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(if (short) 10.dp else 16.dp)) {
+                    val firstSeason = remember { FocusRequester() }
                     LazyRow(
                         flingBehavior = rememberGlide(),
                         contentPadding = PaddingValues(horizontal = g),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.tvRow(),
+                        modifier = Modifier.enterFirst(firstSeason),
                     ) {
                         itemsIndexed(seasons, key = { _, it -> it.id }) { i, s ->
-                            Box(Modifier.rowEdges(i, seasons.size)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
+                            Box(Modifier.rowEdges(i, seasons.size).firstOf(i, firstSeason)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
                         }
                     }
                     val tileW = ((pageWidth / tvScale - g * 2) / (if (compact) 1.6f else 4.3f)).coerceIn(200.dp, 380.dp)
@@ -297,14 +300,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         contentAlignment = Alignment.Center) { Spinner() }
                     else {
                         val epState = rememberLazyListState()
+                        val firstEp = remember { FocusRequester() }
                         LazyRow(
                             state = epState,
-                            modifier = Modifier.mouseDrag(epState).tvRow().onSizeChanged { rowHeight = maxOf(rowHeight, it.height) },
+                            modifier = Modifier.mouseDrag(epState).enterFirst(firstEp).onSizeChanged { rowHeight = maxOf(rowHeight, it.height) },
                             flingBehavior = rememberGlide(),
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
+                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
                         }
                     }
                   }
@@ -493,8 +497,9 @@ private fun FactRows(item: Item, onGenre: (String) -> Unit) {
         // genres open a page with just that genre
         if (item.genres.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Genres", color = Jb.textFaint, fontSize = 14.sp, modifier = Modifier.width(88.dp))
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.tvRow()) {
-                itemsIndexed(item.genres) { i, g -> Box(Modifier.rowEdges(i, item.genres.size)) { GenreLink(g) { onGenre(g) } } }
+            val firstGenre = remember { FocusRequester() }
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.enterFirst(firstGenre)) {
+                itemsIndexed(item.genres) { i, g -> Box(Modifier.rowEdges(i, item.genres.size).firstOf(i, firstGenre)) { GenreLink(g) { onGenre(g) } } }
             }
         }
     }
@@ -546,14 +551,15 @@ private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Bool
         Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = gutter, bottom = 12.dp))
         val castState = rememberLazyListState()
+        val firstPerson = remember { FocusRequester() }
         LazyRow(
             state = castState,
-            modifier = Modifier.mouseDrag(castState).tvRow(),
+            modifier = Modifier.mouseDrag(castState).enterFirst(firstPerson),
             flingBehavior = rememberGlide(),
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
         }
     }
 }
@@ -592,6 +598,9 @@ fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
 private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", "GuestStar", "Director", "Writer", "Producer") }
     .distinctBy { it.id + it.type + (it.role ?: "") }
     .sortedBy { if (it.type == "Actor" || it.type == "GuestStar") 0 else 1 }
+
+/** Marks a sideways list's first item for [enterFirst]. */
+private fun Modifier.firstOf(index: Int, first: FocusRequester) = if (index == 0) focusRequester(first) else this
 
 /** How much smaller a TV draws a film's page under the back arrow, and Home's banner words and buttons. */
 internal const val TV_DETAIL_SCALE = 0.75f

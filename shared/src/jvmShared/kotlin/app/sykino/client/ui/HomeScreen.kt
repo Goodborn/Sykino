@@ -431,9 +431,11 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Bo
             }
         }
         // outside the fade, so the buttons (and the remote on them) stay put when the film changes
+        val play = remember { androidx.compose.ui.focus.FocusRequester() }
         if (item != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 6.dp).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
-            JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true)
+            modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
+            JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
+                modifier = Modifier.focusRequester(play))
             JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) })
         }
         }

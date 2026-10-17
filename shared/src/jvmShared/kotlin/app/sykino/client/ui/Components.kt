@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.hoverable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.core.LinearEasing
@@ -437,6 +438,20 @@ fun Modifier.focusGrow(focused: Boolean, amount: Float = 0.05f): Modifier {
 
 /** A row of posters for a TV remote: coming back to it lands on the poster you left. */
 fun Modifier.tvRow(): Modifier = focusRestorer()
+
+/**
+ * A row the remote comes into from above or below always lands on its first thing ([first], put on it
+ * with focusRequester), not on whatever happens to sit nearest where it came from. Sideways lists fall
+ * back to the nearest when their first one is scrolled away.
+ */
+@Suppress("DEPRECATION")
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.enterFirst(first: FocusRequester): Modifier = focusProperties {
+    enter = { dir ->
+        if (dir == androidx.compose.ui.focus.FocusDirection.Up || dir == androidx.compose.ui.focus.FocusDirection.Down) first
+        else FocusRequester.Default
+    }
+}.focusGroup()
 
 /**
  * The first and last things in a row: Left and Right stop there, instead of jumping to whatever
