@@ -4,7 +4,7 @@
 
 # Opens an Android emulator window (phone or Google TV) and installs the newest Sykino build.
 #   tools/emulator.sh phone|tv
-# A Jellyfin on this PC is reachable from inside the emulator at http://10.0.2.2:8096
+# Your PC's Jellyfin is reachable from inside the emulator at http://10.0.2.2:8096 (updates come from :8097)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -22,9 +22,9 @@ if ! "$adb" -s "$serial" get-state >/dev/null 2>&1; then
   until [ "$("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 fi
 
-# a fresh test build of this checkout
-./gradlew -q assembleGithubDebug
-apk=app/build/outputs/apk/github/debug/app-github-debug.apk
+# the same build phones get (tools/publish.sh); a local test build if nothing is published yet
+apk="$HOME/Android/sykino-updates/Sykino.apk"
+if [ ! -f "$apk" ]; then apk=app/build/outputs/apk/github/debug/app-github-debug.apk; [ -f "$apk" ] || ./gradlew -q assembleGithubDebug; fi
 "$adb" -s "$serial" install -r -d "$apk" >/dev/null
 "$adb" -s "$serial" shell am start -n app.sykino/app.sykino.client.MainActivity >/dev/null
 echo "Sykino is running in the $kind emulator."
