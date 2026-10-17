@@ -338,6 +338,7 @@ object Intro {
  * piece, its lens's cream ring drawing round and the glass filling; then the light sparks and the beam grows wide, flickering like a projector
  * warming up. Then a sky of stars spreads out from the logo, the name is lit from left to right with a
  * gold glint passing over it, and the tagline rises. One shooting star. It ends with a short fade.
+ * [quick] (Smooth animations off): a softer, shorter version of it, lighter to draw.
  */
 @Composable
 fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: () -> Unit) {
@@ -386,11 +387,25 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         warming = false
         Intro.playing = true
         app.sykino.client.TourProbe.mark("intro steps")
-        // Smooth animations off: just the logo as it ends up, standing still for a moment
+        // Smooth animations off (TVs, slower phones): a softer, shorter opening of the same scene, light to
+        // draw. The backdrop is there at once, the tile rises gently out of it as its ring draws round, the
+        // beam opens without flickering and the stars spread out once (fewer, not twinkling), then the name
+        // and tagline fade up. No spark, glint or shooting star
         if (quick) {
-            listOf(ground, tile, lift, rim, lens, beam, shine, sky, night, glow, name, glint, tagline).forEach { it.snapTo(1f) }
-            pop.snapTo(0.4f)
-            delay(700)
+            listOf(ground, tile, shine).forEach { it.snapTo(1f) }
+            listOf(
+                launch { night.animateTo(1f, tween(1200, 0, LinearEasing)) },
+                launch { pop.animateTo(0.4f, tween(800, 100, calm)) },
+                launch { lift.animateTo(1f, tween(800, 100, calm)) },
+                launch { rim.animateTo(1f, tween(700, 200, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
+                launch { lens.animateTo(1f, tween(700, 300, calm)) },
+                launch { beam.animateTo(1f, tween(800, 650, calm)) },
+                launch { sky.animateTo(1f, tween(800, 650)) },
+                launch { glow.animateTo(1f, tween(900, 700, calm)) },
+                launch { name.animateTo(1f, tween(800, 950, calm)) },
+                launch { tagline.animateTo(1f, tween(600, 1300, calm)) },
+            ).joinAll()
+            delay(300)
         // every step is placed on the animation clock (start, length), so the timing holds on any device
         } else listOf(
             // the backdrop forms (where the tile will be, too)…
@@ -436,7 +451,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         Intro.covering = false
         delay(if (quick) 150L else 400L)
         app.sykino.client.TourProbe.mark("intro fade")
-        if (quick) leave.snapTo(1f) else leave.animateTo(1f, tween(220))
+        leave.animateTo(1f, tween(if (quick) 260 else 220))
         onDone()
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
