@@ -400,7 +400,10 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Bo
     val perf = LocalPerformance.current
     val bottom = 18.dp
     Box(Modifier.fillMaxWidth().heightIn(min = height).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
-        Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = bottom)
+        // a TV draws the title, words and buttons smaller (as on a film's page), so they sit lower and more of the backdrop shows
+        val scale = if (LocalIsTv.current && short) TV_DETAIL_SCALE else 1f
+        Box(Modifier.align(Alignment.BottomStart)) { Scaled(scale) {
+        Column(Modifier.padding(start = gutter / scale, end = gutter / scale, bottom = bottom)
             .widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AnimatedContent(
             item,
@@ -434,6 +437,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Bo
             JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) })
         }
         }
+        } }
     }
 }
 

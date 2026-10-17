@@ -156,6 +156,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // player's does; TVs keep a small margin of their own
         val isTv = LocalIsTv.current
         val gutter = if (isTv) pageGutter(maxWidth, false) else 16.dp
+        // a TV draws the words, buttons and cast smaller, so the whole film fits on the screen with the
+        // title near the middle; [g] is the gutter in those smaller units, so the edges still line up
+        val tvScale = if (isTv && short) TV_DETAIL_SCALE else 1f
+        val g = gutter / tvScale
         val density = LocalDensity.current
         val px = with(density) { maxWidth.roundToPx() }.coerceAtMost(1920)
 
@@ -188,11 +192,12 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 // only the back arrow at the top; everything else sits low, the backdrop shows above it. The
                 // room is kept for real (not just drawn lower), so the film's title never slides under it
                 PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
+                Scaled(tvScale) {
                 Column(Modifier.padding(bottom = 12.dp).graphicsLayer {
                     alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx()
                 }, verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
                   Column(
-                    Modifier.padding(horizontal = gutter).widthIn(max = 680.dp),
+                    Modifier.padding(horizontal = g).widthIn(max = 680.dp),
                     verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
                   ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -269,13 +274,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     Facts(item, onGenre, onAbout = { about = true })
                   }
-                  if (cast.isNotEmpty() && !isSeries) CastRow(api, cast, gutter, compact || short, onPerson)
+                  if (cast.isNotEmpty() && !isSeries) CastRow(api, cast, g, compact || short, onPerson, small = isTv && short)
                   // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
                   // so the title and buttons stand at the same height on both
                   if (isSeries && seasons.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(if (short) 10.dp else 16.dp)) {
                     LazyRow(
                         flingBehavior = rememberGlide(),
-                        contentPadding = PaddingValues(horizontal = gutter),
+                        contentPadding = PaddingValues(horizontal = g),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.tvRow(),
                     ) {
@@ -283,7 +288,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             Box(Modifier.rowEdges(i, seasons.size)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
                         }
                     }
-                    val tileW = ((pageWidth - gutter * 2) / (if (compact) 1.6f else 4.3f)).coerceIn(200.dp, 380.dp)
+                    val tileW = ((pageWidth / tvScale - g * 2) / (if (compact) 1.6f else 4.3f)).coerceIn(200.dp, 380.dp)
                     val eps = episodes
                     // another season loading keeps the row's height, so the page doesn't jump
                     var rowHeight by remember { mutableStateOf(0) }
@@ -296,7 +301,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             state = epState,
                             modifier = Modifier.mouseDrag(epState).tvRow().onSizeChanged { rowHeight = maxOf(rowHeight, it.height) },
                             flingBehavior = rememberGlide(),
-                            contentPadding = PaddingValues(horizontal = gutter),
+                            contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
@@ -304,12 +309,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                   }
                 }
+                }
               }
             }
 
             val cast = castOf(item)
 
-            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { CastRow(api, cast, gutter, compact, onPerson) } }
+            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson) } } }
         }
         // quality badges on the film's picture (the "Badges" look)
         val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
@@ -535,7 +541,7 @@ private fun GenreLink(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit) {
+private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false) {
     Column(Modifier.padding(top = 2.dp)) {
         Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = gutter, bottom = 12.dp))
@@ -547,7 +553,7 @@ private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Bool
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size)) { PersonCard(api, p, if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
         }
     }
 }
@@ -586,6 +592,17 @@ fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
 private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", "GuestStar", "Director", "Writer", "Producer") }
     .distinctBy { it.id + it.type + (it.role ?: "") }
     .sortedBy { if (it.type == "Actor" || it.type == "GuestStar") 0 else 1 }
+
+/** How much smaller a TV draws a film's page under the back arrow, and Home's banner words and buttons. */
+internal const val TV_DETAIL_SCALE = 0.75f
+
+/** [content] drawn [scale] times its size: words, icons and gaps alike. */
+@Composable
+internal fun Scaled(scale: Float, content: @Composable () -> Unit) {
+    if (scale == 1f) return content()
+    val d = LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale), content = content)
+}
 
 /** First child at the top, second at the bottom, backdrop between; stacks when they don't fit. */
 @Composable
