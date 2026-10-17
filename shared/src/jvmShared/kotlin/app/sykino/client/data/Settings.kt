@@ -25,7 +25,7 @@ fun subDown(lift: Int): Float = if (lift >= 0) 0f else (lift.toFloat() / LIFT_MI
 fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100f).coerceAtMost(0.9f) else usual * (1 - subDown(lift))
 
 /** Per-device app settings. */
-class Settings(private val prefs: Prefs) {
+class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     // the old Small / Normal / Large choice carries over as its nearest percent
     private val _subPercent = mutableStateOf(prefs.getInt("subPercent",
@@ -39,7 +39,8 @@ class Settings(private val prefs: Prefs) {
     private val _filmFacts = mutableStateOf(runCatching { FilmFacts.valueOf(prefs.getString("filmFacts", null) ?: "") }.getOrDefault(FilmFacts.More))
     private val _roomStyle = mutableStateOf(runCatching { RoomStyle.valueOf(prefs.getString("roomStyle", null) ?: "") }.getOrDefault(RoomStyle.Pill))
     private val _passthrough = mutableStateOf(prefs.getBoolean("passthrough", true))
-    private val _performance = mutableStateOf(prefs.getBoolean("performance", false))
+    // animations start off on a TV (most are slow), on elsewhere, until changed in Settings
+    private val _performance = mutableStateOf(prefs.getBoolean("performance", tv))
     private val _showTitles = mutableStateOf(prefs.getBoolean("showTitles", false))
     private val _layout = mutableStateOf(runCatching { Layout.valueOf(prefs.getString("layout", "Grid")!!) }.getOrDefault(Layout.Grid))
 

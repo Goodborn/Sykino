@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val platform = AndroidPlatform(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), canUpdate = BuildConfig.UPDATES).also { platform = it }
         val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
-        val settings = Settings(platform.prefs("settings"))
+        val settings = Settings(platform.prefs("settings"), tv = platform.isTv)
         // automated test run (debug builds only): am start ... --es server URL --es user NAME --es pass PW --ez play true
         if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("noresume", false)) System.setProperty("jb.test.noresume", "1")
