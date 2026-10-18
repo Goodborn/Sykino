@@ -119,6 +119,7 @@ private class Page(
     val all = groups.flatMap { it.settings }
     val cur get() = all[shown.coerceIn(0, all.lastIndex)]
     val groupAt get() = groups.indexOfFirst { cur in it.settings }
+    fun groupOf(x: Setting) = groups.firstOrNull { x in it.settings }?.name ?: ""
 }
 
 /** The film the pictures are drawn on, kept while the app runs so it doesn't change every visit. */
@@ -415,7 +416,7 @@ private fun RailItem(p: Page, x: Setting, on: Boolean, modifier: Modifier, onCli
 
 /** The open setting's group, name, a short line and its answers, in a card that glides to each one's size. */
 @Composable
-private fun AnswerCard(p: Page, modifier: Modifier) {
+private fun AnswerCard(p: Page, modifier: Modifier, named: Boolean = true) {
     val ms = fadeMs()
     Box(modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0101014)).border(1.dp, hairline2, RoundedCornerShape(18.dp)),
         contentAlignment = Alignment.Center) {
@@ -426,25 +427,76 @@ private fun AnswerCard(p: Page, modifier: Modifier) {
             val x = p.all[i]
             Column(Modifier.padding(horizontal = if (p.phone) 12.dp else 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // which group it's in, the same name the rail shows it under
-                Text((p.groups.firstOrNull { x in it.settings }?.name ?: "").uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
-                Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
+                // a phone has no title over the picture: the card names it (its group, as the rail splits them, then itself)
+                if (named) {
+                    Text(p.groupOf(x).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
+                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
+                    Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
+                }
                 x.answering.let { if (it != null) it() else Answers(x, center = true) }
             }
         }
     }
 }
 
-/** The rail on the left; the open setting's picture framed to its right with its answers under it. */
+/** The open setting's title over its side: its group, its name large, and the short line about it. */
+@Composable
+private fun SettingTitle(p: Page, modifier: Modifier = Modifier) {
+    val ms = fadeMs()
+    AnimatedContent(p.shown.coerceIn(0, p.all.lastIndex), modifier, label = "title", contentAlignment = Alignment.TopStart, transitionSpec = {
+        fadeIn(tween(ms, delayMillis = ms / 4)) togetherWith fadeOut(tween(ms / 2))
+    }) { i ->
+        val x = p.all[i]
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(p.groupOf(x).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
+            Text(x.name, fontSize = if (p.compact) 22.sp else 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(x.help, fontSize = 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * PC, TV and tablets: Back and Settings at the top left with the rail straight under them, from the top of
+ * the page down; on the right the open setting's title, its picture, and its answers under it.
+ */
+@Composable
+private fun WideSettings(p: Page) {
+    Row(Modifier.fillMaxSize().padding(horizontal = if (p.compact) 16.dp else 26.dp, vertical = if (p.compact) 16.dp else 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (p.compact) 16.dp else 24.dp)) {
+        Column(Modifier.width(if (p.compact) 220.dp else 300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Head(p)
+            Rail(p, Modifier.fillMaxWidth().weight(1f, fill = false))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                SettingTitle(p, Modifier.weight(1f).padding(top = 2.dp))
+                Spacer(Modifier.width(16.dp))
+                SettingsOrAbout(p)
+            }
+            // the setting's picture, framed and smaller than its side, so a change to it shows plainly
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PictureStack(p, Modifier.widthIn(max = 1100.dp).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+                    .clip(RoundedCornerShape(18.dp)).border(1.dp, hairline2, RoundedCornerShape(18.dp)))
+            }
+            // the answers' room is fixed, so the picture above keeps one size and place for every setting
+            Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                AnswerCard(p, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true), named = false)
+            }
+        }
+    }
+}
+
+/** Settings beside the rail on wide screens; a phone, and About, under the page's own heading. */
 @Composable
 private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
         // About sits under the night sky
         if (p.about) NightSky(still = LocalPerformance.current)
-        Column(Modifier.fillMaxSize().padding(horizontal = if (p.compact) 16.dp else 26.dp, vertical = if (p.compact) 16.dp else 20.dp),
+        if (!p.about && !p.phone) WideSettings(p)
+        else Column(Modifier.fillMaxSize().padding(horizontal = if (p.compact) 16.dp else 26.dp, vertical = if (p.compact) 16.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (p.compact) { Head(p); SettingsOrAbout(p, Modifier.fillMaxWidth()) }
             else Row(verticalAlignment = Alignment.CenterVertically) { Head(p); Spacer(Modifier.weight(1f)); SettingsOrAbout(p) }
@@ -479,20 +531,6 @@ private fun RailLayout(p: Page) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
-            } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (p.compact) 16.dp else 24.dp)) {
-                Rail(p, Modifier.width(if (p.compact) 220.dp else 300.dp))
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // the setting's picture, framed and smaller than its side, so a change to it shows plainly
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        PictureStack(p, Modifier.widthIn(max = 1100.dp).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-                            .clip(RoundedCornerShape(18.dp)).border(1.dp, hairline2, RoundedCornerShape(18.dp)))
-                    }
-                    // the answers' room is fixed, so the picture above keeps one size and place for every setting;
-                    // a card taller than its room (long help, many answers) grows up over the picture's foot
-                    Box(Modifier.fillMaxWidth().height(if (p.compact) 140.dp else 132.dp).padding(top = 12.dp), contentAlignment = Alignment.BottomCenter) {
-                        AnswerCard(p, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true))
-                    }
-                }
             }
         }
     }
