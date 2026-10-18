@@ -42,7 +42,7 @@ class SettingsRenderTest {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(name == "tv", versionName = version.first, versionCode = version.second), LocalIsTv provides (name == "tv"), LocalApi provides api) {
                         SykinoTheme {
                             if (topic == 2) app.sykino.client.ui.AboutScreen(api, UpdateState(), {}, {})
-                            else SettingsScreen(api, settings, {}, startTopic = topic, startSetting = setting)
+                            else SettingsScreen(api, settings, {}, startSetting = setting)
                         }
                     }
                 }

@@ -131,12 +131,11 @@ private var ownScene: Pair<String, Scene>? = null
  * a film from the user's own library (Big Buck Bunny until that has loaded, or if there is none).
  * Subtitles and sound are set in the player itself.
  * About (version, latest changes, servers, licences) is its own page, from the profile menu.
- * [startTopic]: 1 opens Party cards. [startSetting]: the setting open first (in rail order).
+ * [startSetting]: the setting open first (in rail order).
  */
 @Composable
-fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startTopic: Int = -1, startSetting: Int = 0) {
-    // -1: Party cards, found once the groups are known
-    var shown by remember { mutableStateOf(if (startTopic == 1) -1 else startSetting) }
+fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startSetting: Int = 0) {
+    var shown by remember { mutableStateOf(startSetting) }
     // Home rows: the row last picked (it's the one Left and Right move)
     var homeLit by remember { mutableStateOf(0) }
     val owner = api.session.serverUrl + "|" + api.session.userId
@@ -160,9 +159,6 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startT
         // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
         val groups = listOf(
             Group("Home", JbIcons.home, listOf(
-                Setting("Party cards", "On Home, above Continue watching; click one to join", JbIcons.people,
-                    listOf("Poster card", "Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
-                    { i, m -> PartyHomePicture(i, settings.roomShare, scene, m, corner = 0.dp) }) { settings.roomStyle = Settings.RoomStyle.entries[it] },
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
             )),
@@ -201,7 +197,6 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startT
                 },
             )),
         )
-        if (shown < 0) shown = groups.flatMap { it.settings }.indexOfFirst { it.name == "Party cards" }.coerceAtLeast(0)
         if (app.sykino.client.TourProbe.on) androidx.compose.runtime.DisposableEffect(Unit) {
             app.sykino.client.TourProbe.showSetting = { shown = it }
             onDispose { app.sykino.client.TourProbe.showSetting = null }

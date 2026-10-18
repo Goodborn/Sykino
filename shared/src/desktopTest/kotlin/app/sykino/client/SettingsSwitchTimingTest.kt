@@ -29,7 +29,7 @@ import kotlin.test.Test
  */
 @OptIn(ExperimentalTestApi::class)
 class SettingsSwitchTimingTest {
-    private val names = listOf("Home rows", "Party cards", "Film names", "Quality labels",
+    private val names = listOf("Home rows", "Film names", "Quality labels",
         "Director and writers", "Play buttons", "Player buttons", "Beautify")
 
     @Test

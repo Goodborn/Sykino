@@ -244,7 +244,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     kotlinx.coroutines.delay(10_000)
                     go(Screen.Settings); kotlinx.coroutines.delay(2500)
                     repeat(2) { round ->
-                        for (i in (1..7) + 0) {
+                        for (i in (1..6) + 0) {
                             println("jb-tour setting $round $i ${System.currentTimeMillis()}"); TourProbe.move(); TourProbe.showSetting?.invoke(i)
                             kotlinx.coroutines.delay(800); TourProbe.report("setting $round $i", 45); kotlinx.coroutines.delay(400)
                         }

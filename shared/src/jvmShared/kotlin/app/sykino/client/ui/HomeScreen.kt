@@ -298,7 +298,7 @@ fun HomeScreen(
                             // (just after the focus scroll, which only nudges it into view)
                             if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
                         })
-                    RoomCards(rooms, gutter, w, compact, tileWidth,
+                    RoomCards(rooms, gutter, w, compact,
                         Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
                             .padding(top = if (compact) barSpace(compact) - 18.dp else 0.dp, bottom = if (compact) 0.dp else 8.dp),
                         focus = roomFocus)
@@ -549,7 +549,6 @@ private fun resumeIds(rows: List<HomeRow>?): Set<String> =
 private fun Item.inside(ids: Set<String>) = id in ids || seriesId in ids
 
 
-private val ROOM_HEIGHT = 118.dp
 // at least the room row's own 10dp edge, or the padding below goes negative (which crashes)
 
 /** Open Watch together rooms (Jellyfin SyncPlay) you can join, checked every few seconds (the server doesn't
@@ -570,92 +569,44 @@ private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
 }
 
 @Composable
-private fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: Dp, screen: Dp, compact: Boolean, tile: Dp, modifier: Modifier,
+internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: Dp, screen: Dp, compact: Boolean, modifier: Modifier,
                       focus: FocusRequester? = null) {
-    val sp = app.sykino.client.LocalSyncPlay.current ?: return
+    val sp = app.sykino.client.LocalSyncPlay.current
     val api = LocalApi.current ?: return
     val scope = rememberCoroutineScope()
     if (open.isEmpty()) return
-    // they keep to the banner's right side (the title and buttons are on the left); the older looks are the size and
-    // shape of a Continue watching tile, the poster look a small upright card; many of them scroll
+    // they keep to the banner's right side (the title and buttons are on the left): one dark glass panel with a single
+    // "Watch party" label over small upright poster cards; each party widens it, and many of them scroll under the label
     val space = if (compact) screen * 0.5f else (screen * 0.4f - gutter).coerceAtMost(720.dp)
-    val below = (LocalSettings.current?.roomStyle ?: app.sykino.client.data.Settings.RoomStyle.Below) == app.sykino.client.data.Settings.RoomStyle.Below
-    val width = if (below) (if (compact) 92.dp else 112.dp) else tile
-    val height = width * 2f / 3f
-    androidx.compose.foundation.lazy.LazyRow(
-        modifier.widthIn(max = space + gutter * 2).tvRow(),
-        contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-    ) {
-        itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
-            // Down from the profile face lands on the first party
-            RoomCard(api, r, Modifier.width(width).then(if (i == 0 && focus != null) Modifier.focusRequester(focus) else Modifier), height) { scope.launch { sp.join(r) } }
-        } }
+    val width = if (compact) 92.dp else 112.dp
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.padding(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp).widthIn(max = space)
+        .clip(shape).background(Color(0xE00B0C12)).border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(6.dp)) {
+        Row(Modifier.padding(start = 4.dp, top = 2.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(JbIcons.peopleLine, null, Modifier.size(12.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
+            Text(if (open.size > 1) "WATCH PARTIES" else "WATCH PARTY", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent,
+                letterSpacing = 1.2.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
+                // Down from the profile face lands on the first party
+                RoomCard(api, r, Modifier.width(width).then(if (i == 0 && focus != null) Modifier.focusRequester(focus) else Modifier)) { scope.launch { sp?.join(r) } }
+            } }
+        }
     }
 }
 
-/** A room to join, in the look chosen in Settings; the older looks put the film and whose room it is on the picture. */
+/** A room to join: the shared film's poster card, the film looked up by its title. */
 @Composable
-private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, modifier: Modifier, height: Dp = ROOM_HEIGHT, onJoin: () -> Unit) {
-    // the shared film's picture, looked up by its title
+private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, modifier: Modifier, onJoin: () -> Unit) {
     var film by remember(r.film) { mutableStateOf<Item?>(null) }
     LaunchedEffect(r.film) { r.film?.let { t -> film = api.library("Movie,Series", 0, term = t, limit = 3).first.firstOrNull { it.name == t } } }
-    val style = LocalSettings.current?.roomStyle ?: app.sykino.client.data.Settings.RoomStyle.Below
-    if (style == app.sykino.client.data.Settings.RoomStyle.Below) return RoomCardBelow(api, r, film, modifier, onJoin)
-    // smaller cards (several parties) get smaller words
-    val k = (height / ROOM_HEIGHT).coerceIn(0.75f, 1f)
-    val source = remember { MutableInteractionSource() }
-    val hint = rememberHint()
-    val veil = Color(0xFF08080A)
-    val lift = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f))
-    Box(
-        modifier.height(height).hint(hint).posterHover(source, RoundedCornerShape(10.dp), strength = 0.4f).background(Jb.surface)
-            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin),
-    ) {
-        // a scene from the film (its backdrop), not its title art
-        val pic = film?.let { api.backdrop(it, 640) }
-        if (pic != null) AsyncImage(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Image(JbIcons.people, null, Modifier.size(28.dp).align(Alignment.Center),
-            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent.copy(alpha = 0.35f)))
-        val title = r.film ?: "Watch party"
-        @Composable fun Host(m: Modifier) = Row(m, verticalAlignment = Alignment.CenterVertically) {
-            // green while the film plays, grey while paused or starting
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (r.state == "Playing") Color(0xFF3DDC84) else Jb.textFaint))
-            Text("${r.who}'s party", fontSize = (13 * k).sp, color = Color(0xFFD3D9E6), maxLines = 1, modifier = Modifier.padding(start = 7.dp),
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        when (style) {
-            app.sykino.client.data.Settings.RoomStyle.Band -> {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(42.dp).background(veil.copy(alpha = 0.8f)))
-                Text(title, fontSize = (16 * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = lift,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 150.dp, bottom = 11.dp))
-                Host(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 13.dp))
-            }
-            else -> {
-                val dimmed = style == app.sykino.client.data.Settings.RoomStyle.Dimmed
-                Box(Modifier.fillMaxSize().background(veil.copy(alpha = if (dimmed) 0.55f else 0.35f)))
-                Text(title, fontSize = ((if (dimmed) 18 else 20) * k).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, style = lift,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = (24 * k).sp,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp).padding(bottom = 8.dp))
-                if (dimmed) Host(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 11.dp))
-                else Host(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp)
-                    .clip(RoundedCornerShape(50)).background(veil.copy(alpha = 0.78f)).padding(horizontal = 11.dp, vertical = 4.dp))
-            }
-        }
-        r.progress?.let { p ->
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.18f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(Jb.accent))
-            }
-        }
-        HintBubble(hint, "Join ${r.who}'s watch party")
-    }
+    RoomCardBelow(api, r, film, modifier, onJoin)
 }
 
 /**
- * The poster look: a small dark glass card holding the film's poster (its name and a "Live" chip on it) with who
- * opened the room underneath, their face as on Who's watching. The glass keeps the words readable on any banner.
+ * A party's card: the film's poster (its name and a "Live" chip on it) with who opened the room underneath, their
+ * face as on Who's watching. It sits in the Watch party panel, whose glass keeps the words readable on any banner.
  */
 @Composable
 private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, film: Item?, modifier: Modifier, onJoin: () -> Unit) {
@@ -667,9 +618,9 @@ private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room
     val live = Color(0xFF3DDC84)
     val lift = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 10f))
     Column(
-        modifier.hint(hint).posterHover(source, shape, strength = 0.5f).background(Color(0xE00B0C12))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin).padding(5.dp),
+        // the glass is the panel around all the parties ([RoomCards]); the card itself is just the poster and the host
+        modifier.hint(hint).posterHover(source, shape, strength = 0.5f)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(inner).background(Jb.surface)) {
             val pic = film?.let { api.poster(it, 300) ?: api.backdrop(it, 400) }
@@ -704,7 +655,6 @@ private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room
             Column(Modifier.padding(start = 7.dp)) {
                 Text(r.who, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text("Watch party", fontSize = 10.sp, color = Color(0xFFAEB6C6), maxLines = 1)
             }
         }
         HintBubble(hint, "Join ${r.who}'s watch party")

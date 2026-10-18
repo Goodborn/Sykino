@@ -51,7 +51,7 @@ import app.sykino.client.res.preview_film
 import app.sykino.client.res.preview_home
 
 /** Which setting a picture shows. */
-internal enum class Look { FilmInfo, FilmFacts, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround, RoomStyle, RoomShare }
+internal enum class Look { FilmInfo, FilmFacts, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround }
 
 /**
  * What the pictures are painted over: [picture] (an address), or with none Big Buck Bunny, which ships with the app.
@@ -184,36 +184,6 @@ private fun Grid.Subtitle(scale: Float, box: Boolean, modifier: Modifier) = Text
     style = androidx.compose.ui.text.TextStyle(shadow = if (box) null else androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f)),
 )
 
-/** A room card as the home screen shows it, in the given look. */
-@Composable
-private fun Grid.RoomCard(style: Int, line: String, modifier: Modifier) = Box(modifier) {
-    val veil = Color(0xFF08080A)
-    @Composable fun Host(m: Modifier) = Row(m, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(d(5)).clip(CircleShape).background(Color(0xFF3DDC84)))
-        Label("Sam's party", 8, Modifier.padding(start = d(4)), weight = FontWeight.Medium, color = Color(0xFFD3D9E6))
-    }
-    when (style) {
-        // the poster card draws itself in PartyHome; this is only its chip
-        0 -> Row(Modifier.align(Alignment.TopStart).padding(d(7)).clip(CircleShape).background(Color(0xB30A0B10))
-            .padding(horizontal = d(6), vertical = d(3)), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(d(5)).clip(CircleShape).background(Color(0xFF3DDC84)))
-            Label("Live", 8, Modifier.padding(start = d(4)), color = Color(0xFFE9EDF5))
-        }
-        3 -> {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(d(28)).background(veil.copy(alpha = 0.8f)))
-            Label(line, 11, Modifier.align(Alignment.BottomStart).padding(start = d(10), end = d(110), bottom = d(8)))
-            Host(Modifier.align(Alignment.BottomEnd).padding(end = d(10), bottom = d(9)))
-        }
-        else -> {
-            Box(Modifier.fillMaxSize().background(veil.copy(alpha = if (style == 2) 0.55f else 0.3f)))
-            Label(line, if (style == 2) 13 else 15, Modifier.align(Alignment.Center).padding(horizontal = d(14)))
-            if (style == 2) Host(Modifier.align(Alignment.BottomEnd).padding(end = d(10), bottom = d(9)))
-            else Host(Modifier.align(Alignment.BottomEnd).padding(end = d(9), bottom = d(9))
-                .clip(CircleShape).background(veil.copy(alpha = 0.78f)).padding(horizontal = d(7), vertical = d(3)))
-        }
-    }
-}
-
 @Composable
 private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fillMaxSize()) {
     when (look) {
@@ -342,8 +312,6 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
             Label(if (option == 1) "Full surround from the soundbar" else "Plain sound, works everywhere", 8,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = d(8)), color = Jb.textDim)
         }
-        Look.RoomStyle -> RoomCard(option, scene.film, Modifier.fillMaxSize())
-        Look.RoomShare -> RoomCard(1, if (option == 1) scene.film else "Watch party", Modifier.fillMaxSize())
     }
 }
 
@@ -374,72 +342,6 @@ internal fun HomeRowsPicture(order: List<app.sykino.client.data.Settings.HomeRow
 @Composable
 private fun Grid.TopTabs() = Row(Modifier.padding(start = d(12), top = d(8)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d(9))) {
     listOf("Home", "Movies", "Series").forEachIndexed { i, t -> Label(t, 6, color = if (i == 0) Jb.text else Jb.textFaint) }
-}
-
-/**
- * Home as it will look with watch parties: the banner and the rows, two party cards just above
- * Continue watching at the right (where Home puts them), in the
- * card look [style], named after the film when [share] is on. Drawn on a 300-wide grid like the rest.
- */
-@Composable
-internal fun PartyHomePicture(style: Int, share: Boolean, scene: Scene, modifier: Modifier = Modifier, corner: Dp = 14.dp) =
-    PictureFrame(scene, modifier, corner) { PartyHome(style, share, scene) }
-
-@Composable
-private fun Grid.PartyHome(style: Int, share: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
-    val line = if (share) scene.film else "Watch party"
-    val lit = Color(0xFFE8C27E)
-    @Composable fun Card(w: Number, h: Number, round: Number, edge: Color, stroke: Float) = Box(Modifier.size(d(w), d(h)).clip(RoundedCornerShape(d(round))).background(Jb.surfaceHi)
-        .border(d(stroke), edge, RoundedCornerShape(d(round)))) {
-        ScenePicture(scene, Modifier.fillMaxSize())
-        // the card drawn at its own scale, as a whole room card shrunk to this size
-        with(Grid(u * w.toFloat() / 150f, fontScale)) { RoomCard(style, line, Modifier.fillMaxSize()) }
-    }
-    @Composable fun Party(w: Number, h: Number) =
-        if (style != 0) Card(w, h, 4, lit, 1.2f)
-        // the poster card: a small dark glass card, the film's poster (its name on it) and whose party it is under it
-        else Column(Modifier.width(d(32)).clip(RoundedCornerShape(d(4))).background(Color(0xE00B0C12))
-            .border(d(0.5f), Color.White.copy(alpha = 0.14f), RoundedCornerShape(d(4))).padding(d(1.5f))) {
-            Box(Modifier.fillMaxWidth().height(d(44)).clip(RoundedCornerShape(d(3)))) {
-                FilmBit(scene, 1, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.3f to Color.Transparent,
-                    0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-                Row(Modifier.align(Alignment.TopStart).padding(d(2)).clip(CircleShape).background(Color(0xB30A0B10))
-                    .padding(horizontal = d(2), vertical = d(1)), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(d(2)).clip(CircleShape).background(Color(0xFF3DDC84)))
-                    Label("Live", 3f, Modifier.padding(start = d(1.2f)), color = Color(0xFFE9EDF5))
-                }
-                Label(line, 4f, Modifier.align(Alignment.BottomStart).padding(horizontal = d(2.5f), vertical = d(2.5f)), weight = FontWeight.Bold)
-            }
-            Row(Modifier.padding(d(1.5f)), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(d(6)).clip(CircleShape).background(Color(0xFF2FBF8F)))
-                Column(Modifier.padding(start = d(2))) {
-                    Label("Sam", 3.4f)
-                    Label("Watch party", 2.8f, color = Jb.textDim, weight = FontWeight.Medium)
-                }
-            }
-        }
-    // Home's banner is the picture itself: the film's name and buttons on it, the rows darkening its foot
-    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Jb.bg.copy(alpha = 0.55f), Color.Transparent))))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xE6070910))))
-    TopTabs()
-    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = d(8))) {
-        Column(Modifier.padding(start = d(12))) {
-            Label(scene.film, 12, weight = FontWeight.Bold, modifier = Modifier.width(d(130)))
-            Row(Modifier.padding(top = d(5)), horizontalArrangement = Arrangement.spacedBy(d(4))) {
-                Box(Modifier.size(d(34), d(11)).clip(CircleShape).background(Jb.text), contentAlignment = Alignment.Center) { Label("Play", 5.5f, color = Jb.bg) }
-                Box(Modifier.size(d(36), d(11)).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) { Label("More info", 5.5f) }
-            }
-        }
-        // at the right, just over Continue watching; two of them, so smaller, as Home does
-        Row(Modifier.align(Alignment.End).padding(end = d(12), top = d(4)), horizontalArrangement = Arrangement.spacedBy(d(5))) { repeat(2) { Party(88, 34) } }
-        Column(Modifier.padding(start = d(12), top = d(4))) {
-            Label("Continue watching", 6.5f, color = Jb.textDim)
-            Row(Modifier.padding(top = d(3)), horizontalArrangement = Arrangement.spacedBy(d(5))) {
-                repeat(6) { i -> FilmBit(scene, i, Modifier.size(d(52), d(30)).clip(RoundedCornerShape(d(3))).background(Color(0xFF2B3552)), wide = true) }
-            }
-        }
-    }
 }
 
 /**

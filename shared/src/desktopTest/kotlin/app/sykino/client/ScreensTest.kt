@@ -97,7 +97,7 @@ class ScreensTest {
         // How it looks and Party cards, then About (its own page)
         for (topic in 0..2) {
             val screen: @Composable () -> Unit = if (topic == 2) ({ app.sykino.client.ui.AboutScreen(api, UpdateState(), {}, {}) })
-                else ({ SettingsScreen(api, Settings(MemoryPrefs()), {}, startTopic = topic) })
+                else ({ SettingsScreen(api, Settings(MemoryPrefs()), {}, startSetting = topic) })
             paint(dir, "settings${topic}_pc", 1600, 900, 1f, false, content = screen)
             paint(dir, "settings${topic}_tv", 1920, 1080, 2f, true, content = screen)
             paint(dir, "settings${topic}_phone", 1080, 2340, 2.75f, false, content = screen)

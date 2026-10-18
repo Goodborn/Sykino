@@ -139,9 +139,7 @@ class PanelsRenderTest {
             for ((label, wh, d) in sizes) {
                 val tv = label == "tv"
                 for (tab in 0..4) paint(dir, "admin${tab}_$label", wh.first, wh.second, d, tv) { AdminScreen(api(url), startTab = tab, onBack = {}) }
-                for (topic in 0..1) paint(dir, "settings${topic}_$label", wh.first, wh.second, d, tv) {
-                    SettingsScreen(api(url), Settings(ScreensTest.MemoryPrefs()), {}, startTopic = topic)
-                }
+                paint(dir, "settings_$label", wh.first, wh.second, d, tv) { SettingsScreen(api(url), Settings(ScreensTest.MemoryPrefs()), {}) }
                 paint(dir, "about_$label", wh.first, wh.second, d, tv) { app.sykino.client.ui.AboutScreen(api(url), UpdateState(), {}, {}) }
             }
         } finally { http.stop(0) }

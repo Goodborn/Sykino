@@ -77,7 +77,7 @@ class FeatureShotsTest {
         }
         paint(dir, "film", true, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}) }
         paint(dir, "profile", true, api = api, settings = settings, seconds = 6) { ProfileScreen(api, {}, {}, {}) }
-        paint(dir, "settings", true, api = api, settings = settings) { SettingsScreen(api, settings, {}, startTopic = 0) }
+        paint(dir, "settings", true, api = api, settings = settings) { SettingsScreen(api, settings, {}) }
         paint(dir, "admin", true, api = api, settings = settings) { AdminScreen(api, onBack = {}, startTab = 0) }
 
         // the player over a still of the film itself
