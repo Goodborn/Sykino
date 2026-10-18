@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.LocalPlatformContext
@@ -97,8 +99,10 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
                             info?.releaseDate?.let { Text("Born $it", color = Jb.textDim, fontSize = 15.sp) }
                             info?.productionLocations?.firstOrNull()?.let { Text(it, color = Jb.textFaint, fontSize = 14.sp) }
                             info?.overview?.let {
+                                // a click or tap on the biography opens and closes it as More and Less do; the remote keeps to More
                                 Text(it, color = Jb.textDim, fontSize = 14.sp, lineHeight = 21.sp,
-                                    maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
+                                    maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.pointerInput(Unit) { detectTapGestures { more = !more } })
                                 Text(if (more) "Less" else "More", color = Jb.accent, fontSize = 14.sp,
                                     modifier = Modifier.clip(RoundedCornerShape(50))
                                         .then(if (films.isNullOrEmpty()) Modifier else Modifier.focusProperties { down = firstFilm })

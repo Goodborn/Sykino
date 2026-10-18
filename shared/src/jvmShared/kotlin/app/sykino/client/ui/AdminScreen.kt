@@ -68,7 +68,7 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
 
 /**
  * Server admin (admins only), laid out as User settings is: Back and its name at the top left, its pages
- * (who's watching, the devices, the people, the films' folders, the app's features) in a rail under them
+ * (who's watching, the devices, the people, the app's features, the films' folders) in a rail under them
  * with each one's number, and the open page beside it. A phone has the pages in a strip across the top.
  */
 @Composable
@@ -253,7 +253,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AdminPart("Films & shows", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 3))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 3, 4))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"
