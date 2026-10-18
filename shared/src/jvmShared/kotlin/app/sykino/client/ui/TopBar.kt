@@ -64,8 +64,10 @@ private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.F
 
 /** Sizes for the screen it's on: a phone, a TV (seen from the sofa), a PC window or something in between. */
 private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean) {
-    /** A PC window: search sits with the tabs, and the face is big. */
+    /** A PC window: the face is big. */
     val pc = !phone && !tv
+    /** A PC or TV: search is the last tab, next to Franchises; a phone has it beside the face. */
+    val searchTab = !phone
     val logo = when { wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
     val face = when { wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
     /** How far the logo and face sit below the words' middle on a PC, so they're level with the words and their gold line together. */
@@ -131,8 +133,8 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                     modifier = Modifier.padding(vertical = 6.dp).goldLine(t == current))
             }
         }
-        // on a PC, search is the last tab: an icon as tall as the words
-        if (s.pc) BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
+        // on a PC or TV, search is the last tab: an icon as tall as the words
+        if (s.searchTab) BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
             val on = current == Section.Search
             val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
             Box(contentAlignment = Alignment.Center) {
@@ -147,7 +149,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.offset(y = s.level))
         if (!s.phone) Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
         Spacer(Modifier.weight(1f))
-        if (!s.pc) {
+        if (!s.searchTab) {
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(14.dp))
         }
