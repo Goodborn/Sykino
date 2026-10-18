@@ -114,8 +114,8 @@ private class Group(val name: String, val icon: ImageVector, val settings: List<
 
 /** Everything a layout draws from: the settings, which one is shown, and the ways out. */
 private class Page(
-    val groups: List<Group>, val shown: Int, val onShow: (Int) -> Unit, val about: Boolean, val onAbout: (Boolean) -> Unit,
-    val who: String, val onBack: () -> Unit, val aboutBody: @Composable () -> Unit, val compact: Boolean, val tv: Boolean, val phone: Boolean,
+    val groups: List<Group>, val shown: Int, val onShow: (Int) -> Unit,
+    val who: String, val onBack: () -> Unit, val compact: Boolean, val tv: Boolean, val phone: Boolean,
 ) {
     val all = groups.flatMap { it.settings }
     val cur get() = all[shown.coerceIn(0, all.lastIndex)]
@@ -130,12 +130,11 @@ private var ownScene: Pair<String, Scene>? = null
  * User settings: the settings in their groups down a rail on the left, the open one to its right. Every setting shows a live picture of itself, drawn on
  * a film from the user's own library (Big Buck Bunny until that has loaded, or if there is none).
  * Subtitles and sound are set in the player itself.
- * [startTopic]: 0 How it looks, 1 Party cards, 2 About. [startSetting]: the setting open first (in rail order).
+ * About (version, latest changes, servers, licences) is its own page, from the profile menu.
+ * [startTopic]: 1 opens Party cards. [startSetting]: the setting open first (in rail order).
  */
 @Composable
-fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onChangeServer: () -> Unit, onBack: () -> Unit, startTopic: Int = -1, startSetting: Int = 0) {
-    var credits by remember { mutableStateOf(false) }
-    var about by remember { mutableStateOf(startTopic == 2) }
+fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startTopic: Int = -1, startSetting: Int = 0) {
     // -1: Party cards, found once the groups are known
     var shown by remember { mutableStateOf(if (startTopic == 1) -1 else startSetting) }
     // Home rows: the row last picked (it's the one Left and Right move)
@@ -155,8 +154,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onCh
         scene = own
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(railBg)) {
-        BackHandler(onBack = { if (credits) credits = false else onBack() })
-        if (credits) { CreditsScreen { credits = false }; return@BoxWithConstraints }
+        BackHandler(onBack = onBack)
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
         fun yes(on: Boolean) = if (on) 1 else 0
         // grouped by where each one shows: Home, a film's page, the player, and everywhere
@@ -202,11 +200,11 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onCh
         )
         if (shown < 0) shown = groups.flatMap { it.settings }.indexOfFirst { it.name == "Party cards" }.coerceAtLeast(0)
         if (app.sykino.client.TourProbe.on) androidx.compose.runtime.DisposableEffect(Unit) {
-            app.sykino.client.TourProbe.showSetting = { shown = it; about = false }
+            app.sykino.client.TourProbe.showSetting = { shown = it }
             onDispose { app.sykino.client.TourProbe.showSetting = null }
         }
-        val page = Page(groups, shown, { shown = it; about = false }, about, { about = it },
-            api.session.userName.ifEmpty { "You" }, onBack, { AppInfo(api, updater, compact = maxWidth < 900.dp, onChangeServer) { credits = true } },
+        val page = Page(groups, shown, { shown = it },
+            api.session.userName.ifEmpty { "You" }, onBack,
             compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = maxWidth < 600.dp)
         CompositionLocalProvider(LocalApi provides api) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -250,36 +248,6 @@ private fun Hit(
             true
         })
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) { content(lit) }
-}
-
-/** A two-part switch at the top of most layouts: the settings, or About. */
-@Composable
-private fun SettingsOrAbout(p: Page, modifier: Modifier = Modifier) {
-    val start = rememberStartFocus(p.tv)
-    Row(modifier.clip(CircleShape).background(glass).border(1.dp, hairline, CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf("Settings", "About").forEachIndexed { i, label ->
-            val on = (i == 1) == p.about
-            PartTab(label, on, Modifier.widthIn(min = 92.dp).then(if (on) Modifier.startFocus(start) else Modifier)) { p.onAbout(i == 1) }
-        }
-    }
-}
-
-/** A part in a segmented control: champagne when it's open. On a TV the remote opens it just by landing on it. */
-@Composable
-private fun PartTab(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val lit by source.collectIsHighlightedAsState()
-    val focused by source.collectIsFocusedAsState()
-    val tv = LocalIsTv.current
-    LaunchedEffect(focused) { if (focused && tv && !on) onClick() }
-    Box(modifier.height(36.dp).clip(CircleShape).then(if (on) Modifier.background(railGradient) else Modifier.background(if (lit) glassLit else Color.Transparent))
-        .focusRing(focused && tv, CircleShape)
-        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-            color = if (on) railBg else if (lit) Jb.text else Jb.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp))
-    }
 }
 
 /** An answer as a pill: champagne when it's the one picked. */
@@ -335,12 +303,6 @@ private fun AnswerPicture(s: Setting, ms: Int) =
         fadeIn(tween(ms, easing = FastOutSlowInEasing)) togetherWith fadeOut(androidx.compose.animation.core.snap(delayMillis = ms))
     }) { answer -> s.picture(answer, Modifier.fillMaxSize()) }
 
-/** About: updates, servers and licences. */
-@Composable
-private fun AboutBody(p: Page, modifier: Modifier = Modifier) = Column(modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-    p.aboutBody()
-}
-
 /* ------------------------------------------------------------------ the layout: a rail on the left */
 
 /**
@@ -354,6 +316,8 @@ private fun AboutBody(p: Page, modifier: Modifier = Modifier) = Column(modifier.
 private fun Rail(p: Page, modifier: Modifier = Modifier) {
     val focus = remember(p.all.size) { List(p.all.size) { androidx.compose.ui.focus.FocusRequester() } }
     val open = p.shown.coerceIn(0, p.all.lastIndex)
+    // a TV's remote starts on the open setting
+    val start = rememberStartFocus(p.tv)
     val shape = RoundedCornerShape(20.dp)
     Column(modifier.clip(shape).background(Color(0xD8101014)).border(1.dp, hairline2, shape)
         .enterOpen { focus[open] }
@@ -364,7 +328,7 @@ private fun Rail(p: Page, modifier: Modifier = Modifier) {
                 maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
             group.settings.forEach { x ->
                 val i = at++
-                RailItem(p, x, i == open, Modifier.focusRequester(focus[i])) { p.onShow(i) }
+                RailItem(p, x, i == open, Modifier.then(if (i == open) Modifier.startFocus(start) else Modifier).focusRequester(focus[i])) { p.onShow(i) }
             }
         }
     }
@@ -459,11 +423,7 @@ private fun WideSettings(p: Page) {
             Rail(p, Modifier.fillMaxWidth().weight(1f, fill = false))
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                SettingTitle(p, Modifier.weight(1f).padding(top = 2.dp))
-                Spacer(Modifier.width(16.dp))
-                SettingsOrAbout(p)
-            }
+            SettingTitle(p, Modifier.fillMaxWidth().padding(top = 2.dp))
             // the setting's picture, framed and smaller than its side, so a change to it shows plainly
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 PictureStack(p, Modifier.widthIn(max = 1100.dp).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
@@ -536,118 +496,21 @@ private fun PhoneStrip(p: Page) {
     }
 }
 
-/** Settings beside the rail on wide screens; a phone, and About, under the page's own heading. */
+/** Settings beside the rail on wide screens; on a phone, under the page's own heading. */
 @Composable
 private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
-        // About sits under the night sky
-        if (p.about) NightSky(still = LocalPerformance.current)
-        if (!p.about && !p.phone) WideSettings(p)
-        else Column(Modifier.fillMaxSize().padding(horizontal = if (p.compact) 16.dp else 26.dp, vertical = if (p.compact) 16.dp else 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // About has a small logo at the top right, as tall as the Settings heading
-            if (p.compact) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Head(p, Modifier.weight(1f)); if (p.about) LogoMark(30.dp) }
-                SettingsOrAbout(p, Modifier.fillMaxWidth())
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                Head(p); Spacer(Modifier.weight(1f))
-                if (p.about) { LogoMark(30.dp); Spacer(Modifier.width(16.dp)) }
-                SettingsOrAbout(p)
+        if (!p.phone) WideSettings(p)
+        // a phone: every setting by name in a strip across the top, then the open one's picture and its
+        // answers the full width below; it all scrolls on a short screen
+        else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Head(p)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                PhoneStrip(p)
+                PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
+                AnswerCard(p, Modifier.fillMaxWidth())
             }
-            if (p.about && p.compact) Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
-                AboutBody(p)
-            }
-            // wider screens: the cards in the middle of the page; they scroll when taller than the screen
-            else if (p.about) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val room = maxHeight
-                Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
-                    AboutBody(p, Modifier.width(if (p.tv) 500.dp else 540.dp).padding(vertical = 12.dp))
-                }
-            }
-            else if (p.phone) {
-                // a phone: every setting by name in a strip across the top, then the open one's picture and its
-                // answers the full width below; it all scrolls on a short screen
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PhoneStrip(p)
-                    PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
-                    AnswerCard(p, Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
-}
-
-/* ------------------------------------------------------------------ About */
-
-/** The day a version was made, read from its name ("2026.10.16-1945" → "16 Oct 2026"). */
-private fun releaseDay(versionName: String): String? {
-    val m = Regex("""(\d{4})\.(\d{2})\.(\d{2})""").find(versionName) ?: return null
-    val (y, mo, d) = m.destructured
-    val month = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrNull(mo.toInt() - 1) ?: return null
-    return "${d.toInt()} $month $y"
-}
-
-/** Version and updates, the latest changes, then links, servers and licences. */
-@Composable
-private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onChangeServer: () -> Unit, onCredits: () -> Unit) {
-    val platform = LocalPlatform.current
-    val tv = LocalIsTv.current
-    val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
-    // what this version and the one before it brought, built into the app (a new update brings new ones)
-    val releases = remember { Updater.bundledReleases() }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        GroupCard {
-            GroupRow("Version ${platform.versionName}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
-                if (platform.canUpdate) {
-                    if (checking) Spinner(22.dp)
-                    else GlassButton(if (compact) "Check" else "Check for updates", null, {
-                        checking = true
-                        scope.launch {
-                            // shows what's new and waits for Install; already installed: offer the restart again
-                            if (!updater.installed) updater.available = Updater.check(api, platform.updateChannel, platform.versionCode)
-                            updater.dismissed = false
-                            updater.checked = true
-                            checking = false
-                        }
-                    }, small = true)
-                }
-            }
-            if (platform.canUpdate && updater.checked && updater.available == null) {
-                RowLine()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val (dot, line) = if (Updater.unreachable) warn to "Couldn't check for updates right now. Try again in a moment."
-                        else good to "You have the newest version."
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(10.dp))
-                    Text(line, color = Jb.textDim, fontSize = 14.sp)
-                }
-            }
-        }
-        if (platform.canUpdate && updater.available != null) UpdateBanner(api, updater, compact = true)
-        if (releases.isNotEmpty()) GroupCard {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Latest changes", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                releases.forEachIndexed { i, r ->
-                    if (i > 0) RowLine()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(listOfNotNull(r.versionName, releaseDay(r.versionName)).joinToString("  ·  "), fontSize = 12.sp, color = Jb.textFaint)
-                        WhatsNew(r.notes, 2000.dp)
-                    }
-                }
-            }
-        }
-        GroupCard {
-            // a TV has no browser to open them in: there they're just the addresses
-            GroupRow("Open source on GitHub", GITHUB_URL.removePrefix("https://"), onClick = if (tv) null else ({ platform.openUrl(GITHUB_URL) })) { if (!tv) Chevron() }
-            RowLine()
-            GroupRow("Website", WEBSITE_URL.removePrefix("https://"), onClick = if (tv) null else ({ platform.openUrl(WEBSITE_URL) })) { if (!tv) Chevron() }
-        }
-        GroupCard {
-            GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }
-            RowLine()
-            GroupRow("Open-source licences", "Sykino's own, and the parts it's built with", onClick = onCredits) { Chevron() }
         }
     }
 }

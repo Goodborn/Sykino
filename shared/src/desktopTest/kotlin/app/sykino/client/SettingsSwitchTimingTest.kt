@@ -41,7 +41,7 @@ class SettingsSwitchTimingTest {
         mainClock.autoAdvance = false
         setContent {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false), LocalIsTv provides false, LocalApi provides api) {
-                SykinoTheme { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), UpdateState(), {}, {}) }
+                SykinoTheme { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}) }
             }
         }
         // the UI thread: where composing, layout and drawing happen

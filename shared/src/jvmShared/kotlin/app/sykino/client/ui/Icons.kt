@@ -32,8 +32,6 @@ object JbIcons {
     val play = icon("play", "M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" to true)
     val pause = icon("pause", "M7 4.5h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" to true,
         "M14 4.5h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" to true)
-    val wand = icon("wand", "M4 20L14.5 9.5" to false, "M16 3.5l.9 2 2.1.9-2.1.9-.9 2-.9-2-2.1-.9 2.1-.9z" to true,
-        "M20 11l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" to true, "M9.5 3.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z" to true)
     val back = icon("back", "M15 5l-7 7 7 7" to false)
     val replay = icon("replay", "M3.5 12a8.5 8.5 0 1 0 2.5-6" to false, "M3 3.5V8h4.5" to false)
     val forward = icon("forward", "M20.5 12a8.5 8.5 0 1 1-2.5-6" to false, "M21 3.5V8h-4.5" to false)

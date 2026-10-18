@@ -40,7 +40,10 @@ class SettingsRenderTest {
                 val settings = Settings(ScreensTest.MemoryPrefs())
                 val scene = ImageComposeScene(w, h, Density(density)) {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(name == "tv", versionName = version.first, versionCode = version.second), LocalIsTv provides (name == "tv"), LocalApi provides api) {
-                        SykinoTheme { SettingsScreen(api, settings, UpdateState(), {}, {}, startTopic = topic, startSetting = setting) }
+                        SykinoTheme {
+                            if (topic == 2) app.sykino.client.ui.AboutScreen(api, UpdateState(), {}, {})
+                            else SettingsScreen(api, settings, {}, startTopic = topic, startSetting = setting)
+                        }
                     }
                 }
                 var t = 0L

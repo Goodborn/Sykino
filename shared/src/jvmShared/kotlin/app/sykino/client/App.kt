@@ -89,7 +89,7 @@ internal sealed interface Screen {
     data class People(val person: Person) : Screen
     data class FranchiseOpen(val franchise: Franchise) : Screen
     data object Profile : Screen
-    data object Magic : Screen
+    data object About : Screen
     data object Settings : Screen
     data object Admin : Screen
     data object Downloads : Screen
@@ -270,7 +270,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     "shows" -> go(Screen.Browse(Section.Shows))
                     "franchises" -> go(Screen.Browse(Section.Franchises))
                     "profile" -> go(Screen.Profile)
-                    "magic" -> go(Screen.Magic)
+                    "about" -> go(Screen.About)
                     "profiles" -> reset(Screen.Login)
                     "admin" -> go(Screen.Admin)
                     "help" -> go(Screen.ServerHelp)
@@ -409,7 +409,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     CompositionLocalProvider(LocalPerformance provides perf, LocalShowTitles provides settings.showTitles,
         LocalSettings provides settings, LocalApi provides api,
-        LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenMagic provides { go(Screen.Magic) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
+        LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
         LocalFeatures provides features) {
     // Going deeper slides in from the right, going back from the left; both with a soft fade.
@@ -539,10 +539,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
-            Screen.Magic -> app.sykino.client.ui.MagicShow(onBack = ::back)
+            Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
-            Screen.Settings -> SettingsScreen(api, settings, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
+            Screen.Settings -> SettingsScreen(api, settings, onBack = ::back)
             is Screen.Player -> platform.Player(api, settings, s.item, s.fromStart, s.sourceId, onClose = {
                 // leaving the player leaves the room too
                 if (syncPlay.room != null) scope.launch { syncPlay.leave() }

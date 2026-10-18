@@ -94,14 +94,15 @@ class ScreensTest {
         val dir = System.getenv("JB_RENDER_DIR")?.let(::File) ?: return
         dir.mkdirs()
         val api = Jellyfin(Session(MemoryPrefs()), "Test")
-        // every part: How it looks, Watch party, About
+        // How it looks and Party cards, then About (its own page)
         for (topic in 0..2) {
-            val screen: @Composable () -> Unit = { SettingsScreen(api, Settings(MemoryPrefs()), UpdateState(), {}, {}, startTopic = topic) }
+            val screen: @Composable () -> Unit = if (topic == 2) ({ app.sykino.client.ui.AboutScreen(api, UpdateState(), {}, {}) })
+                else ({ SettingsScreen(api, Settings(MemoryPrefs()), {}, startTopic = topic) })
             paint(dir, "settings${topic}_pc", 1600, 900, 1f, false, content = screen)
             paint(dir, "settings${topic}_tv", 1920, 1080, 2f, true, content = screen)
             paint(dir, "settings${topic}_phone", 1080, 2340, 2.75f, false, content = screen)
         }
-        val screen: @Composable () -> Unit = { SettingsScreen(api, Settings(MemoryPrefs()), UpdateState(), {}, {}) }
+        val screen: @Composable () -> Unit = { SettingsScreen(api, Settings(MemoryPrefs()), {}) }
         paint(dir, "settings_phone_list", 1080, 2340, 2.75f, false, content = screen)
         paint(dir, "settings_phone_open", 1080, 2340, 2.75f, false, androidx.compose.ui.geometry.Offset(300f, 545f), screen)
     }

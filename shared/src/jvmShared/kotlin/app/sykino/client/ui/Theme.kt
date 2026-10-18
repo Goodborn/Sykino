@@ -104,7 +104,7 @@ val LocalIsTv = compositionLocalOf { false }
 val LocalSettings = compositionLocalOf<app.sykino.client.data.Settings?> { null }
 val LocalApi = compositionLocalOf<app.sykino.client.data.Jellyfin?> { null }
 val LocalOpenProfile = compositionLocalOf<() -> Unit> { {} }
-val LocalOpenMagic = compositionLocalOf<() -> Unit> { {} }
+val LocalOpenAbout = compositionLocalOf<() -> Unit> { {} }
 val LocalOpenAdmin = compositionLocalOf<() -> Unit> { {} }
 val LocalOpenDownloads = compositionLocalOf<() -> Unit> { {} }
 

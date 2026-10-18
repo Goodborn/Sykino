@@ -44,7 +44,7 @@ class SettingsKeptTest {
         val settings = Settings(ScreensTest.MemoryPrefs())
         setContent {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false), LocalIsTv provides false, LocalApi provides api) {
-                SykinoTheme { SettingsScreen(api, settings, UpdateState(), {}, {}) }
+                SykinoTheme { SettingsScreen(api, settings, {}) }
             }
         }
         fun dock(name: String) { onAllNodesWithContentDescription(name).onFirst().performMouseInput { click() }; waitForIdle() }
@@ -75,7 +75,7 @@ class SettingsKeptTest {
         val settings = Settings(ScreensTest.MemoryPrefs())
         setContent {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false), LocalIsTv provides false, LocalApi provides api) {
-                SykinoTheme { SettingsScreen(api, settings, UpdateState(), {}, {}) }
+                SykinoTheme { SettingsScreen(api, settings, {}) }
             }
         }
         waitForIdle()
@@ -95,7 +95,7 @@ class SettingsKeptTest {
         val before = settings.homeOrder
         setContent {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false), LocalIsTv provides false, LocalApi provides api) {
-                SykinoTheme { SettingsScreen(api, settings, UpdateState(), {}, {}) }
+                SykinoTheme { SettingsScreen(api, settings, {}) }
             }
         }
         onAllNodesWithContentDescription("Home rows").onFirst().performMouseInput { click() }

@@ -67,8 +67,8 @@ class StartFocusTest {
     @Test
     fun settingsStartsOnSettings() = runComposeUiTest {
         val api = api()
-        val on = startsOn(api) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), UpdateState(), {}, {}) }
-        check(on == "Settings") { "Settings starts on its Settings tab, not: $on" }
+        val on = startsOn(api) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}) }
+        check(on == "Home rows") { "Settings starts on the open setting, Home rows, not: $on" }
     }
 
     @Test
