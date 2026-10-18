@@ -216,14 +216,14 @@ private fun Backdrops(api: Jellyfin, recent: List<Item>, a: Color, b: Color) {
     val perf = LocalPerformance.current
     val urls = remember(recent) { recent.mapNotNull { api.backdrop(it, 1280) }.take(8) }
     var at by remember { mutableIntStateOf(0) }
-    LaunchedEffect(urls) { if (urls.size > 1 && !perf) while (true) { delay(9000); at = (at + 1) % urls.size } }
-    val t by endless(0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+    LaunchedEffect(urls) { if (urls.size > 1 && !perf) while (true) { delay(20_000); at = (at + 1) % urls.size } }
+    val t by endless(0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
     Box(Modifier.fillMaxSize()) {
         // Smooth animations off: no films behind, just the night
-        if (!perf) androidx.compose.animation.Crossfade(urls.getOrNull(at), animationSpec = tween(2200), label = "backdrop") { url ->
+        if (!perf) androidx.compose.animation.Crossfade(urls.getOrNull(at), animationSpec = tween(3000), label = "backdrop") { url ->
             if (url != null) AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer {
-                val s = 1.08f + 0.06f * t; scaleX = s; scaleY = s
-                translationX = (t - 0.5f) * 40.dp.toPx(); alpha = 0.22f
+                val s = 1.06f + 0.03f * t; scaleX = s; scaleY = s
+                translationX = (t - 0.5f) * 16.dp.toPx(); alpha = 0.18f
             }, contentScale = ContentScale.Crop)
         }
         // night falls over the films: dark, with a warm champagne glow along the top, the way the logo's beam lights the sky
@@ -240,21 +240,20 @@ private fun Backdrops(api: Jellyfin, recent: List<Item>, a: Color, b: Color) {
 private class ProfileStar(val x: Float, val y: Float, val r: Float, val alpha: Float, val speed: Float, val phase: Float, val glint: Boolean, val warm: Boolean)
 
 /**
- * The champagne night sky: fixed stars twinkling, champagne sparkles drifting slowly down, and a shooting star
- * falling across every few seconds. [still]: older devices get the stars without any movement.
+ * The champagne night sky, kept calm: faint stars twinkling slowly and a soft shooting star about every half
+ * minute. [still]: older devices get the stars without any movement.
  */
 @Composable
 internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boolean) {
     val stars = remember {
         val r = java.util.Random(4242L)
-        List(150) { n ->
-            val sparkle = n % 12 == 0
-            ProfileStar(r.nextFloat(), r.nextFloat(), if (sparkle) 2.6f + r.nextFloat() * 2.4f else 0.5f + r.nextFloat() * 1.2f,
-                0.35f + r.nextFloat() * 0.65f, 0.15f + r.nextFloat() * 0.5f, r.nextFloat(), sparkle, sparkle || n % 4 == 0)
+        // fewer, fainter stars and only a handful of sparkles, so the page stays calm
+        List(90) { n ->
+            val sparkle = n % 30 == 0
+            ProfileStar(r.nextFloat(), r.nextFloat(), if (sparkle) 2.2f + r.nextFloat() * 1.6f else 0.5f + r.nextFloat() * 1.0f,
+                0.25f + r.nextFloat() * 0.45f, 0.04f + r.nextFloat() * 0.12f, r.nextFloat(), sparkle, sparkle || n % 4 == 0)
         }
     }
-    // falling sparkles: x, start height, speed, size, sway phase
-    val falling = remember { List(26) { n -> val r = java.util.Random(n * 7919L + 3); FloatArray(5) { r.nextFloat() } } }
     // holds still (where it is) while the page leaves
     val leaving by androidx.compose.runtime.rememberUpdatedState(LocalPageLeaving.current)
     val time by androidx.compose.runtime.produceState(0f, still) {
@@ -266,7 +265,8 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
         val unit = 1.dp.toPx()
         val tau = 2f * PI.toFloat()
         for (st in stars) {
-            val tw = if (still) 0.8f else 0.55f + 0.45f * sin((time * st.speed + st.phase) * tau)
+            // a slow, gentle twinkle
+            val tw = if (still) 0.85f else 0.8f + 0.2f * sin((time * st.speed + st.phase) * tau)
             val p = Offset(st.x * size.width, st.y * size.height)
             val c = if (st.warm) champagnePale else Color.White
             if (st.glint) {
@@ -275,23 +275,11 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
             } else drawCircle(c, st.r * unit, p, alpha = st.alpha * tw)
         }
         if (still) return@Canvas
-        // champagne sparkles drifting down, swaying a little, fading in at the top and out at the bottom
-        for ((n, m) in falling.withIndex()) {
-            val fall = (m[1] + time / (40f + m[2] * 50f)) % 1f
-            val y = size.height * fall
-            val x = size.width * m[0] + sin((time * (0.15f + m[2] * 0.2f) + m[4]) * tau) * 22.dp.toPx()
-            val edge = (minOf(fall, 1f - fall) * 6f).coerceIn(0f, 1f)
-            val tw = 0.6f + 0.4f * sin((time * (0.5f + m[2]) + m[4]) * tau)
-            val sz = (1.6f + m[3] * 2.6f) * unit
-            val c = if (n % 3 == 0) b else a
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.3f * edge * tw), Color.Transparent), Offset(x, y), sz * 3.5f), sz * 3.5f, Offset(x, y))
-            star(Offset(x, y), sz, c, 0.9f * edge * tw)
-        }
-        // shooting stars: one every few seconds, each from its own spot, falling down and to the left
-        val every = 5.5f
+        // now and then a faint shooting star, each from its own spot, falling down and to the left
+        val every = 28f
         val k = (time / every).toInt()
-        val m = (time % every) / 1.1f
-        if (m < 1f) {
+        val m = (time % every - every + 1.6f) / 1.6f
+        if (m in 0f..1f) {
             val r = java.util.Random(k * 31L + 7)
             val from = Offset(size.width * (0.35f + r.nextFloat() * 0.65f), size.height * r.nextFloat() * 0.35f)
             val length = size.minDimension * (0.3f + r.nextFloat() * 0.25f)
@@ -299,10 +287,9 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
             val head = from + (to - from) * m
             val tail = from + (to - from) * (m - 0.35f).coerceAtLeast(0f)
             val fade = sin(m * PI.toFloat())
-            drawLine(Brush.linearGradient(listOf(Color.Transparent, champagnePale.copy(alpha = 0.9f * fade)), start = tail, end = head),
-                tail, head, strokeWidth = 1.8f * unit, cap = StrokeCap.Round)
-            drawCircle(Brush.radialGradient(listOf(champagnePale.copy(alpha = 0.5f * fade), Color.Transparent), head, 7f * unit), 7f * unit, head)
-            drawCircle(Color.White, 1.6f * unit, head, alpha = fade)
+            drawLine(Brush.linearGradient(listOf(Color.Transparent, champagnePale.copy(alpha = 0.45f * fade)), start = tail, end = head),
+                tail, head, strokeWidth = 1.2f * unit, cap = StrokeCap.Round)
+            drawCircle(Color.White, 1.1f * unit, head, alpha = 0.6f * fade)
         }
     }
 }
