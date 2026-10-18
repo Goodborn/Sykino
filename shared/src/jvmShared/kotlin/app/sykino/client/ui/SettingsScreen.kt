@@ -341,11 +341,6 @@ private fun AboutBody(p: Page, modifier: Modifier = Modifier) = Column(modifier.
     p.aboutBody()
 }
 
-/** About's big logo, its beam sweeping slowly inside the tile like a searchlight (still with Smooth animations off). */
-@Composable
-private fun AboutLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
-    if (LocalPerformance.current) LogoMark(size, modifier) else LogoLoader(size, modifier)
-
 /* ------------------------------------------------------------------ the layout: a rail on the left */
 
 /**
@@ -551,25 +546,23 @@ private fun RailLayout(p: Page) {
         if (!p.about && !p.phone) WideSettings(p)
         else Column(Modifier.fillMaxSize().padding(horizontal = if (p.compact) 16.dp else 26.dp, vertical = if (p.compact) 16.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (p.compact) { Head(p); SettingsOrAbout(p, Modifier.fillMaxWidth()) }
-            else Row(verticalAlignment = Alignment.CenterVertically) { Head(p); Spacer(Modifier.weight(1f)); SettingsOrAbout(p) }
-            if (p.about && p.compact) Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-                AboutBody(p)
-                // a phone has no side to spare: the logo stands under the cards, in the open sky
-                AboutLogo(150.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 56.dp, bottom = 40.dp))
+            // About has a small logo at the top right, as tall as the Settings heading
+            if (p.compact) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Head(p, Modifier.weight(1f)); if (p.about) LogoMark(30.dp) }
+                SettingsOrAbout(p, Modifier.fillMaxWidth())
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Head(p); Spacer(Modifier.weight(1f))
+                if (p.about) { LogoMark(30.dp); Spacer(Modifier.width(16.dp)) }
+                SettingsOrAbout(p)
             }
-            // wider screens: the cards on the left, the logo in the middle of the sky on the right
-            else if (p.about) Row(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                // the screen in two halves: the cards in the middle of the left one, the logo in the middle of the right;
-                // the cards scroll when taller than the screen
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    val room = maxHeight
-                    Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
-                        AboutBody(p, Modifier.width(if (p.tv) 500.dp else 540.dp).padding(vertical = 12.dp))
-                    }
-                }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    AboutLogo((minOf(maxWidth, maxHeight) * 0.55f).coerceIn(140.dp, 340.dp))
+            if (p.about && p.compact) Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
+                AboutBody(p)
+            }
+            // wider screens: the cards in the middle of the page; they scroll when taller than the screen
+            else if (p.about) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val room = maxHeight
+                Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
+                    AboutBody(p, Modifier.width(if (p.tv) 500.dp else 540.dp).padding(vertical = 12.dp))
                 }
             }
             else if (p.phone) {
