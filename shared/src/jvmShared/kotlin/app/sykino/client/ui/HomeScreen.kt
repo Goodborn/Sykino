@@ -559,6 +559,8 @@ private val PARTY_CHROME = 94.dp
 private val PARTY_PAD = 10.dp
 private val PARTY_SIDE = 16.dp
 private val PARTY_RADIUS = 8.dp
+/** Room at the party row's ends for a focused poster's rise. */
+private val PARTY_GROW = 6.dp
 // at least the room row's own 10dp edge, or the padding below goes negative (which crashes)
 
 /** Open Watch together rooms (Jellyfin SyncPlay) you can join, checked every few seconds (the server doesn't
@@ -592,17 +594,21 @@ internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter:
     // about [PARTY_CHROME], each poster is half again as tall as it's wide
     val width = minOf(if (compact) 92.dp else 112.dp, ((room - PARTY_CHROME) / 1.5f).coerceAtLeast(64.dp))
     // even spacing: roomy sides and gaps between the cards, the same smaller step above, below and under the label; the
-    // label, the posters and the faces all start on the same inner edge, and the posters' corners follow the panel's
+    // label and the posters sit in the middle, and the posters' corners follow the panel's
     val shape = RoundedCornerShape(PARTY_RADIUS + PARTY_PAD + 2.dp)
     Column(modifier.padding(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp).widthIn(max = space)
-        .clip(shape).background(Color(0xE60B0C12)).border(1.dp, Color.White.copy(alpha = 0.1f), shape).padding(horizontal = PARTY_SIDE, vertical = PARTY_PAD)) {
+        .clip(shape).background(Color(0xE60B0C12)).border(1.dp, Color.White.copy(alpha = 0.1f), shape).padding(horizontal = PARTY_SIDE - PARTY_GROW, vertical = PARTY_PAD),
+        // the label can be wider than a shrunk poster (a TV), so both sit in the middle: the same space either side
+        horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.height(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(JbIcons.peopleLine, null, Modifier.size(12.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
             Text(if (open.size > 1) "WATCH PARTIES" else "WATCH PARTY", fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent,
                 letterSpacing = 1.2.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.height(PARTY_PAD))
-        androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(PARTY_SIDE)) {
+        // the row clips at its ends, so it keeps [PARTY_GROW] at each for a focused poster to grow into
+        androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(PARTY_SIDE),
+            contentPadding = PaddingValues(horizontal = PARTY_GROW)) {
             itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
                 // Down from the profile face lands on the first party
                 RoomCard(api, r, Modifier.width(width).then(if (i == 0 && focus != null) Modifier.focusRequester(focus) else Modifier)) { scope.launch { sp?.join(r) } }
@@ -633,10 +639,11 @@ private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room
     val live = Color(0xFF3DDC84)
     Column(
         // the glass is the panel around all the parties ([RoomCards]); the card itself is just the poster and the host
-        modifier.hint(hint).posterHover(source, inner, strength = 0.5f)
+        // the hover and focus look (rise, outline) is the poster's alone; the host's line under it stays put
+        modifier.hint(hint)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(inner).background(Jb.surface)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, inner).background(Jb.surface)) {
             val pic = film?.let { api.poster(it, 300) ?: api.backdrop(it, 400) }
             if (pic != null) AsyncImage(pic, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             else {
@@ -657,7 +664,7 @@ private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room
             Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.08f), inner))
         }
         // the host, and under their name whether the film is playing: the poster itself stays as it is
-        Row(Modifier.padding(top = PARTY_PAD).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = PARTY_PAD).heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically) {
             FaceCircle(r.who, 24.dp)
             Column(Modifier.padding(start = 7.dp)) {
                 Text(r.who, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
