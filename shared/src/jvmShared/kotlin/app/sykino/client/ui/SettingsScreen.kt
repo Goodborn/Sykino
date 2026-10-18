@@ -230,7 +230,7 @@ private fun Head(p: Page, modifier: Modifier = Modifier) = Row(modifier, vertica
  * [onFocus] runs when the remote lands on it; [onStep] gets Left (-1) and Right (+1).
  */
 @Composable
-private fun Hit(
+internal fun Hit(
     onClick: () -> Unit, shape: Shape, modifier: Modifier = Modifier, onFocus: (() -> Unit)? = null, onStep: ((Int) -> Unit)? = null,
     content: @Composable BoxScope.(lit: Boolean) -> Unit,
 ) {

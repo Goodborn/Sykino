@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Admin
@@ -66,8 +67,9 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
 }
 
 /**
- * Server admin (admins only), as plain as User settings: four big tiles (who's watching, the people,
- * the app's features, the devices), each with its number, and a tile opens its own page.
+ * Server admin (admins only), laid out as User settings is: Back and its name at the top left, its pages
+ * (who's watching, the devices, the people, the films' folders, the app's features) in a rail under them
+ * with each one's number, and the open page beside it. A phone has the pages in a strip across the top.
  */
 @Composable
 fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
@@ -235,60 +237,71 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             4 -> LibrariesPart(api, admin, scan, compact)
         }
     }
-    // the first page: a big tile each for who's watching, the people, the features and the devices; a tile opens its page
-    var open by remember { mutableStateOf(System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it > 0 } ?: -1) }
-    BackHandler(enabled = open >= 0) { open = -1 }
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows); Watching now first
+    var open by remember { mutableStateOf((System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 4)) }
     val features = app.sykino.client.LocalFeatures.current
     val featuresOn = listOf(features.findLine, features.storySearch, features.smoother, setup?.introMarkers == true && features.skipIntro,
         setup?.chapterPictures == true && features.chapterPictures).count { it }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
-    class Part(val name: String, val line: String, val about: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tint: Color, val count: String?)
+    val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
-        Part("Watching now", when (films.size) { 0 -> "Nobody right now"; 1 -> "1 film playing"; else -> "${films.size} films playing" },
-            when (films.size) { 0 -> "Nobody's watching a film right now"; 1 -> "1 film playing right now"; else -> "${films.size} films playing right now" },
-            JbIcons.playLine, lavender, films.size.toString()),
-        Part("People", "$online of ${all.size} online", "Everyone with a profile on $server", JbIcons.peopleLine, good, all.size.toString()),
-        Part("Devices", "$connected connected now", "Phones, TVs and computers signed in to $server", JbIcons.devices, Color(0xFF8FB5E6), connected.toString()),
-        Part("App features", "Switched on", "Switch them on or off for everyone on $server", JbIcons.spark, warn, featuresOn.toString()),
-        Part("Films & shows", libraries?.let { l -> l.sumOf { it.folders.size }.let { n -> when (n) { 0 -> "No folders yet"; 1 -> "1 folder"; else -> "$n folders" } } } ?: "Your folders",
-            "The folders your films and shows come from", JbIcons.folder, rose, libraries?.sumOf { it.folders.size }?.toString()),
+        AdminPart("Watching now", when (films.size) { 0 -> "Nobody's watching a film right now"; 1 -> "1 film playing right now"; else -> "${films.size} films playing right now" },
+            JbIcons.playLine, films.size.takeIf { watching != null }?.toString()),
+        AdminPart("People", "Everyone with a profile on $server · $online online", JbIcons.peopleLine, people?.let { all.size.toString() }),
+        AdminPart("Devices", "Phones, TVs and computers signed in to $server", JbIcons.devices, devices?.let { connected.toString() }),
+        AdminPart("App features", "Switch them on or off for everyone on $server", JbIcons.spark, "$featuresOn on"),
+        AdminPart("Films & shows", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
     )
-    // tiles in the order people look for them; [open] counts as the tabs did (0 watching, 1 people, 2 devices, 3 features, 4 films & shows)
-    val order = listOf(0, 1, 4, 3, 2)
+    // grouped as Settings is: what's going on now, then what the server holds
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 3))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"
-        else "$server$reach · ${all.size} ${if (all.size == 1) "person" else "people"} · $online online"
-    BoxWithConstraints(Modifier.fillMaxSize().railBackground().safeDrawingPadding()) {
-        val compact = maxWidth < 760.dp
-        androidx.compose.animation.AnimatedContent(open, label = "admin",
-            transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+        else "$server$reach"
+    val groupOf = { i: Int -> groups.first { i in it.second }.first }
+    val actions: @Composable (Boolean) -> Unit = { small ->
+        if (open == 0 && w.isNotEmpty()) GlassButton(if (small) "Message" else "Message everyone", JbIcons.message, { messageAll = true }, small = small)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(railBg)) {
+        val phone = maxWidth < 600.dp
+        val narrow = maxWidth < 900.dp
+        Box(Modifier.fillMaxSize()) { CalmGlow() }
+        // the open page: its title, then its own content, fading across when another is picked
+        @Composable
+        fun page(m: Modifier, compact: Boolean, pad: Dp) = androidx.compose.animation.AnimatedContent(open, m, label = "admin",
+            transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith
                 androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) }) { at ->
-            val part = parts.getOrNull(at)
-            if (part == null) {
-                val first = rememberStartFocus(LocalIsTv.current)
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Head("Server admin", status, compact, onBack = onBack)
-                    Text("What would you like to look after?", fontSize = if (compact) 26.sp else 40.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp, lineHeight = if (compact) 31.sp else 46.sp,
-                        modifier = Modifier.padding(start = if (compact) 16.dp else 60.dp, end = 16.dp, top = if (compact) 40.dp else 70.dp))
-                    @Composable fun tile(i: Int, m: Modifier) = parts[i].let { t ->
-                        HubTile(t.name, t.line, t.icon, t.tint, compact, m.then(if (i == 0) Modifier.startFocus(first) else Modifier), count = t.count) { open = i }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = pad, bottom = 40.dp)) {
+                if (!phone) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(groupOf(at).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
+                        Text(parts[at].name, fontSize = if (narrow) 22.sp else 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1)
+                        Text(parts[at].about, fontSize = 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (compact) Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { order.forEach { tile(it, Modifier) } }
-                    else Row(Modifier.padding(horizontal = 60.dp, vertical = 34.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        order.forEach { tile(it, Modifier.weight(1f)) }
-                    }
+                    actions(false)
                 }
-            } else Column(Modifier.fillMaxSize()) {
-                Head(part.name, part.about, compact, onBack = { open = -1 }, actions = {
-                    if (at == 0 && w.isNotEmpty()) GlassButton(if (compact) "Message" else "Message everyone", JbIcons.message, { messageAll = true }, small = compact)
-                })
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(start = if (compact) 16.dp else 60.dp, end = if (compact) 16.dp else 60.dp, top = 26.dp, bottom = 40.dp)) {
-                    part(at, compact)
-                }
+                part(at, compact)
             }
+        }
+        if (!phone) Row(Modifier.fillMaxSize().safeDrawingPadding().padding(start = if (narrow) 16.dp else 26.dp, top = if (narrow) 16.dp else 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (narrow) 16.dp else 24.dp)) {
+            Column(Modifier.width(if (narrow) 220.dp else 300.dp).fillMaxHeight().padding(bottom = if (narrow) 16.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                AdminHead(status, onBack)
+                AdminRail(parts, groups, open, Modifier.fillMaxWidth().weight(1f, fill = false)) { open = it }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                page(Modifier.fillMaxSize(), compact = maxWidth < 760.dp, pad = if (narrow) 16.dp else 26.dp)
+            }
+        }
+        // a phone: the pages as tiles in a strip under the heading, the open one below them
+        else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { AdminHead(status, onBack) }
+                actions(true)
+            }
+            AdminStrip(parts, groups, open) { open = it }
+            page(Modifier.weight(1f).fillMaxWidth(), compact = true, pad = 16.dp)
         }
     }
 
