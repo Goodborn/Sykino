@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -553,7 +554,11 @@ private fun Item.inside(ids: Set<String>) = id in ids || seriesId in ids
 /** Below the top bar's profile face: where the party panel may start on a wider screen. */
 private val PARTY_TOP_CLEAR = 76.dp
 /** The party panel's height besides its posters: its edges, the Watch party label and the host's line. */
-private val PARTY_CHROME = 92.dp
+private val PARTY_CHROME = 94.dp
+/** The party panel's inner spacing (roomier at the sides), and its posters' corner (the panel's own is that plus the spacing). */
+private val PARTY_PAD = 10.dp
+private val PARTY_SIDE = 16.dp
+private val PARTY_RADIUS = 8.dp
 // at least the room row's own 10dp edge, or the padding below goes negative (which crashes)
 
 /** Open Watch together rooms (Jellyfin SyncPlay) you can join, checked every few seconds (the server doesn't
@@ -586,15 +591,18 @@ internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter:
     // the cards shrink to keep the whole panel within [room] (a TV's banner is short): all but the posters takes
     // about [PARTY_CHROME], each poster is half again as tall as it's wide
     val width = minOf(if (compact) 92.dp else 112.dp, ((room - PARTY_CHROME) / 1.5f).coerceAtLeast(64.dp))
-    val shape = RoundedCornerShape(16.dp)
+    // even spacing: roomy sides and gaps between the cards, the same smaller step above, below and under the label; the
+    // label, the posters and the faces all start on the same inner edge, and the posters' corners follow the panel's
+    val shape = RoundedCornerShape(PARTY_RADIUS + PARTY_PAD + 2.dp)
     Column(modifier.padding(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp).widthIn(max = space)
-        .clip(shape).background(Color(0xE00B0C12)).border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(6.dp)) {
-        Row(Modifier.padding(start = 4.dp, top = 2.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        .clip(shape).background(Color(0xE60B0C12)).border(1.dp, Color.White.copy(alpha = 0.1f), shape).padding(horizontal = PARTY_SIDE, vertical = PARTY_PAD)) {
+        Row(Modifier.height(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(JbIcons.peopleLine, null, Modifier.size(12.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
-            Text(if (open.size > 1) "WATCH PARTIES" else "WATCH PARTY", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent,
+            Text(if (open.size > 1) "WATCH PARTIES" else "WATCH PARTY", fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent,
                 letterSpacing = 1.2.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
-        androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(PARTY_PAD))
+        androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(PARTY_SIDE)) {
             itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
                 // Down from the profile face lands on the first party
                 RoomCard(api, r, Modifier.width(width).then(if (i == 0 && focus != null) Modifier.focusRequester(focus) else Modifier)) { scope.launch { sp?.join(r) } }
@@ -612,58 +620,55 @@ private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, mod
 }
 
 /**
- * A party's card: the film's poster (its name and a "Live" chip on it) with who opened the room underneath, their
- * face as on Who's watching. It sits in the Watch party panel, whose glass keeps the words readable on any banner.
+ * A party's card: the film's poster as it is (only how far in along its foot; the poster carries the film's title) with
+ * who opened the room underneath, their face as on Who's watching, and whether it's playing (Live) or paused. It sits in the Watch party panel, whose glass keeps it
+ * readable on any banner.
  */
 @Composable
 private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, film: Item?, modifier: Modifier, onJoin: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hint = rememberHint()
-    val shape = RoundedCornerShape(14.dp)
-    val inner = RoundedCornerShape(10.dp)
+    val inner = RoundedCornerShape(PARTY_RADIUS)
     val playing = r.state == "Playing"
     val live = Color(0xFF3DDC84)
-    val lift = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 10f))
     Column(
         // the glass is the panel around all the parties ([RoomCards]); the card itself is just the poster and the host
-        modifier.hint(hint).posterHover(source, shape, strength = 0.5f)
+        modifier.hint(hint).posterHover(source, inner, strength = 0.5f)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(inner).background(Jb.surface)) {
             val pic = film?.let { api.poster(it, 300) ?: api.backdrop(it, 400) }
-            if (pic != null) AsyncImage(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Image(JbIcons.people, null, Modifier.size(28.dp).align(Alignment.Center),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent.copy(alpha = 0.4f)))
-            // shade at the top for the chip and at the foot for the film's name
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.45f), 0.25f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-            // "Live" while the film plays (a green dot with a soft glow), "Paused" otherwise
-            Row(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(Color(0xB30A0B10))
-                .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-                    if (playing) Box(Modifier.fillMaxSize().clip(CircleShape).background(live.copy(alpha = 0.28f)))
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(if (playing) live else Jb.textFaint))
-                }
-                Text(if (playing) "Live" else "Paused", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE9EDF5),
-                    letterSpacing = 0.3.sp, modifier = Modifier.padding(start = 4.dp))
+            if (pic != null) AsyncImage(pic, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            else {
+                // no poster: the film's name stands in for it
+                Image(JbIcons.people, null, Modifier.size(24.dp).align(Alignment.Center).offset(y = (-10).dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent.copy(alpha = 0.4f)))
+                Text(r.film ?: "Watch party", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim, maxLines = 2, lineHeight = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp).offset(y = 16.dp))
             }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-                Text(r.film ?: "Watch party", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, style = lift,
-                    lineHeight = 15.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                r.progress?.let { p ->
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(50)).background(Jb.accent))
-                    }
+            // how far in, a thin line along the poster's foot
+            r.progress?.let { p ->
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.45f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(Jb.accent))
                 }
             }
+            // a fine edge so the poster's corners stay crisp on a dark picture
+            Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.08f), inner))
         }
-        Row(Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the host, and under their name whether the film is playing: the poster itself stays as it is
+        Row(Modifier.padding(top = PARTY_PAD).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
             FaceCircle(r.who, 24.dp)
             Column(Modifier.padding(start = 7.dp)) {
-                Text(r.who, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
+                Text(r.who, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(if (playing) live else Jb.textFaint))
+                    Text(if (playing) "Live" else "Paused", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium,
+                        color = if (playing) live else Jb.textFaint, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+                }
             }
         }
-        HintBubble(hint, "Join ${r.who}'s watch party")
+        HintBubble(hint, "Join ${r.who}'s watch party in ${r.film ?: "a film"}")
     }
 }
