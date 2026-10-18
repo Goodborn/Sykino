@@ -94,7 +94,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     val scope = rememberCoroutineScope()
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
     val before = remember(key) { synchronized(shown) { shown[key] } }
-    var item by remember(start.id) { mutableStateOf(before?.item ?: start) }
+    // the page as it last showed, but with how far in, watched and favourite from the item it was opened with: that
+    // comes from a list loaded just now (Continue watching), so it's newer than what the page showed before
+    var item by remember(start.id) { mutableStateOf(before?.item?.copy(positionTicks = start.positionTicks, played = start.played,
+        favorite = start.favorite) ?: start) }
     // test runs: JB_TEST_TOGETHER=1 opens "Watch … together?" on a film (for screenshots)
     if (System.getenv("JB_TEST_TOGETHER") != null) LaunchedEffect(start.id) {
         kotlinx.coroutines.delay(2500)
@@ -214,10 +217,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     if (!compact) item.overview?.let { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                         // as tall as Home's Play and More info: the round buttons stick out a little instead of pushing the title up
+                        // and as wide as its buttons: with Resume, From start and Watch party spelled out (a TV) the row
+                        // runs on past the column over the backdrop, rather than squeezing the last buttons (the heart) away
                         modifier = Modifier.padding(top = 6.dp).layout { m, c ->
-                            val row = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                            val row = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity,
+                                minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                             val h = 46.dp.roundToPx()
-                            layout(row.width, h) { row.place(0, (h - row.height) / 2) }
+                            layout(row.width.coerceAtMost(c.maxWidth), h) { row.place(0, (h - row.height) / 2) }
                         }.enterFirst(playFocus.requester)) {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
