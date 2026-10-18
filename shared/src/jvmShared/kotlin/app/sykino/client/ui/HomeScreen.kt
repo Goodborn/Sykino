@@ -298,8 +298,9 @@ fun HomeScreen(
                             // (just after the focus scroll, which only nudges it into view)
                             if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
                         })
-                    RoomCards(rooms, gutter, w, compact,
-                        Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
+                    // on wider screens the panel stands in the banner's foot and must stay clear of the profile face above
+                    RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
+                        modifier = Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
                             .padding(top = if (compact) barSpace(compact) - 18.dp else 0.dp, bottom = if (compact) 0.dp else 8.dp),
                         focus = roomFocus)
                 }
@@ -549,6 +550,10 @@ private fun resumeIds(rows: List<HomeRow>?): Set<String> =
 private fun Item.inside(ids: Set<String>) = id in ids || seriesId in ids
 
 
+/** Below the top bar's profile face: where the party panel may start on a wider screen. */
+private val PARTY_TOP_CLEAR = 76.dp
+/** The party panel's height besides its posters: its edges, the Watch party label and the host's line. */
+private val PARTY_CHROME = 92.dp
 // at least the room row's own 10dp edge, or the padding below goes negative (which crashes)
 
 /** Open Watch together rooms (Jellyfin SyncPlay) you can join, checked every few seconds (the server doesn't
@@ -569,7 +574,7 @@ private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
 }
 
 @Composable
-internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: Dp, screen: Dp, compact: Boolean, modifier: Modifier,
+internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: Dp, screen: Dp, compact: Boolean, room: Dp = Dp.Infinity, modifier: Modifier,
                       focus: FocusRequester? = null) {
     val sp = app.sykino.client.LocalSyncPlay.current
     val api = LocalApi.current ?: return
@@ -578,7 +583,9 @@ internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter:
     // they keep to the banner's right side (the title and buttons are on the left): one dark glass panel with a single
     // "Watch party" label over small upright poster cards; each party widens it, and many of them scroll under the label
     val space = if (compact) screen * 0.5f else (screen * 0.4f - gutter).coerceAtMost(720.dp)
-    val width = if (compact) 92.dp else 112.dp
+    // the cards shrink to keep the whole panel within [room] (a TV's banner is short): all but the posters takes
+    // about [PARTY_CHROME], each poster is half again as tall as it's wide
+    val width = minOf(if (compact) 92.dp else 112.dp, ((room - PARTY_CHROME) / 1.5f).coerceAtLeast(64.dp))
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.padding(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp).widthIn(max = space)
         .clip(shape).background(Color(0xE00B0C12)).border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(6.dp)) {
