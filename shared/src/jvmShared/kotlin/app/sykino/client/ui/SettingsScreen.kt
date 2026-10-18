@@ -602,9 +602,8 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     val tv = LocalIsTv.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
-    // what this version and the one before it brought, from the update service
-    var releases by remember { mutableStateOf<List<Updater.Release>?>(null) }
-    LaunchedEffect(Unit) { releases = runCatching { Updater.releases(api, platform.updateChannel, platform.versionCode) }.getOrDefault(emptyList()) }
+    // what this version and the one before it brought, built into the app (a new update brings new ones)
+    val releases = remember { Updater.bundledReleases() }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GroupCard {
             GroupRow("Version ${platform.versionName}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
@@ -634,12 +633,10 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             }
         }
         if (platform.canUpdate && updater.available != null) UpdateBanner(api, updater, compact = true)
-        val latest = releases
-        if (latest == null || latest.isNotEmpty()) GroupCard {
+        if (releases.isNotEmpty()) GroupCard {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Latest changes", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (latest == null) Spinner(22.dp)
-                else latest.forEachIndexed { i, r ->
+                releases.forEachIndexed { i, r ->
                     if (i > 0) RowLine()
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(listOfNotNull(r.versionName, releaseDay(r.versionName)).joinToString("  ·  "), fontSize = 12.sp, color = Jb.textFaint)

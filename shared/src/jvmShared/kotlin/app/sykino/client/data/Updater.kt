@@ -49,18 +49,16 @@ object Updater {
         }
     } catch (_: Exception) { null }
 
-    /** This build's release and the ones before it, newest first, [count] at most (About's latest changes). */
-    suspend fun releases(api: Jellyfin, channel: String, installed: Long, count: Int = 2): List<Release> = withContext(Dispatchers.IO) {
-        if (api.session.serverUrl.isEmpty()) return@withContext emptyList()
-        for (base in sources(api.session)) {
-            val o = entry(api, base, channel) ?: continue
-            val h = o.optJSONArray("history") ?: return@withContext emptyList()
-            return@withContext (0 until h.length()).map { h.getJSONObject(it) }
-                .map { Release(it.optLong("versionCode"), it.optString("versionName"), it.optString("notes")) }
-                .filter { it.versionCode <= installed && it.notes.isNotBlank() }.sortedByDescending { it.versionCode }.take(count)
-        }
-        emptyList()
-    }
+    /**
+     * This version's release notes and the one before it, newest first (About's latest changes). They're built
+     * into the app when it's published, so they only change with an update; a build of my own has none.
+     */
+    fun bundledReleases(): List<Release> = runCatching {
+        val text = Updater::class.java.classLoader?.getResourceAsStream("sykino-notes.json")?.use { it.readBytes().decodeToString() }
+            ?: return emptyList()
+        val a = org.json.JSONArray(text)
+        (0 until a.length()).map { a.getJSONObject(it) }.map { Release(0, it.optString("versionName"), it.optString("notes")) }.filter { it.notes.isNotBlank() }
+    }.getOrDefault(emptyList())
 
     /** True when the last check couldn't reach any update source. */
     var unreachable = false

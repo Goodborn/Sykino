@@ -26,6 +26,8 @@ android {
         // readable build stamp, e.g. 2026.09.25-2030 (tools/publish.sh passes it)
         versionName = (findProperty("jb.versionName") as String?) ?: "dev"
     }
+    // this version's release notes, written by tools/publish.sh just before it builds (About shows them)
+    sourceSets.getByName("main").resources.srcDir(rootProject.file("build/release-notes"))
 
     // Local signing key (keystore.properties is not in git): ../sykino-signing/sykino.p12
     val keys = Properties().apply {

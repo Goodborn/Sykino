@@ -65,7 +65,23 @@ command -v makepkg >/dev/null || do_linux=0
 code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
 name=$(date +%Y.%m.%d-%H%M)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+# About shows what this version and the one before it brought, built into the app (never fetched):
+# build/release-notes/sykino-notes.json, newest first, from this release's notes and the platform's last ones
+bake_notes() {  # $1 = app|pc
+  mkdir -p build/release-notes
+  python3 - "$1" "$name" "$notes" "$old" > build/release-notes/sykino-notes.json <<'PY'
+import json, sys
+key, name, notes, old = sys.argv[1:]
+before = []
+if old:
+    try: before = json.load(open(old)).get(key, {}).get("history", [])
+    except Exception: pass
+mine = [{"versionName": name, "notes": notes}] + [{"versionName": h.get("versionName", ""), "notes": h.get("notes", "")} for h in before if h.get("notes")]
+json.dump(mine[:2], sys.stdout)
+PY
+}
 if [ $do_android = 1 ]; then
+bake_notes app
 ./gradlew -q assembleGithubRelease -Pjb.versionCode="$code" -Pjb.versionName="$name"
 
 apk=app/build/outputs/apk/github/release/app-github-release.apk
@@ -81,6 +97,7 @@ fi
 # the PC app (pacman package); only where plain files are served (not inside Jellyfin)
 linux=""
 if [ $do_linux = 1 ]; then
+  bake_notes pc
   pkg=$(tools/package-linux.sh "$code" "$name")
   linux=$(basename "$pkg")
   cp "$pkg" "$tmp/$linux"

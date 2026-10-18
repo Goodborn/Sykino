@@ -36,6 +36,8 @@ val writeVersion by tasks.registering(WriteProperties::class) {
     property("versionName", versionName)
 }
 sourceSets.main { resources.srcDir(writeVersion.map { it.destinationFile.get().asFile.parentFile }) }
+// this version's release notes, written by tools/publish.sh just before it builds (About shows them)
+sourceSets.main { resources.srcDir(rootProject.file("build/release-notes")) }
 
 compose.desktop {
     application {
