@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.drawBehind
@@ -349,7 +350,7 @@ private fun AboutLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Mo
 
 /**
  * The settings down the left in their groups, each group under its name; the open one is lit and its
- * picture and answers stand to its right. A phone has only the icons, its groups split by short lines.
+ * picture and answers stand to its right (a phone has [PhoneStrip] instead).
  * The remote coming into the rail always lands on the open setting, so Left from its answers goes back to it.
  */
 @Suppress("DEPRECATION")
@@ -358,15 +359,13 @@ private fun AboutLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Mo
 private fun Rail(p: Page, modifier: Modifier = Modifier) {
     val focus = remember(p.all.size) { List(p.all.size) { androidx.compose.ui.focus.FocusRequester() } }
     val open = p.shown.coerceIn(0, p.all.lastIndex)
-    val shape = RoundedCornerShape(if (p.phone) 16.dp else 20.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(modifier.clip(shape).background(Color(0xD8101014)).border(1.dp, hairline2, shape)
         .enterOpen { focus[open] }
-        .verticalScroll(rememberScrollState()).padding(if (p.phone) 4.dp else 8.dp)) {
+        .verticalScroll(rememberScrollState()).padding(8.dp)) {
         var at = 0
         p.groups.forEachIndexed { g, group ->
-            if (p.phone) {
-                if (g > 0) Box(Modifier.padding(vertical = 6.dp).align(Alignment.CenterHorizontally).width(20.dp).height(1.dp).background(hairline2))
-            } else Text(group.name.uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
+            Text(group.name.uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
                 maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
             group.settings.forEach { x ->
                 val i = at++
@@ -388,18 +387,13 @@ private fun RailItem(p: Page, x: Setting, on: Boolean, modifier: Modifier, onCli
     // the light moves down: one row's cream fades out as the next one's fades in
     val fill by animateColorAsState(if (on) Color(0xFFF6E4BD) else Color(0x00F6E4BD), tween(200), label = "fill")
     val shape = RoundedCornerShape(12.dp)
-    // the mouse resting on a phone's icon names its setting
-    val h = rememberHint()
     Hit(onClick, shape,
-        modifier.then(if (p.phone) Modifier.hint(h, afterMs = 300).size(40.dp) else Modifier.fillMaxWidth().height(40.dp))
+        modifier.fillMaxWidth().height(40.dp)
             .drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) },
         // the remote opens a setting by landing on it. Not a mouse: its click gives focus first
         onFocus = if (p.tv) onClick else null) { lit ->
         val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
-        if (p.phone) {
-            Image(x.icon, x.name, Modifier.align(Alignment.Center).size(19.dp), colorFilter = ColorFilter.tint(ink))
-            HintBubble(h, x.name)
-        } else Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(x.icon, x.name, Modifier.size(18.dp), colorFilter = ColorFilter.tint(ink))
             Spacer(Modifier.width(11.dp))
             Text(x.name, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink,
@@ -488,6 +482,65 @@ private fun WideSettings(p: Page) {
     }
 }
 
+/**
+ * A phone's settings: a strip across the top that slides sideways, each group's name over its settings, every
+ * setting a tile with its icon and name. The open one turns cream with a bar under it, and slides to the middle.
+ */
+@Composable
+private fun PhoneStrip(p: Page) {
+    val open = p.shown.coerceIn(0, p.all.lastIndex)
+    val scroll = rememberScrollState()
+    // the strip's whole length and each tile in it, so the open one can be slid to the middle
+    val tiles = remember(p.all.size) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(p.all.size) }
+    var strip by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var width by remember { mutableStateOf(0) }
+    // how many tiles have been placed: the slide waits for the open one's
+    var placed by remember { mutableStateOf(0) }
+    val still = LocalPerformance.current
+    LaunchedEffect(open, width, strip, placed) {
+        val all = strip ?: return@LaunchedEffect
+        val t = tiles[open]?.takeIf { it.isAttached && all.isAttached } ?: return@LaunchedEffect
+        val x = all.localPositionOf(t, androidx.compose.ui.geometry.Offset.Zero).x
+        val to = (x - (width - t.size.width) / 2f).toInt().coerceIn(0, scroll.maxValue)
+        if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
+    }
+    Row(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.horizontalScroll(scroll)
+        .onGloballyPositioned { strip = it }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        var at = 0
+        p.groups.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(group.name.uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                    maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.settings.forEach { x ->
+                        val i = at++
+                        val on = i == open
+                        val fill by animateColorAsState(if (on) Color(0xFFF6E4BD) else glass, tween(200), label = "fill")
+                        val shape = RoundedCornerShape(14.dp)
+                        Column(Modifier.width(84.dp).onGloballyPositioned { if (tiles[i] == null) placed++; tiles[i] = it }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Hit({ p.onShow(i) }, shape, Modifier.fillMaxWidth().height(74.dp)
+                                .drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())) }
+                                .border(1.dp, if (on) Color.Transparent else hairline, shape)) { lit ->
+                                val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
+                                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
+                                    Image(x.icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink))
+                                    Text(x.name, fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink,
+                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            // the bar under the open one: this is the setting shown below
+                            val bar by animateFloatAsState(if (on) 1f else 0f, tween(220, easing = FastOutSlowInEasing), label = "bar")
+                            Box(Modifier.padding(top = 5.dp).width(28.dp).height(3.dp).graphicsLayer { alpha = bar; scaleX = bar }
+                                .clip(CircleShape).background(Color(0xFFF6E4BD)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Settings beside the rail on wide screens; a phone, and About, under the page's own heading. */
 @Composable
 private fun RailLayout(p: Page) {
@@ -520,17 +573,13 @@ private fun RailLayout(p: Page) {
                 }
             }
             else if (p.phone) {
-                // a phone: the icons down the left, the picture and its answers beside them, kept together in the
-                // middle of the room below the switch; the answers' card keeps one height so nothing shifts between settings
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Rail(p)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).border(1.dp, hairline2, RoundedCornerShape(14.dp)))
-                        AnswerCard(p, Modifier.fillMaxWidth().heightIn(min = 150.dp))
-                    }
+                // a phone: every setting by name in a strip across the top, then the open one's picture and its
+                // answers the full width below; it all scrolls on a short screen
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PhoneStrip(p)
+                    PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
+                    AnswerCard(p, Modifier.fillMaxWidth())
                 }
-                Spacer(Modifier.weight(1f))
             }
         }
     }
