@@ -91,7 +91,7 @@ fun barExtra(compact: Boolean): Dp = if (compact) (if (compact) 30.dp else 40.dp
 /** Top bar for home and browse pages: logo, sections and the profile face. */
 @Composable
 fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, onSection: (Section) -> Unit,
-           onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null) {
+           onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null) {
     var open by remember { mutableStateOf(false) }
     val tv = LocalIsTv.current
     val s = BarSizes(compact, tv, isWide())
@@ -113,7 +113,7 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),
     ) {
-        Underline(current, s, down, onSection, profile)
+        Underline(current, s, down, onSection, profile, faceDown ?: page)
     }
     }
 }
@@ -123,7 +123,8 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 
 /** Plain tab words; the one you're on has a glowing gold line under it. Face in a brand ring. */
 @Composable
-private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit) {
+private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
+                      faceDown: FocusRequester?) {
     @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
         tabs.forEach { t ->
             BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
@@ -145,7 +146,8 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             }
         }
     }
-    Row(down, verticalAlignment = Alignment.CenterVertically) {
+    // the bar's buttons each send Down to the page themselves; the face sends it to [faceDown] (Home's watch party)
+    Row(verticalAlignment = Alignment.CenterVertically) {
         BarLogo(s, Modifier.offset(y = s.level))
         if (!s.phone) Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
         Spacer(Modifier.weight(1f))
@@ -154,7 +156,8 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             Spacer(Modifier.width(14.dp))
         }
         // the big PC face hangs past the bar's line of words rather than making it taller
-        Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)) { profile(Frame.Ring) }
+        Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
+            .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
     }
     if (s.phone) Words(down.padding(top = 8.dp).offset(x = (-14).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp))
 }

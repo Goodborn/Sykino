@@ -81,10 +81,10 @@ class SettingsKeptTest {
         waitForIdle()
         for (group in listOf("HOME", "FILM PAGES", "PLAYER", "EVERYWHERE"))
             check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
-        for (name in listOf("Home rows", "Party cards", "Film names", "Quality labels", "Director and writers", "Play buttons", "Player buttons", "Smooth animations"))
+        for (name in listOf("Home rows", "Party cards", "Film names", "Quality labels", "Director and writers", "Play buttons", "Player buttons", "Beautify"))
             check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
         // what each is set to sits beside its name
-        check(onAllNodesWithText("Names underneath").fetchSemanticsNodes().isNotEmpty()) { "Party cards shows its answer in the rail" }
+        check(onAllNodesWithText("Poster card").fetchSemanticsNodes().isNotEmpty()) { "Party cards shows its answer in the rail" }
         check(settings.roomStyle == Settings.RoomStyle.Below) { "looking changes nothing" }
     }
 

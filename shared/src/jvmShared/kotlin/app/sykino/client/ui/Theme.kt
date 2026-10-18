@@ -112,7 +112,7 @@ val LocalOpenDownloads = compositionLocalOf<() -> Unit> { {} }
 val LocalShowTitles = compositionLocalOf { false }
 
 /**
- * Performance mode (Smooth animations off): everything that moves on its own holds still, pictures and
+ * Performance mode (Beautify off): everything that moves on its own holds still, pictures and
  * pages change at once, and the glows and moving backdrops are left out, for slower TVs and phones.
  */
 val LocalPerformance = compositionLocalOf { false }

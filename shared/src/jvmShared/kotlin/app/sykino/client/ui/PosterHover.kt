@@ -34,7 +34,7 @@ fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Floa
     // a mouse click focuses too, so the focus look is for the TV remote only
     val focused = focusedAny && isTv
     // toned-down hovers also ease in a little slower
-    // Smooth animations off: the focus look comes at once, without the rise and shadow
+    // Beautify off: the focus look comes at once, without the rise and shadow
     val perf = LocalPerformance.current
     val smooth = motion(tween<Float>(if (strength < 1f) 420 else 320, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)))
     val scale by animateFloatAsState(if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f,

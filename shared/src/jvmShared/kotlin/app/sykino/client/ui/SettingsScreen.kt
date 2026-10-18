@@ -157,26 +157,11 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startT
         BackHandler(onBack = onBack)
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
         fun yes(on: Boolean) = if (on) 1 else 0
-        // grouped by where each one shows: Home, a film's page, the player, and everywhere
+        // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
         val groups = listOf(
             Group("Home", JbIcons.home, listOf(
-                settings.homeOrder.let { order ->
-                    fun move(from: Int, to: Int) {
-                        settings.homeOrder = order.toMutableList().apply { add(to, removeAt(from)) }
-                        homeLit = to
-                    }
-                    // short names on a phone, where the rows stand in a column next to the settings
-                    val short = maxWidth < 600.dp
-                    val labels = order.map { if (!short) it.label else when (it) {
-                        Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; Settings.HomeRowKind.Shows -> "Episodes"; else -> it.label } }
-                    Setting("Home rows",
-                        if (LocalIsTv.current) "Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down"
-                        else "Home's rows, top first. Drag one to where it should go", JbIcons.rows,
-                        labels, homeLit.coerceIn(0, order.lastIndex), { i, m -> HomeRowsPicture(order, i, scene, m) },
-                        answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, vertical = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
-                },
                 Setting("Party cards", "On Home, above Continue watching; click one to join", JbIcons.people,
-                    listOf("Names underneath", "Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
+                    listOf("Poster card", "Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
                     { i, m -> PartyHomePicture(i, settings.roomShare, scene, m, corner = 0.dp) }) { settings.roomStyle = Settings.RoomStyle.entries[it] },
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
@@ -194,8 +179,26 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startT
                     Settings.PlayerButtons.entries.map { it.short }, settings.playerButtons.ordinal, pic(Look.Buttons)) { settings.playerButtons = Settings.PlayerButtons.entries[it] },
             )),
             Group("Everywhere", JbIcons.spark, listOf(
-                Setting("Smooth animations", "Off: no moving backdrops, glows or slides anywhere, so older TVs and phones run smoothly", JbIcons.spark,
+                Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
+            )),
+            // the order of Home's rows, last of all (set once and left alone)
+            Group("Home layout", JbIcons.rows, listOf(
+                settings.homeOrder.let { order ->
+                    fun move(from: Int, to: Int) {
+                        settings.homeOrder = order.toMutableList().apply { add(to, removeAt(from)) }
+                        homeLit = to
+                    }
+                    // short names on a phone, where the rows stand in a column next to the settings
+                    val short = maxWidth < 600.dp
+                    val labels = order.map { if (!short) it.label else when (it) {
+                        Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; Settings.HomeRowKind.Shows -> "Episodes"; else -> it.label } }
+                    Setting("Home rows",
+                        if (LocalIsTv.current) "Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down"
+                        else "Home's rows, top first. Drag one to where it should go", JbIcons.rows,
+                        labels, homeLit.coerceIn(0, order.lastIndex), { i, m -> HomeRowsPicture(order, i, scene, m) },
+                        answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, vertical = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
+                },
             )),
         )
         if (shown < 0) shown = groups.flatMap { it.settings }.indexOfFirst { it.name == "Party cards" }.coerceAtLeast(0)
@@ -267,7 +270,7 @@ private fun Answers(s: Setting, modifier: Modifier = Modifier, center: Boolean =
         s.answers.forEachIndexed { i, a -> Chip(a, i == s.current) { s.set(i) } }
     }
 
-/** How long a new picture or answer takes to fade in (none with Smooth animations off). */
+/** How long a new picture or answer takes to fade in (none with Beautify off). */
 @Composable
 private fun fadeMs() = if (LocalPerformance.current) 0 else 240
 

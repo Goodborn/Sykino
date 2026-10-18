@@ -78,7 +78,7 @@ private class Star(val x: Float, val y: Float, val r: Float, val phase: Float, v
 fun RestScreen(rest: Jellyfin.Rest, api: Jellyfin? = null, updates: UpdateState? = null, onSwitchProfile: () -> Unit) {
     // nothing behind it can be reached: Back does nothing while signed in
     BackHandler { if (!rest.signedIn) onSwitchProfile() }
-    // the glows drift and the stars twinkle (held still with Smooth animations off). It can stay up for hours
+    // the glows drift and the stars twinkle (held still with Beautify off). It can stay up for hours
     // on a TV, and all of it moves slowly: about 30 steps a second look the same as every frame, for half the
     // work (an eighth on a fast PC screen)
     val perf = LocalPerformance.current

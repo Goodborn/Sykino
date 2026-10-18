@@ -338,7 +338,7 @@ object Intro {
  * piece, its lens's cream ring drawing round and the glass filling; then the light sparks and the beam grows wide, flickering like a projector
  * warming up. Then a sky of stars spreads out from the logo, the name is lit from left to right with a
  * gold glint passing over it, and the tagline rises. One shooting star. It ends with a short fade.
- * [quick] (Smooth animations off): a softer, shorter version of it, lighter to draw.
+ * [quick] (Beautify off): a softer, shorter version of it, lighter to draw.
  */
 @Composable
 fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: () -> Unit) {
@@ -387,7 +387,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         warming = false
         Intro.playing = true
         app.sykino.client.TourProbe.mark("intro steps")
-        // Smooth animations off (TVs, slower phones): a softer, shorter opening of the same scene, light to
+        // Beautify off (TVs, slower phones): a softer, shorter opening of the same scene, light to
         // draw. The backdrop is there at once, the tile rises gently out of it as its ring draws round, the
         // beam opens without flickering and the stars spread out once (fewer, not twinkling), then the name
         // and tagline fade up. No spark, glint or shooting star
@@ -455,11 +455,11 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         onDone()
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
-    // the stars twinkle (held still with Smooth animations off, so the sky is drawn once)
+    // the stars twinkle (held still with Beautify off, so the sky is drawn once)
     val twinkle by endless(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), still = 0.25f, label = "twinkle")
     val shimmer by endless(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), still = 0.25f, label = "shimmer")
     val time = rememberInfiniteTransition(label = "night")
-    // with Smooth animations off it fades out by dimming each thing it draws (painting the whole sky
+    // with Beautify off it fades out by dimming each thing it draws (painting the whole sky
     // off-screen on every frame of the fade is too much for a slow graphics chip); with them on, every
     // device, a TV too, plays the very same opening
     val lightFade = quick

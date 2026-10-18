@@ -193,7 +193,7 @@ private fun Grid.RoomCard(style: Int, line: String, modifier: Modifier) = Box(mo
         Label("Sam's party", 8, Modifier.padding(start = d(4)), weight = FontWeight.Medium, color = Color(0xFFD3D9E6))
     }
     when (style) {
-        // names underneath: the picture stays clear but for a small "Live" chip (the names are drawn under the card)
+        // the poster card draws itself in PartyHome; this is only its chip
         0 -> Row(Modifier.align(Alignment.TopStart).padding(d(7)).clip(CircleShape).background(Color(0xB30A0B10))
             .padding(horizontal = d(6), vertical = d(3)), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(d(5)).clip(CircleShape).background(Color(0xFF3DDC84)))
@@ -397,14 +397,25 @@ private fun Grid.PartyHome(style: Int, share: Boolean, scene: Scene) = Box(Modif
     }
     @Composable fun Party(w: Number, h: Number) =
         if (style != 0) Card(w, h, 4, lit, 1.2f)
-        // names underneath: a softly rounded picture, then the host's face, whose party it is and the film
-        else Column {
-            Card(w, h.toFloat() - 9, 5, Color.White.copy(alpha = 0.18f), 0.6f)
-            Row(Modifier.padding(top = d(2.5f)), verticalAlignment = Alignment.CenterVertically) {
+        // the poster card: a small dark glass card, the film's poster (its name on it) and whose party it is under it
+        else Column(Modifier.width(d(32)).clip(RoundedCornerShape(d(4))).background(Color(0xE00B0C12))
+            .border(d(0.5f), Color.White.copy(alpha = 0.14f), RoundedCornerShape(d(4))).padding(d(1.5f))) {
+            Box(Modifier.fillMaxWidth().height(d(44)).clip(RoundedCornerShape(d(3)))) {
+                FilmBit(scene, 1, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.3f to Color.Transparent,
+                    0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+                Row(Modifier.align(Alignment.TopStart).padding(d(2)).clip(CircleShape).background(Color(0xB30A0B10))
+                    .padding(horizontal = d(2), vertical = d(1)), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(d(2)).clip(CircleShape).background(Color(0xFF3DDC84)))
+                    Label("Live", 3f, Modifier.padding(start = d(1.2f)), color = Color(0xFFE9EDF5))
+                }
+                Label(line, 4f, Modifier.align(Alignment.BottomStart).padding(horizontal = d(2.5f), vertical = d(2.5f)), weight = FontWeight.Bold)
+            }
+            Row(Modifier.padding(d(1.5f)), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(d(6)).clip(CircleShape).background(Color(0xFF2FBF8F)))
-                Column(Modifier.padding(start = d(3))) {
-                    Label("Sam's party", 3.6f)
-                    Label(line, 3f, color = Jb.textDim, weight = FontWeight.Medium)
+                Column(Modifier.padding(start = d(2))) {
+                    Label("Sam", 3.4f)
+                    Label("Watch party", 2.8f, color = Jb.textDim, weight = FontWeight.Medium)
                 }
             }
         }
@@ -432,9 +443,10 @@ private fun Grid.PartyHome(style: Int, share: Boolean, scene: Scene) = Box(Modif
 }
 
 /**
- * Smooth animations: On, a twinkling night sky with a warm glow, and the lit poster rising on its
+ * Beautify: On, a twinkling night sky with a warm glow, and the lit poster rising on its
  * shadow with a trail behind it (this one always moves, to show what On looks like); Off, the same
- * posters flat and still on a plain dark backdrop.
+ * posters flat and still on a plain dark backdrop. The words say it's more than movement: skies, glows,
+ * pictures behind pages and how often Home's banner changes.
  */
 @Composable
 private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
@@ -497,8 +509,8 @@ private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMax
         }
     }
     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = d(9)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Label(if (on) "Moving skies, glows and glides" else "Everything holds still", 9)
-        Label(if (on) "Looks its best on newer devices" else "No moving backdrops, glows or slides",
+        Label(if (on) "Sykino at its prettiest" else "Plain, calm and light", 9)
+        Label(if (on) "Starry skies, glows, rising posters, a banner every 10 s" else "Plain backdrops, still posters, a banner every 30 s",
             6.5f, Modifier.padding(top = d(2)), weight = FontWeight.Medium, color = Jb.textDim)
     }
 }

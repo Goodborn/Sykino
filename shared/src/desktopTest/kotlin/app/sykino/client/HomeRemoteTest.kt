@@ -29,6 +29,10 @@ import app.sykino.client.ui.LocalApi
 import app.sykino.client.ui.LocalIsTv
 import app.sykino.client.ui.LocalSettings
 import app.sykino.client.ui.UpdateState
+import app.sykino.client.data.SyncPlay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
@@ -80,6 +84,45 @@ class HomeRemoteTest {
                 press(Key.DirectionUp)
                 println("Up from the page -> ${where()}")
             }
+        }
+    }
+
+    /** With a watch party open on the banner, Down from the profile face lands on its card. */
+    @Test
+    fun downFromTheFaceGoesToTheParty() {
+        val server = System.getenv("JB_TEST_SERVER") ?: return
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun signedIn() = Jellyfin(Session(ScreensTestPrefs()).apply { setServer(server, "test") }, "test")
+            .apply { runBlocking { login(System.getenv("JB_TEST_ADMIN"), System.getenv("JB_TEST_ADMIN_PASS")) } }
+        val host = signedIn()
+        val hostSp = SyncPlay(host, scope)
+        val film = runBlocking { host.library("Movie", 0, limit = 1).first.first() }
+        check(runBlocking { hostSp.startRoom("Grandma's room · ${film.name}", film, 0) }) { "couldn't open the party" }
+        try {
+            runComposeUiTest {
+                val api = signedIn()
+                val sp = SyncPlay(api, scope)
+                setContent {
+                    CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(true), LocalIsTv provides true) {
+                        SykinoTheme {
+                            CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalSyncPlay provides sp) {
+                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                            }
+                        }
+                    }
+                }
+                waitUntil("the party shows on the banner", 30_000) { onAllNodes(hasText("Grandma", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                onAllNodes(hasContentDescription("Profile and settings")).onFirst().requestFocus()
+                mainClock.advanceTimeBy(600)
+                onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+                mainClock.advanceTimeBy(600)
+                val words = onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+                    ?.let { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }.orEmpty()
+                println("Down from the face -> '$words'")
+                check("Grandma" in words) { "Down from the face went to '$words', not the party" }
+            }
+        } finally {
+            runBlocking { hostSp.leave(); hostSp.disconnect() }
         }
     }
 }

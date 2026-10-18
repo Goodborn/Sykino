@@ -219,7 +219,7 @@ private fun Backdrops(api: Jellyfin, recent: List<Item>, a: Color, b: Color) {
     LaunchedEffect(urls) { if (urls.size > 1 && !perf) while (true) { delay(20_000); at = (at + 1) % urls.size } }
     val t by endless(0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
     Box(Modifier.fillMaxSize()) {
-        // Smooth animations off: no films behind, just the night
+        // Beautify off: no films behind, just the night
         if (!perf) androidx.compose.animation.Crossfade(urls.getOrNull(at), animationSpec = tween(3000), label = "backdrop") { url ->
             if (url != null) AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer {
                 val s = 1.06f + 0.03f * t; scaleX = s; scaleY = s
