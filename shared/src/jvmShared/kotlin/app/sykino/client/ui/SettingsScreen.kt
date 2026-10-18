@@ -12,6 +12,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -105,13 +108,13 @@ private class Setting(
     val answer get() = answers[current]
 }
 
-/** A few settings that belong together (Film pages, Menus, Player, Watch party). */
+/** A few settings that belong together, by where they show (Home, Film pages, Player, Everywhere). */
 private class Group(val name: String, val icon: ImageVector, val settings: List<Setting>)
 
 /** Everything a layout draws from: the settings, which one is shown, and the ways out. */
 private class Page(
     val groups: List<Group>, val shown: Int, val onShow: (Int) -> Unit, val about: Boolean, val onAbout: (Boolean) -> Unit,
-    val who: String, val onBack: () -> Unit, val aboutBody: @Composable () -> Unit, val compact: Boolean, val tv: Boolean,
+    val who: String, val onBack: () -> Unit, val aboutBody: @Composable () -> Unit, val compact: Boolean, val tv: Boolean, val phone: Boolean,
 ) {
     val all = groups.flatMap { it.settings }
     val cur get() = all[shown.coerceIn(0, all.lastIndex)]
@@ -122,16 +125,16 @@ private class Page(
 private var ownScene: Pair<String, Scene>? = null
 
 /**
- * User settings, laid out as a dock. Every setting shows a live picture of itself, drawn on
+ * User settings: the settings in their groups down a rail on the left, the open one to its right. Every setting shows a live picture of itself, drawn on
  * a film from the user's own library (Big Buck Bunny until that has loaded, or if there is none).
  * Subtitles and sound are set in the player itself.
- * [startTopic]: 0 How it looks, 1 Watch party, 2 About. [startSetting]: the setting open first (in dock order).
+ * [startTopic]: 0 How it looks, 1 Party cards, 2 About. [startSetting]: the setting open first (in rail order).
  */
 @Composable
 fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onChangeServer: () -> Unit, onBack: () -> Unit, startTopic: Int = -1, startSetting: Int = 0) {
     var credits by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(startTopic == 2) }
-    // -1: Watch party's first setting, found once the groups are known
+    // -1: Party cards, found once the groups are known
     var shown by remember { mutableStateOf(if (startTopic == 1) -1 else startSetting) }
     // Home rows: the row last picked (it's the one Left and Right move)
     var homeLit by remember { mutableStateOf(0) }
@@ -154,22 +157,15 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onCh
         if (credits) { CreditsScreen { credits = false }; return@BoxWithConstraints }
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
         fun yes(on: Boolean) = if (on) 1 else 0
+        // grouped by where each one shows: Home, a film's page, the player, and everywhere
         val groups = listOf(
-            Group("Film pages", JbIcons.film, listOf(
-                Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
-                    listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
-                Setting("Director and writers", "Tucked away so the film's page stays calm", JbIcons.info,
-                    listOf("More info link", "About button"), settings.filmFacts.ordinal, pic(Look.FilmFacts)) { settings.filmFacts = Settings.FilmFacts.entries[it] },
-                Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
-                    listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
-            )),
             Group("Home", JbIcons.home, listOf(
                 settings.homeOrder.let { order ->
                     fun move(from: Int, to: Int) {
                         settings.homeOrder = order.toMutableList().apply { add(to, removeAt(from)) }
                         homeLit = to
                     }
-                    // short names on a phone, so the whole order fits on one line
+                    // short names on a phone, where the rows stand in a column next to the settings
                     val short = maxWidth < 600.dp
                     val labels = order.map { if (!short) it.label else when (it) {
                         Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; Settings.HomeRowKind.Shows -> "Episodes"; else -> it.label } }
@@ -177,12 +173,19 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onCh
                         if (LocalIsTv.current) "Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down"
                         else "Home's rows, top first. Drag one to where it should go", JbIcons.rows,
                         labels, homeLit.coerceIn(0, order.lastIndex), { i, m -> HomeRowsPicture(order, i, scene, m) },
-                        answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
+                        answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, vertical = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
                 },
+                Setting("Party cards", "On Home, above Continue watching; click one to join", JbIcons.people,
+                    listOf("Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
+                    { i, m -> PartyHomePicture(i, settings.roomShare, scene, m, corner = 0.dp) }) { settings.roomStyle = Settings.RoomStyle.entries[it] },
+                Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
+                    listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
             )),
-            Group("Menus", JbIcons.rows, listOf(
-                Setting("Smooth animations", "Off: no moving backdrops, glows or slides anywhere, so older TVs and phones run smoothly", JbIcons.spark,
-                    listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
+            Group("Film pages", JbIcons.film, listOf(
+                Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
+                    listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
+                Setting("Director and writers", "Tucked away so the film's page stays calm", JbIcons.info,
+                    listOf("More info link", "About button"), settings.filmFacts.ordinal, pic(Look.FilmFacts)) { settings.filmFacts = Settings.FilmFacts.entries[it] },
             )),
             Group("Player", JbIcons.playLine, listOf(
                 Setting("Play buttons", "Where play, pause and skip sit in the player", JbIcons.playLine,
@@ -190,23 +193,22 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, updater: UpdateState, onCh
                 Setting("Player buttons", "How the buttons around the film look. Play, pause and skip stay the same", JbIcons.palette,
                     Settings.PlayerButtons.entries.map { it.short }, settings.playerButtons.ordinal, pic(Look.Buttons)) { settings.playerButtons = Settings.PlayerButtons.entries[it] },
             )),
-            Group("Watch party", JbIcons.peopleLine, listOf(
-                Setting("Party cards", "On Home, above Continue watching; click one to join", JbIcons.people,
-                    listOf("Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
-                    { i, m -> PartyHomePicture(i, settings.roomShare, scene, m, corner = 0.dp) }) { settings.roomStyle = Settings.RoomStyle.entries[it] },
+            Group("Everywhere", JbIcons.spark, listOf(
+                Setting("Smooth animations", "Off: no moving backdrops, glows or slides anywhere, so older TVs and phones run smoothly", JbIcons.spark,
+                    listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
             )),
         )
-        if (shown < 0) shown = groups.takeWhile { it.name != "Watch party" }.sumOf { it.settings.size }
+        if (shown < 0) shown = groups.flatMap { it.settings }.indexOfFirst { it.name == "Party cards" }.coerceAtLeast(0)
         if (app.sykino.client.TourProbe.on) androidx.compose.runtime.DisposableEffect(Unit) {
             app.sykino.client.TourProbe.showSetting = { shown = it; about = false }
             onDispose { app.sykino.client.TourProbe.showSetting = null }
         }
         val page = Page(groups, shown, { shown = it; about = false }, about, { about = it },
             api.session.userName.ifEmpty { "You" }, onBack, { AppInfo(api, updater, compact = maxWidth < 900.dp, onChangeServer) { credits = true } },
-            compact = maxWidth < 900.dp, tv = LocalIsTv.current)
+            compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = maxWidth < 600.dp)
         CompositionLocalProvider(LocalApi provides api) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Dock(page)
+                RailLayout(page)
             }
         }
     }
@@ -342,52 +344,102 @@ private fun AboutBody(p: Page, modifier: Modifier = Modifier) = Column(modifier.
 private fun AboutLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
     if (LocalPerformance.current) LogoMark(size, modifier) else LogoLoader(size, modifier)
 
-/* ------------------------------------------------------------------ the layout: Dock */
+/* ------------------------------------------------------------------ the layout: a rail on the left */
 
-/** The setting's picture framed in the middle; a dock of setting icons sits at the bottom and the lit one shows its answers in a bubble. */
+/**
+ * The settings down the left in their groups, each group under its name; the open one is lit and its
+ * picture and answers stand to its right. A phone has only the icons, its groups split by short lines.
+ * The remote coming into the rail always lands on the open setting, so Left from its answers goes back to it.
+ */
+@Suppress("DEPRECATION")
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun Dock(p: Page) {
-    val dock: @Composable (Modifier) -> Unit = { m ->
-        Row(m.clip(RoundedCornerShape(20.dp)).background(Color(0xD8101014)).border(1.dp, hairline2, RoundedCornerShape(20.dp)).padding(if (p.compact) 5.dp else 7.dp)
-            .horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (p.compact) 3.dp else 6.dp)) {
-            p.all.forEachIndexed { i, x ->
-                val on = i == p.shown
-                val lift by animateFloatAsState(if (on) -4f else 0f, tween(220, easing = FastOutSlowInEasing), label = "lift")
-                // the light moves across: one icon's cream fades out as the next one's fades in
-                val fill by animateColorAsState(if (on) Color(0xFFF6E4BD) else Color(0x00F6E4BD), tween(200), label = "fill")
-                // the mouse resting on an icon names its setting
-                val h = rememberHint()
-                // an icon only opens its setting; answers change only in the bubble above
-                Hit({ p.onShow(i) }, RoundedCornerShape(13.dp),
-                    Modifier.hint(h, afterMs = 300).graphicsLayer { translationY = lift * density }.size(if (p.compact) 38.dp else 46.dp).drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(13.dp.toPx())) },
-                    // the remote opens a setting by landing on it. Not a mouse: its click gives focus first
-                    onFocus = if (p.tv) ({ p.onShow(i) }) else null, onStep = null) { lit ->
-                    val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
-                    Image(x.icon, x.name, Modifier.align(Alignment.Center).size(20.dp), colorFilter = ColorFilter.tint(ink))
-                    HintBubble(h, x.name)
-                }
+private fun Rail(p: Page, modifier: Modifier = Modifier) {
+    val focus = remember(p.all.size) { List(p.all.size) { androidx.compose.ui.focus.FocusRequester() } }
+    val open = p.shown.coerceIn(0, p.all.lastIndex)
+    val shape = RoundedCornerShape(if (p.phone) 16.dp else 20.dp)
+    Column(modifier.clip(shape).background(Color(0xD8101014)).border(1.dp, hairline2, shape)
+        .enterOpen { focus[open] }
+        .verticalScroll(rememberScrollState()).padding(if (p.phone) 4.dp else 8.dp)) {
+        var at = 0
+        p.groups.forEachIndexed { g, group ->
+            if (p.phone) {
+                if (g > 0) Box(Modifier.padding(vertical = 6.dp).align(Alignment.CenterHorizontally).width(20.dp).height(1.dp).background(hairline2))
+            } else Text(group.name.uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
+                maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
+            group.settings.forEach { x ->
+                val i = at++
+                RailItem(p, x, i == open, Modifier.focusRequester(focus[i])) { p.onShow(i) }
             }
         }
     }
+}
+
+/** Every focus coming into this group goes to [to]. */
+@Suppress("DEPRECATION")
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.enterOpen(to: () -> androidx.compose.ui.focus.FocusRequester): Modifier =
+    focusProperties { enter = { to() } }.focusGroup()
+
+/** One setting in the rail: its icon, its name and (on wider screens) what it's set to. Picking it only opens it. */
+@Composable
+private fun RailItem(p: Page, x: Setting, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    // the light moves down: one row's cream fades out as the next one's fades in
+    val fill by animateColorAsState(if (on) Color(0xFFF6E4BD) else Color(0x00F6E4BD), tween(200), label = "fill")
+    val shape = RoundedCornerShape(12.dp)
+    // the mouse resting on a phone's icon names its setting
+    val h = rememberHint()
+    Hit(onClick, shape,
+        modifier.then(if (p.phone) Modifier.hint(h, afterMs = 300).size(40.dp) else Modifier.fillMaxWidth().height(40.dp))
+            .drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())) },
+        // the remote opens a setting by landing on it. Not a mouse: its click gives focus first
+        onFocus = if (p.tv) onClick else null) { lit ->
+        val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
+        if (p.phone) {
+            Image(x.icon, x.name, Modifier.align(Alignment.Center).size(19.dp), colorFilter = ColorFilter.tint(ink))
+            HintBubble(h, x.name)
+        } else Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(x.icon, x.name, Modifier.size(18.dp), colorFilter = ColorFilter.tint(ink))
+            Spacer(Modifier.width(11.dp))
+            Text(x.name, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // what it's set to, so the whole rail reads at a glance (Home rows has no one answer)
+            if (!p.compact && x.answering == null) {
+                Spacer(Modifier.width(8.dp))
+                Text(x.answer, fontSize = 12.sp, color = if (on) Jb.onAccent.copy(alpha = 0.7f) else Jb.textFaint,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
+            }
+        }
+    }
+}
+
+/** The open setting's group, name, a short line and its answers, in a card that glides to each one's size. */
+@Composable
+private fun AnswerCard(p: Page, modifier: Modifier) {
     val ms = fadeMs()
-    // the bubble glides to the new setting's size while its words fade across
-    val bubble: @Composable (Modifier) -> Unit = { m ->
-        Box(m.widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0101014)).border(1.dp, hairline2, RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center) {
-            AnimatedContent(p.shown.coerceIn(0, p.all.lastIndex), label = "bubble", contentAlignment = Alignment.Center, transitionSpec = {
-                (fadeIn(tween(ms, delayMillis = ms / 4)) togetherWith fadeOut(tween(ms / 2)))
-                    .using(SizeTransform(clip = false) { _, _ -> tween(ms, easing = FastOutSlowInEasing) })
-            }) { i ->
-                val x = p.all[i]
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
-                    x.answering.let { if (it != null) it() else Answers(x, center = true) }
-                }
+    Box(modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0101014)).border(1.dp, hairline2, RoundedCornerShape(18.dp)),
+        contentAlignment = Alignment.Center) {
+        AnimatedContent(p.shown.coerceIn(0, p.all.lastIndex), label = "bubble", contentAlignment = Alignment.Center, transitionSpec = {
+            (fadeIn(tween(ms, delayMillis = ms / 4)) togetherWith fadeOut(tween(ms / 2)))
+                .using(SizeTransform(clip = false) { _, _ -> tween(ms, easing = FastOutSlowInEasing) })
+        }) { i ->
+            val x = p.all[i]
+            Column(Modifier.padding(horizontal = if (p.phone) 12.dp else 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // which group it's in, the same name the rail shows it under
+                Text((p.groups.firstOrNull { x in it.settings }?.name ?: "").uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
+                Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
+                x.answering.let { if (it != null) it() else Answers(x, center = true) }
             }
         }
     }
+}
+
+/** The rail on the left; the open setting's picture framed to its right with its answers under it. */
+@Composable
+private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
         // About sits under the night sky
@@ -403,8 +455,8 @@ private fun Dock(p: Page) {
             }
             // wider screens: the cards on the left, the logo in the middle of the sky on the right
             else if (p.about) Row(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                // the cards in the middle of their side, as the logo is in its own; they scroll when taller than the screen
-                // the screen in two halves: the cards in the middle of the left one, the logo in the middle of the right
+                // the screen in two halves: the cards in the middle of the left one, the logo in the middle of the right;
+                // the cards scroll when taller than the screen
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val room = maxHeight
                     Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
@@ -415,27 +467,31 @@ private fun Dock(p: Page) {
                     AboutLogo((minOf(maxWidth, maxHeight) * 0.55f).coerceIn(140.dp, 340.dp))
                 }
             }
-            else {
-                if (p.compact) {
-                    // a phone: the picture, its answers and the settings' icons kept together in the middle of
-                    // the room below the switch; the answers' card keeps one height so nothing shifts between settings
-                    Spacer(Modifier.weight(1f))
-                    PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
-                    bubble(Modifier.fillMaxWidth().heightIn(min = 150.dp))
-                    dock(Modifier.align(Alignment.CenterHorizontally))
-                    Spacer(Modifier.weight(1f))
-                } else {
-                    // the setting's picture, framed and smaller than the screen, so a change to it shows plainly
+            else if (p.phone) {
+                // a phone: the icons down the left, the picture and its answers beside them, kept together in the
+                // middle of the room below the switch; the answers' card keeps one height so nothing shifts between settings
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Rail(p)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).border(1.dp, hairline2, RoundedCornerShape(14.dp)))
+                        AnswerCard(p, Modifier.fillMaxWidth().heightIn(min = 150.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (p.compact) 16.dp else 24.dp)) {
+                Rail(p, Modifier.width(if (p.compact) 220.dp else 300.dp))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    // the setting's picture, framed and smaller than its side, so a change to it shows plainly
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         PictureStack(p, Modifier.widthIn(max = 1100.dp).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                             .clip(RoundedCornerShape(18.dp)).border(1.dp, hairline2, RoundedCornerShape(18.dp)))
                     }
-                    // the bubble's room is fixed, so the picture above keeps one size and place for every setting;
-                    // a bubble taller than its room (long help, many answers) grows up over the picture's foot
-                    Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.BottomCenter) {
-                        bubble(Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true))
+                    // the answers' room is fixed, so the picture above keeps one size and place for every setting;
+                    // a card taller than its room (long help, many answers) grows up over the picture's foot
+                    Box(Modifier.fillMaxWidth().height(if (p.compact) 140.dp else 132.dp).padding(top = 12.dp), contentAlignment = Alignment.BottomCenter) {
+                        AnswerCard(p, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true))
                     }
-                    dock(Modifier.align(Alignment.CenterHorizontally))
                 }
             }
         }
@@ -520,16 +576,16 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
 }
 
 /**
- * Home's rows as chips in their order, the left one at the top of Home. The mouse or a finger drags a
- * chip to its new place (the others slide aside to make room); on a TV, OK picks one up, Left and Right
- * move it and OK puts it down. Clicking one only lights its row in the picture.
+ * Home's rows as chips in their order, the left one (or, [vertical] on a phone, the top one) at the top of Home.
+ * The mouse or a finger drags a chip to its new place (the others slide aside to make room); on a TV, OK picks
+ * one up, Left and Right move it and OK puts it down. Clicking one only lights its row in the picture.
  */
 @Composable
-private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, onLit: (Int) -> Unit, onMove: (from: Int, to: Int) -> Unit) {
+private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, vertical: Boolean = false, onLit: (Int) -> Unit, onMove: (from: Int, to: Int) -> Unit) {
     val tv = LocalIsTv.current
     val gap = with(LocalDensity.current) { (if (small) 4.dp else 6.dp).toPx() }
-    // each chip's width, by its place in the row
-    val widths = remember(labels.size) { FloatArray(labels.size) }
+    // each chip's length along the row (its width, or in a column its height), by its place
+    val widths = remember(labels.size, vertical) { FloatArray(labels.size) }
     var dragging by remember { mutableStateOf(-1) }
     var dx by remember { mutableFloatStateOf(0f) }
     // TV: the row picked up with OK
@@ -550,7 +606,7 @@ private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, onLit: (Int
         if (from < 0) return
         if (to != from) onMove(from, to) else onLit(from)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val chips: @Composable () -> Unit = {
         val t = target()
         labels.forEachIndexed { i, label ->
             androidx.compose.runtime.key(label) {
@@ -567,12 +623,16 @@ private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, onLit: (Int
                 val on = i == lit
                 Hit({ if (held == i) held = -1 else if (tv) { held = i; onLit(i) } else onLit(i) }, CircleShape,
                     Modifier.zIndex(if (up) 1f else 0f)
-                        .onSizeChanged { if (i < widths.size) widths[i] = it.width.toFloat() }
-                        .graphicsLayer { translationX = if (i == dragging) dx else shift; val s = if (up) 1.08f else 1f; scaleX = s; scaleY = s }
-                        .pointerInput(label) {
+                        .onSizeChanged { if (i < widths.size) widths[i] = (if (vertical) it.height else it.width).toFloat() }
+                        .graphicsLayer {
+                            val by = if (i == dragging) dx else shift
+                            if (vertical) translationY = by else translationX = by
+                            val s = if (up) 1.08f else 1f; scaleX = s; scaleY = s
+                        }
+                        .pointerInput(label, vertical) {
                             detectDragGestures(
                                 onDragStart = { dragging = place; dx = 0f; onLit(place) },
-                                onDrag = { change, amount -> change.consume(); dx += amount.x },
+                                onDrag = { change, amount -> change.consume(); dx += if (vertical) amount.y else amount.x },
                                 onDragEnd = { drop() }, onDragCancel = { drop() },
                             )
                         }
@@ -586,4 +646,6 @@ private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, onLit: (Int
             }
         }
     }
+    if (vertical) Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) { chips() }
+    else Row(horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { chips() }
 }

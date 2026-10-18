@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import app.sykino.client.data.Settings
@@ -23,8 +24,8 @@ import app.sykino.client.ui.UpdateState
 import kotlin.test.Test
 
 /**
- * On a PC, going to another setting and back leaves the first one as it was picked. In the Dock
- * layout the click that opened a setting used to also step it to its next answer.
+ * On a PC, going to another setting and back leaves the first one as it was picked. In the old dock
+ * the click that opened a setting used to also step it to its next answer.
  * No server needed: it points at an address nobody answers on.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -48,6 +49,7 @@ class SettingsKeptTest {
         }
         fun dock(name: String) { onAllNodesWithContentDescription(name).onFirst().performMouseInput { click() }; waitForIdle() }
 
+        dock("Quality labels")
         onNodeWithText("Glass").performMouseInput { click() }
         waitForIdle()
         check(settings.filmDetails == Settings.FilmDetails.Glass) { "picking Glass sets it, got ${settings.filmDetails}" }
@@ -60,7 +62,7 @@ class SettingsKeptTest {
         // a yes / no one: opening it doesn't flip it
         dock("Film names")
         check(!settings.showTitles) { "opening Film names leaves it off" }
-        // clicking the one already open changes nothing: answers change only in the bubble
+        // clicking the one already open changes nothing: answers change only in the card beside the rail
         dock("Film names")
         check(!settings.showTitles) { "a second click on the open one leaves it off" }
         dock("Film names")
@@ -68,7 +70,7 @@ class SettingsKeptTest {
     }
 
     @Test
-    fun dockNamesTheSettingUnderTheMouse() = runComposeUiTest {
+    fun railNamesEverySettingUnderItsGroup() = runDesktopComposeUiTest(1440, 900) {
         val api = api()
         val settings = Settings(ScreensTest.MemoryPrefs())
         setContent {
@@ -77,11 +79,13 @@ class SettingsKeptTest {
             }
         }
         waitForIdle()
-        check(onAllNodesWithText("Party cards").fetchSemanticsNodes().isEmpty()) { "no name shows before the mouse is there" }
-        onAllNodesWithContentDescription("Party cards").onFirst().performMouseInput { moveTo(center) }
-        mainClock.advanceTimeBy(500)
-        check(onAllNodesWithText("Party cards").fetchSemanticsNodes().isNotEmpty()) { "resting on Party cards names it" }
-        check(settings.roomStyle == Settings.RoomStyle.Pill) { "resting on it changes nothing" }
+        for (group in listOf("HOME", "FILM PAGES", "PLAYER", "EVERYWHERE"))
+            check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
+        for (name in listOf("Home rows", "Party cards", "Film names", "Quality labels", "Director and writers", "Play buttons", "Player buttons", "Smooth animations"))
+            check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
+        // what each is set to sits beside its name
+        check(onAllNodesWithText("Name in a corner").fetchSemanticsNodes().isNotEmpty()) { "Party cards shows its answer in the rail" }
+        check(settings.roomStyle == Settings.RoomStyle.Pill) { "looking changes nothing" }
     }
 
     @Test

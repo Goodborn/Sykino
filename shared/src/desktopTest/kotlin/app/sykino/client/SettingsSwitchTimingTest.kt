@@ -22,15 +22,15 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
 /**
- * How long each frame takes while moving from setting to setting in Settings (the dock), on a PC sized
+ * How long each frame takes while moving from setting to setting in Settings (the rail), on a PC sized
  * window. Software drawing, so it shows the app's own work per frame. Only with JB_TIMING=1 and a test
  * server (JB_TEST_SERVER, JB_TEST_ADMIN, JB_TEST_ADMIN_PASS); JB_TIMING=sample also prints where the
  * first frames of a move spend their time.
  */
 @OptIn(ExperimentalTestApi::class)
 class SettingsSwitchTimingTest {
-    private val names = listOf("Quality labels", "Director and writers", "Film names", "Home rows",
-        "Smooth animations", "Play buttons", "Player buttons", "Party cards")
+    private val names = listOf("Home rows", "Party cards", "Film names", "Quality labels",
+        "Director and writers", "Play buttons", "Player buttons", "Smooth animations")
 
     @Test
     fun framesWhileSwitchingSettings() = runDesktopComposeUiTest(1440, 900, testTimeout = kotlin.time.Duration.parse("5m")) {
