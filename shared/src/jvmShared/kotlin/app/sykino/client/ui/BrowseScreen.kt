@@ -225,12 +225,13 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
         MenuLine("Dashboard", JbIcons.server, Modifier) { onClose(); platform.openUrl(api.dashboardUrl) }
     }
     MenuLine("View profile", JbIcons.user, Modifier) { onClose(); openProfile() }
-    val openAbout = LocalOpenAbout.current
-    MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
     if (platform.downloads != null) {
         val openDownloads = LocalOpenDownloads.current
         MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }
     }
+    // About always last, just above Log out
+    val openAbout = LocalOpenAbout.current
+    MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
     MenuLine("Log out", JbIcons.logout, Modifier, onLogout)
 }
 

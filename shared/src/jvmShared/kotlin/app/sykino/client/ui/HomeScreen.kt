@@ -436,7 +436,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Bo
             modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
             JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
                 modifier = Modifier.focusRequester(play))
-            JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) })
+            JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) }, light = true)
         }
         }
         } }

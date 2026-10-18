@@ -115,6 +115,8 @@ fun JbButton(
     description: String? = null,
     /** Only the mouse lights it up, not keyboard focus (the player's buttons on a PC). */
     hoverOnly: Boolean = false,
+    /** A light frosted button that stands out on a busy backdrop (Home's More info next to Play). */
+    light: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val highlighted by source.collectIsHighlightedAsState()
@@ -125,6 +127,8 @@ fun JbButton(
         when {
             primary && focused -> Jb.focus
             primary -> Jb.accent
+            light && focused -> Color.White.copy(alpha = 0.5f)
+            light -> Color.White.copy(alpha = 0.34f)
             focused -> Jb.focus.copy(alpha = 0.24f)
             round -> Color.White.copy(alpha = 0.0f)
             else -> Color.White.copy(alpha = 0.09f)
@@ -142,6 +146,7 @@ fun JbButton(
             .heightIn(min = if (round) 52.dp else 46.dp)
             .then(if (round) Modifier.size(52.dp) else Modifier)
             .background(bg, shape)
+            .then(if (light) Modifier.border(1.dp, Color.White.copy(alpha = if (focused) 0.6f else 0.35f), shape) else Modifier)
             .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled && !busy, onClick = onClick)
             .padding(horizontal = if (round) 0.dp else 22.dp),
         contentAlignment = Alignment.Center,
