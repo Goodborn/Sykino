@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.hoverable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -154,10 +155,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val pageWidth = maxWidth
         // TVs are ~540dp tall: tighter, so the cast (with names) still fits on the first screen
         val short = maxHeight < 600.dp
-        // content starts where the player's seek bar does, the back button sits where the
-        // player's does; TVs keep a small margin of their own
+        // the same side margin as Home, so the title doesn't move sideways when a film opens from there
         val isTv = LocalIsTv.current
-        val gutter = if (isTv) pageGutter(maxWidth, false) else 16.dp
+        val gutter = pageGutter(maxWidth, compact)
         // a TV draws the words, buttons and cast smaller, so the whole film fits on the screen with the
         // title near the middle; [g] is the gutter in those smaller units, so the edges still line up
         val tvScale = if (isTv && short) TV_DETAIL_SCALE else 1f
@@ -189,34 +189,36 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             item {
               val cast = castOf(item)
               val bars = WindowInsets.safeDrawing.asPaddingValues()
-              TopAndBottom(minHeight = maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding(),
-                  modifier = Modifier.safeDrawingPadding()) {
-                // only the back arrow at the top; everything else sits low, the backdrop shows above it. The
-                // room is kept for real (not just drawn lower), so the film's title never slides under it
-                PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
-                Scaled(tvScale) {
-                Column(Modifier.padding(bottom = 12.dp).graphicsLayer {
-                    alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx()
-                }, verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
-                  Column(
-                    Modifier.padding(horizontal = g).widthIn(max = 680.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // the poster behind already shows the title artwork: plain text here then
-                        val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)
-                        var logoOk by remember(logo) { mutableStateOf(false) }
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (!logoOk) Text(item.name, fontSize = if (compact) 28.sp else if (short) 34.sp else 44.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.6).sp, lineHeight = if (compact) 32.sp else 48.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (logo != null) AsyncImage(logo, item.name,
-                                Modifier.heightIn(max = if (short) 64.dp else if (compact) 76.dp else 110.dp).widthIn(max = if (compact) 250.dp else 420.dp),
-                                contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, onSuccess = { logoOk = true })
-                        }
+              // the banner is as tall as Home's and the title, its line, the story and the buttons sit at its foot in
+              // the same places and sizes as on Home, so opening a film from Home only fades; the rest follows below
+              val heroHeight = when { compact -> maxHeight * 0.615f; short -> maxHeight * 0.56f; else -> maxHeight * 0.64f }
+              val arrive = Modifier.graphicsLayer { alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx() }
+              Column {
+                Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
+                  PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
+                  Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
+                  Column(arrive.padding(start = g, end = g, bottom = 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // the poster behind already shows the title artwork: plain text here then
+                    val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)
+                    var logoOk by remember(logo) { mutableStateOf(false) }
+                    Box(contentAlignment = Alignment.BottomStart) {
+                        if (!logoOk) Text(item.name, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp, lineHeight = if (compact) 34.sp else 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (logo != null) AsyncImage(logo, item.name,
+                            Modifier.heightIn(max = if (compact || short) 70.dp else 110.dp).widthIn(max = if (compact) 260.dp else 420.dp),
+                            contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onSuccess = { logoOk = true })
                     }
                     MetaLine(item, isSeries)
+                    // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
+                    if (!compact) item.overview?.let { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 4.dp).enterFirst(playFocus.requester)) {
+                        // as tall as Home's Play and More info: the round buttons stick out a little instead of pushing the title up
+                        modifier = Modifier.padding(top = 6.dp).layout { m, c ->
+                            val row = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                            val h = 46.dp.roundToPx()
+                            layout(row.width, h) { row.place(0, (h - row.height) / 2) }
+                        }.enterFirst(playFocus.requester)) {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
                         val label = when {
@@ -257,6 +259,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
                     }
+                  }
+                  } }
+                }
+                Scaled(tvScale) {
+                Column(arrive.padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
+                  Column(
+                    Modifier.padding(horizontal = g).widthIn(max = 680.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
+                  ) {
                     val source = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
                     val style = LocalSettings.current?.filmDetails ?: app.sykino.client.data.Settings.FilmDetails.Tags
                     if (!isSeries && source != null && style != app.sykino.client.data.Settings.FilmDetails.Badges)
@@ -270,9 +281,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         }
                     }
                     if (item.progress > 0.01f && !isSeries) ProgressLine(item.progress, item.runTimeTicks, item.positionTicks)
-                    item.overview?.let {
-                        ExpandableText(it, lines = 2, fontSize = if (short) 14.sp else 15.sp,
-                            lineHeight = if (short) 20.sp else 23.sp)
+                    if (compact) item.overview?.let {
+                        ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp)
                     }
                     Facts(item, onGenre, onAbout = { about = true })
                   }
@@ -448,13 +458,13 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
         if (isSeries && (item.childCount ?: 0) > 0) add(if (item.childCount == 1) "1 season" else "${item.childCount} seasons")
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         item.officialRating?.let {
             Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
         }
-        item.communityRating?.let { Text("★ %.1f".format(it), color = Color(0xFFF5C518), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
-        item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 15.sp) }
+        item.communityRating?.let { Text("★ %.1f".format(it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+        item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 14.sp) }
     }
 }
 
@@ -613,24 +623,10 @@ internal fun Scaled(scale: Float, content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale), content = content)
 }
 
-/** First child at the top, second at the bottom, backdrop between; stacks when they don't fit. */
-@Composable
-private fun TopAndBottom(minHeight: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
-        val loose = constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
-        val top = measurables[0].measure(loose)
-        val bottom = measurables[1].measure(loose)
-        val height = maxOf(minHeight.roundToPx(), top.height + bottom.height)
-        layout(constraints.maxWidth, height) {
-            top.place(0, 0)
-            bottom.place(0, height - bottom.height)
-        }
-    }
-}
-
 /** A few lines, then "… more"; tapping shows the whole text (and folds it again). */
 @Composable
-private fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit) {
+private fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit,
+                           color: Color = Color(0xFFE6E9F0)) {
     var expanded by remember(text) { mutableStateOf(false) }
     var cut by remember(text) { mutableStateOf<Int?>(null) }   // where the short version ends, once it's known to overflow
     val shown = if (!expanded && cut != null) androidx.compose.ui.text.buildAnnotatedString {
@@ -641,7 +637,7 @@ private fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.
         pop()
     } else androidx.compose.ui.text.AnnotatedString(text)
     Text(
-        shown, color = Color(0xFFE6E9F0), fontSize = fontSize, lineHeight = lineHeight,
+        shown, color = color, fontSize = fontSize, lineHeight = lineHeight,
         maxLines = if (expanded) Int.MAX_VALUE else lines, overflow = TextOverflow.Clip,
         onTextLayout = { r ->
             if (!expanded && cut == null && r.hasVisualOverflow)
