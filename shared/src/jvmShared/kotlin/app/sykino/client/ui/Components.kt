@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
@@ -127,8 +128,7 @@ fun JbButton(
         when {
             primary && focused -> Jb.focus
             primary -> Jb.accent
-            light && focused -> Color.White.copy(alpha = 0.5f)
-            light -> Color.White.copy(alpha = 0.34f)
+            light -> Color.Transparent
             focused -> Jb.focus.copy(alpha = 0.24f)
             round -> Color.White.copy(alpha = 0.0f)
             else -> Color.White.copy(alpha = 0.09f)
@@ -146,7 +146,11 @@ fun JbButton(
             .heightIn(min = if (round) 52.dp else 46.dp)
             .then(if (round) Modifier.size(52.dp) else Modifier)
             .background(bg, shape)
-            .then(if (light) Modifier.border(1.dp, Color.White.copy(alpha = if (focused) 0.6f else 0.35f), shape) else Modifier)
+            // light: whitest in the middle, fading away towards both ends, with an edge that fades the same way
+            .then(if (light) Modifier
+                .background(Brush.horizontalGradient(listOf(0.08f, 0.38f, 0.38f, 0.08f).map { Color.White.copy(alpha = it * if (focused) 1.4f else 1f) }), shape)
+                .border(1.dp, Brush.horizontalGradient(listOf(0.05f, 0.5f, 0.5f, 0.05f).map { Color.White.copy(alpha = it * if (focused) 1.3f else 1f) }), shape)
+                else Modifier)
             .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled && !busy, onClick = onClick)
             .padding(horizontal = if (round) 0.dp else 22.dp),
         contentAlignment = Alignment.Center,
