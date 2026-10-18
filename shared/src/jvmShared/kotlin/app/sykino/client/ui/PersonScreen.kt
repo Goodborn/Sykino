@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -56,6 +59,8 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
     var info by remember(person.id) { mutableStateOf<Item?>(null) }
     var films by remember(person.id) { mutableStateOf<List<Item>?>(null) }
     var more by remember(person.id) { mutableStateOf(false) }
+    // Down from More goes to the first film, not whichever poster happens to sit under it
+    val firstFilm = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(person.id) {
         info = api.item(person.id)
         films = api.filmography(person.id)
@@ -95,7 +100,9 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
                                 Text(it, color = Jb.textDim, fontSize = 14.sp, lineHeight = 21.sp,
                                     maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
                                 Text(if (more) "Less" else "More", color = Jb.accent, fontSize = 14.sp,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickableQuiet { more = !more }.padding(vertical = 4.dp))
+                                    modifier = Modifier.clip(RoundedCornerShape(50))
+                                        .then(if (films.isNullOrEmpty()) Modifier else Modifier.focusProperties { down = firstFilm })
+                                        .clickableQuiet { more = !more }.padding(vertical = 4.dp))
                             }
                         }
                     }
@@ -108,7 +115,11 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
             if (films == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
             }
-            items(films.orEmpty(), key = { it.id }) { PosterTile(api, it, if (compact) 104.dp else 150.dp, showTitles) { onOpen(it) } }
+            itemsIndexed(films.orEmpty(), key = { _, it -> it.id }) { i, film ->
+                Box(if (i == 0) Modifier.focusRequester(firstFilm) else Modifier) {
+                    PosterTile(api, film, if (compact) 104.dp else 150.dp, showTitles) { onOpen(film) }
+                }
+            }
         }
     }
 }
