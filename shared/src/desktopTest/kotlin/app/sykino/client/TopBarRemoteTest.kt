@@ -42,6 +42,7 @@ import app.sykino.client.ui.LocalApi
 import app.sykino.client.ui.LocalIsTv
 import app.sykino.client.ui.NavBar
 import app.sykino.client.ui.Section
+import androidx.compose.ui.semantics.getOrNull
 import kotlin.test.Test
 
 /** On a TV, Down from any tab in the top bar (not just the profile face) goes to the page under it. */
@@ -119,6 +120,37 @@ class TopBarRemoteTest {
             mainClock.advanceTimeBy(800)
             check(opened == listOf(Section.Movies)) { "OK opens Movies: $opened" }
             check(onAllNodes(isFocused() and tab(Section.Movies)).fetchSemanticsNodes().isNotEmpty()) { "the remote stays on Movies" }
+        }
+    }
+
+    /** OK on the profile face opens its menu with the remote already on the first line; About starts on Check for updates. */
+    @Test
+    fun menusAndAboutStartOnTheirFirstButton() {
+        runComposeUiTest {
+            val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
+            var about by mutableStateOf(false)
+            setContent {
+                CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(true), LocalIsTv provides true,
+                    LocalApi provides api) {
+                    SykinoTheme {
+                        if (about) app.sykino.client.ui.AboutScreen(api, app.sykino.client.ui.UpdateState(), {}, {})
+                        else NavBar(Section.Home, { 0f }, compact = false, gutter = 40.dp, onSection = {}, onSettings = {}, onLogout = {})
+                    }
+                }
+            }
+            // the menu is a popup with its own focus, so the face keeps its own too: every focused thing's words
+            fun focusedWords() = onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { n ->
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }.orEmpty() }
+            onAllNodes(hasContentDescription("Profile and settings")).onFirst().requestFocus()
+            waitForIdle()
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            waitUntil("the menu opens on User settings", 3000) { "User settings" in focusedWords() }
+            // About's night sky never stops moving, so the clock is moved by hand from here
+            mainClock.autoAdvance = false
+            about = true
+            var landed = false
+            repeat(30) { if (!landed) { mainClock.advanceTimeBy(100); landed = "Check for updates" in focusedWords() } }
+            check(landed) { "About starts on Check for updates, not '${focusedWords()}'" }
         }
     }
 }

@@ -32,6 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +105,8 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     var checking by remember { mutableStateOf(false) }
     // what this version and the one before it brought, built into the app (a new update brings new ones)
     val releases = remember { Updater.bundledReleases() }
+    // a TV's remote starts on Check for updates
+    val checkFocus = rememberStartFocus(LocalIsTv.current)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GroupCard {
             GroupRow("Version ${platform.versionName}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
@@ -113,7 +121,7 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
                             updater.checked = true
                             checking = false
                         }
-                    }, small = true)
+                    }, Modifier.then(if (LocalIsTv.current) Modifier.startFocus(checkFocus) else Modifier), small = true)
                 }
             }
             if (platform.canUpdate && updater.checked && updater.available == null) {
@@ -133,18 +141,24 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
                 Text("Latest changes", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 releases.forEachIndexed { i, r ->
                     if (i > 0) RowLine()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // on a TV each version's notes are one stop for the remote (lit with a thin line), not every line of them
+                    val source = remember { MutableInteractionSource() }
+                    val lit by source.collectIsFocusedAsState()
+                    Column(Modifier.clip(RoundedCornerShape(10.dp))
+                        .then(if (tv) Modifier.focusable(interactionSource = source)
+                            .border(2.dp, if (lit) Jb.focus else Color.Transparent, RoundedCornerShape(10.dp)).padding(8.dp) else Modifier),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(listOfNotNull(r.versionName, releaseDay(r.versionName)).joinToString("  ·  "), fontSize = 12.sp, color = Jb.textFaint)
-                        WhatsNew(r.notes, 2000.dp)
+                        WhatsNew(r.notes, 2000.dp, lineFocus = false)
                     }
                 }
             }
         }
         GroupCard {
-            // a TV has no browser to open them in: there they're just the addresses
-            GroupRow("Open source on GitHub", GITHUB_URL.removePrefix("https://"), onClick = if (tv) null else ({ platform.openUrl(GITHUB_URL) })) { if (!tv) Chevron() }
+            // a TV has no browser to open them in: there the remote still stops on them (to read the address), OK does nothing
+            GroupRow("Open source on GitHub", GITHUB_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(GITHUB_URL) })) { if (!tv) Chevron() }
             RowLine()
-            GroupRow("Website", WEBSITE_URL.removePrefix("https://"), onClick = if (tv) null else ({ platform.openUrl(WEBSITE_URL) })) { if (!tv) Chevron() }
+            GroupRow("Website", WEBSITE_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(WEBSITE_URL) })) { if (!tv) Chevron() }
         }
         GroupCard {
             GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }

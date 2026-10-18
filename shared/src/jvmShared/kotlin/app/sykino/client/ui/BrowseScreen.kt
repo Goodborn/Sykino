@@ -215,7 +215,9 @@ private fun DropDown(open: Boolean, onDismiss: () -> Unit, below: Dp, content: @
 @Composable
 private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: () -> Unit) {
     val openProfile = LocalOpenProfile.current
-    MenuLine("User settings", JbIcons.gear, Modifier, onAdvanced)
+    // opened, the remote (or keyboard) is already on its first line
+    val first = rememberStartFocus()
+    MenuLine("User settings", JbIcons.gear, Modifier.startFocus(first), onAdvanced)
     // admins only: the server's own dashboard (users, libraries, logs) in the browser
     val api = LocalApi.current
     val platform = LocalPlatform.current

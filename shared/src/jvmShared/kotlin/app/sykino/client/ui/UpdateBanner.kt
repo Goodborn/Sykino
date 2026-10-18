@@ -138,7 +138,7 @@ private fun Modifier.holdsRemote(main: FocusRequester, active: Boolean = true): 
 
 /** The update's notes under "New:", "Changed:", "Removed:" and "Tweaks:", a bullet per line. */
 @Composable
-internal fun WhatsNew(notes: String, maxHeight: androidx.compose.ui.unit.Dp) {
+internal fun WhatsNew(notes: String, maxHeight: androidx.compose.ui.unit.Dp, lineFocus: Boolean = true) {
     val tags = listOf("New:" to "New:", "Changed:" to "Changed:", "Removed:" to "Removed:", "Tweak:" to "Tweaks:")
     // admin-only lines ("Admin New: …") only for admins
     val admin = LocalApi.current?.session?.isAdmin == true
@@ -148,7 +148,8 @@ internal fun WhatsNew(notes: String, maxHeight: androidx.compose.ui.unit.Dp) {
     val groups = tags.map { (tag, title) -> title to lines.filter { tagOf(it) == tag }.map { it.removePrefix(tag).trim() } }
         .filter { it.second.isNotEmpty() }
     // every note, in a box that scrolls; on a TV each line takes focus in turn, so the remote scrolls it
-    val isTv = LocalIsTv.current
+    // (unless [lineFocus] is off: the page around it takes the remote, as About does)
+    val isTv = LocalIsTv.current && lineFocus
     Column(
         Modifier.padding(top = 2.dp).heightIn(max = maxHeight).verticalScroll(androidx.compose.foundation.rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
