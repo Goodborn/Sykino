@@ -193,15 +193,21 @@ private fun Grid.RoomCard(style: Int, line: String, modifier: Modifier) = Box(mo
         Label("Sam's party", 8, Modifier.padding(start = d(4)), weight = FontWeight.Medium, color = Color(0xFFD3D9E6))
     }
     when (style) {
-        2 -> {
+        // names underneath: the picture stays clear but for a small "Live" chip (the names are drawn under the card)
+        0 -> Row(Modifier.align(Alignment.TopStart).padding(d(7)).clip(CircleShape).background(Color(0xB30A0B10))
+            .padding(horizontal = d(6), vertical = d(3)), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(d(5)).clip(CircleShape).background(Color(0xFF3DDC84)))
+            Label("Live", 8, Modifier.padding(start = d(4)), color = Color(0xFFE9EDF5))
+        }
+        3 -> {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(d(28)).background(veil.copy(alpha = 0.8f)))
             Label(line, 11, Modifier.align(Alignment.BottomStart).padding(start = d(10), end = d(110), bottom = d(8)))
             Host(Modifier.align(Alignment.BottomEnd).padding(end = d(10), bottom = d(9)))
         }
         else -> {
-            Box(Modifier.fillMaxSize().background(veil.copy(alpha = if (style == 1) 0.55f else 0.3f)))
-            Label(line, if (style == 1) 13 else 15, Modifier.align(Alignment.Center).padding(horizontal = d(14)))
-            if (style == 1) Host(Modifier.align(Alignment.BottomEnd).padding(end = d(10), bottom = d(9)))
+            Box(Modifier.fillMaxSize().background(veil.copy(alpha = if (style == 2) 0.55f else 0.3f)))
+            Label(line, if (style == 2) 13 else 15, Modifier.align(Alignment.Center).padding(horizontal = d(14)))
+            if (style == 2) Host(Modifier.align(Alignment.BottomEnd).padding(end = d(10), bottom = d(9)))
             else Host(Modifier.align(Alignment.BottomEnd).padding(end = d(9), bottom = d(9))
                 .clip(CircleShape).background(veil.copy(alpha = 0.78f)).padding(horizontal = d(7), vertical = d(3)))
         }
@@ -337,7 +343,7 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
                 Modifier.align(Alignment.BottomCenter).padding(bottom = d(8)), color = Jb.textDim)
         }
         Look.RoomStyle -> RoomCard(option, scene.film, Modifier.fillMaxSize())
-        Look.RoomShare -> RoomCard(0, if (option == 1) scene.film else "Watch party", Modifier.fillMaxSize())
+        Look.RoomShare -> RoomCard(1, if (option == 1) scene.film else "Watch party", Modifier.fillMaxSize())
     }
 }
 
@@ -383,12 +389,25 @@ internal fun PartyHomePicture(style: Int, share: Boolean, scene: Scene, modifier
 private fun Grid.PartyHome(style: Int, share: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
     val line = if (share) scene.film else "Watch party"
     val lit = Color(0xFFE8C27E)
-    @Composable fun Party(w: Number, h: Number) = Box(Modifier.size(d(w), d(h)).clip(RoundedCornerShape(d(4))).background(Jb.surfaceHi)
-        .border(d(1.2f), lit, RoundedCornerShape(d(4)))) {
+    @Composable fun Card(w: Number, h: Number, round: Number, edge: Color, stroke: Float) = Box(Modifier.size(d(w), d(h)).clip(RoundedCornerShape(d(round))).background(Jb.surfaceHi)
+        .border(d(stroke), edge, RoundedCornerShape(d(round)))) {
         ScenePicture(scene, Modifier.fillMaxSize())
         // the card drawn at its own scale, as a whole room card shrunk to this size
         with(Grid(u * w.toFloat() / 150f, fontScale)) { RoomCard(style, line, Modifier.fillMaxSize()) }
     }
+    @Composable fun Party(w: Number, h: Number) =
+        if (style != 0) Card(w, h, 4, lit, 1.2f)
+        // names underneath: a softly rounded picture, then the host's face, whose party it is and the film
+        else Column {
+            Card(w, h.toFloat() - 9, 5, Color.White.copy(alpha = 0.18f), 0.6f)
+            Row(Modifier.padding(top = d(2.5f)), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(d(6)).clip(CircleShape).background(Color(0xFF2FBF8F)))
+                Column(Modifier.padding(start = d(3))) {
+                    Label("Sam's party", 3.6f)
+                    Label(line, 3f, color = Jb.textDim, weight = FontWeight.Medium)
+                }
+            }
+        }
     // Home's banner is the picture itself: the film's name and buttons on it, the rows darkening its foot
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Jb.bg.copy(alpha = 0.55f), Color.Transparent))))
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xE6070910))))

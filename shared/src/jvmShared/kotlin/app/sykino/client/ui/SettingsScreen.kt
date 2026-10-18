@@ -176,7 +176,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startT
                         answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, vertical = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
                 },
                 Setting("Party cards", "On Home, above Continue watching; click one to join", JbIcons.people,
-                    listOf("Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
+                    listOf("Names underneath", "Name in a corner", "Darker picture", "Band at the bottom"), settings.roomStyle.ordinal,
                     { i, m -> PartyHomePicture(i, settings.roomShare, scene, m, corner = 0.dp) }) { settings.roomStyle = Settings.RoomStyle.entries[it] },
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },

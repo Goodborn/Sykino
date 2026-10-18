@@ -583,15 +583,16 @@ private fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter: 
     }
 }
 
-/** A room to join: the film's picture fills the card, the film in the middle, whose room it is in the corner. */
+/** A room to join, in the look chosen in Settings; the older looks put the film and whose room it is on the picture. */
 @Composable
 private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, modifier: Modifier, height: Dp = ROOM_HEIGHT, onJoin: () -> Unit) {
     // the shared film's picture, looked up by its title
     var film by remember(r.film) { mutableStateOf<Item?>(null) }
     LaunchedEffect(r.film) { r.film?.let { t -> film = api.library("Movie,Series", 0, term = t, limit = 3).first.firstOrNull { it.name == t } } }
+    val style = LocalSettings.current?.roomStyle ?: app.sykino.client.data.Settings.RoomStyle.Below
+    if (style == app.sykino.client.data.Settings.RoomStyle.Below) return RoomCardBelow(api, r, film, modifier, onJoin)
     // smaller cards (several parties) get smaller words
     val k = (height / ROOM_HEIGHT).coerceIn(0.75f, 1f)
-    val style = LocalSettings.current?.roomStyle ?: app.sykino.client.data.Settings.RoomStyle.Pill
     val source = remember { MutableInteractionSource() }
     val hint = rememberHint()
     val veil = Color(0xFF08080A)
@@ -635,6 +636,57 @@ private fun RoomCard(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, mod
         r.progress?.let { p ->
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.18f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(Jb.accent))
+            }
+        }
+        HintBubble(hint, "Join ${r.who}'s watch party")
+    }
+}
+
+/**
+ * The calm look: just the film's picture, softly rounded, with a small "Live" chip; who opened the room
+ * (their face, as on Who's watching) and the film sit underneath it, like a name under a poster.
+ */
+@Composable
+private fun RoomCardBelow(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, film: Item?, modifier: Modifier, onJoin: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hint = rememberHint()
+    val shape = RoundedCornerShape(14.dp)
+    val playing = r.state == "Playing"
+    val live = Color(0xFF3DDC84)
+    val lift = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 14f))
+    Column(modifier.hint(hint).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onJoin)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).posterHover(source, shape, strength = 0.5f).background(Jb.surface)) {
+            val pic = film?.let { api.backdrop(it, 640) }
+            if (pic != null) AsyncImage(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Image(JbIcons.people, null, Modifier.size(30.dp).align(Alignment.Center),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent.copy(alpha = 0.4f)))
+            // a whisper of shade at the top for the chip, and a fine light edge so the card holds its shape on any banner
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.45f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.14f), shape))
+            // "Live" while the film plays (a green dot with a soft glow), "Paused" otherwise
+            Row(Modifier.align(Alignment.TopStart).padding(9.dp).clip(RoundedCornerShape(50)).background(Color(0xB30A0B10))
+                .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                    if (playing) Box(Modifier.fillMaxSize().clip(CircleShape).background(live.copy(alpha = 0.28f)))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (playing) live else Jb.textFaint))
+                }
+                Text(if (playing) "Live" else "Paused", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE9EDF5),
+                    letterSpacing = 0.3.sp, modifier = Modifier.padding(start = 5.dp))
+            }
+            r.progress?.let { p ->
+                Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 9.dp).fillMaxWidth().height(3.dp)
+                    .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(50)).background(Jb.accent))
+                }
+            }
+        }
+        Row(Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            FaceCircle(r.who, 30.dp)
+            Column(Modifier.padding(start = 10.dp)) {
+                Text("${r.who}'s party", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1, style = lift,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(r.film ?: "Tap to join", fontSize = 12.sp, color = Color(0xFFC3CAD8), maxLines = 1, style = lift,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         HintBubble(hint, "Join ${r.who}'s watch party")

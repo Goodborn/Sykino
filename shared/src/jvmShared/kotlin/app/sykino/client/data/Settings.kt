@@ -37,7 +37,8 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
     // a new key: everyone starts on Tags, whatever the old Card/Badges choice was
     private val _filmDetails = mutableStateOf(runCatching { FilmDetails.valueOf(prefs.getString("filmInfo", null) ?: "") }.getOrDefault(FilmDetails.Tags))
     private val _filmFacts = mutableStateOf(runCatching { FilmFacts.valueOf(prefs.getString("filmFacts", null) ?: "") }.getOrDefault(FilmFacts.More))
-    private val _roomStyle = mutableStateOf(runCatching { RoomStyle.valueOf(prefs.getString("roomStyle", null) ?: "") }.getOrDefault(RoomStyle.Pill))
+    // a new key: everyone starts on the calm card with the names under it, whatever the old look was
+    private val _roomStyle = mutableStateOf(runCatching { RoomStyle.valueOf(prefs.getString("roomLook", null) ?: "") }.getOrDefault(RoomStyle.Below))
     private val _passthrough = mutableStateOf(prefs.getBoolean("passthrough", true))
     // animations start off on a TV (most are slow), on elsewhere, until changed in Settings
     private val _performance = mutableStateOf(prefs.getBoolean("performance", tv))
@@ -50,7 +51,7 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         Tags("Format tags"), Lines("Lines"), Glass("Tinted glass"), Badges("Badges on the picture")
     }
     enum class FilmFacts(val label: String) { More("A “More info” link"), Sheet("An “About this film” button") }
-    enum class RoomStyle(val label: String) { Pill("Name in a corner pill"), Dimmed("Dimmed picture"), Band("Band along the bottom") }
+    enum class RoomStyle(val label: String) { Below("Names under the picture"), Pill("Name in a corner pill"), Dimmed("Dimmed picture"), Band("Band along the bottom") }
 
     /** Where the play / skip buttons sit in the player. */
     enum class ControlsAt(val label: String, val short: String) {
@@ -155,7 +156,7 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     var roomStyle: RoomStyle
         get() = _roomStyle.value
-        set(v) { _roomStyle.value = v; prefs.putString("roomStyle", v.name) }
+        set(v) { _roomStyle.value = v; prefs.putString("roomLook", v.name) }
 
     /** Watch party: show others which film it's on (in the party's name). */
     var roomShare: Boolean

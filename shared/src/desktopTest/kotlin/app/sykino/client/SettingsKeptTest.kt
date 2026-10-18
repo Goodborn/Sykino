@@ -84,8 +84,8 @@ class SettingsKeptTest {
         for (name in listOf("Home rows", "Party cards", "Film names", "Quality labels", "Director and writers", "Play buttons", "Player buttons", "Smooth animations"))
             check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
         // what each is set to sits beside its name
-        check(onAllNodesWithText("Name in a corner").fetchSemanticsNodes().isNotEmpty()) { "Party cards shows its answer in the rail" }
-        check(settings.roomStyle == Settings.RoomStyle.Pill) { "looking changes nothing" }
+        check(onAllNodesWithText("Names underneath").fetchSemanticsNodes().isNotEmpty()) { "Party cards shows its answer in the rail" }
+        check(settings.roomStyle == Settings.RoomStyle.Below) { "looking changes nothing" }
     }
 
     @Test
