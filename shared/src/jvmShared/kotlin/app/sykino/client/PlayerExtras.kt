@@ -215,9 +215,9 @@ var startTracks: StartTracks? = null
 /** The picks for [itemId], if the film page made any; handed over once. */
 fun takeStartTracks(itemId: String): StartTracks? = startTracks?.takeIf { it.itemId == itemId }?.also { startTracks = null }
 
-/** The sound a film starts with: the file's own default track (not a language guess), else its first. */
+/** The sound a film starts with: its original language when the file has it, else the file's own default track, else its first. */
 fun originalAudio(source: app.sykino.client.data.Source?): Int? =
-    source?.audio?.let { a -> (a.firstOrNull { it.isDefault } ?: a.firstOrNull())?.index }
+    source?.let { app.sykino.client.data.originalAudioStream(it.audio, it.origin)?.index }
 
 /** What a film starts with when nothing was picked: its original sound, subtitles off. */
 fun defaultTracks(itemId: String, source: app.sykino.client.data.Source?) = StartTracks(itemId, originalAudio(source), -1)

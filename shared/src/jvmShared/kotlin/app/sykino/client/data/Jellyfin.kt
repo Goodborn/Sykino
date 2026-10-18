@@ -691,7 +691,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** The item as the server describes it, kept with a download so it shows offline. */
     suspend fun itemJson(id: String): JSONObject? = try {
-        getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,Chapters,MediaSources")
+        getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,OriginalTitle,Chapters,MediaSources")
     } catch (_: Exception) { null }
 
     /** Whether the admin lets this person download (Jellyfin's own "Allow downloads"). */
@@ -707,8 +707,21 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     } catch (_: Exception) { false }
 
     suspend fun item(id: String): Item? = try {
-        fromServer(getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,Chapters,MediaSources"))
+        fromServer(getObj("/Items/$id?userId=${session.userId}&Fields=$FIELDS,Genres,People,Studios,PremiereDate,CriticRating,ProductionLocations,OriginalTitle,Chapters,MediaSources"))
+            .let { if (it.isEpisode) it.copy(sources = it.sources.map { s -> s.copy(origin = origin(it)) }) else it }
     } catch (_: Exception) { null }
+
+    private val origins = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** The languages [item] was most likely made in; an episode asks its series (once). */
+    suspend fun origin(item: Item): List<String> {
+        val id = if (item.isEpisode) item.seriesId ?: return emptyList() else item.id
+        if (!item.isEpisode && item.productionLocations.isNotEmpty()) return item.origin
+        origins[id]?.let { return it }
+        return try {
+            Item.from(getObj("/Items/$id?userId=${session.userId}&Fields=ProductionLocations,OriginalTitle")).origin.also { origins[id] = it }
+        } catch (_: Exception) { emptyList() }
+    }
 
     /** Films and shows on this server that a person appears in. */
     suspend fun filmography(personId: String): List<Item> =
@@ -1045,7 +1058,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val o = ask(false)
         val srcJson = o.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == sourceId } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")
-        val source = Source.from(srcJson)
+        val source = Source.from(srcJson).copy(origin = origin(item))
         val external = srcJson.optJSONArray("MediaStreams").objects()
             .filter { it.optString("Type") == "Subtitle" && it.optBoolean("IsExternal") && it.str("DeliveryUrl") != null }
             .map {
@@ -1057,10 +1070,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 )
             }
         val codec = source.video?.lowercase()
-        // the sound that plays first: the file's default track, else its first
-        val streams = srcJson.optJSONArray("MediaStreams").objects()
-        val audio = (streams.firstOrNull { it.optString("Type") == "Audio" && it.optInt("Index") == srcJson.optInt("DefaultAudioStreamIndex", -1) }
-            ?: streams.firstOrNull { it.optString("Type") == "Audio" })?.optString("Codec")?.lowercase()
+        // the sound that plays first: the original language, else the file's default track, else its first
+        val first = source.audio.firstOrNull { it.index == audioIndex } ?: originalAudioStream(source.audio, source.origin)
+        val audio = first?.codec?.lowercase()
         val soundOk = audio == null || canPlayAudio(audio)
         val pictureOk = codec == null || canDecode(codec, source.width, source.height, source.fps)
         // a film taller (or wider) than the Clarity picked, with a little room for odd sizes like 1920×1088
@@ -1076,8 +1088,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
         // this device can't decode the picture (or only the sound): let the server convert just this film
         if (pictureOk && codec != null && !smaller) soundOnly = codec
-        if (convertAudio == null) convertAudio = streams.firstOrNull { it.optString("Type") == "Audio" && it.optBoolean("IsDefault") }?.optInt("Index")
-            ?: streams.firstOrNull { it.optString("Type") == "Audio" }?.optInt("Index")
+        if (convertAudio == null) convertAudio = first?.index
         val c = ask(true)
         val cs = c.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == source.id } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")

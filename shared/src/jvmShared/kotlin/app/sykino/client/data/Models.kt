@@ -58,7 +58,9 @@ data class Source(val id: String, val name: String, val video: String?, val widt
                   val range: String?, val fps: Double, val bitrate: Long, val size: Long = 0, val container: String = "",
                   val audio: List<Stream> = emptyList(), val subtitles: List<Stream> = emptyList(),
                   /** Jellyfin's pick for this person (their language settings); subtitles -1 = off. */
-                  val defaultAudio: Int = -1, val defaultSubtitle: Int = -1) {
+                  val defaultAudio: Int = -1, val defaultSubtitle: Int = -1,
+                  /** The film's likely original languages (two-letter codes, see [originLanguages]); empty = unknown. */
+                  val origin: List<String> = emptyList()) {
     val label: String
         get() {
             val res = when { width >= 3200 || height >= 1800 -> "4K"; height >= 1000 -> "1080p"; height >= 700 -> "720p"; height > 0 -> "${height}p"; else -> null }
@@ -125,6 +127,7 @@ data class Item(
     val chapters: List<Chapter> = emptyList(),
     val sources: List<Source> = emptyList(),
     val tmdbCollection: String? = null,
+    val originalTitle: String? = null,
 ) {
     val isEpisode get() = type == "Episode"
     val isFolderLike get() = type == "Series" || type == "Season" || type == "BoxSet"
@@ -159,6 +162,9 @@ data class Item(
     /** "18 May 2001" */
     val releaseDate: String?
         get() = premiereDate?.let { formatDate(it) }
+
+    /** The languages it was most likely made in (an episode's series knows; its own fields are empty). */
+    val origin: List<String> get() = originLanguages(productionLocations, originalTitle, name)
 
     companion object {
         fun from(o: JSONObject): Item {
@@ -202,8 +208,9 @@ data class Item(
                     Chapter(it.optString("Name"), it.optLong("StartPositionTicks") / 10_000, it.str("ImageTag"))
                 },
                 tmdbCollection = o.optJSONObject("ProviderIds")?.str("TmdbCollection"),
+                originalTitle = o.str("OriginalTitle"),
                 sources = o.optJSONArray("MediaSources").objects().map(Source::from),
-            )
+            ).let { it.copy(sources = it.sources.map { s -> s.copy(origin = it.origin) }) }
         }
     }
 }
