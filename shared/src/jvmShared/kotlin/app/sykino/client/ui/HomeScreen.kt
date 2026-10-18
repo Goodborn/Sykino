@@ -184,7 +184,7 @@ fun HomeScreen(
 
     // The banner cycles on its own, crossfading every 8 s, through a shuffled mix of the rows and
     // random picks from the whole library, so it isn't the same few films every time.
-    // With Smooth animations off it stays on one film.
+    // With Smooth animations off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
     LaunchedEffect(state.rows, perf) {
         if (state.rows == null) return@LaunchedEffect
@@ -199,10 +199,11 @@ fun HomeScreen(
             .distinctBy { it.seriesId ?: it.id }
             .filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }
             .shuffled()
-        if (pool.size < 2 || perf) return@LaunchedEffect
+        if (pool.size < 2) return@LaunchedEffect
+        val every = if (perf) 30_000L else 8000L
         var i = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
-            delay(8000)
+            delay(every)
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
             if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000) continue
