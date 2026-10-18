@@ -116,7 +116,7 @@ fun JbButton(
     description: String? = null,
     /** Only the mouse lights it up, not keyboard focus (the player's buttons on a PC). */
     hoverOnly: Boolean = false,
-    /** A light frosted button that stands out on a busy backdrop (Home's More info next to Play). */
+    /** Quiet dark glass with a thin edge, readable on any backdrop without standing out (Home's More info next to Play). */
     light: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -128,7 +128,8 @@ fun JbButton(
         when {
             primary && focused -> Jb.focus
             primary -> Jb.accent
-            light -> Color.Transparent
+            light && focused -> Jb.focus.copy(alpha = 0.22f)
+            light -> Color.Black.copy(alpha = 0.32f)
             focused -> Jb.focus.copy(alpha = 0.24f)
             round -> Color.White.copy(alpha = 0.0f)
             else -> Color.White.copy(alpha = 0.09f)
@@ -146,11 +147,8 @@ fun JbButton(
             .heightIn(min = if (round) 52.dp else 46.dp)
             .then(if (round) Modifier.size(52.dp) else Modifier)
             .background(bg, shape)
-            // light: whitest in the middle, fading away towards both ends, with an edge that fades the same way
-            .then(if (light) Modifier
-                .background(Brush.horizontalGradient(listOf(0.08f, 0.38f, 0.38f, 0.08f).map { Color.White.copy(alpha = it * if (focused) 1.4f else 1f) }), shape)
-                .border(1.dp, Brush.horizontalGradient(listOf(0.05f, 0.5f, 0.5f, 0.05f).map { Color.White.copy(alpha = it * if (focused) 1.3f else 1f) }), shape)
-                else Modifier)
+            // light: a thin hairline edge, champagne when it's chosen
+            .then(if (light) Modifier.border(1.dp, if (focused) Jb.focus.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), shape) else Modifier)
             .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled && !busy, onClick = onClick)
             .padding(horizontal = if (round) 0.dp else 22.dp),
         contentAlignment = Alignment.Center,
