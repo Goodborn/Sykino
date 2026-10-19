@@ -371,6 +371,10 @@ fun HomeScreen(
         ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(top = barSpace(compact) - 18.dp, end = gutter)) { scope.launch { refresh() } }
 
+        // admins: requests waiting for a yes, under the films-going-in bar's place
+        RequestsPill(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(top = barSpace(compact) + 28.dp, end = gutter))
+
         // a small card in the bottom-right corner, clear of the gesture bar
         UpdateBanner(api, updates, Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 14.dp), compact = true)

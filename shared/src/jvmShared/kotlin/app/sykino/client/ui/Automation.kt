@@ -86,7 +86,7 @@ private enum class Tab(val label: String) { Requests("Requests"), Downloads("Dow
  */
 @Composable
 internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
-                            count: (Int?) -> Unit) {
+                            onAddSource: () -> Unit = {}, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -98,7 +98,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     if (k == null || k.empty) {
         count(null)
         AutomationOff(compact, onSetUp, onConnect)
-    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect)
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource)
 }
 
 /**
@@ -153,7 +153,8 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 }
 
 @Composable
-private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit) {
+private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
+                         onAddSource: () -> Unit) {
     val scope = rememberCoroutineScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -211,7 +212,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
-            Tab.Sources -> SourcesTab(keys, sources)
+            Tab.Sources -> SourcesTab(keys, sources, onAddSource)
             Tab.Health -> HealthTab(health, onEdit)
         }
     }
@@ -402,8 +403,7 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
 // --- Sources, Health -------------------------------------------------------------------------------
 
 @Composable
-private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?) {
-    val platform = LocalPlatform.current
+private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> Unit) {
     val prowlarr = keys[Service.Prowlarr]
     if (prowlarr == null) { NothingHere(JbIcons.search, "Prowlarr isn't connected", "Prowlarr keeps the places films are found. Connect it on the Health tab."); return }
     if (list == null) { Waiting(); return }
@@ -424,7 +424,7 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?) {
             }
         }
     }
-    GlassButton("Add a source in Prowlarr", JbIcons.plus, { platform.openUrl(prowlarr.base + "/add") })
+    GlassButton("Add a source", JbIcons.plus, onAdd)
 }
 
 @Composable

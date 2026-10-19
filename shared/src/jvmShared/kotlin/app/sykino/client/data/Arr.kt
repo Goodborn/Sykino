@@ -31,6 +31,17 @@ data class RootFolder(val id: Int, val path: String, val free: Long, val reachab
 data class QualityProfile(val id: Int, val name: String)
 data class ServiceStatus(val service: Service, val version: String, val name: String)
 
+/**
+ * A kind of source Prowlarr can use ([privacy]: public, semiPrivate or private, the last two needing an account
+ * there); [schema] is Prowlarr's own description of it, fields and all.
+ */
+data class SourceKind(val name: String, val description: String, val protocol: String, val privacy: String, val schema: JSONObject) {
+    /** The fields worth asking about: not Prowlarr's advanced ones. */
+    val fields: List<JSONObject> get() = schema.optJSONArray("fields").objects().filter { !it.optBoolean("advanced") && it.optString("type") in ASKED }
+
+    companion object { private val ASKED = setOf("textbox", "password", "select", "checkbox", "url") }
+}
+
 /** A source in Prowlarr: [ok] false when Prowlarr has paused it after failures. */
 data class Indexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val ok: Boolean = true)
 
@@ -135,7 +146,34 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         }
     }
 
+    /** Prowlarr's catalogue of sources it knows how to use (hundreds, each with its own fields to fill in). */
+    suspend fun catalogue(): List<SourceKind> = arr("$api/indexer/schema").objects().map {
+        SourceKind(it.optString("name"), it.optString("description"), it.optString("protocol"), it.optString("privacy"), it)
+    }.sortedBy { it.name.lowercase() }
+
+    /**
+     * Adds a source from the catalogue, [values] by field name, after Prowlarr has tried it. Null when it's in, else
+     * Prowlarr's own reason ("Invalid username or password").
+     */
+    suspend fun addSource(kind: SourceKind, values: Map<String, Any?>): String? {
+        val o = JSONObject(kind.schema.toString())
+        for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
+        o.put("enable", true).put("appProfileId", runCatching { arr("$api/appprofile").objects().first().optInt("id") }.getOrDefault(1))
+        for (path in listOf("$api/indexer/test", "$api/indexer")) {
+            val r = send("POST", path, o)
+            if (r.code !in 200..299) return reason(r.text) ?: "Prowlarr answered ${r.code}"
+        }
+        return null
+    }
+
     companion object {
+        /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
+        internal fun reason(text: String): String? = runCatching {
+            val t = text.trim()
+            if (t.startsWith("[")) JSONArray(t).objects().firstNotNullOfOrNull { it.optString("errorMessage").ifBlank { null } }
+            else JSONObject(t).optString("message").ifBlank { null }
+        }.getOrNull()
+
         /** "S2 · E5 · The Name". */
         internal fun episodeLabel(e: JSONObject): String {
             val name = e.optString("title").takeIf { it.isNotBlank() && !it.equals("TBA", true) }

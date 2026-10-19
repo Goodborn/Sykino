@@ -1,0 +1,158 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.ArrClient
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Service
+import app.sykino.client.data.SourceKind
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.objects
+import app.sykino.client.data.reachableFrom
+import app.sykino.client.keepsFocus
+import app.sykino.client.swallowsTaps
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * "Add a source", over the whole of Server admin: a search through Prowlarr's own catalogue (Sykino suggests
+ * none), then just the fields that source asks for, tried by Prowlarr before it's added. [onClose] says whether
+ * one was added.
+ */
+@Composable
+internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var prowlarr by remember { mutableStateOf<ArrClient?>(null) }
+    var all by remember { mutableStateOf<List<SourceKind>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<SourceKind?>(null) }
+    LaunchedEffect(Unit) {
+        val link = runCatching { api.automationKeys() }.getOrNull()?.get(Service.Prowlarr)?.reachableFrom(api.session.serverUrl)
+        if (link == null) { problem = "Prowlarr isn't connected."; return@LaunchedEffect }
+        val p = ArrClient(link)
+        prowlarr = p
+        all = runCatching { p.catalogue() }.onFailure { problem = it.message }.getOrNull()
+    }
+    BackHandler { if (picked != null) picked = null else onClose(false) }
+    val appear by rememberAppear()
+    Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color.Black.copy(alpha = 0.6f * appear)).clickableQuiet { onClose(false) },
+        contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(20.dp).widthIn(max = 600.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Jb.surface)
+            .swallowsTaps().keepsFocus().verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val p = picked
+            if (p == null) {
+                Text("Add a source", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. " +
+                    "Only download what you have the right to.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+                JbField(query, { query = it }, "Search ${all?.size ?: ""} sources", Modifier.fillMaxWidth())
+                problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+                val list = all
+                if (list == null && problem == null) Spinner(24.dp)
+                else if (list != null && query.isNotBlank()) {
+                    val shown = list.filter { it.name.contains(query.trim(), true) }.take(30)
+                    if (shown.isEmpty()) Text("None with that name.", fontSize = 13.sp, color = Jb.textFaint)
+                    else GroupCard {
+                        shown.forEachIndexed { i, k ->
+                            if (i > 0) RowLine()
+                            Hit({ picked = k }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(k.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(k.description, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    StatusChip(when (k.privacy) { "public" -> "Open"; else -> "Needs an account" } + " · " + k.protocol.replaceFirstChar { it.uppercase() },
+                                        if (k.privacy == "public") Color(0xFF8FB5E6) else Color(0xFFE8C27E))
+                                }
+                            }
+                        }
+                    }
+                } else Text("Type its name.", fontSize = 13.sp, color = Jb.textFaint)
+                GlassButton("Close", null, { onClose(false) })
+            } else SourceForm(p, onBack = { picked = null }) { values ->
+                val c = prowlarr ?: return@SourceForm "Prowlarr isn't connected."
+                c.addSource(p, values)?.also { return@SourceForm it }
+                tell("${p.name} added. Radarr and Sonarr get it within a minute.", false)
+                onClose(true)
+                null
+            }
+        }
+    }
+}
+
+/** The fields [kind] asks for (its own labels), filled in with its defaults, and "Try and add". */
+@Composable
+private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map<String, Any?>) -> String?) {
+    val scope = rememberCoroutineScope()
+    val values = remember(kind) {
+        mutableStateMapOf<String, Any?>().apply {
+            for (f in kind.fields) {
+                val name = f.optString("name")
+                val options = f.optJSONArray("selectOptions").objects()
+                put(name, if (f.isNull("value") && f.optString("type") == "select") options.firstOrNull()?.opt("value") else f.opt("value")?.takeIf { it != JSONObject.NULL })
+            }
+        }
+    }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    Text(kind.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    if (kind.description.isNotBlank()) Text(kind.description, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+    for (f in kind.fields) {
+        val name = f.optString("name")
+        val label = f.optString("label").ifBlank { name }
+        when (f.optString("type")) {
+            "checkbox" -> ToggleRow(label, values[name] == true) { values[name] = it }
+            "select" -> {
+                val options = f.optJSONArray("selectOptions").objects()
+                if (options.size > 1) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Eyebrow(label)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        options.forEach { o -> RailPill(o.optString("name"), values[name]?.toString() == o.opt("value")?.toString()) { values[name] = o.opt("value") } }
+                    }
+                }
+            }
+            else -> JbField(values[name]?.toString().orEmpty(), { values[name] = it }, label, Modifier.fillMaxWidth(), password = f.optString("type") == "password")
+        }
+    }
+    problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+        GlassButton("Back", JbIcons.back, onBack)
+        GradientButton(if (busy) "Trying…" else "Try and add", {
+            if (busy) return@GradientButton
+            busy = true
+            scope.launch { problem = runCatching { onAdd(values.toMap()) }.getOrElse { it.message }; busy = false }
+        }, busy = busy)
+    }
+}

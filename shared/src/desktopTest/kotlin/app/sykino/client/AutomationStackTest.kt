@@ -135,6 +135,31 @@ class AutomationStackTest {
         assertTrue(found.isNotEmpty())
     }
 
+    /** A source from Prowlarr's catalogue (the test stack's own Torznab, nothing outside), passed on to Radarr and Sonarr. */
+    @Test fun addsASourceFromTheCatalogue() = runBlocking {
+        if (!on || env("SY_TEST_TORZNAB") == null) return@runBlocking
+        val p = ArrClient(keys()[Service.Prowlarr]!!)
+        // (a run before this one may have added it already)
+        p.indexers().filter { it.name == "Sykino test" }.forEach { p.ok("DELETE", "${p.api}/indexer/${it.id}") }
+        val kind = p.catalogue().first { it.name == "Generic Torznab" }
+        println("fields asked: ${kind.fields.map { it.optString("name") }}")
+        val wrong = p.addSource(kind, mapOf("baseUrl" to "http://nowhere.invalid:9", "apiKey" to "x"))
+        println("wrong address: $wrong")
+        assertNotNull(wrong)
+        val named = org.json.JSONObject(kind.schema.toString()).put("name", "Sykino test")
+        assertNull(p.addSource(kind.copy(schema = named), mapOf("baseUrl" to env("SY_TEST_TORZNAB"), "apiKey" to "test")))
+        assertTrue(p.indexers().any { it.name == "Sykino test" && it.enabled })
+        // Prowlarr hands it to Radarr and Sonarr by itself
+        p.ok("POST", "${p.api}/command", org.json.JSONObject().put("name", "ApplicationIndexerSync"))
+        for (s in listOf(Service.Radarr, Service.Sonarr)) {
+            val a = ArrClient(keys()[s]!!)
+            var n = 0
+            repeat(30) { if (n == 0) { n = a.arr("${a.api}/indexer").length(); if (n == 0) kotlinx.coroutines.delay(1000) } }
+            println("${s.label} has $n source(s)")
+            assertTrue(n > 0, "${s.label} got the source")
+        }
+    }
+
     @Test fun keysOnlyForAdmins() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()

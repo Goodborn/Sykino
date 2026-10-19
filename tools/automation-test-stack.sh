@@ -20,6 +20,19 @@ PROWLARR_KEY=3333333333333333333333333333333c
 QBIT_USER=sykino
 QBIT_PASS=sykino-test-pass
 
+# the test source: a tiny Torznab server (Python's own http.server, nothing else) that only knows an open film and an open episode
+TORZNAB='
+import http.server
+CAPS = b"<?xml version=\"1.0\"?><caps><server title=\"Sykino test\"/><limits max=\"100\" default=\"50\"/><searching><search available=\"yes\" supportedParams=\"q\"/><tv-search available=\"yes\" supportedParams=\"q,season,ep\"/><movie-search available=\"yes\" supportedParams=\"q\"/></searching><categories><category id=\"2000\" name=\"Movies\"/><category id=\"5000\" name=\"TV\"/></categories></caps>"
+# one open film (Big Buck Bunny, CC BY) and one open episode (Pioneer One, CC BY-NC-SA), so a search finds something
+EMPTY = b"<?xml version=\"1.0\"?><rss version=\"2.0\" xmlns:torznab=\"http://torznab.com/schemas/2015/feed\"><channel><title>Sykino test</title><item><title>Big Buck Bunny 2008 1080p WEB-DL x264</title><guid>sykino-bbb</guid><link>http://torznab:9117/bbb.torrent</link><enclosure url=\"http://torznab:9117/bbb.torrent\" length=\"10485760\" type=\"application/x-bittorrent\"/><size>10485760</size><pubDate>Mon, 19 Oct 2026 10:00:00 +0000</pubDate><category>2000</category><torznab:attr name=\"category\" value=\"2000\"/><torznab:attr name=\"seeders\" value=\"5\"/><torznab:attr name=\"peers\" value=\"5\"/></item><item><title>Pioneer One S01E01 720p WEB x264</title><guid>sykino-p1</guid><link>http://torznab:9117/p1.torrent</link><enclosure url=\"http://torznab:9117/p1.torrent\" length=\"10485760\" type=\"application/x-bittorrent\"/><size>10485760</size><pubDate>Mon, 19 Oct 2026 10:00:00 +0000</pubDate><category>5000</category><torznab:attr name=\"category\" value=\"5000\"/><torznab:attr name=\"seeders\" value=\"5\"/><torznab:attr name=\"peers\" value=\"5\"/></item></channel></rss>"
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = CAPS if "t=caps" in self.path else EMPTY
+        self.send_response(200); self.send_header("Content-Type", "application/xml"); self.end_headers(); self.wfile.write(body)
+http.server.HTTPServer(("", 9117), H).serve_forever()
+'
+
 servarr_config() { # name port key
   mkdir -p "$DIR/$1"
   cat > "$DIR/$1/config.xml" <<EOF
@@ -83,6 +96,9 @@ up() {
   run qbittorrent 28080 8080 lscr.io/linuxserver/qbittorrent:latest -e WEBUI_PORT=8080 -v "$DIR/qbittorrent:/config" -v "$DIR/data:/data"
   # Seerr runs as node (uid 1000) inside, whatever PUID says. It makes its own settings (a preseeded
   # settings.json makes its first start fail), so its key is read from there afterwards.
+  # a source that only answers this test (Prowlarr can add and try it)
+  docker inspect torznab$SUFFIX >/dev/null 2>&1 || { docker run -d --name torznab$SUFFIX --label "$LABEL" --network "$NET" --network-alias torznab \
+    --restart unless-stopped -p 127.0.0.1:29117:9117 python:3.13-alpine python3 -c "$TORZNAB" >/dev/null && echo "started torznab$SUFFIX on 127.0.0.1:29117"; }
   run seerr 25055 5055 ghcr.io/seerr-team/seerr:latest -e LOG_LEVEL=info -v "$DIR/seerr:/app/config"
 }
 
@@ -102,7 +118,7 @@ SY_TEST_SONARR=http://127.0.0.1:28989 SY_TEST_SONARR_KEY=$SONARR_KEY
 SY_TEST_PROWLARR=http://127.0.0.1:29696 SY_TEST_PROWLARR_KEY=$PROWLARR_KEY
 SY_TEST_BAZARR=http://127.0.0.1:26767 SY_TEST_BAZARR_KEY=$(sed -n '/^auth:/,/^[^ ]/s/^  apikey: *//p' "$DIR/bazarr/config/config.yaml" 2>/dev/null)
 SY_TEST_SEERR=http://127.0.0.1:25055 SY_TEST_SEERR_KEY=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["main"]["apiKey"])' "$DIR/seerr/settings.json" 2>/dev/null)
-SY_TEST_QBIT=http://127.0.0.1:28080 SY_TEST_QBIT_USER=$QBIT_USER SY_TEST_QBIT_PASS=$QBIT_PASS
+SY_TEST_TORZNAB=http://torznab:9117 SY_TEST_QBIT=http://127.0.0.1:28080 SY_TEST_QBIT_USER=$QBIT_USER SY_TEST_QBIT_PASS=$QBIT_PASS
 EOF
 }
 

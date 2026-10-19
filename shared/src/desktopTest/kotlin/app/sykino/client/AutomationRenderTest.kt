@@ -81,6 +81,15 @@ class AutomationRenderTest {
                 app.sykino.client.ui.AutomationConnect(owner, { _, _ -> }) {}
             }
         }
+        paint(dir, "pc-home-requests", false, 1600, 1000, 1.25f, owner, seconds = 8) {
+            app.sykino.client.ui.HomeScreen(owner, app.sykino.client.ui.HomeState(), app.sykino.client.ui.UpdateState(), {}, {}, {}, {}, {}, {})
+        }
+        paint(dir, "pc-add-source", false, 1600, 1000, 1.25f, owner, seconds = 6) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                AdminScreen(owner, onBack = {}, startTab = 5)
+                app.sykino.client.ui.AddSource(owner, { _, _ -> }) {}
+            }
+        }
         paint(dir, "pc-setup", false, 1600, 1000, 1.25f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
         paint(dir, "phone-setup", false, 1080, 2340, 2.75f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
         // Mia searches for something the server doesn't have

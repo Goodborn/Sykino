@@ -181,7 +181,7 @@ internal fun agoText(ms: Long): String {
  */
 @Composable
 internal fun PersonPanel(api: Jellyfin, p: Admin.Person, now: Admin.Watching?, online: Boolean, onDismiss: () -> Unit,
-                         onDownloads: (Boolean) -> Unit, onPassword: () -> Unit, onHours: () -> Unit, onPause: () -> Unit, onRemove: () -> Unit) = PopupSheet(onDismiss) {
+                         onDownloads: (Boolean) -> Unit, onRequests: (Boolean) -> Unit, onPassword: () -> Unit, onHours: () -> Unit, onPause: () -> Unit, onRemove: () -> Unit) = PopupSheet(onDismiss) {
     val isMe = p.id == api.session.userId
     val first = rememberStartFocus()
     val film = now?.takeIf { it.film != null }
@@ -217,6 +217,9 @@ internal fun PersonPanel(api: Jellyfin, p: Admin.Person, now: Admin.Watching?, o
         GroupCard(Modifier.padding(top = 18.dp)) {
             GroupRow("Can download films", "To watch on a phone without internet; off until you allow it", JbIcons.download, Modifier.startFocus(first),
                 onClick = { onDownloads(!p.downloads) }) { RailSwitch(p.downloads) }
+            RowLine()
+            GroupRow("Can ask for films", "Films and shows that aren't here yet, when New films by themselves is on", JbIcons.plus,
+                onClick = { onRequests(!p.requests) }) { RailSwitch(p.requests) }
             RowLine()
             GroupRow(if (isMe) "Change your password" else "Change password", "Or leave it empty for one-tap sign in", JbIcons.lock, onClick = onPassword) { Chevron() }
             // admins are never held to hours, so only the others get them

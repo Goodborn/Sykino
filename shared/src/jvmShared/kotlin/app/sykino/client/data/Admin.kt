@@ -30,6 +30,8 @@ class Admin(private val api: Jellyfin) {
         val downloads: Boolean = false,
         /** When they may watch (Jellyfin's access schedule, which the server enforces); empty = any time. */
         val hours: Hours = Hours(emptyMap()),
+        /** May ask for films that aren't on the server (no "sykino-off:requests" marker). */
+        val requests: Boolean = true,
     )
     /** One device; [ids] holds every sign-in it made (the newest first), as the same phone signed in again shows up once. */
     data class Device(val id: String, val name: String, val app: String, val user: String, val lastSeen: Long?, val ids: List<String> = listOf(id))
@@ -93,7 +95,8 @@ class Admin(private val api: Jellyfin) {
             val policy = u.optJSONObject("Policy") ?: JSONObject()
             Person(u.optString("Id"), u.optString("Name"), policy.optBoolean("IsAdministrator"), policy.optBoolean("IsDisabled"),
                 time(u.optString("LastActivityDate")), u.optString("PrimaryImageTag").ifEmpty { null },
-                policy.optBoolean("EnableContentDownloading"), Hours.from(policy.optJSONArray("AccessSchedules")))
+                policy.optBoolean("EnableContentDownloading"), Hours.from(policy.optJSONArray("AccessSchedules")),
+                Features.marker(Features.REQUESTS) !in policy.optJSONArray("BlockedTags").strings())
         }.sortedWith(compareBy({ it.paused }, { -(it.lastSeen ?: 0L) }))
     }
 

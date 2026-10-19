@@ -128,6 +128,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var automationRound by remember { mutableIntStateOf(0) }
     // connecting services that already run somewhere (over everything, like the set-up)
     var connecting by remember { mutableStateOf(false) }
+    var addingSource by remember { mutableStateOf(false) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
@@ -243,13 +244,13 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             }
             4 -> LibrariesPart(api, admin, scan, compact)
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, onConnect = { connecting = true },
+                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }
     }
     // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows, 5 automation); Watching now first
-    var open by remember { mutableStateOf((System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
+    var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
     val features = app.sykino.client.LocalFeatures.current
     val featuresOn = listOf(features.findLine, features.storySearch, features.smoother, setup?.introMarkers == true && features.skipIntro,
         setup?.chapterPictures == true && features.chapterPictures).count { it }
@@ -320,6 +321,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     Leaving(settingUp) {
         AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
     }
+    Leaving(addingSource) {
+        AddSource(api, ::tell) { added -> addingSource = false; if (added) automationRound++ }
+    }
     Leaving(connecting) {
         AutomationConnect(api, ::tell) { saved -> connecting = false; if (saved) automationRound++ }
     }
@@ -328,6 +332,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         PersonPanel(api, p, now, online = now != null || p.id == api.session.userId,
             onDismiss = { openPerson = null },
             onDownloads = { on -> scope.launch { runCatching { admin.setDownloads(p.id, on) }; refresh++ } },
+            onRequests = { on -> scope.launch { runCatching { api.setFeature(p.id, Features.REQUESTS, on) }; refresh++ } },
             onPassword = { passwordFor = p },
             onHours = { hoursFor = p },
             onPause = {
