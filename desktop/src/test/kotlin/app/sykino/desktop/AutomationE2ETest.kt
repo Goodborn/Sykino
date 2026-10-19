@@ -160,6 +160,18 @@ class AutomationE2ETest {
             assertNull(AutomationSetup(api, installer, null).setVpn(null, Printed()))
             assertNull(api.automationKeys()!![Service.Vpn])
             assertTrue(app.sykino.client.data.QBittorrent(withVpn[Service.QBittorrent]!!).version().isNotEmpty())
+            // direct downloads (made-up accounts: Downarr starts and says what's wrong; nothing is downloaded)
+            assertNull(AutomationSetup(api, installer, null).setDownarr(
+                app.sykino.client.data.DownarrSettings("alldebrid", "not-a-real-key", "nobody@example.invalid", "x"), Printed()))
+            val withDownarr = api.automationKeys()!!
+            val downarr = Board(withDownarr).health().first { it.link.service == Service.Downarr }
+            println("DOWNARR HEALTH ${downarr.version} / ${downarr.problem}")
+            assertNotNull(downarr.version)
+            fun running(name: String) = ProcessBuilder("docker", "ps", "-q", "--filter", "name=^$name$").start().inputStream.bufferedReader().readText().isNotBlank()
+            assertTrue(running("sykino-e2e-jdownloader"), "JDownloader runs")
+            assertNull(AutomationSetup(api, installer, null).setDownarr(null, Printed()))
+            assertNull(api.automationKeys()!![Service.Downarr])
+            assertTrue(!running("sykino-e2e-jdownloader") && !running("sykino-e2e-downarr"), "both gone")
         } finally {
             println("REMOVE ${installer.remove(settings = true) ?: "ok"}")
             val left = ProcessBuilder("docker", "ps", "-aq", "--filter", "label=app.sykino.e2e=yes").start().inputStream.bufferedReader().readText().trim()

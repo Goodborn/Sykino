@@ -32,6 +32,8 @@ enum class Service(val label: String, val port: Int, val what: String, val sign:
     UTorrent("µTorrent", 8080, "Downloads", Sign.Password),
     Sabnzbd("SABnzbd", 8080, "Usenet downloads", Sign.Key),
     Downarr("Downarr", 8083, "Direct downloads", Sign.Key),
+    /** Downarr's downloader: JDownloader, reached through MyJDownloader (no page of its own here). */
+    JDownloader("JDownloader", 5800, "Direct downloads", Sign.Password),
     /** Gluetun: qBittorrent's way out to the internet through the person's VPN, and nothing else ([port]: its control page). */
     Vpn("VPN", 8000, "Private downloads", Sign.Key);
 

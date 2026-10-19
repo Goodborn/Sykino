@@ -499,6 +499,7 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
     }
     UsenetCard(api, tell, onChanged)
     VpnCard(api, tell, onChanged)
+    DownarrCard(api, tell, onChanged)
     Leaving(removing) {
         ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
             "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
@@ -653,6 +654,91 @@ private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: (
                     GradientButton(if (busy) "Setting up…" else "Turn on", {
                         if (busy || (wireguard && key.isBlank()) || (!wireguard && user.isBlank())) return@GradientButton
                         apply(app.sykino.client.data.VpnSettings(provider, wireguard, key, addresses, user, password, countries.trim()))
+                    }, busy = busy)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Direct downloads through Downarr, an experimental extra: the person's debrid and MyJDownloader accounts; Sykino
+ * installs Downarr and JDownloader and connects them to Radarr and Sonarr. Where it looks is the person's own
+ * choice, set in Downarr's page (Sykino comes with no sources).
+ */
+@Composable
+private fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+    val platform = LocalPlatform.current
+    val installer = platform.automationInstaller ?: return
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf<app.sykino.client.data.ServiceLink?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    var debrid by remember { mutableStateOf("alldebrid") }
+    var debridKey by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { link = runCatching { api.automationKeys()?.get(Service.Downarr) }.getOrNull(); loaded = true }
+    if (!loaded) return
+    val quiet = object : app.sykino.client.data.SetupProgress {
+        override fun step(s: app.sykino.client.data.SetupStep) {}
+        override fun fraction(f: Float?) {}
+        override fun log(line: String) {}
+    }
+    fun apply(d: app.sykino.client.data.DownarrSettings?) {
+        busy = true; problem = null
+        scope.launch {
+            val setup = app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller)
+            problem = runCatching { setup.setDownarr(d, quiet) }.getOrElse { it.message }
+            busy = false
+            if (problem == null) {
+                open = false
+                link = runCatching { api.automationKeys()?.get(Service.Downarr) }.getOrNull()
+                tell(if (d != null) "Direct downloads are on. Add your sources in Downarr." else "Direct downloads off", false)
+                onChanged()
+            }
+        }
+    }
+    GroupCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Direct downloads", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        StatusChip("Experimental", Color(0xFFE8C27E))
+                    }
+                    Text(if (link != null) "On: Downarr fetches missing films through your debrid account and JDownloader"
+                        else "Off. Downarr, with a debrid account and MyJDownloader you have. Sources break when sites change.",
+                        fontSize = 13.sp, color = Jb.textDim)
+                }
+                if (link == null && !open) GlassButton("Set up", JbIcons.download, { open = true }, small = true)
+            }
+            link?.let { l ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton("Open Downarr", null, { platform.openUrl(l.base) }, small = true)
+                    GlassButton(if (busy) "Turning off…" else "Turn off", null, { if (!busy) apply(null) }, small = true)
+                }
+                Text("Add where it looks in Downarr's own page (Sources). Only download what you have the right to.", fontSize = 12.5.sp, color = Jb.textFaint)
+            }
+            if (open) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RailPill("AllDebrid", debrid == "alldebrid") { debrid = "alldebrid" }
+                    RailPill("Real-Debrid", debrid == "realdebrid") { debrid = "realdebrid" }
+                }
+                JbField(debridKey, { debridKey = it.trim() }, "Its API key", Modifier.fillMaxWidth(), password = true)
+                Eyebrow("MyJDownloader")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    JbField(email, { email = it.trim() }, "Email", Modifier.weight(1f))
+                    JbField(password, { password = it }, "Password", Modifier.weight(1f), password = true)
+                }
+                problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton("Cancel", null, { open = false })
+                    GradientButton(if (busy) "Installing…" else "Turn on", {
+                        if (busy || debridKey.isBlank() || email.isBlank()) return@GradientButton
+                        apply(app.sykino.client.data.DownarrSettings(debrid, debridKey, email, password))
                     }, busy = busy)
                 }
             }

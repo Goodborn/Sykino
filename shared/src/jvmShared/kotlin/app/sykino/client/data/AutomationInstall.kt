@@ -38,6 +38,24 @@ data class VpnSettings(val provider: String, val wireguard: Boolean, val private
     }
 }
 
+/**
+ * Direct downloads (Downarr, experimental): a debrid account ([debrid] "alldebrid" or "realdebrid", its API key)
+ * and a MyJDownloader account, which the JDownloader Sykino installs signs in to. Sources are the person's own,
+ * added in Downarr's page; Sykino comes with none.
+ */
+data class DownarrSettings(val debrid: String, val debridKey: String, val myjdEmail: String, val myjdPassword: String) {
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("debrid", debrid).put("debridKey", debridKey)
+        .put("myjdEmail", myjdEmail).put("myjdPassword", myjdPassword)
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject?) = o?.let {
+            DownarrSettings(it.optString("debrid"), it.optString("debridKey"), it.optString("myjdEmail"), it.optString("myjdPassword"))
+        }
+        /** What JDownloader calls itself in the MyJDownloader account. */
+        const val DEVICE = "Sykino"
+    }
+}
+
 /** Where new films and shows go, and where they download to first (best on the same drive: moving is then instant). */
 data class AutoFolders(val films: String, val shows: String, val downloads: String)
 
@@ -90,6 +108,8 @@ interface AutomationInstaller {
      * PC's own connection with null. How to reach the VPN's control page (null when off), or the problem in words.
      */
     suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
+    /** Direct downloads on (Downarr + JDownloader) or off with null: how to reach Downarr, or the problem in words. */
+    suspend fun setDownarr(d: DownarrSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
 }
 
 /**
@@ -111,7 +131,12 @@ object AutomationStack {
         Service.QBittorrent to "lscr.io/linuxserver/qbittorrent:5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b",
         Service.Sabnzbd to "lscr.io/linuxserver/sabnzbd:5.1.3-ls277@sha256:7a13af91cf296399e302d2fb6fc709d6e2ea15e3094f220684611fbe1dd43625",
         Service.Vpn to "qmcgaw/gluetun:v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027",
+        // Downarr has no version tags: this is the build tested with this Sykino
+        Service.Downarr to "registry.gitlab.com/bon-sama/downarr:latest@sha256:63127a5eb20f80808dfcb148c6cee1c6f65d088712ad0344774ad0147854e799",
+        Service.JDownloader to "jlesage/jdownloader-2:v26.09.1@sha256:bd6cd2fdc72818f30207e677b33cd7f1b425048c4e7132624e541e99f992be4c",
     )
+    /** Downarr's own port when Sykino installs it. */
+    const val DOWNARR_PORT = 8083
     /** SABnzbd's own port when Sykino installs it (its usual 8080 is qBittorrent's). */
     const val SABNZBD_PORT = 8085
     /** In the order they're started: the ones the others connect to first. */
@@ -249,6 +274,39 @@ object AutomationStack {
             "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE" to """{"auth":"apikey","apikey":"$key"}""", "TZ" to timeZone) +
             (if (homeNetworks.isEmpty()) emptyList() else listOf("FIREWALL_OUTBOUND_SUBNETS" to homeNetworks.joinToString(",")))
         for ((k, v) in env) addAll(listOf("-e", q("$k=$v")))
+        add(image)
+    }
+
+    /**
+     * Downarr's container: on the PC's network (it reaches Radarr and Sonarr at [radarr]/[sonarr]), as the person,
+     * its database and log in [config], told where JDownloader's files show up on the PC ([direct]).
+     */
+    fun downarrRun(d: DownarrSettings, config: String, port: Int, key: String, radarr: ServiceLink?, sonarr: ServiceLink?, direct: String,
+                   uid: Int, gid: Int, timeZone: String, prefix: String = NAME_PREFIX, label: String = LABEL,
+                   image: String = images.getValue(Service.Downarr)): List<String> = buildList {
+        val q = JellyfinInstall::quote
+        addAll(listOf("docker", "run", "-d", "--name", container(Service.Downarr, prefix), "--label", "$label=yes", "--restart", "unless-stopped",
+            "--network", "host", "--user", "$uid:$gid"))
+        addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)), "--mount", q(JellyfinInstall.mount("$config/logs", "/app/logs", false))))
+        val env = listOf("TZ" to timeZone, "HOME" to "/app/config", "WEB_PORT" to "$port", "API_KEY" to key,
+            "DB_PATH" to "/app/config/downarr.db", "LOG_FILE" to "/app/logs/downarr.log",
+            "RADARR_URL" to (radarr?.url ?: ""), "RADARR_API_KEY" to (radarr?.key ?: ""),
+            "SONARR_URL" to (sonarr?.url ?: ""), "SONARR_API_KEY" to (sonarr?.key ?: ""),
+            "DEBRID_PROVIDER" to d.debrid, (if (d.debrid == "realdebrid") "REAL_DEBRID_API_KEY" else "ALLDEBRID_API_KEY") to d.debridKey,
+            "MYJD_EMAIL" to d.myjdEmail, "MYJD_PASSWORD" to d.myjdPassword, "MYJD_DEVICE_NAME" to DownarrSettings.DEVICE,
+            "OUTPUT_MOVIES" to "/output/films", "OUTPUT_SERIES" to "/output/shows", "PATH_MAPPING_FROM" to "/output", "PATH_MAPPING_TO" to direct)
+        for ((k, v) in env) addAll(listOf("-e", q("$k=$v")))
+        add(image)
+    }
+
+    /** JDownloader, signed in to the person's MyJDownloader, saving into [direct] (seen as /output inside). No ports open. */
+    fun jdownloaderRun(d: DownarrSettings, config: String, direct: String, uid: Int, gid: Int, timeZone: String, prefix: String = NAME_PREFIX,
+                       label: String = LABEL, image: String = images.getValue(Service.JDownloader)): List<String> = buildList {
+        val q = JellyfinInstall::quote
+        addAll(listOf("docker", "run", "-d", "--name", container(Service.JDownloader, prefix), "--label", "$label=yes", "--restart", "unless-stopped"))
+        addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)), "--mount", q(JellyfinInstall.mount(direct, "/output", false))))
+        for ((k, v) in listOf("USER_ID" to "$uid", "GROUP_ID" to "$gid", "TZ" to timeZone, "MYJDOWNLOADER_EMAIL" to d.myjdEmail,
+                "MYJDOWNLOADER_PASSWORD" to d.myjdPassword, "MYJDOWNLOADER_DEVICE_NAME" to DownarrSettings.DEVICE)) addAll(listOf("-e", q("$k=$v")))
         add(image)
     }
 

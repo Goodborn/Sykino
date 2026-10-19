@@ -19,6 +19,7 @@ import app.sykino.client.data.SetupProgress
 import app.sykino.client.data.SetupStep
 import app.sykino.client.data.UsenetProvider
 import app.sykino.client.data.VpnSettings
+import app.sykino.client.data.DownarrSettings
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.QBittorrent
 import app.sykino.client.data.findServices
@@ -264,6 +265,15 @@ class LinuxAutomationInstaller(
     private fun runFor(s: Service, setup: org.json.JSONObject, keys: AutomationKeys, mounts: List<String>, vpn: VpnSettings?): List<String> {
         val tz = setup.optString("tz")
         val qbitPort = portOf(keys[Service.QBittorrent]?.url ?: "") ?: Service.QBittorrent.port
+        val downarr = DownarrSettings.fromJson(setup.optJSONObject("downarr"))
+        val direct = setup.optString("downloads") + "/direct"
+        if (s == Service.Downarr && downarr != null) {
+            val l = keys[Service.Downarr] ?: error("no Downarr record")
+            return AutomationStack.downarrRun(downarr, File(root, "downarr").path, portOf(l.url) ?: AutomationStack.DOWNARR_PORT, l.key,
+                keys[Service.Radarr], keys[Service.Sonarr], direct, setup.optInt("uid"), setup.optInt("gid"), tz, prefix, label, images.getValue(s))
+        }
+        if (s == Service.JDownloader && downarr != null) return AutomationStack.jdownloaderRun(downarr, File(root, "jdownloader").path, direct,
+            setup.optInt("uid"), setup.optInt("gid"), tz, prefix, label, images.getValue(s))
         if (s == Service.Vpn && vpn != null) {
             val ctl = keys[Service.Vpn] ?: error("no VPN record")
             return AutomationStack.vpnRun(vpn, qbitPort, portOf(ctl.url) ?: (Service.Vpn.port + portOffset), ctl.key,
@@ -272,6 +282,41 @@ class LinuxAutomationInstaller(
         val port = if (s == Service.Sabnzbd) portOf(keys[s]?.url ?: "") ?: AutomationStack.SABNZBD_PORT else portOf(keys[s]?.url ?: "") ?: s.port
         return AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, mounts, setup.optInt("uid"), setup.optInt("gid"), tz, port, prefix, label,
             images.getValue(s), network = if (s == Service.QBittorrent && vpn != null) "container:" + AutomationStack.container(Service.Vpn, prefix) else "host")
+    }
+
+    override suspend fun setDownarr(d: DownarrSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        val setup = setupRecord(folders)
+        var keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val off = listOf(Service.Downarr, Service.JDownloader).joinToString("") { "docker rm -f ${AutomationStack.container(it, prefix)} >/dev/null 2>&1 || true\n" }
+        if (d == null) {
+            keys = keys.without(Service.Downarr)
+            setup.remove("downarr")
+            setup.getJSONObject("images").apply { remove(Service.Downarr.name); remove(Service.JDownloader.name) }
+            docker(off, server.facts().dockerMine, progress)?.let { return@withContext null to it }
+            record.writeText(keys.toJson()); made.writeText(setup.toString())
+            return@withContext null to null
+        }
+        val port = keys[Service.Downarr]?.url?.let { portOf(it) } ?: (AutomationStack.DOWNARR_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
+        val link = ServiceLink(Service.Downarr, "http://127.0.0.1:$port", keys[Service.Downarr]?.key?.ifBlank { null } ?: AutomationStack.newKey())
+        keys = keys.with(link)
+        setup.put("downarr", d.toJson())
+        setup.getJSONObject("images").put(Service.Downarr.name, images.getValue(Service.Downarr)).put(Service.JDownloader.name, images.getValue(Service.JDownloader))
+        // its folders, as this person: Downarr's settings and log, JDownloader's settings, and where its files land
+        for (dir in listOf(File(root, "downarr/logs"), File(root, "jdownloader"), File(setup.optString("downloads") + "/direct/films"),
+                File(setup.optString("downloads") + "/direct/shows"))) dir.mkdirs()
+        val mounts = setup.optJSONArray("mounts")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+        val runs = linkedMapOf(Service.JDownloader to runFor(Service.JDownloader, setup, keys, mounts, null),
+            Service.Downarr to runFor(Service.Downarr, setup, keys, mounts, null))
+        progress.step(SetupStep.Automation)
+        docker(off + AutomationStack.script(runs, prefix, label).removePrefix("set -e\n"), server.facts().dockerMine, progress)
+            ?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        waitFor(Service.Downarr, link.url, link.key, "", "") ?: return@withContext null to "Downarr was installed but didn't start."
+        record.writeText(keys.toJson())
+        made.writeText(setup.toString())
+        made.setReadable(false, false); made.setReadable(true, true)
+        link to null
     }
 
     override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
@@ -390,6 +435,8 @@ class LinuxAutomationInstaller(
             Service.Seerr -> SeerrClient(l).version().isNotEmpty()
             Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
             Service.Sabnzbd -> app.sykino.client.data.Sabnzbd(l).version().isNotEmpty()
+            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+                .obj("/api/v1/status").has("version")
             Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
             else -> false

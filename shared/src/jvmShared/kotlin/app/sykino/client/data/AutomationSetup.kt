@@ -80,6 +80,15 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         return null
     }
 
+    /** Direct downloads on with [d] (Downarr + JDownloader), or off with null. Null when it worked, else what's wrong. */
+    suspend fun setDownarr(d: DownarrSettings?, progress: SetupProgress): String? {
+        val keys = api.automationKeys() ?: return "Automation isn't set up."
+        val (link, problem) = installer.setDownarr(d, installer.folders() ?: folders(), progress)
+        if (problem != null) return problem
+        api.saveAutomationKeys(if (link != null) keys.with(link) else keys.without(Service.Downarr))
+        return null
+    }
+
     /** A library for each new folder Jellyfin doesn't have yet. */
     private suspend fun libraries(f: AutoFolders) {
         val libs = api.getArr("/Library/VirtualFolders").objects()

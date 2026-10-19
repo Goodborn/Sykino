@@ -43,7 +43,14 @@ class Board(val keys: AutomationKeys) {
                         }
                         Service.Seerr -> ServiceHealth(l, SeerrClient(l).version(), null)
                         Service.Bazarr -> ServiceHealth(l, bazarrVersion(l), null)
-                        Service.Downarr -> ServiceHealth(l, ServiceHttp(l).obj("/api/v1/status").optString("version").ifBlank { "on" }, null)
+                        Service.Downarr -> {
+                            val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+                            val o = h.obj("/api/v1/status")
+                            // its own words about the debrid account and JDownloader
+                            val wrong = o.optJSONObject("services")?.let { sv -> sv.keys().asSequence().mapNotNull { sv.optJSONObject(it) }
+                                .firstOrNull { !it.optBoolean("ok", true) }?.optString("message") }
+                            ServiceHealth(l, o.optString("version").ifBlank { "on" }, wrong)
+                        }
                         Service.Vpn -> {
                             val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
                             val ip = h.obj("/v1/publicip/ip").optString("public_ip")
