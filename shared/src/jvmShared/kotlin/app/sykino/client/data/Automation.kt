@@ -31,7 +31,9 @@ enum class Service(val label: String, val port: Int, val what: String, val sign:
     Deluge("Deluge", 8112, "Downloads", Sign.Password),
     UTorrent("µTorrent", 8080, "Downloads", Sign.Password),
     Sabnzbd("SABnzbd", 8080, "Usenet downloads", Sign.Key),
-    Downarr("Downarr", 8083, "Direct downloads", Sign.Key);
+    Downarr("Downarr", 8083, "Direct downloads", Sign.Key),
+    /** Gluetun: qBittorrent's way out to the internet through the person's VPN, and nothing else ([port]: its control page). */
+    Vpn("VPN", 8000, "Private downloads", Sign.Key);
 
     /** How a service lets Sykino in: an API key, or a name and password (some download programs need none). */
     enum class Sign { Key, Password }

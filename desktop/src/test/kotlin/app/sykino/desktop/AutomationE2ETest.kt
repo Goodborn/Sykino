@@ -144,6 +144,22 @@ class AutomationE2ETest {
                 println("${s.label} download programs: $programs")
                 assertTrue("Sabnzbd" in programs)
             }
+            // qBittorrent behind a VPN that can't connect (a made-up key): its page still answers, it can't reach the internet
+            val fakeKey = java.util.Base64.getEncoder().encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
+            assertNull(AutomationSetup(api, installer, null).setVpn(app.sykino.client.data.VpnSettings("mullvad", true, fakeKey, "10.64.222.21/32"), Printed()))
+            val withVpn = api.automationKeys()!!
+            assertNotNull(withVpn[Service.Vpn])
+            val vpnHealth = Board(withVpn).health().first { it.link.service == Service.Vpn }
+            println("VPN HEALTH ${vpnHealth.problem ?: vpnHealth.version}")
+            assertTrue(app.sykino.client.data.QBittorrent(withVpn[Service.QBittorrent]!!).version().isNotEmpty(), "qBittorrent answers through the VPN's container")
+            val out = ProcessBuilder("docker", "exec", "sykino-e2e-qbittorrent", "sh", "-c", "wget -q -T 8 -O- https://api.ipify.org >/dev/null 2>&1 && echo OUT || echo blocked")
+                .start().inputStream.bufferedReader().readText().trim()
+            println("QBITTORRENT INTERNET WITH THE VPN DOWN: $out")
+            assertEquals("blocked", out)
+            // and back on the PC's own connection
+            assertNull(AutomationSetup(api, installer, null).setVpn(null, Printed()))
+            assertNull(api.automationKeys()!![Service.Vpn])
+            assertTrue(app.sykino.client.data.QBittorrent(withVpn[Service.QBittorrent]!!).version().isNotEmpty())
         } finally {
             println("REMOVE ${installer.remove(settings = true) ?: "ok"}")
             val left = ProcessBuilder("docker", "ps", "-aq", "--filter", "label=app.sykino.e2e=yes").start().inputStream.bufferedReader().readText().trim()

@@ -8,6 +8,36 @@ import java.security.SecureRandom
 /** A Usenet provider the person pays for: its news server and their account there. */
 data class UsenetProvider(val host: String, val port: Int = 563, val ssl: Boolean = true, val user: String, val password: String, val connections: Int = 8)
 
+/**
+ * The person's VPN, for qBittorrent only: their provider (Gluetun's name for it, "mullvad", "protonvpn"…) and
+ * either a WireGuard key and address or an OpenVPN name and password; [countries] narrows the servers ("Netherlands").
+ */
+data class VpnSettings(val provider: String, val wireguard: Boolean, val privateKey: String = "", val addresses: String = "",
+                       val user: String = "", val password: String = "", val countries: String = "") {
+    /** Gluetun's settings, as its environment. */
+    fun env(): List<Pair<String, String>> = buildList {
+        add("VPN_SERVICE_PROVIDER" to provider)
+        add("VPN_TYPE" to if (wireguard) "wireguard" else "openvpn")
+        if (wireguard) { add("WIREGUARD_PRIVATE_KEY" to privateKey); if (addresses.isNotBlank()) add("WIREGUARD_ADDRESSES" to addresses) }
+        else { add("OPENVPN_USER" to user); add("OPENVPN_PASSWORD" to password) }
+        if (countries.isNotBlank()) add("SERVER_COUNTRIES" to countries)
+    }
+
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("provider", provider).put("wireguard", wireguard).put("privateKey", privateKey)
+        .put("addresses", addresses).put("user", user).put("password", password).put("countries", countries)
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject?) = o?.let {
+            VpnSettings(it.optString("provider"), it.optBoolean("wireguard"), it.optString("privateKey"), it.optString("addresses"),
+                it.optString("user"), it.optString("password"), it.optString("countries"))
+        }
+        /** Gluetun's names for the providers most people use, in the order the picker shows them. */
+        val PROVIDERS = listOf("mullvad" to "Mullvad", "protonvpn" to "Proton VPN", "nordvpn" to "NordVPN", "surfshark" to "Surfshark",
+            "private internet access" to "Private Internet Access", "airvpn" to "AirVPN", "windscribe" to "Windscribe", "ivpn" to "IVPN",
+            "expressvpn" to "ExpressVPN", "cyberghost" to "CyberGhost")
+    }
+}
+
 /** Where new films and shows go, and where they download to first (best on the same drive: moving is then instant). */
 data class AutoFolders(val films: String, val shows: String, val downloads: String)
 
@@ -55,6 +85,11 @@ interface AutomationInstaller {
     fun folders(): AutoFolders? = null
     /** Adds Usenet downloads (SABnzbd, with [provider]) next to the others: how to reach it, or the problem in words. */
     suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
+    /**
+     * Puts qBittorrent behind [vpn] (all its traffic through it, none at all while it's down), or back on the
+     * PC's own connection with null. How to reach the VPN's control page (null when off), or the problem in words.
+     */
+    suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
 }
 
 /**
@@ -75,6 +110,7 @@ object AutomationStack {
         Service.Bazarr to "lscr.io/linuxserver/bazarr:v1.6.2-ls368@sha256:fb0437897eaa7f96cf6ac42f795f8dcc208d34ec969eac5d366454e767304eb9",
         Service.QBittorrent to "lscr.io/linuxserver/qbittorrent:5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b",
         Service.Sabnzbd to "lscr.io/linuxserver/sabnzbd:5.1.3-ls277@sha256:7a13af91cf296399e302d2fb6fc709d6e2ea15e3094f220684611fbe1dd43625",
+        Service.Vpn to "qmcgaw/gluetun:v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027",
     )
     /** SABnzbd's own port when Sykino installs it (its usual 8080 is qBittorrent's). */
     const val SABNZBD_PORT = 8085
@@ -182,9 +218,11 @@ object AutomationStack {
      * [folders] are shared at the same paths they have on the PC, so a path means the same thing everywhere.
      */
     fun dockerRun(s: Service, config: String, folders: List<String>, uid: Int, gid: Int, timeZone: String, port: Int,
-                  prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(s)): List<String> = buildList {
+                  prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(s),
+                  /** "host", or "container:<the VPN's>" for qBittorrent behind it. */
+                  network: String = "host"): List<String> = buildList {
         val q = JellyfinInstall::quote
-        addAll(listOf("docker", "run", "-d", "--name", container(s, prefix), "--label", "$label=yes", "--restart", "unless-stopped", "--network", "host"))
+        addAll(listOf("docker", "run", "-d", "--name", container(s, prefix), "--label", "$label=yes", "--restart", "unless-stopped", "--network", network))
         addAll(listOf("-e", "PUID=$uid", "-e", "PGID=$gid", "-e", q("TZ=$timeZone")))
         when (s) {
             // Seerr runs as its own user and keeps its settings in /app/config; its port comes from PORT
@@ -193,6 +231,24 @@ object AutomationStack {
             else -> addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false))))
         }
         if (s != Service.Seerr && s != Service.Prowlarr) for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
+        add(image)
+    }
+
+    /**
+     * The VPN's container: its own network, which qBittorrent then shares, with qBittorrent's page ([qbitPort]) and
+     * the VPN's control page ([controlPort], locked with [key]) reachable from this PC only. [homeNetworks] stay
+     * reachable for qBittorrent (the home network isn't sent through the VPN).
+     */
+    fun vpnRun(vpn: VpnSettings, qbitPort: Int, controlPort: Int, key: String, homeNetworks: List<String>, timeZone: String,
+               prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(Service.Vpn)): List<String> = buildList {
+        val q = JellyfinInstall::quote
+        addAll(listOf("docker", "run", "-d", "--name", container(Service.Vpn, prefix), "--label", "$label=yes", "--restart", "unless-stopped"))
+        addAll(listOf("--cap-add", "NET_ADMIN", "--device", "/dev/net/tun"))
+        addAll(listOf("-p", "127.0.0.1:$qbitPort:$qbitPort", "-p", "127.0.0.1:$controlPort:8000"))
+        val env = vpn.env() + listOf("FIREWALL_INPUT_PORTS" to "$qbitPort", "HTTP_CONTROL_SERVER_ADDRESS" to ":8000",
+            "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE" to """{"auth":"apikey","apikey":"$key"}""", "TZ" to timeZone) +
+            (if (homeNetworks.isEmpty()) emptyList() else listOf("FIREWALL_OUTBOUND_SUBNETS" to homeNetworks.joinToString(",")))
+        for ((k, v) in env) addAll(listOf("-e", q("$k=$v")))
         add(image)
     }
 

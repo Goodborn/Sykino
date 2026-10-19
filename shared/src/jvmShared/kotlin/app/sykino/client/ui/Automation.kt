@@ -440,7 +440,7 @@ private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${h.link.service.label} · ${h.link.service.what}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(h.problem ?: "Version ${h.version}", fontSize = 12.5.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
+                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.5.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
                     }
                     StatusChip(if (h.ok) "Working" else "Not working", if (h.ok) Color(0xFF8FD2B0) else bad)
                 }
@@ -498,6 +498,7 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
         }
     }
     UsenetCard(api, tell, onChanged)
+    VpnCard(api, tell, onChanged)
     Leaving(removing) {
         ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
             "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
@@ -575,6 +576,83 @@ private fun UsenetCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged
                             busy = false
                             if (problem == null) { open = false; on = true; tell("Usenet downloads are on", false); onChanged() }
                         }
+                    }, busy = busy)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Downloads through a VPN, an extra: the person's own provider (Sykino comes with none). On, qBittorrent's traffic
+ * all goes through it, and none goes anywhere while it's down.
+ */
+@Composable
+private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+    val platform = LocalPlatform.current
+    val installer = platform.automationInstaller ?: return
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf<Boolean?>(null) }
+    var open by remember { mutableStateOf(false) }
+    var provider by remember { mutableStateOf(app.sykino.client.data.VpnSettings.PROVIDERS.first().first) }
+    var wireguard by remember { mutableStateOf(true) }
+    var key by remember { mutableStateOf("") }
+    var addresses by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var countries by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { on = runCatching { api.automationKeys()?.get(Service.Vpn) != null }.getOrDefault(false) }
+    val quiet = object : app.sykino.client.data.SetupProgress {
+        override fun step(s: app.sykino.client.data.SetupStep) {}
+        override fun fraction(f: Float?) {}
+        override fun log(line: String) {}
+    }
+    fun apply(vpn: app.sykino.client.data.VpnSettings?) {
+        busy = true; problem = null
+        scope.launch {
+            problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).setVpn(vpn, quiet) }.getOrElse { it.message }
+            busy = false
+            if (problem == null) { open = false; on = vpn != null; tell(if (vpn != null) "Downloads go through your VPN" else "VPN off", false); onChanged() }
+        }
+    }
+    GroupCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Downloads through a VPN", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (on == true) "On: qBittorrent only goes out through your VPN, and waits while it's down"
+                        else "Off. Uses a VPN you have; only qBittorrent goes through it.", fontSize = 13.sp, color = Jb.textDim)
+                }
+                if (on == false && !open) GlassButton("Set up", JbIcons.shield, { open = true }, small = true)
+                if (on == true) GlassButton(if (busy) "Turning off…" else "Turn off", null, { if (!busy) apply(null) }, small = true)
+            }
+            if (open) {
+                Eyebrow("Your provider")
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    app.sykino.client.data.VpnSettings.PROVIDERS.forEach { (id, name) -> RailPill(name, id == provider) { provider = id } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RailPill("WireGuard", wireguard) { wireguard = true }
+                    RailPill("OpenVPN", !wireguard) { wireguard = false }
+                }
+                Text(if (wireguard) "From a WireGuard file your provider gives you: its PrivateKey, and its Address."
+                    else "Your provider's OpenVPN (or \"service\") name and password, not your account's.", fontSize = 12.5.sp, color = Jb.textFaint)
+                if (wireguard) {
+                    JbField(key, { key = it.trim() }, "PrivateKey", Modifier.fillMaxWidth(), password = true)
+                    JbField(addresses, { addresses = it.trim() }, "Address, like 10.64.12.34/32", Modifier.fillMaxWidth())
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    JbField(user, { user = it }, "Name", Modifier.weight(1f))
+                    JbField(password, { password = it }, "Password", Modifier.weight(1f), password = true)
+                }
+                JbField(countries, { countries = it }, "Countries (optional), like Netherlands", Modifier.fillMaxWidth())
+                problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton("Cancel", null, { open = false })
+                    GradientButton(if (busy) "Setting up…" else "Turn on", {
+                        if (busy || (wireguard && key.isBlank()) || (!wireguard && user.isBlank())) return@GradientButton
+                        apply(app.sykino.client.data.VpnSettings(provider, wireguard, key, addresses, user, password, countries.trim()))
                     }, busy = busy)
                 }
             }

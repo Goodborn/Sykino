@@ -18,6 +18,7 @@ import app.sykino.client.data.ServiceLink
 import app.sykino.client.data.SetupProgress
 import app.sykino.client.data.SetupStep
 import app.sykino.client.data.UsenetProvider
+import app.sykino.client.data.VpnSettings
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.QBittorrent
 import app.sykino.client.data.findServices
@@ -200,17 +201,18 @@ class LinuxAutomationInstaller(
     }
 
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
-        val todo = outdated().ifEmpty { return@withContext null }
         val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
+        val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))
+        // a new VPN container means qBittorrent, which shares its network, is made again after it
+        val todo = outdated().ifEmpty { return@withContext null }.let { t ->
+            if (Service.Vpn in t && vpn != null) (t - Service.QBittorrent).sortedBy { it != Service.Vpn } + Service.QBittorrent else t
+        }
         val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
         val mounts = setup.optJSONArray("mounts")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val f = server.facts()
         progress.step(SetupStep.Automation)
         // every swap in one go (one password at most), then each one checked
-        val runs = todo.associateWith { s ->
-            AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, mounts, setup.optInt("uid"), setup.optInt("gid"), setup.optString("tz"),
-                portOf(keys[s]?.url ?: "") ?: s.port, prefix, label, images.getValue(s))
-        }
+        val runs = todo.associateWith { s -> runFor(s, setup, keys, mounts, vpn) }
         docker(runs.entries.joinToString("") { (s, run) -> AutomationStack.swap(s, run, prefix) }, f.dockerMine, progress)
             ?.let { return@withContext "The update couldn't start: $it" }
         progress.step(SetupStep.Connect)
@@ -256,6 +258,54 @@ class LinuxAutomationInstaller(
         setup.getJSONObject("images").put(s.name, images.getValue(s))
         made.writeText(setup.toString())
         link to null
+    }
+
+    /** [s]'s container as it's made now: qBittorrent inside the VPN's network when there is one, the VPN itself from its settings. */
+    private fun runFor(s: Service, setup: org.json.JSONObject, keys: AutomationKeys, mounts: List<String>, vpn: VpnSettings?): List<String> {
+        val tz = setup.optString("tz")
+        val qbitPort = portOf(keys[Service.QBittorrent]?.url ?: "") ?: Service.QBittorrent.port
+        if (s == Service.Vpn && vpn != null) {
+            val ctl = keys[Service.Vpn] ?: error("no VPN record")
+            return AutomationStack.vpnRun(vpn, qbitPort, portOf(ctl.url) ?: (Service.Vpn.port + portOffset), ctl.key,
+                server.facts().homeNetworks, tz, prefix, label, images.getValue(s))
+        }
+        val port = if (s == Service.Sabnzbd) portOf(keys[s]?.url ?: "") ?: AutomationStack.SABNZBD_PORT else portOf(keys[s]?.url ?: "") ?: s.port
+        return AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, mounts, setup.optInt("uid"), setup.optInt("gid"), tz, port, prefix, label,
+            images.getValue(s), network = if (s == Service.QBittorrent && vpn != null) "container:" + AutomationStack.container(Service.Vpn, prefix) else "host")
+    }
+
+    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        val setup = setupRecord(folders)
+        var keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val qbit = keys[Service.QBittorrent] ?: return@withContext null to "qBittorrent isn't Sykino's own here."
+        if (vpn != null) {
+            val port = keys[Service.Vpn]?.url?.let { portOf(it) } ?: (Service.Vpn.port + portOffset).let { want -> (want until want + 50).first { free(it) } }
+            keys = keys.with(ServiceLink(Service.Vpn, "http://127.0.0.1:$port", keys[Service.Vpn]?.key?.ifBlank { null } ?: AutomationStack.newKey()))
+            setup.put("vpn", vpn.toJson())
+            setup.getJSONObject("images").put(Service.Vpn.name, images.getValue(Service.Vpn))
+        } else {
+            keys = keys.without(Service.Vpn)
+            setup.remove("vpn")
+            setup.getJSONObject("images").remove(Service.Vpn.name)
+        }
+        val mounts = setup.optJSONArray("mounts")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+        val runs = linkedMapOf<Service, List<String>>()
+        if (vpn != null) runs[Service.Vpn] = runFor(Service.Vpn, setup, keys, mounts, vpn)
+        runs[Service.QBittorrent] = runFor(Service.QBittorrent, setup, keys, mounts, vpn)
+        // the old qBittorrent goes first: the VPN's container takes over its page's port
+        val off = "docker rm -f ${AutomationStack.container(Service.QBittorrent, prefix)} >/dev/null 2>&1 || true\n" +
+            "docker rm -f ${AutomationStack.container(Service.Vpn, prefix)} >/dev/null 2>&1 || true\n"
+        progress.step(SetupStep.Automation)
+        docker(off + AutomationStack.script(runs, prefix, label).removePrefix("set -e\n"), server.facts().dockerMine, progress)
+            ?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        // qBittorrent answers on its usual address either way (through the VPN's container when it's on)
+        waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext null to "qBittorrent didn't start again."
+        record.writeText(keys.toJson())
+        made.writeText(setup.toString())
+        made.setReadable(false, false); made.setReadable(true, true)
+        keys[Service.Vpn] to null
     }
 
     /**
