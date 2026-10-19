@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
@@ -208,7 +207,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               val heroHeight = when { compact -> maxHeight * 0.615f; short -> maxHeight * 0.56f; else -> maxHeight * 0.64f }
               val arrive = Modifier.graphicsLayer { alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx() }
               // a film's page fits on one screen: the banner gives up height so its cast and series end at the foot
-              HeroOver(heroHeight, page = if (isSeries) null else maxHeight, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.6f) }, hero = {
+              HeroOver(heroHeight, page = if (isSeries) null else maxHeight, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
@@ -350,7 +349,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             val cast = castOf(item)
 
             if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson) } } }
-            // a show's page scrolls on to its film series under the cast (a film has them beside or under its cast)
+            // a show's page scrolls on to its film series under the cast (a film has them under its cast too, on its first screen)
             if (isSeries && includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
                     IncludedInRow(api, includedIn, g, compact, 86.dp * 1.5f, onFranchise)
@@ -582,8 +581,7 @@ private fun GenreLink(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false,
-                    beside: Beside? = null) {
+private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false) {
     Column(Modifier.padding(top = 2.dp)) {
         Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = gutter, bottom = 12.dp))
@@ -596,35 +594,25 @@ private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Bool
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size, beside, left = false).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
         }
     }
 }
 
-/**
- * A film's cast with the film series it's part of: side by side on a wide screen (the series at the right), the
- * series under the cast on a narrow one. Their pictures are the same height.
- */
+/** A film's cast with the film series it's part of under it, their pictures the same height. */
 @Composable
 private fun CastAndSeries(api: Jellyfin, cast: List<Person>, series: List<Franchise>, gutter: Dp, compact: Boolean, short: Boolean, isTv: Boolean,
                           onPerson: (Person) -> Unit, onSeries: (Franchise) -> Unit) {
     val small = isTv && short
     val personW = if (small) 72.dp else if (compact || short) 86.dp else 128.dp
-    if (!compact && cast.isNotEmpty() && series.isNotEmpty()) Row(Modifier.fillMaxWidth()) {
-        // the remote goes on from the cast's last person to the first series, and back
-        val beside = remember { Beside() }
-        Box(Modifier.weight(1f)) { CastRow(api, cast, gutter, compact || short, onPerson, small, beside) }
-        IncludedInRow(api, series, gutter, compact || short, personW * 1.5f, onSeries, start = 8.dp, beside)
-    } else {
-        if (cast.isNotEmpty()) CastRow(api, cast, gutter, compact || short, onPerson, small)
-        if (series.isNotEmpty()) IncludedInRow(api, series, gutter, compact || short, personW * 1.5f, onSeries)
-    }
+    if (cast.isNotEmpty()) CastRow(api, cast, gutter, compact || short, onPerson, small)
+    if (series.isNotEmpty()) IncludedInRow(api, series, gutter, compact || short, personW * 1.5f, onSeries)
 }
 
 /** "Included in": the film series this film or show is part of, each opening its page; tiles [tileHeight] tall. */
 @Composable
 private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, compact: Boolean, tileHeight: Dp, onOpen: (Franchise) -> Unit,
-                          start: Dp = gutter, beside: Beside? = null) {
+                          start: Dp = gutter) {
     Column(Modifier.padding(top = 2.dp).widthIn(max = 640.dp)) {
         Text("Included in", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = start, bottom = 12.dp))
@@ -639,7 +627,7 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             itemsIndexed(list, key = { _, it -> it.key }) { i, f ->
-                Box(Modifier.width(tile).rowEdges(i, list.size, beside, left = true).firstOf(i, first)) { FranchiseTile(api, f, tile) { onOpen(f) } }
+                Box(Modifier.width(tile).rowEdges(i, list.size).firstOf(i, first)) { FranchiseTile(api, f, tile) { onOpen(f) } }
             }
         }
     }
@@ -703,26 +691,6 @@ fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
 private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", "GuestStar", "Director", "Writer", "Producer") }
     .distinctBy { it.id + it.type + (it.role ?: "") }
     .sortedBy { if (it.type == "Actor" || it.type == "GuestStar") 0 else 1 }
-
-/** Two rows side by side (the cast, then the film series): where the remote crosses from one to the other. */
-private class Beside { val castEnd = FocusRequester(); val seriesStart = FocusRequester() }
-
-/**
- * [rowEdges] for a row with another [beside] it: the cast's last person goes right to the first series
- * ([left] false), the first series goes left to it ([left] true).
- */
-private fun Modifier.rowEdges(index: Int, count: Int, beside: Beside?, left: Boolean): Modifier = when {
-    beside == null -> rowEdges(index, count)
-    left && index == 0 -> focusRequester(beside.seriesStart).focusProperties {
-        this.left = beside.castEnd
-        if (count == 1) right = FocusRequester.Cancel
-    }
-    !left && index == count - 1 -> focusRequester(beside.castEnd).focusProperties {
-        right = beside.seriesStart
-        if (index == 0) this.left = FocusRequester.Cancel
-    }
-    else -> rowEdges(index, count)
-}
 
 /** Marks a sideways list's first item for [enterFirst]. */
 private fun Modifier.firstOf(index: Int, first: FocusRequester) = if (index == 0) focusRequester(first) else this

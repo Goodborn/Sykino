@@ -33,8 +33,8 @@ import java.io.File
 import kotlin.test.Test
 
 /**
- * A film in a collection shows "Included in" beside its cast (a TV); the remote goes down to the cast and right
- * to it, and OK opens the collection. Makes a collection of two films for the test and removes it after. Only with JB_TEST_SERVER,
+ * A film in a collection shows "Included in" under its cast; the remote goes down to it and OK opens the
+ * collection. Makes a collection of two films for the test and removes it after. Only with JB_TEST_SERVER,
  * JB_TEST_ADMIN and JB_TEST_ADMIN_PASS (an admin on a server with Big Buck Bunny and Sintel, like sykino-shots);
  * JB_RENDER_DIR keeps a picture of the page with the row.
  */
@@ -76,20 +76,19 @@ class IncludedInTest {
                 fun press(k: Key) { onRoot().performKeyInput { pressKey(k) }; mainClock.advanceTimeBy(600); Thread.sleep(120) }
                 waitUntil("the page and its Sound row", 20_000) { onAllNodes(hasText("Sound")).fetchSemanticsNodes().isNotEmpty() }
                 waitUntil("the remote on Play", 5_000) { words().contains("Play") }
-                // down past the sound card to the cast, then right along it to the collection's tile beside it
+                // down past the sound card and the cast to the collection's tile
                 var steps = 0
-                while (!words().contains("Blender test set") && !words().contains("Director") && steps++ < 8) { press(Key.DirectionDown); println("Down -> ${words()}") }
-                while (!words().contains("Blender test set") && steps++ < 16) { press(Key.DirectionRight); println("Right -> ${words()}") }
+                while (!words().contains("Blender test set") && steps++ < 8) { press(Key.DirectionDown); println("Down -> ${words()}") }
                 check(words().contains("Blender test set")) { "Down never reached the collection, ended on '${words()}'" }
                 System.getenv("JB_RENDER_DIR")?.let { dir ->
                     val img = Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap())
                     File(dir, "included-in.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
                 }
-                // and left again to the cast's last person, then back
-                press(Key.DirectionLeft); println("Left -> ${words()}")
-                check(words().contains("Producer")) { "Left from the collection went to '${words()}'" }
-                press(Key.DirectionRight)
-                check(words().contains("Blender test set")) { "Right went to '${words()}'" }
+                // and up again to the cast
+                press(Key.DirectionUp); println("Up -> ${words()}")
+                check(words().contains("Director")) { "Up from the collection went to '${words()}'" }
+                press(Key.DirectionDown)
+                check(words().contains("Blender test set")) { "Down went to '${words()}'" }
                 press(Key.DirectionCenter)
                 check(opened?.collectionId == collection) { "OK opened ${opened?.name}" }
             }
