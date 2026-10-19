@@ -39,6 +39,8 @@ fun main(args: Array<String>) {
         Thread.currentThread().contextClassLoader.getResourceAsStream("sykino-version.properties")?.use { load(it) }
     }
     val platform = DesktopPlatform(version.getProperty("versionName", "dev"), version.getProperty("versionCode", "0").toLong())
+    // Windows: an update that waited for Sykino to close goes in now
+    if (Os.windows) Runtime.getRuntime().addShutdownHook(Thread(WindowsUpdate::onQuit, "update-on-quit"))
     val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
     val settings = Settings(platform.prefs("settings"))
     // sykino --find-servers: prints what the server search sees, then quits
@@ -68,9 +70,12 @@ fun main(args: Array<String>) {
         if (testSize != null) { state.placement = WindowPlacement.Floating; state.size = androidx.compose.ui.unit.DpSize(testSize[0].dp, testSize[1].dp) }
         else androidx.compose.runtime.LaunchedEffect(full, platform.window) {
             val id = platform.window?.let { runCatching { com.sun.jna.Native.getWindowID(it) }.getOrNull() }
-            if (id != null && !System.getenv("DISPLAY").isNullOrEmpty()) XWmState.fullscreen(id, full)
-            else state.placement = if (full) WindowPlacement.Fullscreen else WindowPlacement.Maximized
-            PlayerLog.write("window: full screen $full (${if (id != null) "window manager" else "Compose"})")
+            val how = when {
+                Os.windows && platform.window != null -> { Win32.fullscreen(platform.window!!, full); "Windows" }
+                id != null && !System.getenv("DISPLAY").isNullOrEmpty() -> { XWmState.fullscreen(id, full); "window manager" }
+                else -> { state.placement = if (full) WindowPlacement.Fullscreen else WindowPlacement.Maximized; "Compose" }
+            }
+            PlayerLog.write("window: full screen $full ($how)")
         }
         // closing the window quits the app at once (no tray, no goodbye screen)
         var leaving by remember { mutableStateOf(false) }
@@ -92,6 +97,7 @@ fun main(args: Array<String>) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(s * 1000); platform.closePlayer?.invoke(); leaving = true }
             }
             platform.window = window
+            if (Os.windows) androidx.compose.runtime.LaunchedEffect(window) { Win32.darkTitleBar(window) }
             // minimised: lookups that only feed the screen wait (see AppVisibility)
             androidx.compose.runtime.DisposableEffect(window) {
                 val watch = object : java.awt.event.WindowAdapter() {

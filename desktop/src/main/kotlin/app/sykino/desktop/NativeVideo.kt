@@ -19,10 +19,10 @@ import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import com.sun.jna.Native
 
-/** Needs X11 (XWayland is fine) and see-through windows for the controls layer. */
+/** Needs X11 (XWayland is fine) or Windows, and see-through windows for the controls layer. */
 fun canEmbedVideo(platform: DesktopPlatform): Boolean {
     if (System.getenv("JB_VIDEO") == "copy") return false
-    if (platform.window == null || System.getenv("DISPLAY").isNullOrEmpty()) return false
+    if (platform.window == null || !Os.windows && System.getenv("DISPLAY").isNullOrEmpty()) return false
     if (GraphicsEnvironment.isHeadless()) return false
     return runCatching {
         GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
@@ -218,6 +218,7 @@ private fun place(d: Window, owner: Window) {
     // KWin keeps normal windows off the panel, so the layers are made full-screen windows
     val screen = owner.graphicsConfiguration?.bounds
     val full = screen != null && owner.width >= screen.width && owner.height >= screen.height
+    if (PlayerLog.layers) PlayerLog.write("layer ${d.javaClass.simpleName}: full $full, window ${owner.bounds}, screen $screen, showing ${d.isShowing}")
     if (d.isShowing && fullState[d] != full) {
         fullState[d] = full
         runCatching { Native.getWindowID(d) }.getOrNull()?.let { XWmState.fullscreen(it, full) }

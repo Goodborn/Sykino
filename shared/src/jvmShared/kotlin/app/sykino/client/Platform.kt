@@ -33,8 +33,10 @@ interface Platform {
     val isTv: Boolean
     /** The app has its own volume (the PC player); phones and TVs use the device's. */
     val hasOwnVolume: Boolean get() = false
-    /** Which entry of the server's version.json this app updates from ("android" or "linux"). */
+    /** Which entry of the server's version.json this app updates from ("android", "linux" or "windows"). */
     val updateChannel: String
+    /** The PC app (Linux or Windows): a mouse, a keyboard and a big screen. */
+    val isPc: Boolean get() = updateChannel == "linux" || updateChannel == "windows"
 
     /** Set by the app: runs whenever the app comes back to the front (to re-check the server address). */
     var onForeground: (() -> Unit)?

@@ -131,6 +131,8 @@ internal class SetupWork(private val post: (() -> Unit) -> Unit) : SetupProgress
     var current by mutableStateOf<SetupStep?>(null)
     var fraction by mutableStateOf<Float?>(null)
     var problem by mutableStateOf<String?>(null)
+    /** What the PC asks for while it's getting ready (its password, or Windows' Yes). */
+    var asks by mutableStateOf(PcCheck(emptyList()).asks)
     val log = mutableStateListOf<String>()
 
     private var moved = false
@@ -226,6 +228,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             add(SetupStep.Owner); add(SetupStep.Films)
         }
         work.reset(steps)
+        check?.let { work.asks = it.asks }
         phase = Phase.Work
         scope.launch {
             val address = if (here) {
@@ -295,12 +298,13 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                             GoButton("Set it all up", q1 && q2 && q3) {
                                 if (here && check?.firewall?.isNotEmpty() == true) phase = Phase.Firewall else { openFirewall = false; start() }
                             }
-                            Text(if (password4pc) "Under 5 minutes · this PC asks for its password once" else if (here) "Under 5 minutes" else "Under a minute",
+                            Text(if (password4pc) "Under 5 minutes · ${check?.asksShort.orEmpty()} once" else if (here) "Under 5 minutes" else "Under a minute",
                                 fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 10.dp))
                         }
                     }
                 }
                 Phase.Firewall -> FirewallStep(check?.firewall.orEmpty(), check?.homeNetworks.orEmpty(), compact,
+                    asks = check?.asks ?: PcCheck(emptyList()).asks, shell = check?.shell ?: PcCheck(emptyList()).shell,
                     onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask })
                 Phase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = Phase.Ask })
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
@@ -417,17 +421,17 @@ private fun Install(check: PcCheck?, already: ServerInfo?, way: InstallWay, onWa
         check == null -> Row(verticalAlignment = Alignment.CenterVertically) {
             Spinner(16.dp); Spacer(Modifier.width(10.dp)); Text("Looking at this PC…", fontSize = 13.sp, color = Jb.textFaint)
         }
-        check.ways.isEmpty() -> Text("This PC can't install Jellyfin by itself: it needs Flatpak (flatpak.org/setup) first.",
+        check.ways.isEmpty() -> Text(check.missing,
             fontSize = 14.sp, color = bad, lineHeight = 20.sp)
         check.portTaken -> Text("Something else on this PC already uses Jellyfin's port (8096).", fontSize = 14.sp, color = bad, lineHeight = 20.sp)
         check.ways.size > 1 -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (w in check.ways) {
                 val (icon, title, line) = when (w) {
-                    InstallWay.Flatpak -> Triple(JbIcons.tv, "On this PC", "Simplest. No Docker.")
+                    InstallWay.Flatpak, InstallWay.Windows -> Triple(JbIcons.tv, "On this PC", "Simplest. No Docker.")
                     InstallWay.NewDocker -> Triple(JbIcons.box, "In Docker", "Docker first, then Jellyfin in it")
                     InstallWay.OwnDocker -> Triple(JbIcons.box, "In your Docker", "Added as a container")
                 }
-                WayTile(icon, title, line, recommended = w == InstallWay.Flatpak, on = w == way, Modifier.weight(1f).fillMaxHeight()) { onWay(w) }
+                WayTile(icon, title, line, recommended = w == InstallWay.Flatpak || w == InstallWay.Windows, on = w == way, Modifier.weight(1f).fillMaxHeight()) { onWay(w) }
             }
         }
     }
@@ -675,7 +679,8 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
  * pasted into a terminal by the person themselves. Or not at all, and only this PC watches.
  */
 @Composable
-internal fun FirewallStep(commands: List<String>, networks: List<String>, compact: Boolean, onOpen: () -> Unit, onSelf: () -> Unit, onBack: () -> Unit) {
+internal fun FirewallStep(commands: List<String>, networks: List<String>, compact: Boolean, onOpen: () -> Unit, onSelf: () -> Unit, onBack: () -> Unit,
+                          asks: String = PcCheck(emptyList()).asks, shell: String = PcCheck(emptyList()).shell) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
@@ -694,7 +699,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
                 .background(Color.Black.copy(alpha = 0.35f)).border(1.dp, hairline, RoundedCornerShape(16.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("In a terminal", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.weight(1f))
+                    Text(shell, fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.weight(1f))
                     GlassButton(if (copied) "Copied" else "Copy", null, {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(commands.joinToString("\n"))); copied = true
                     }, small = true)
@@ -703,7 +708,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
             }
             Column(Modifier.rise(4).padding(top = 28.dp).widthIn(max = 380.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 GoButton("Open them for me", true, onOpen)
-                Text("Your computer asks for its password once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
+                Text("$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
                 GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
                 Text("Not now: only this PC will watch", fontSize = 13.sp, color = Jb.textFaint,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable(onClick = onSelf).padding(horizontal = 12.dp, vertical = 6.dp))
@@ -746,7 +751,7 @@ internal fun Working(work: SetupWork, compact: Boolean, onRetry: () -> Unit, onB
                 modifier = Modifier.widthIn(max = 520.dp))
         }
         if (!failed && work.current == SetupStep.Prepare)
-            Text("Your computer asks for its password", fontSize = 15.sp, color = Jb.textDim, modifier = Modifier.padding(top = 8.dp))
+            Text(work.asks, fontSize = 15.sp, color = Jb.textDim, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(28.dp))
         Column(Modifier.widthIn(max = 320.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val at = work.steps.indexOf(work.current)

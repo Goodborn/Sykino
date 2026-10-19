@@ -30,7 +30,8 @@ interface Mpv : Library {
     fun mpv_terminate_destroy(h: Pointer)
     fun interface UpdateCb : Callback { fun invoke(data: Pointer?) }
     fun interface ProcAddr : Callback { fun invoke(ctx: Pointer?, name: String): Pointer? }
-    companion object { val lib: Mpv by lazy { Native.load("mpv", Mpv::class.java) } }
+    // Windows: libmpv-2.dll beside Sykino.exe (found through jna.library.path, set by the launcher)
+    companion object { val lib: Mpv by lazy { Native.load(if (Os.windows) "libmpv-2" else "mpv", Mpv::class.java) } }
 }
 
 interface Egl : Library {
@@ -113,7 +114,7 @@ fun renderParams(vararg p: Pair<Int, Pointer?>): Memory {
 object XErrors {
     private var java: Pointer? = null
     @Synchronized fun save() {
-        if (java != null) return
+        if (java != null || Os.windows) return
         runCatching { X11.lib.XSetErrorHandler(null)?.let { java = it; X11.lib.XSetErrorHandler(it) } }
     }
     @Synchronized fun restore() { java?.let { h -> runCatching { X11.lib.XSetErrorHandler(h) } } }
@@ -127,6 +128,7 @@ interface Xext : Library {
 
 object XShape {
     fun noInput(windows: List<Long>) = runCatching {
+        if (Os.windows) return@runCatching
         val dpy = X11.lib.XOpenDisplay(null) ?: return@runCatching
         try {
             // ShapeInput (2), ShapeSet (0), no rectangles: nothing can be clicked
@@ -144,7 +146,7 @@ object XShape {
  * the constructor ran), so it always said dialog: the type is put on the window itself. Call it once
  * the window exists and before it is first shown.
  */
-fun noWindowAnimation(w: java.awt.Window) = runCatching {
+fun noWindowAnimation(w: java.awt.Window) = if (Os.windows) Win32.noAnimation(w) else runCatching {
     if (!w.isDisplayable) w.addNotify()
     val peer = java.awt.Component::class.java.getDeclaredField("peer").apply { isAccessible = true }.get(w) ?: return@runCatching
     Class.forName("sun.awt.X11.XWindowPeer").getDeclaredField("windowType").apply { isAccessible = true }
@@ -163,6 +165,7 @@ object XWmState {
      * controls layer over the video layer, which KWin can otherwise swap when the app is activated.
      */
     fun above(windowId: Long, siblingId: Long) = runCatching {
+        if (Os.windows) { Win32.below(siblingId, windowId); return@runCatching }
         val x = X11.lib
         val dpy = x.XOpenDisplay(null) ?: return@runCatching
         try {
@@ -183,6 +186,8 @@ object XWmState {
     }
 
     private fun send(windowId: Long, on: Boolean, states: List<String>) = runCatching {
+        // Windows: full screen is the window's own size, and owned windows stay off the taskbar and Alt+Tab anyway
+        if (Os.windows) return@runCatching
         val x = X11.lib
         val dpy = x.XOpenDisplay(null) ?: return@runCatching
         try {

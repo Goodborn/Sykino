@@ -4,6 +4,7 @@
   <img alt="Google TV" src="https://img.shields.io/badge/Google%20TV-000?style=flat-square&logo=googletv&logoColor=E8C27E">
   <img alt="Android" src="https://img.shields.io/badge/Android-000?style=flat-square&logo=android&logoColor=E8C27E">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-000?style=flat-square&logo=archlinux&logoColor=E8C27E">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-000?style=flat-square&logo=windows&logoColor=E8C27E">
   <img alt="For Jellyfin" src="https://img.shields.io/badge/For%20Jellyfin-000?style=flat-square&logo=jellyfin&logoColor=E8C27E">
   <img alt="Free, no ads, no tracking" src="https://img.shields.io/badge/Free%20·%20No%20ads%20·%20No%20tracking-E8C27E?style=flat-square">
   <a href="LICENSE"><img alt="Open source, GPL 3.0" src="https://img.shields.io/badge/Open%20source-GPL%203.0-000?style=flat-square&labelColor=E8C27E"></a>
@@ -41,6 +42,10 @@ Download the package and open it with your software installer, or run:
 sudo pacman -U ~/Downloads/sykino-x86_64.pkg.tar.zst
 ```
 <sub>Arch, CachyOS, Manjaro and friends. No server yet? Sykino sets one up on this PC.</sub>
+
+### Windows PC
+Download **[Sykino.msi](https://github.com/Goodborn/Sykino/releases/latest/download/Sykino.msi)** and open it. Sykino installs in a few seconds and opens.<br>
+<sub>Windows 10 or 11, 64-bit. Windows may say it protected your PC, as it does for apps it doesn't know yet: click <b>More info</b>, then <b>Run anyway</b>. No server yet? Sykino sets one up on this PC.</sub>
 
 <p align="center"><sub>Sykino finds your home server by itself and tells you when there's an update. Your films stay on your own computer.</sub></p>
 

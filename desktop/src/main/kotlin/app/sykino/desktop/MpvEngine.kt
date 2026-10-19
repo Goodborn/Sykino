@@ -56,7 +56,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         )
         val video = if (wid != null) mapOf(
             // mpv's own renderer in our window; our controls sit in a see-through layer above
-            "vo" to "gpu-next", "wid" to wid.toString(), "gpu-context" to "x11vk,x11egl,x11",
+            "vo" to "gpu-next", "wid" to wid.toString(), "gpu-context" to if (Os.windows) "d3d11,winvk" else "x11vk,x11egl,x11",
             "input-vo-keyboard" to "no", "input-cursor" to "no", "cursor-autohide" to "no",
         ) else mapOf(
             "vo" to "libmpv",
@@ -122,7 +122,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     private class GlContext(val proc: (String) -> Pointer?, val release: () -> Unit)
 
     /** A windowless OpenGL context: GLX first (NVIDIA refuses EGL once GLX is in use), then EGL. */
-    private fun openGl(): GlContext? = openGlx() ?: openEgl()
+    private fun openGl(): GlContext? = if (Os.windows) null else openGlx() ?: openEgl()
 
     private fun openGlx(): GlContext? = runCatching {
         val x = X11.lib; val glx = Glx.lib
@@ -147,7 +147,9 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         }
     }.getOrElse { log("video: GLX failed: $it"); null }
 
-    private fun openEgl(): GlContext? {
+    private fun openEgl(): GlContext? = runCatching { openEglHere() }.getOrElse { log("video: EGL failed: $it"); null }
+
+    private fun openEglHere(): GlContext? {
         val egl = Egl.lib
         val devs = arrayOfNulls<Pointer>(8); val n = IntArray(1)
         val candidates = buildList {
@@ -261,9 +263,12 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     }
 }
 
-/** Appends to ~/.cache/sykino/player.log (kept small); also to stderr when JB_DEBUG is set. */
+/** Appends to ~/.cache/sykino/player.log (%LOCALAPPDATA%\Sykino on Windows, kept small); also to stderr when JB_DEBUG is set. */
 object PlayerLog {
-    private val file = java.io.File(System.getenv("XDG_CACHE_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.cache"), "sykino/player.log")
+    /** Where the player's layers go, each time they move (for finding out why one is off). */
+    val layers = System.getProperty("sykino.debug.layers") != null || java.io.File(Os.cache, "debug-layers").exists()
+
+    private val file = java.io.File(Os.cache, "player.log")
 
     @Synchronized fun write(msg: String) {
         val line = "${java.time.LocalDateTime.now().withNano(0)} $msg"

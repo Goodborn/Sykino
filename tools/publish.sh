@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Builds signed releases for in-app updates. A platform is only rebuilt when its files changed
-# (PLATFORMS=android|linux|all to force).
+# (PLATFORMS=android|linux|windows|all to force).
 #
 #   tools/publish.sh ["what's new"]
 #       to ~/Android/sykino-updates (served on port 8097 by tools/update-container.sh)
@@ -14,7 +14,7 @@
 #
 # Jellyfin only serves file types it knows, so for it the APK is named Sykino.apk.zip.
 #
-# version.json: phones/TVs read its "app" entry, the PC app its "pc" entry.
+# version.json: phones/TVs read its "app" entry, the Linux PC app its "pc" entry, the Windows one "windows".
 #
 # Publishing to the home update service also makes a release on GitHub (Goodborn/Sykino), where
 # everyone else gets theirs; JB_GITHUB=0 skips it.
@@ -37,30 +37,34 @@ head=$(git rev-parse HEAD)
 old="$dest/version.json"; [ "$mode" = lan ] && [ -f "$old" ] || old=""
 
 # which platforms changed since their last release
-changed() {  # $1 = android|linux
+changed() {  # $1 = android|linux|windows
   local since
-  since=$([ -n "$old" ] && python3 -c 'import json,sys;v=json.load(open(sys.argv[1]));print(v.get("app" if sys.argv[2]=="android" else "pc",{}).get("commit",""))' "$old" "$1" || true)
+  since=$([ -n "$old" ] && python3 -c 'import json,sys;v=json.load(open(sys.argv[1]));print(v.get({"android":"app","linux":"pc"}.get(sys.argv[2],sys.argv[2]),{}).get("commit",""))' "$old" "$1" || true)
   [ -z "$since" ] && return 0
   git cat-file -e "$since^{commit}" 2>/dev/null || return 0
-  local skip='^shared/src/desktopMain/'; [ "$1" = linux ] && skip='^shared/src/androidMain/'
+  local skip='^shared/src/desktopMain/'; [ "$1" != android ] && skip='^shared/src/androidMain/'
   local paths='^(app/|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
-  [ "$1" = linux ] && paths='^(desktop/|packaging/|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
+  [ "$1" = linux ] && paths='^(desktop/|packaging/linux/|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
+  [ "$1" = windows ] && paths='^(desktop/|packaging/windows/|tools/package-windows\.sh|shared/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
   git diff --name-only "$since" HEAD | grep -E "$paths" | grep -vqE "$skip"
 }
 want="${PLATFORMS:-auto}"
 github="${JB_GITHUB:-$([ "$mode" = lan ] && echo 1 || echo 0)}"
 # a GitHub release carries every app, so it always builds both
 [ "$github" = 1 ] && want=all
-do_android=0 do_linux=0
+do_android=0 do_linux=0 do_windows=0
 case "$want" in
-  all) do_android=1 do_linux=1 ;;
+  all) do_android=1 do_linux=1 do_windows=1 ;;
   android) do_android=1 ;;
   linux) do_linux=1 ;;
-  auto) changed android && do_android=1; [ "$mode" != container ] && changed linux && do_linux=1 ;;
+  windows) do_windows=1 ;;
+  auto) changed android && do_android=1
+        if [ "$mode" != container ]; then changed linux && do_linux=1; changed windows && do_windows=1; fi ;;
 esac
-[ "$mode" = container ] && do_linux=0
+[ "$mode" = container ] && do_linux=0 do_windows=0
 command -v makepkg >/dev/null || do_linux=0
-[ $do_android = 1 ] || [ $do_linux = 1 ] || { echo "nothing changed for phone/TV or PC since the last release"; exit 0; }
+command -v wixl >/dev/null || do_windows=0
+[ $do_android = 1 ] || [ $do_linux = 1 ] || [ $do_windows = 1 ] || { echo "nothing changed for phone/TV or PC since the last release"; exit 0; }
 
 code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
 name=$(date +%Y.%m.%d-%H%M)
@@ -94,6 +98,16 @@ signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
 cp "$apk" "$tmp/$apkname"
 fi
 
+# signed for password-free updates: the PC app installs only packages this key signed (the Linux one through
+# its root helper). The key stays outside the repo; without it there's no PC release.
+key="${JB_UPDATE_KEY:-$(dirname "$PWD")/sykino-signing/update-ed25519.pem}"
+sign() {
+  [ -f "$key" ] || { echo "PC update key not found ($key)"; exit 1; }
+  printf '%s %s\n' "$1" "$(sha256sum "$tmp/$1" | cut -d' ' -f1)" > "$tmp/manifest"
+  openssl pkeyutl -sign -inkey "$key" -rawin -in "$tmp/manifest" -out "$tmp/$1.sig"
+  openssl pkeyutl -verify -pubin -inkey packaging/linux/update-key.pub -rawin -in "$tmp/manifest" -sigfile "$tmp/$1.sig" >/dev/null \
+    || { echo "PC package signature doesn't check out"; exit 1; }
+}
 # the PC app (pacman package); only where plain files are served (not inside Jellyfin)
 linux=""
 if [ $do_linux = 1 ]; then
@@ -101,24 +115,23 @@ if [ $do_linux = 1 ]; then
   pkg=$(tools/package-linux.sh "$code" "$name")
   linux=$(basename "$pkg")
   cp "$pkg" "$tmp/$linux"
-  # signed for password-free updates: the app's root helper installs only packages this key signed.
-  # The key stays outside the repo; without it there's no PC release.
-  key="${JB_UPDATE_KEY:-$(dirname "$PWD")/sykino-signing/update-ed25519.pem}"
-  [ -f "$key" ] || { echo "PC update key not found ($key)"; exit 1; }
-  sign() {
-    printf '%s %s\n' "$1" "$(sha256sum "$tmp/$1" | cut -d' ' -f1)" > "$tmp/manifest"
-    openssl pkeyutl -sign -inkey "$key" -rawin -in "$tmp/manifest" -out "$tmp/$1.sig"
-    openssl pkeyutl -verify -pubin -inkey packaging/linux/update-key.pub -rawin -in "$tmp/manifest" -sigfile "$tmp/$1.sig" >/dev/null \
-      || { echo "PC package signature doesn't check out"; exit 1; }
-  }
   sign "$linux"
 fi
+# the Windows app (.msi, built here), signed with the same key
+windows=""
+if [ $do_windows = 1 ]; then
+  bake_notes windows
+  msi=$(tools/package-windows.sh "$code" "$name")
+  windows=$(basename "$msi")
+  cp "$msi" "$tmp/$windows"
+  sign "$windows"
+fi
 # version.json: the platform not rebuilt keeps its entry as it was
-python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" <<'PY'
+python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" "$windows" <<'PY'
 import hashlib, json, sys
-code, name, apk, notes, linux, tmp, old, do_android, head = sys.argv[1:]
-# only the two current entries are kept
-v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc")}
+code, name, apk, notes, linux, tmp, old, do_android, head, windows = sys.argv[1:]
+# only the current entries are kept
+v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc", "windows")}
 # each platform keeps its recent notes, so someone who skipped updates sees everything since theirs
 def history(entry):
     return ([{"versionCode": int(code), "versionName": name, "notes": notes}] + entry.get("history", []))[:30]
@@ -130,6 +143,10 @@ if linux:
     h = hashlib.sha256(open(f"{tmp}/{linux}", "rb").read()).hexdigest()
     v["pc"] = {"versionCode": int(code), "versionName": name, "file": linux, "sig": linux + ".sig", "notes": notes, "sha256": h, "commit": head,
                "history": history(v.get("pc", {}))}
+if windows:
+    h = hashlib.sha256(open(f"{tmp}/{windows}", "rb").read()).hexdigest()
+    v["windows"] = {"versionCode": int(code), "versionName": name, "file": windows, "sig": windows + ".sig", "notes": notes, "sha256": h, "commit": head,
+                    "history": history(v.get("windows", {}))}
 json.dump(v, open(f"{tmp}/version.json", "w"))
 PY
 
@@ -146,13 +163,20 @@ else
     cp "$tmp/$linux.sig" "$dest/$linux.sig"
     cp "$tmp/$linux" "$dest/$linux.part" && mv "$dest/$linux.part" "$dest/$linux"
   fi
+  if [ -n "$windows" ]; then
+    find "$dest" -maxdepth 1 -name 'Sykino-*.msi*' ! -name "$windows" ! -name "$windows.sig" -delete
+    cp "$tmp/$windows.sig" "$dest/$windows.sig"
+    cp "$tmp/$windows" "$dest/$windows.part" && mv "$dest/$windows.part" "$dest/$windows"
+  fi
   cp "$tmp/version.json" "$dest/version.json"
   tools/host-info.sh "$dest"   # keeps the Tailscale address current
   cp tools/install-pc.sh "$dest/install"
 fi
 # the release on GitHub: the apps ask it as well as the home update service (Updater.check)
 if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
-  cp "$tmp/$linux" "$tmp/sykino-x86_64.pkg.tar.zst"   # stable name for the README's download button
+  cp "$tmp/$linux" "$tmp/sykino-x86_64.pkg.tar.zst"   # stable names for the README's download buttons
+  extra=()
+  [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/Sykino.msi" && extra=("$tmp/$windows" "$tmp/$windows.sig" "$tmp/Sykino.msi")
   # readable notes for the release page: headings and bullets, admin-only lines marked as such
   body=$(printf '%s\n' "$notes" | python3 -c '
 import sys
@@ -171,7 +195,7 @@ for t in ["New", "Changed", "Removed", "Tweaks"]:
 ')
   # tagged on the commit it was built from, so that commit has to be pushed first
   gh release create "v$name" --repo Goodborn/Sykino --target "$head" --title "Sykino $name" --notes "$body" --latest \
-    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/sykino-x86_64.pkg.tar.zst" >/dev/null \
+    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/sykino-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
     && echo "released v$name on GitHub" || echo "GitHub release failed (the home update service is still current)"
 fi
-echo "published Sykino $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC") -> $dest"
+echo "published Sykino $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"

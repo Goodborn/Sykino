@@ -22,6 +22,8 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("org.json:json:20260814")
     implementation("net.java.dev.jna:jna:5.19.1")
+    // Windows: asking for an administrator's Yes (ShellExecuteEx "runas") and waiting on what it started
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
     // JB_INSTALL_E2E only: really installs Jellyfin, into a corner of its own
     testImplementation(kotlin("test"))
 }
@@ -38,6 +40,32 @@ val writeVersion by tasks.registering(WriteProperties::class) {
 sourceSets.main { resources.srcDir(writeVersion.map { it.destinationFile.get().asFile.parentFile }) }
 // this version's release notes, written by tools/publish.sh just before it builds (About shows them)
 sourceSets.main { resources.srcDir(rootProject.file("build/release-notes")) }
+
+// The Windows app's jars (tools/package-windows.sh packs them, built here on Linux): the same as
+// this PC's, with Compose's Windows drawing library in place of the Linux one
+val windowsRuntime by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(configurations.implementation.get(), configurations.runtimeOnly.get())
+    exclude(group = "org.jetbrains.compose.desktop", module = "desktop-jvm-linux-x64")
+    exclude(group = "org.jetbrains.skiko", module = "skiko-awt-runtime-linux-x64")
+}
+afterEvaluate {
+    val from = configurations.runtimeClasspath.get().attributes
+    windowsRuntime.attributes { from.keySet().forEach { @Suppress("UNCHECKED_CAST") attribute(it as Attribute<Any>, from.getAttribute(it)!!) } }
+}
+dependencies { windowsRuntime(compose.desktop.windows_x64) }
+
+val windowsJars by tasks.registering(Sync::class) {
+    from(tasks.jar)
+    from(windowsRuntime)
+    into(layout.buildDirectory.dir("windows/lib"))
+    // two libraries can share a file name (Compose's and AndroidX's runtime-saveable-desktop): the second
+    // gets the start of its download's checksum (the folder it's cached in) added
+    val seen = mutableSetOf<String>()
+    eachFile { if (!seen.add(name)) name = name.removeSuffix(".jar") + "-" + file.parentFile.name.take(10) + ".jar" }
+    doFirst { seen.clear() }
+}
 
 compose.desktop {
     application {

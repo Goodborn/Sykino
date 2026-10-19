@@ -1,0 +1,30 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Sykino.exe's icon, manifest and version (tools/package-windows.sh fills in the version)
+1 ICON "sykino.ico"
+1 24 "Sykino.exe.manifest"
+1 VERSIONINFO
+FILEVERSION @V1@,@V2@,@V3@,0
+PRODUCTVERSION @V1@,@V2@,@V3@,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Goodborn"
+      VALUE "FileDescription", "Sykino"
+      VALUE "FileVersion", "@NAME@"
+      VALUE "InternalName", "Sykino"
+      VALUE "LegalCopyright", "(C) 2026 Goodborn, GNU GPL 3.0"
+      VALUE "OriginalFilename", "Sykino.exe"
+      VALUE "ProductName", "Sykino"
+      VALUE "ProductVersion", "@NAME@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

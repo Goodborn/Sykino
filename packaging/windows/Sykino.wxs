@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  Sykino's Windows installer (built with wixl by tools/package-windows.sh). Just for the person installing
+  it, in %LOCALAPPDATA%\Programs\Sykino, so Windows asks for no administrator and updates install
+  silently. Opening the .msi shows a short progress bar, puts Sykino on the Start menu and the desktop
+  and opens it; Settings > Apps lists it for removing. A newer one replaces the one before.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Sykino" Language="1033" Version="$(var.Version)" Manufacturer="Goodborn"
+           UpgradeCode="0cff36b3-d4ca-411f-afe9-f8d6c7e57779">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Description="Sykino" Comments="Your own cinema, for Jellyfin" Manufacturer="Goodborn"/>
+    <Media Id="1" Cabinet="sykino.cab" EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer Sykino is already on this PC."/>
+
+    <Icon Id="sykino.ico" SourceFile="$(var.SourceDir)/sykino.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="sykino.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Goodborn/Sykino"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="ARPNOREPAIR" Value="1"/>
+    <!-- every file replaced on an update: wixl records no file versions, so otherwise Windows Installer keeps the
+         files already there as "newer", then deletes them as it removes the version before -->
+    <Property Id="REINSTALLMODE" Value="amus"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Sykino"/>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="DesktopFolder"/>
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <!-- a new id every build (tools/package-windows.sh says why) -->
+      <Component Id="Main" Guid="@MAIN_GUID@" Win64="yes">
+        <File Id="SykinoExe" Name="Sykino.exe" Source="$(var.SourceDir)/Sykino.exe" KeyPath="yes"/>
+        <File Id="LibMpv" Name="libmpv-2.dll" Source="$(var.SourceDir)/libmpv-2.dll"/>
+        <File Id="License" Name="LICENSE.txt" Source="$(var.SourceDir)/LICENSE.txt"/>
+        <File Id="Notice" Name="NOTICE.txt" Source="$(var.SourceDir)/NOTICE.txt"/>
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Sykino" Description="Your own cinema, for Jellyfin"
+                  Target="[INSTALLDIR]Sykino.exe" WorkingDirectory="INSTALLDIR"/>
+        <Shortcut Id="Desktop" Directory="DesktopFolder" Name="Sykino" Description="Your own cinema, for Jellyfin"
+                  Target="[INSTALLDIR]Sykino.exe" WorkingDirectory="INSTALLDIR"/>
+        <RemoveFolder Id="RemoveInstallDir" On="uninstall"/>
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Sykino" Level="1">
+      <ComponentRef Id="Main"/>
+      <ComponentGroupRef Id="Runtime"/>
+      <ComponentGroupRef Id="Lib"/>
+    </Feature>
+
+    <!-- opened right after an install someone watched; never after a silent one (the app's own updates reopen it themselves) -->
+    <CustomAction Id="OpenSykino" FileKey="SykinoExe" ExeCommand="" Return="asyncNoWait" Impersonate="yes"/>
+    <InstallExecuteSequence>
+      <Custom Action="OpenSykino" After="InstallFinalize">UILevel &gt; 3 AND NOT REMOVE</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

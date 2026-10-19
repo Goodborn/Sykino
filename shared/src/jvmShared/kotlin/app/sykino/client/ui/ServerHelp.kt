@@ -76,7 +76,8 @@ fun ServerHelpScreen(onBack: () -> Unit) {
                     Command("Linux (ufw) · Tailscale only", "sudo ufw allow in on tailscale0 to any port 8096 proto tcp")
                     Command("Linux (firewalld)", "sudo firewall-cmd --permanent --add-port=8096/tcp --add-port=7359/udp && sudo firewall-cmd --reload")
                     Command("Linux (firewalld) · trust Tailscale", "sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 && sudo firewall-cmd --reload")
-                    Command("Windows (PowerShell as admin)", "New-NetFirewallRule -DisplayName Jellyfin -Direction Inbound -Protocol TCP -LocalPort 8096 -Action Allow")
+                    Command("Windows (PowerShell as admin) · everyone at home", "New-NetFirewallRule -DisplayName Jellyfin -Direction Inbound -Protocol TCP -LocalPort 8096 -RemoteAddress LocalSubnet -Action Allow; " +
+                        "New-NetFirewallRule -DisplayName 'Jellyfin (finding it)' -Direction Inbound -Protocol UDP -LocalPort 7359 -RemoteAddress LocalSubnet -Action Allow")
                     Text("7359/udp lets the app find the server by itself at home. 8096 is Jellyfin itself.", fontSize = 13.sp, color = Jb.textDim)
                 }
             }

@@ -176,7 +176,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Updates: one check when the app opens; the card on the home screen offers Install or Later.
     // Nothing installs or restarts by itself (Settings → Check for updates shows the same card).
     val updatePrefs = remember { platform.prefs("updates") }
-    remember { settings.defaultViewModeOnce(platform.isTv || platform.updateChannel == "linux") }
+    remember { settings.defaultViewModeOnce(platform.isTv || platform.isPc) }
     updates.remember = { u ->
         // the notes, shown once after the restart until "Got it"
         updatePrefs.putString("from", platform.versionCode.toString())
@@ -422,7 +422,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC
     // fades the whole page at once: its drawing doesn't pass that dimming on to the parts of a page
     // with their own layers (pictures, moving parts), which then popped in at full strength
-    val wholeFade = platform.updateChannel == "linux"
+    val wholeFade = platform.isPc
     AnimatedContent(
         Page(screen, stack.size),
 

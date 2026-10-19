@@ -47,7 +47,7 @@ private fun SetupPage(title: String, onBack: () -> Unit, content: @Composable ()
 
 /**
  * "Don't have Jellyfin yet?" on a phone or TV: what it is, and where to get it. The easy way is the PC
- * app, which sets Jellyfin up by itself; by hand, the Flatpak (the only way Sykino helps with).
+ * app, which sets Jellyfin up by itself; by hand, Jellyfin's Windows installer or the Flatpak.
  */
 @Composable
 fun GetJellyfinScreen(onBack: () -> Unit) {
@@ -56,8 +56,12 @@ fun GetJellyfinScreen(onBack: () -> Unit) {
             "at home that stays on, and every phone, TV and PC in the house watches from there.",
             color = Jb.textDim, fontSize = 15.sp, lineHeight = 21.sp)
         HelpCard("💻  The easy way") {
-            Step("Install Sykino on the Linux PC that keeps your films and open it. It offers to set Jellyfin up for you: " +
+            Step("Install Sykino on the Windows or Linux PC that keeps your films and open it. It offers to set Jellyfin up for you: " +
                 "three questions, no terminal, about five minutes.")
+        }
+        HelpCard("🪟  By hand, on Windows") {
+            Step("Download Jellyfin Server for Windows from jellyfin.org/downloads and run it. The ready-made answers are fine.")
+            Step("When Windows asks whether Jellyfin may use the network, tick Private networks and allow it.")
         }
         HelpCard("🐧  By hand, on any Linux (Flatpak)") {
             Step("No Flatpak yet? flatpak.org/setup shows how for each distribution.")

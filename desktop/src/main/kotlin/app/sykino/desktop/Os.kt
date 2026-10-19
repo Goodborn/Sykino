@@ -1,0 +1,42 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.desktop
+
+import java.io.File
+
+/** Linux or Windows, and where each keeps an app's settings and passing files. */
+object Os {
+    val windows: Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows")
+
+    private val home get() = System.getProperty("user.home")
+    private fun env(name: String) = System.getenv(name)?.ifEmpty { null }
+
+    /** Settings and the sign-in: ~/.config/sykino, or %APPDATA%\Sykino (only this person can read either). */
+    val config: File get() =
+        if (windows) File(env("APPDATA") ?: "$home\\AppData\\Roaming", "Sykino")
+        else File(env("XDG_CONFIG_HOME") ?: "$home/.config", "sykino")
+
+    /** Downloads and logs: ~/.cache/sykino, or %LOCALAPPDATA%\Sykino. */
+    val cache: File get() =
+        if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", "Sykino")
+        else File(env("XDG_CACHE_HOME") ?: "$home/.cache", "sykino")
+
+    /** This computer's name, as the server lists the device. */
+    val computerName: String get() =
+        if (windows) env("COMPUTERNAME")?.let { n -> n.lowercase().replaceFirstChar { it.uppercase() } } ?: "Windows PC"
+        else runCatching { File("/etc/hostname").readText().trim() }.getOrNull()?.ifEmpty { null } ?: "Linux PC"
+
+    /** Opens [url] in the person's browser. */
+    fun open(url: String) {
+        runCatching {
+            if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
+            else ProcessBuilder("xdg-open", url).start()
+        }
+    }
+
+    /** Sykino.exe, the program the Windows app runs as (its own launcher, with Java inside it). */
+    val windowsExe: File? get() =
+        System.getProperty("sykino.exe")?.let(::File)
+            ?: ProcessHandle.current().info().command().orElse(null)?.let(::File)?.takeIf { it.name.equals("Sykino.exe", ignoreCase = true) }
+}

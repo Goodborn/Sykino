@@ -25,23 +25,20 @@ import okhttp3.Request
 import org.json.JSONArray
 
 class DesktopPlatform(override val versionName: String, override val versionCode: Long) : Platform {
-    override val deviceName: String =
-        runCatching { File("/etc/hostname").readText().trim() }.getOrNull()?.ifEmpty { null } ?: "Linux PC"
+    override val deviceName: String = Os.computerName
     override val isTv = false
     override val hasOwnVolume = true
-    override val updateChannel = "linux"
-    override val serverInstaller: app.sykino.client.data.ServerInstaller = LinuxServerInstaller()
+    override val updateChannel = if (Os.windows) "windows" else "linux"
+    override val serverInstaller: app.sykino.client.data.ServerInstaller = if (Os.windows) WindowsServerInstaller(owner = { window }) else LinuxServerInstaller()
     override var onForeground: (() -> Unit)? = null
 
-    /** ~/.config/sykino: only this user can read it (the sign-in token lives there). */
-    private val dir = File(System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.config"), "sykino")
+    /** ~/.config/sykino (%APPDATA%\Sykino): only this user can read it (the sign-in token lives there). */
+    private val dir = Os.config
         .apply { mkdirs(); runCatching { Files.setPosixFilePermissions(toPath(), PosixFilePermissions.fromString("rwx------")) } }
 
     override fun prefs(name: String): Prefs = FilePrefs(File(dir, "$name.properties"))
 
-    override fun openUrl(url: String) {
-        runCatching { ProcessBuilder("xdg-open", url).start() }
-    }
+    override fun openUrl(url: String) = Os.open(url)
 
     override fun multicastLock(): AutoCloseable? = null
 
@@ -55,10 +52,11 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     /**
      * Downloads the package (and its signature), checks it, and installs it with the password-free
      * helper (or pacman via pkexec, which asks for the password, on older installs without it). The
-     * running app carries on; the new version starts when they restart it.
+     * running app carries on; the new version starts when they restart it. Windows can't replace a running
+     * program's files, so there the checked package waits and goes in as Sykino closes (see [WindowsUpdate]).
      */
     override suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
-        val cache = File(System.getenv("XDG_CACHE_HOME")?.ifEmpty { null } ?: (System.getProperty("user.home") + "/.cache"), "sykino").apply { mkdirs() }
+        val cache = Os.cache.apply { mkdirs() }
         val file = File(cache, update.apkUrl.substringAfterLast('/'))
         val sig = File(cache, file.name + ".sig")
         try {
@@ -95,6 +93,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             }
             sig.writeBytes(signature)
             onProgress(1f)
+            if (Os.windows) return@withContext WindowsUpdate.stage(file).also { sig.delete() }
             val cmd = if (silentUpdates) listOf("pkexec", helper.path, file.absolutePath, sig.absolutePath)
                 else listOf("pkexec", "pacman", "-U", "--noconfirm", file.absolutePath)
             // the PC can be busy installing its own updates (pacman takes one at a time): wait for it to
@@ -158,7 +157,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
      * unit for this app ends when we quit, taking anything we started with it.
      */
     override fun restart() {
-        relaunch()
+        if (Os.windows) WindowsUpdate.restart() else relaunch()
         kotlin.system.exitProcess(0)
     }
 

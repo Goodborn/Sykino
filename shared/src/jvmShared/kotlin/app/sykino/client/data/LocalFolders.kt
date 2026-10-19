@@ -28,12 +28,14 @@ class LocalFolders(
     private val user: String = System.getProperty("user.name"),
     /** Where removable and extra drives are mounted (tests point these elsewhere). */
     private val mountRoots: List<File> = listOf(File("/run/media/$user"), File("/media/$user"), File("/media"), File("/mnt")),
+    /** Windows: the drives are the letters themselves (C:, D:, a USB disk's E:…), not folders in a mount folder. */
+    private val windows: Boolean = File.separatorChar == '\\',
 ) : FolderSource {
 
     override suspend fun places(): List<ServerFolder> = withContext(Dispatchers.IO) {
         val mine = listOf("Home" to home, "Videos" to File(home, "Videos"), "Downloads" to File(home, "Downloads"), "Desktop" to File(home, "Desktop"))
             .filter { it.second.isDirectory }.map { ServerFolder(it.first, it.second.path) }
-        mine + drives().map { ServerFolder(it.name, it.path, drive = true) }
+        mine + drives().map { ServerFolder(driveName(it), it.path, drive = true) }
     }
 
     override suspend fun list(path: String): List<ServerFolder> = withContext(Dispatchers.IO) { children(File(path)).map { ServerFolder(it.name, it.path) } }
@@ -43,9 +45,14 @@ class LocalFolders(
     override suspend fun look(path: String): FolderLook = withContext(Dispatchers.IO) { look(File(path)) }
 
     /** Drives plugged in or mounted: USB disks, a second disk under /mnt… */
-    fun drives(): List<File> = mountRoots.flatMap { root ->
-        root.listFiles()?.filter { it.isDirectory && it.canRead() && !it.isHidden && it.path != "/media/$user" }.orEmpty()
-    }.distinctBy { it.canonicalPath }.sortedBy { it.name.lowercase() }
+    fun drives(): List<File> =
+        if (windows) File.listRoots().filter { it.isDirectory && it.canRead() }.sortedBy { it.path.lowercase() }
+        else mountRoots.flatMap { root ->
+            root.listFiles()?.filter { it.isDirectory && it.canRead() && !it.isHidden && it.path != "/media/$user" }.orEmpty()
+        }.distinctBy { it.canonicalPath }.sortedBy { it.name.lowercase() }
+
+    /** A drive as people know it: its folder's name, or on Windows its letter ("D:"), which has no name of its own. */
+    private fun driveName(d: File) = d.name.ifEmpty { d.path.trimEnd('\\', '/') }
 
     /**
      * Folders that probably hold films or shows, most specific first: ~/Videos and what's in it, the usual
@@ -68,12 +75,14 @@ class LocalFolders(
             if (System.currentTimeMillis() > until) return@mapNotNull null
             look(f, budgetMs = 400).takeIf { it.videos > 0 }?.let { f to it }
         }
-        looked.filterNot { (f, _) -> looked.any { (o, _) -> o != f && o.path.startsWith(f.path + "/") } }.take(8)
+        looked.filterNot { (f, _) -> looked.any { (o, _) -> o != f && o.path.startsWith(f.path.trimEnd(File.separatorChar) + File.separator) } }.take(8)
     }
 
     /** The folders inside [dir] you'd want to see: not hidden, readable, by name. */
     fun children(dir: File): List<File> =
-        dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.canRead() }?.sortedBy { it.name.lowercase() }.orEmpty()
+        // Windows' own hidden folders too ($RECYCLE.BIN, System Volume Information…)
+        dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && !it.isHidden && !it.name.startsWith("$") && it.canRead() }
+            ?.sortedBy { it.name.lowercase() }.orEmpty()
 
     companion object {
         private val videoTypes = setOf("mkv", "mp4", "m4v", "avi", "mov", "wmv", "webm", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "iso", "ogv", "flv", "divx", "3gp")

@@ -1,0 +1,6 @@
+; Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+; SPDX-License-Identifier: GPL-3.0-or-later
+; What Sykino.exe uses of user32.dll, for llvm-dlltool to make its import library
+LIBRARY user32.dll
+EXPORTS
+MessageBoxW

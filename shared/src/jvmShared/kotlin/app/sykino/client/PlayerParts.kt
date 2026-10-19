@@ -381,7 +381,7 @@ fun Controls(
 ) = androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLook provides look) {
     val dock = look == Settings.PlayerButtons.Dock
     // PC and TV: bigger play buttons, seen from the sofa (phones keep smaller ones)
-    val large = LocalPlatform.current.let { it.isTv || it.updateChannel == "linux" }
+    val large = LocalPlatform.current.let { it.isTv || it.isPc }
     val compact = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp
     val tv = LocalIsTv.current
     // back, play / pause and forward: a white play button between two see-through skips
@@ -1476,7 +1476,7 @@ fun BufferingIndicator(visible: Boolean, modifier: Modifier = Modifier, starting
     }
     val note = if (!words) null else bufferingNote(starting = starting, long = long, slow = slow || longer, offline = offline)
     // the middle play button's size (see Controls)
-    val large = LocalPlatform.current.let { it.isTv || it.updateChannel == "linux" }
+    val large = LocalPlatform.current.let { it.isTv || it.isPc }
     val disc = if (large) 68.dp else 56.dp
     Box(modifier) {
         AnimatedVisibility(shown, enter = fadeIn(tween(300)) + androidx.compose.animation.scaleIn(tween(300), initialScale = 0.9f),
@@ -1589,7 +1589,7 @@ fun LockLayer(lock: PlayerLock, modifier: Modifier = Modifier) {
                 }
                 val words = when {
                     LocalIsTv.current -> "Hold OK to unlock"
-                    LocalPlatform.current.updateChannel == "linux" -> "Hold the lock, Enter or L to unlock"
+                    LocalPlatform.current.isPc -> "Hold the lock, Enter or L to unlock"
                     else -> "Hold the lock to unlock"
                 }
                 // a soft shadow under the words, so they read on a bright scene

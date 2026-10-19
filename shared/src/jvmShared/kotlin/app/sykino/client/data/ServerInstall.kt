@@ -11,6 +11,8 @@ enum class InstallWay {
     NewDocker,
     /** A Jellyfin container added to the Docker that's already here. */
     OwnDocker,
+    /** Jellyfin's own Windows installer, as a service that starts with the computer. */
+    Windows,
 }
 
 /**
@@ -25,6 +27,14 @@ data class PcCheck(
     val portTaken: Boolean = false,
     val firewall: List<String> = emptyList(),
     val homeNetworks: List<String> = emptyList(),
+    /** How this PC asks before a change only its owner may make ("Windows asks you to allow it"). */
+    val asks: String = "Your computer asks for its password",
+    /** The same, said after "Under 5 minutes · ", with "once" after it. */
+    val asksShort: String = "this PC asks for its password",
+    /** Where [firewall]'s commands go when the person runs them. */
+    val shell: String = "In a terminal",
+    /** Why no way is open, when [ways] is empty. */
+    val missing: String = "This PC can't install Jellyfin by itself: it needs Flatpak (flatpak.org/setup) first.",
 )
 
 /** A setup's parts, in order, as its checklist shows them. */

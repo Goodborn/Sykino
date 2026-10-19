@@ -117,7 +117,10 @@ object Discovery {
     /** This device's own address on a Docker/VM network: just itself again, not another server. */
     private fun ownBridgeAddresses(): Set<String> = try {
         NetworkInterface.getNetworkInterfaces().toList()
-            .filter { n -> listOf("docker", "br-", "veth", "podman", "cni", "flannel", "virbr", "vmnet", "vboxnet", "lxc", "incus").any { n.name.startsWith(it) } }
+            .filter { n -> listOf("docker", "br-", "veth", "podman", "cni", "flannel", "virbr", "vmnet", "vboxnet", "lxc", "incus").any { n.name.startsWith(it) } ||
+                // Windows names its cards eth0, eth1…: the virtual ones say what they are in their display name (not
+                // "vEthernet" alone: Hyper-V's switch to the home network has that name too, and it's the PC's real address)
+                listOf("(WSL", "(Default Switch)", "VirtualBox Host-Only", "VMware Virtual Ethernet").any { n.displayName.orEmpty().contains(it) } }
             .flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress }.toSet()
     } catch (_: Exception) { emptySet() }
 
@@ -128,7 +131,8 @@ object Discovery {
 
     /** `tailscale status --json` on this PC, or null (phones have no tailscale command). */
     private fun tailscaleStatus(): JSONObject? = try {
-        val bin = listOf("/usr/bin/tailscale", "/usr/local/bin/tailscale").firstOrNull { java.io.File(it).canExecute() }
+        val windows = listOfNotNull(System.getenv("ProgramFiles"), "C:\\Program Files").map { "$it\\Tailscale\\tailscale.exe" }
+        val bin = (listOf("/usr/bin/tailscale", "/usr/local/bin/tailscale") + windows).firstOrNull { java.io.File(it).canExecute() }
         if (bin == null) null else {
             val p = ProcessBuilder(bin, "status", "--json").redirectErrorStream(false).start()
             // read alongside, so a big network's answer can't fill the pipe; and given up after 3 s: a tailscale

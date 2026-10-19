@@ -87,6 +87,7 @@ class LinuxServerInstaller(
         InstallWay.Flatpak -> f.flatpak == null
         InstallWay.NewDocker -> true
         InstallWay.OwnDocker -> !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless)
+        InstallWay.Windows -> true   // never offered here
     }
 
     override suspend fun check(): PcCheck = withContext(Dispatchers.IO) {
