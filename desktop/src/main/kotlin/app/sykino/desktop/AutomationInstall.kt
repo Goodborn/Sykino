@@ -17,6 +17,7 @@ import app.sykino.client.data.ServiceHttp
 import app.sykino.client.data.ServiceLink
 import app.sykino.client.data.SetupProgress
 import app.sykino.client.data.SetupStep
+import app.sykino.client.data.UsenetProvider
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.QBittorrent
 import app.sykino.client.data.findServices
@@ -138,6 +139,7 @@ class LinuxAutomationInstaller(
         record.writeText(result.toJson())
         record.setReadable(false, false); record.setReadable(true, true)
         made.writeText(org.json.JSONObject().put("mounts", org.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
+            .put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
             .put("images", org.json.JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
         result to null
     }
@@ -193,7 +195,8 @@ class LinuxAutomationInstaller(
     override suspend fun outdated(): List<Service> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext emptyList()
         val have = runCatching { org.json.JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
-        AutomationStack.services.filter { have.optString(it.name) != images.getValue(it) }
+        // every one Sykino put here (the extras too), by what it was made with
+        have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
     }
 
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
@@ -227,6 +230,43 @@ class LinuxAutomationInstaller(
         made.writeText(setup.toString())
         if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
     }
+
+    override fun folders(): AutoFolders? = runCatching { org.json.JSONObject(made.readText()) }.getOrNull()?.let {
+        AutoFolders(it.optString("films").ifBlank { return@let null }, it.optString("shows"), it.optString("downloads"))
+    }
+
+    override suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        val setup = setupRecord(folders)
+        val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val s = Service.Sabnzbd
+        val port = keys[s]?.url?.let { portOf(it) } ?: (AutomationStack.SABNZBD_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
+        val key = keys[s]?.key?.ifBlank { null } ?: AutomationStack.newKey()
+        val downloads = setup.optString("downloads").ifBlank { folders.downloads }
+        val dir = File(root, "sabnzbd").apply { mkdirs() }
+        // the provider's details are SABnzbd's own settings: written fresh each time (a new provider replaces the old)
+        File(dir, "sabnzbd.ini").writeText(AutomationStack.sabConfig(port, key, AutomationStack.newKey(), downloads, provider))
+        val mounts = setup.optJSONArray("mounts")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+        val run = AutomationStack.dockerRun(s, dir.path, mounts, setup.optInt("uid"), setup.optInt("gid"), setup.optString("tz"), port, prefix, label, images.getValue(s))
+        progress.step(SetupStep.Automation)
+        docker(AutomationStack.script(mapOf(s to run), prefix, label), server.facts().dockerMine, progress)?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "SABnzbd was installed but didn't start."
+        record.writeText(keys.with(link).toJson())
+        setup.getJSONObject("images").put(s.name, images.getValue(s))
+        made.writeText(setup.toString())
+        link to null
+    }
+
+    /**
+     * How the containers were made; set-ups from before Sykino kept it (October 19, 2026 and earlier) get it made now
+     * from the [folders] and this person, with the versions Sykino installed then.
+     */
+    private fun setupRecord(folders: AutoFolders): org.json.JSONObject = runCatching { org.json.JSONObject(made.readText()) }.getOrNull()
+        ?: org.json.JSONObject().put("mounts", org.json.JSONArray(mounts(folders))).put("uid", server.id("-u")).put("gid", server.id("-g"))
+            .put("tz", java.util.TimeZone.getDefault().id).put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
+            .put("images", org.json.JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
+            .also { made.writeText(it.toString()) }
 
     /** [script] (POSIX sh, set -e is added) with Docker as this person, or as root when only root can use Docker. */
     private fun docker(script: String, mine: Boolean, progress: SetupProgress): String? {
@@ -299,6 +339,7 @@ class LinuxAutomationInstaller(
             Service.Radarr, Service.Sonarr, Service.Prowlarr -> ArrClient(l).status().version.isNotEmpty()
             Service.Seerr -> SeerrClient(l).version().isNotEmpty()
             Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
+            Service.Sabnzbd -> app.sykino.client.data.Sabnzbd(l).version().isNotEmpty()
             Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
             else -> false

@@ -5,6 +5,9 @@ package app.sykino.client.data
 
 import java.security.SecureRandom
 
+/** A Usenet provider the person pays for: its news server and their account there. */
+data class UsenetProvider(val host: String, val port: Int = 563, val ssl: Boolean = true, val user: String, val password: String, val connections: Int = 8)
+
 /** Where new films and shows go, and where they download to first (best on the same drive: moving is then instant). */
 data class AutoFolders(val films: String, val shows: String, val downloads: String)
 
@@ -48,6 +51,10 @@ interface AutomationInstaller {
      * answers, and put back when it doesn't. Null when all went well, else what happened in words.
      */
     suspend fun update(progress: SetupProgress): String? = null
+    /** The folders it was set up with (null: not set up here, or before Sykino kept them). */
+    fun folders(): AutoFolders? = null
+    /** Adds Usenet downloads (SABnzbd, with [provider]) next to the others: how to reach it, or the problem in words. */
+    suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
 }
 
 /**
@@ -67,7 +74,10 @@ object AutomationStack {
         Service.Prowlarr to "lscr.io/linuxserver/prowlarr:2.6.5.5623-ls164@sha256:4e992f9b9229bc8c97c666b10b042a7360bce1d99b196e8aa29fd9805849cbf1",
         Service.Bazarr to "lscr.io/linuxserver/bazarr:v1.6.2-ls368@sha256:fb0437897eaa7f96cf6ac42f795f8dcc208d34ec969eac5d366454e767304eb9",
         Service.QBittorrent to "lscr.io/linuxserver/qbittorrent:5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b",
+        Service.Sabnzbd to "lscr.io/linuxserver/sabnzbd:5.1.3-ls277@sha256:7a13af91cf296399e302d2fb6fc709d6e2ea15e3094f220684611fbe1dd43625",
     )
+    /** SABnzbd's own port when Sykino installs it (its usual 8080 is qBittorrent's). */
+    const val SABNZBD_PORT = 8085
     /** In the order they're started: the ones the others connect to first. */
     val services = listOf(Service.QBittorrent, Service.Prowlarr, Service.Radarr, Service.Sonarr, Service.Bazarr, Service.Seerr)
 
@@ -128,6 +138,39 @@ object AutomationStack {
         WebUI\Password_PBKDF2="${qbitHash(password)}"
         WebUI\HostHeaderValidation=false
         WebUI\LocalHostAuth=true
+    """.trimIndent() + "\n"
+
+    /**
+     * SABnzbd's settings before its first start: its port and keys, where downloads go, the person's provider, and
+     * the categories Radarr and Sonarr use.
+     */
+    fun sabConfig(port: Int, key: String, nzbKey: String, downloads: String, p: UsenetProvider) = """
+        [misc]
+        api_key = $key
+        nzb_key = $nzbKey
+        port = $port
+        host = 0.0.0.0
+        host_whitelist = ,
+        download_dir = $downloads/.usenet-incomplete
+        complete_dir = $downloads
+        [servers]
+        [[${p.host}]]
+        name = ${p.host}
+        displayname = ${p.host}
+        host = ${p.host}
+        port = ${p.port}
+        ssl = ${if (p.ssl) 1 else 0}
+        username = ${p.user}
+        password = ${p.password}
+        connections = ${p.connections}
+        enable = 1
+        [categories]
+        [[films]]
+        name = films
+        dir = films
+        [[shows]]
+        name = shows
+        dir = shows
     """.trimIndent() + "\n"
 
     /** Bazarr's port before its first start (it fills in everything else, its key too, by itself). */

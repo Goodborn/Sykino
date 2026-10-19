@@ -497,6 +497,7 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
             }
         }
     }
+    UsenetCard(api, tell, onChanged)
     Leaving(removing) {
         ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
             "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
@@ -511,6 +512,73 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
                     if (said == null) onRemoved()
                 }
             })
+    }
+}
+
+/**
+ * Usenet downloads, an extra: off until the person adds the provider they pay for (Sykino comes with none); then
+ * SABnzbd is installed next to the others and Radarr and Sonarr use it too.
+ */
+@Composable
+private fun UsenetCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+    val platform = LocalPlatform.current
+    val installer = platform.automationInstaller ?: return
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf<Boolean?>(null) }
+    var open by remember { mutableStateOf(false) }
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("563") }
+    var ssl by remember { mutableStateOf(true) }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var connections by remember { mutableStateOf("8") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { on = runCatching { api.automationKeys()?.usenet != null }.getOrDefault(false) }
+    GroupCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Usenet downloads", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (on == true) "On: SABnzbd downloads from your provider too" else "Off. Needs a Usenet provider you pay for.",
+                        fontSize = 13.sp, color = Jb.textDim)
+                }
+                if (on == false && !open) GlassButton("Add a provider", JbIcons.plus, { open = true }, small = true)
+                if (on == true) StatusChip("On", Color(0xFF8FD2B0))
+            }
+            if (open) {
+                JbField(host, { host = it.trim() }, "Its news server, like news.example.com", Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    JbField(port, { port = it.filter(Char::isDigit) }, "Port", Modifier.weight(1f))
+                    JbField(connections, { connections = it.filter(Char::isDigit) }, "Connections", Modifier.weight(1f))
+                }
+                ToggleRow("Encrypted (SSL)", ssl) { ssl = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    JbField(user, { user = it }, "Your name there", Modifier.weight(1f))
+                    JbField(password, { password = it }, "Password", Modifier.weight(1f), password = true)
+                }
+                problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton("Cancel", null, { open = false })
+                    GradientButton(if (busy) "Installing…" else "Add", {
+                        if (busy || host.isBlank() || user.isBlank()) return@GradientButton
+                        busy = true; problem = null
+                        scope.launch {
+                            val p = app.sykino.client.data.UsenetProvider(host, port.toIntOrNull() ?: 563, ssl, user, password, connections.toIntOrNull() ?: 8)
+                            val quiet = object : app.sykino.client.data.SetupProgress {
+                                override fun step(s: app.sykino.client.data.SetupStep) {}
+                                override fun fraction(f: Float?) {}
+                                override fun log(line: String) {}
+                            }
+                            problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).addUsenet(p, quiet) }
+                                .getOrElse { it.message }
+                            busy = false
+                            if (problem == null) { open = false; on = true; tell("Usenet downloads are on", false); onChanged() }
+                        }
+                    }, busy = busy)
+                }
+            }
+        }
     }
 }
 

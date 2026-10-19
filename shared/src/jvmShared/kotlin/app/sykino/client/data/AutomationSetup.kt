@@ -54,6 +54,23 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         return problems.firstOrNull()?.let { "Installed, but not everything connected. $it" }
     }
 
+    /**
+     * Usenet downloads next to the others: SABnzbd installed with [provider], then Radarr and Sonarr told about it.
+     * Null when it worked, else what's wrong.
+     */
+    suspend fun addUsenet(provider: UsenetProvider, progress: SetupProgress): String? {
+        val keys = api.automationKeys() ?: return "Automation isn't set up."
+        val where = installer.folders() ?: folders()
+        val (link, problem) = installer.addUsenet(provider, where, progress)
+        if (link == null) return problem ?: "SABnzbd couldn't be installed."
+        val all = keys.with(link)
+        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val problems = Wiring(all, all.links.associate { it.service to it.url }, "http://127.0.0.1:$port" to runCatching { serviceKey() }.getOrDefault(""),
+            where.films, where.shows, api.session.userName, "", say = progress::log).all()
+        api.saveAutomationKeys(all)
+        return problems.firstOrNull()
+    }
+
     /** A library for each new folder Jellyfin doesn't have yet. */
     private suspend fun libraries(f: AutoFolders) {
         val libs = api.getArr("/Library/VirtualFolders").objects()

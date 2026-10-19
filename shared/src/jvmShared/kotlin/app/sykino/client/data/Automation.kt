@@ -135,7 +135,7 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
         if (r.code !in 200..299) throw ServiceException(service, r.code, when (r.code) {
             401, 403 -> "${service.label} didn't accept the key"
             404 -> "${service.label} doesn't know $path"
-            else -> "${service.label} answered ${r.code}" + r.text.trim().take(200).let { if (it.isEmpty()) "" else ": $it" }
+            else -> "${service.label} answered ${r.code}" + (ArrClient.reason(r.text) ?: r.text.trim().take(200)).let { if (it.isEmpty()) "" else ": $it" }
         })
         return r.text
     }

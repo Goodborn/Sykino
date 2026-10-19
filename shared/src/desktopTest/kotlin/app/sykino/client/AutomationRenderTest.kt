@@ -12,6 +12,7 @@ import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Requests
 import app.sykino.client.data.Session
 import app.sykino.client.data.Settings
+import app.sykino.client.data.saveAutomationKeys
 import app.sykino.client.ui.AdminScreen
 import app.sykino.client.ui.BrowseMemory
 import app.sykino.client.ui.BrowseScreen
@@ -68,6 +69,8 @@ class AutomationRenderTest {
         if (System.getenv("SY_TEST_JELLYFIN") == null) return
         val dir = File(root, "automation").apply { mkdirs() }
         val owner = signedIn("owner", "owner-pass")
+        // the test stack's services (another test may have left others)
+        runBlocking { owner.saveAutomationKeys(AutomationStackTest().stackKeys()) }
         for (tab in listOf("Requests", "Downloads", "Coming", "Missing", "Sources", "Health")) {
             System.setProperty("sykino.automationTab", tab)
             paint(dir, "pc-$tab", false, 1600, 1000, 1.25f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }

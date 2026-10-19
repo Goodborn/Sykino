@@ -32,6 +32,9 @@ class AutomationStackTest {
     private fun env(k: String) = System.getenv(k)
     private val on = env("SY_TEST_RADARR") != null
 
+    /** The test stack's services, for other tests. */
+    fun stackKeys() = keys()
+
     private fun keys() = AutomationKeys(listOf(
         ServiceLink(Service.Radarr, env("SY_TEST_RADARR"), env("SY_TEST_RADARR_KEY")),
         ServiceLink(Service.Sonarr, env("SY_TEST_SONARR"), env("SY_TEST_SONARR_KEY")),

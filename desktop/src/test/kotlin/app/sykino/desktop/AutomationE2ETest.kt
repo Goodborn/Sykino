@@ -130,6 +130,20 @@ class AutomationE2ETest {
             assertEquals(keys.links.map { it.key }, api.automationKeys()!!.links.map { it.key }, "same keys the second time")
             val q = keys[Service.QBittorrent]!!
             assertTrue(q.password.isNotEmpty())
+            // Usenet next to it (a made-up provider: only SABnzbd and the links are checked)
+            val usenet = AutomationSetup(api, installer, null).addUsenet(
+                app.sykino.client.data.UsenetProvider("news.example.invalid", user = "u", password = "p"), Printed())
+            println("USENET ${usenet ?: "added"}")
+            assertNull(usenet)
+            val after = api.automationKeys()!!
+            assertNotNull(after[Service.Sabnzbd])
+            assertTrue(Board(after).health().first { it.link.service == Service.Sabnzbd }.ok)
+            for (s in listOf(Service.Radarr, Service.Sonarr)) {
+                val a = app.sykino.client.data.ArrClient(after[s]!!)
+                val programs = a.arr("${a.api}/downloadclient").let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).optString("implementation") } }
+                println("${s.label} download programs: $programs")
+                assertTrue("Sabnzbd" in programs)
+            }
         } finally {
             println("REMOVE ${installer.remove(settings = true) ?: "ok"}")
             val left = ProcessBuilder("docker", "ps", "-aq", "--filter", "label=app.sykino.e2e=yes").start().inputStream.bufferedReader().readText().trim()
