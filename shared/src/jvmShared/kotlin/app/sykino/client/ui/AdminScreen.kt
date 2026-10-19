@@ -244,7 +244,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             }
             4 -> LibrariesPart(api, admin, scan, compact)
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true },
+                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true }, onRemoved = { automationRound++ },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }

@@ -39,7 +39,8 @@ class AutomationRenderTest {
         override suspend fun install(folders: app.sykino.client.data.AutoFolders, openFirewall: Boolean, progress: app.sykino.client.data.SetupProgress) =
             null to "not in a render"
         override suspend fun remove(settings: Boolean): String? = null
-        override fun installed() = false
+        override fun installed() = true
+        override suspend fun outdated() = listOf(app.sykino.client.data.Service.Radarr)
     }
 
     private fun paint(dir: File, name: String, tv: Boolean, w: Int, h: Int, density: Float, api: Jellyfin, seconds: Int = 6, content: @Composable () -> Unit) {

@@ -41,6 +41,13 @@ interface AutomationInstaller {
      * (its Docker container's files, only read, never changed); the rest as they were.
      */
     suspend fun findKeys(links: List<ServiceLink>): List<ServiceLink> = links
+    /** Sykino's own services that run another version than the one this Sykino was tested with. */
+    suspend fun outdated(): List<Service> = emptyList()
+    /**
+     * Brings [outdated] ones to the tested version, one at a time: the old container is kept aside until the new one
+     * answers, and put back when it doesn't. Null when all went well, else what happened in words.
+     */
+    suspend fun update(progress: SetupProgress): String? = null
 }
 
 /**
@@ -132,7 +139,7 @@ object AutomationStack {
      * [folders] are shared at the same paths they have on the PC, so a path means the same thing everywhere.
      */
     fun dockerRun(s: Service, config: String, folders: List<String>, uid: Int, gid: Int, timeZone: String, port: Int,
-                  prefix: String = NAME_PREFIX, label: String = LABEL): List<String> = buildList {
+                  prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(s)): List<String> = buildList {
         val q = JellyfinInstall::quote
         addAll(listOf("docker", "run", "-d", "--name", container(s, prefix), "--label", "$label=yes", "--restart", "unless-stopped", "--network", "host"))
         addAll(listOf("-e", "PUID=$uid", "-e", "PGID=$gid", "-e", q("TZ=$timeZone")))
@@ -143,8 +150,24 @@ object AutomationStack {
             else -> addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false))))
         }
         if (s != Service.Seerr && s != Service.Prowlarr) for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
-        add(images.getValue(s))
+        add(image)
     }
+
+    /**
+     * Swaps [s]'s container for [run] (a new version): the old one is renamed aside and stopped, the new one started.
+     * [rollBack] puts the old one back; [tidy] removes it once the new one answers.
+     */
+    fun swap(s: Service, run: List<String>, prefix: String = NAME_PREFIX): String = buildString {
+        val name = container(s, prefix)
+        appendLine("set -e")
+        appendLine("docker pull ${run.last()}")
+        appendLine("docker rm -f $name-old >/dev/null 2>&1 || true")
+        appendLine("docker rename $name $name-old")
+        appendLine("docker stop $name-old >/dev/null")
+        appendLine(run.joinToString(" "))
+    }
+    fun rollBack(s: Service, prefix: String = NAME_PREFIX) = container(s, prefix).let { "docker rm -f $it >/dev/null 2>&1 || true\ndocker rename $it-old $it\ndocker start $it >/dev/null\n" }
+    fun tidy(s: Service, prefix: String = NAME_PREFIX) = "docker rm -f ${container(s, prefix)}-old >/dev/null 2>&1 || true\n"
 
     /**
      * Downloads every image, then starts each container, as POSIX sh: a container of the same name is only replaced
@@ -153,7 +176,8 @@ object AutomationStack {
     fun script(runs: Map<Service, List<String>>, prefix: String = NAME_PREFIX, label: String = LABEL): String = buildString {
         appendLine("set -e")
         appendLine("echo '${JellyfinInstall.MARK}Automation'")
-        for (s in runs.keys) appendLine("docker pull ${images.getValue(s)}")
+        // the image is the run's last word
+        for (words in runs.values) appendLine("docker pull ${words.last()}")
         appendLine("echo '${JellyfinInstall.MARK}Connect'")
         appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$label\"}}' \"\$1\" 2>/dev/null)\" = yes ]; }")
         for ((s, words) in runs) {

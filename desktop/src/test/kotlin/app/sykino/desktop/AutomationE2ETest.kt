@@ -65,6 +65,39 @@ class AutomationE2ETest {
         assertEquals(System.getenv("SY_TEST_SEERR_KEY"), found[Service.Seerr])
     }
 
+    /** An update that works stays; one whose new version never answers is rolled back to the old one. */
+    @Test
+    fun updatesAndRollsBack(): Unit = runBlocking {
+        val dir = scratch ?: return@runBlocking
+        val root = File(dir, "automation-e2e-update").apply { mkdirs() }
+        val media = File(dir, "automation-e2e-update-media")
+        val folders = AutoFolders("${media.path}/Films", "${media.path}/Shows", "${media.path}/Sykino downloads")
+        fun installer(images: Map<Service, String> = app.sykino.client.data.AutomationStack.images, tries: Int = 90) =
+            LinuxAutomationInstaller(LinuxServerInstaller(lookAtFirewall = false), root = File(root, "config"), prefix = "sykino-e2e-",
+                label = "app.sykino.e2e", portOffset = 30000, lookAtFirewall = false, images = images, waitTries = tries)
+        try {
+            val (keys, problem) = installer().install(folders, openFirewall = false, Printed())
+            assertNull(problem)
+            assertEquals(emptyList(), installer().outdated(), "nothing to update right after installing")
+            // a "new" Radarr (another name for the same image): updated, and it answers
+            val newer = app.sykino.client.data.AutomationStack.images + (Service.Radarr to "lscr.io/linuxserver/radarr:latest")
+            assertEquals(listOf(Service.Radarr), installer(newer).outdated())
+            assertNull(installer(newer).update(Printed()))
+            assertEquals(emptyList(), installer(newer).outdated())
+            assertTrue(app.sykino.client.data.ArrClient(keys!![Service.Radarr]!!).status().version.isNotEmpty())
+            // a "new" Sonarr that never starts: the old one comes back
+            val broken = newer + (Service.Sonarr to "alpine:3.20")
+            val said = installer(broken, tries = 5).update(Printed())
+            println("BROKEN UPDATE: $said")
+            assertNotNull(said)
+            assertEquals(listOf(Service.Sonarr), installer(broken).outdated(), "still the old Sonarr")
+            assertTrue(app.sykino.client.data.ArrClient(keys[Service.Sonarr]!!).status().version.isNotEmpty(), "the old Sonarr answers again")
+        } finally {
+            println("REMOVE ${installer().remove(settings = true) ?: "ok"}")
+            media.deleteRecursively(); root.deleteRecursively()
+        }
+    }
+
     @Test
     fun installConnectRemove(): Unit = runBlocking {
         val dir = scratch ?: return@runBlocking

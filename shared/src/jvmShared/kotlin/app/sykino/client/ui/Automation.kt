@@ -86,7 +86,7 @@ private enum class Tab(val label: String) { Requests("Requests"), Downloads("Dow
  */
 @Composable
 internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
-                            onAddSource: () -> Unit = {}, count: (Int?) -> Unit) {
+                            onAddSource: () -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -98,7 +98,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     if (k == null || k.empty) {
         count(null)
         AutomationOff(compact, onSetUp, onConnect)
-    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource)
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved)
 }
 
 /**
@@ -154,7 +154,7 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
-                         onAddSource: () -> Unit) {
+                         onAddSource: () -> Unit, onRemoved: () -> Unit) {
     val scope = rememberCoroutineScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -213,7 +213,10 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, onAddSource)
-            Tab.Health -> HealthTab(health, onEdit)
+            Tab.Health -> {
+                HealthTab(health, onEdit)
+                if (keys.installed) Upkeep(api, tell, onChanged = { refresh++ }, onRemoved = onRemoved)
+            }
         }
     }
     Leaving(ask) { (question, action) ->
@@ -449,6 +452,66 @@ private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
         }
     }
     GlassButton("Change connections", JbIcons.gear, onEdit)
+}
+
+/**
+ * On the PC that runs Sykino's own automation apps: "Update now" when this Sykino comes with newer tested versions
+ * (each one checked, the old one put back if the new one doesn't start), and "Remove automation".
+ */
+@Composable
+private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit, onRemoved: () -> Unit) {
+    val installer = LocalPlatform.current.automationInstaller ?: return
+    if (!installer.installed()) return
+    val scope = rememberCoroutineScope()
+    var outdated by remember { mutableStateOf<List<Service>>(emptyList()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf(false) }
+    var withSettings by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { outdated = runCatching { installer.outdated() }.getOrDefault(emptyList()) }
+    val quiet = object : app.sykino.client.data.SetupProgress {
+        override fun step(s: app.sykino.client.data.SetupStep) {}
+        override fun fraction(f: Float?) {}
+        override fun log(line: String) {}
+    }
+    Eyebrow("On this PC", Modifier.padding(top = 6.dp))
+    GroupCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (outdated.isEmpty()) "Up to date" else "New versions: ${outdated.joinToString(", ") { it.label }}",
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(busy ?: if (outdated.isEmpty()) "Each one runs the version this Sykino was tested with."
+                else "Tested with this Sykino. Each one is checked after it starts; if one doesn't, its old version comes back.",
+                fontSize = 13.sp, color = Jb.textDim)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (outdated.isNotEmpty()) GradientButton("Update now", {
+                    if (busy != null) return@GradientButton
+                    busy = "Updating…"
+                    scope.launch {
+                        val said = runCatching { installer.update(quiet) }.getOrElse { it.message }
+                        busy = null
+                        tell(said ?: "Updated", said != null)
+                        outdated = runCatching { installer.outdated() }.getOrDefault(emptyList())
+                        onChanged()
+                    }
+                }, busy = busy != null)
+                GlassButton("Remove automation", JbIcons.trash, { removing = true }, tint = bad)
+            }
+        }
+    }
+    Leaving(removing) {
+        ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
+            "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
+            onDismiss = { removing = false }, onConfirm = {
+                removing = false
+                busy = "Removing…"
+                scope.launch {
+                    val said = runCatching { installer.remove(withSettings) }.getOrElse { it.message }
+                    if (said == null) runCatching { api.saveAutomationKeys(AutomationKeys()) }
+                    busy = null
+                    tell(said ?: "Automation removed", said != null)
+                    if (said == null) onRemoved()
+                }
+            })
+    }
 }
 
 // --- Connecting ------------------------------------------------------------------------------------

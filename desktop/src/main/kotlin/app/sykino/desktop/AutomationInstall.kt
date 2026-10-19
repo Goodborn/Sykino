@@ -43,10 +43,16 @@ class LinuxAutomationInstaller(
     private val lookAtFirewall: Boolean = true,
     /** Where Jellyfin answers on this PC, for finding services already running next to it. */
     private val jellyfin: String = "http://127.0.0.1:8096",
+    /** The versions to run (tests try others). */
+    private val images: Map<Service, String> = AutomationStack.images,
+    /** How many times (2 s apart) a service is asked before it counts as not starting. */
+    private val waitTries: Int = 90,
 ) : AutomationInstaller {
 
     /** Sykino's own record of what it installed: every service's address and key (only this person can read it). */
     private val record = File(root, "keys.json")
+    /** How the containers were made (folders, person, time zone, each one's image), to make them again for an update. */
+    private val made = File(root, "setup.json")
 
     override fun installed() = record.exists()
 
@@ -98,7 +104,7 @@ class LinuxAutomationInstaller(
         val tz = java.util.TimeZone.getDefault().id
         val uid = server.id("-u"); val gid = server.id("-g")
         val runs = AutomationStack.services.associateWith { s ->
-            AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, shared, uid, gid, tz, ports.getValue(s), prefix, label)
+            AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, shared, uid, gid, tz, ports.getValue(s), prefix, label, images.getValue(s))
         }
         val script = AutomationStack.script(runs, prefix, label)
         val firewall = if (openFirewall) firewallFor(f, ports.values.toList()) else emptyList()
@@ -131,6 +137,8 @@ class LinuxAutomationInstaller(
         record.parentFile.mkdirs()
         record.writeText(result.toJson())
         record.setReadable(false, false); record.setReadable(true, true)
+        made.writeText(org.json.JSONObject().put("mounts", org.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
+            .put("images", org.json.JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
         result to null
     }
 
@@ -182,6 +190,53 @@ class LinuxAutomationInstaller(
         }
     }
 
+    override suspend fun outdated(): List<Service> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext emptyList()
+        val have = runCatching { org.json.JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
+        AutomationStack.services.filter { have.optString(it.name) != images.getValue(it) }
+    }
+
+    override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
+        val todo = outdated().ifEmpty { return@withContext null }
+        val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
+        val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val mounts = setup.optJSONArray("mounts")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+        val f = server.facts()
+        progress.step(SetupStep.Automation)
+        // every swap in one go (one password at most), then each one checked
+        val runs = todo.associateWith { s ->
+            AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, mounts, setup.optInt("uid"), setup.optInt("gid"), setup.optString("tz"),
+                portOf(keys[s]?.url ?: "") ?: s.port, prefix, label, images.getValue(s))
+        }
+        docker(runs.entries.joinToString("") { (s, run) -> AutomationStack.swap(s, run, prefix) }, f.dockerMine, progress)
+            ?.let { return@withContext "The update couldn't start: $it" }
+        progress.step(SetupStep.Connect)
+        val back = mutableListOf<Service>()
+        for (s in todo) {
+            val l = keys[s] ?: continue
+            progress.log("Waiting for ${s.label}…")
+            if (waitFor(s, l.url, l.key, l.user, l.password) == null) back += s
+        }
+        // the new ones that answer stay, the others give way to the old ones again
+        docker(todo.joinToString("") { if (it in back) AutomationStack.rollBack(it, prefix) else AutomationStack.tidy(it, prefix) }, f.dockerMine, progress)
+        // and the old ones answer again before this says so
+        val dead = back.filter { s -> keys[s]?.let { l -> waitFor(s, l.url, l.key, l.user, l.password) } == null }
+        if (dead.isNotEmpty()) return@withContext "${dead.joinToString(" and ") { it.label }} didn't start after updating, and the old version didn't come back either. Restarting the computer usually sorts it out."
+        val images = setup.getJSONObject("images")
+        for (s in todo - back.toSet()) images.put(s.name, this@LinuxAutomationInstaller.images.getValue(s))
+        made.writeText(setup.toString())
+        if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
+    }
+
+    /** [script] (POSIX sh, set -e is added) with Docker as this person, or as root when only root can use Docker. */
+    private fun docker(script: String, mine: Boolean, progress: SetupProgress): String? {
+        if (!mine) return server.asRoot("set -e\n$script", progress)
+        val file = server.scriptFile("set -e\n$script")
+        return try {
+            if (server.run(listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
+        } finally { file.parentFile.deleteRecursively() }
+    }
+
     // --- shared -----------------------------------------------------------------------------------
 
     /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */
@@ -226,7 +281,7 @@ class LinuxAutomationInstaller(
      * their own keys on their first start, so theirs are read from their settings once they're there.
      */
     private suspend fun waitFor(s: Service, url: String, key: String, user: String, password: String): ServiceLink? {
-        repeat(90) {
+        repeat(waitTries) {
             val link = when (s) {
                 Service.Seerr -> seerrKey()?.let { ServiceLink(s, url, it) }
                 Service.Bazarr -> bazarrKey()?.let { ServiceLink(s, url, it) }
