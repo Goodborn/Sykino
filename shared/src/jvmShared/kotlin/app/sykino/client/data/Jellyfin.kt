@@ -803,20 +803,27 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=Random&Limit=$limit" +
             "&ImageTypes=Backdrop&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
 
-    /** [franchises] as [nextFilm] last saw them, for one server and profile ("server|user"). */
+    /** [franchises] as [cachedFranchises] last read them, for one server and profile ("server|user"). */
     private var franchiseCache: Triple<String, Long, List<Franchise>>? = null
 
     /**
-     * The film after [film] in its collection, in release order, however the film was started. Finding it
-     * reads the whole film list, so it's kept for ten minutes: the next film, an episode or Clarity starting the
-     * film again don't read it all over again.
+     * [franchises], kept for ten minutes: finding them reads the whole film list, so the next film, an episode,
+     * Clarity starting the film again or another film's page don't read it all over again. Null when it can't be read.
      */
+    private suspend fun cachedFranchises(): List<Franchise>? {
+        val owner = "${session.serverUrl}|${session.userId}"
+        return franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
+            ?: (try { franchises() } catch (_: Exception) { return null }).also { if (it.isNotEmpty()) franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
+    }
+
+    /** Every film series [item] is part of (a film can be in a few collections), for "Included in" on its page. */
+    suspend fun franchisesWith(item: Item): List<Franchise> =
+        cachedFranchises().orEmpty().filter { f -> f.films.any { it.id == item.id } }
+
+    /** The film after [film] in its collection, in release order, however the film was started. */
     suspend fun nextFilm(film: Item): Item? {
         if (film.type != "Movie") return null
-        val owner = "${session.serverUrl}|${session.userId}"
-        val all = franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
-            ?: (try { franchises() } catch (_: Exception) { return null }).also { if (it.isNotEmpty()) franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
-        val films = all.firstOrNull { f -> f.films.any { it.id == film.id } }?.films ?: return null
+        val films = cachedFranchises()?.firstOrNull { f -> f.films.any { it.id == film.id } }?.films ?: return null
         return films.getOrNull(films.indexOfFirst { it.id == film.id } + 1)
     }
 

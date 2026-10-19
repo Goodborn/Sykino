@@ -108,9 +108,9 @@ fun FranchisesScreen(
     }
 }
 
-/** Wide tile: the series' backdrop, its name and how many films. */
+/** Wide tile: the series' backdrop, its name and how many films. As wide as its place (a grid cell, or [width] in a row). */
 @Composable
-private fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, onClick: () -> Unit) {
+internal fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(380), label = "s")

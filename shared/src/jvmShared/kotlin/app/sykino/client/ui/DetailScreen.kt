@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Franchise
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Person
@@ -89,7 +90,7 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 /** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
 @Composable
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
-                 onWatchTogether: ((Item, Boolean) -> Unit)? = null) {
+                 onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null) {
     var roomFor by remember { mutableStateOf<Item?>(null) }
     val scope = rememberCoroutineScope()
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
@@ -121,8 +122,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var subPick by remember(start.id, version) { mutableStateOf<Int?>(null) }
     var trackMenu by remember { mutableStateOf<String?>(null) }
     var about by remember { mutableStateOf(false) }
+    // the film series this is part of, under the cast; it comes in later (finding them reads every film), below the first screen
+    var includedIn by remember(start.id) { mutableStateOf(emptyList<Franchise>()) }
 
     BackHandler(onBack = onBack)
+    if (onFranchise != null) LaunchedEffect(start.id) { includedIn = runCatching { api.franchisesWith(start) }.getOrDefault(emptyList()) }
 
     LaunchedEffect(start.id) {
         val giveUp = launch { delay(1200); ready = true }
@@ -336,6 +340,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             val cast = castOf(item)
 
             if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson) } } }
+            if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
+                Box(Modifier.graphicsLayer { alpha = shownAlpha }.padding(bottom = if (isSeries) 0.dp else 40.dp)) { Scaled(tvScale) {
+                    IncludedInRow(api, includedIn, g, compact || short, onFranchise)
+                } }
+            }
         }
         // quality badges on the film's picture (the "Badges" look)
         val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
@@ -576,6 +585,29 @@ private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Bool
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+        }
+    }
+}
+
+/** "Included in": the film series this film or show is part of, each opening its page. */
+@Composable
+private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, compact: Boolean, onOpen: (Franchise) -> Unit) {
+    Column(Modifier.padding(top = 2.dp)) {
+        Text("Included in", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = gutter, bottom = 12.dp))
+        val state = rememberLazyListState()
+        val first = remember { FocusRequester() }
+        val tile = if (compact) 200.dp else 260.dp
+        LazyRow(
+            state = state,
+            modifier = Modifier.mouseDrag(state).enterFirst(first),
+            flingBehavior = rememberGlide(),
+            contentPadding = PaddingValues(horizontal = gutter),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+        ) {
+            itemsIndexed(list, key = { _, it -> it.key }) { i, f ->
+                Box(Modifier.width(tile).rowEdges(i, list.size).firstOf(i, first)) { FranchiseTile(api, f, tile) { onOpen(f) } }
+            }
         }
     }
 }
