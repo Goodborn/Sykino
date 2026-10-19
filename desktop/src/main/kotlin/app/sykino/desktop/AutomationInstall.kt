@@ -156,6 +156,32 @@ class LinuxAutomationInstaller(
         null
     }
 
+    override suspend fun findKeys(links: List<ServiceLink>): List<ServiceLink> = withContext(Dispatchers.IO) {
+        // only with Docker this person can use without a password: finding keys never asks for one
+        if (!server.facts().dockerMine) return@withContext links
+        val running = server.output(listOf("docker", "ps", "--format", "{{.Names}}\t{{.Ports}}"))?.lines()
+            ?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 } }.orEmpty()
+        links.map { l ->
+            if (l.key.isNotBlank() || l.service.sign != Service.Sign.Key) return@map l
+            val port = portOf(l.url) ?: return@map l
+            // the container that publishes this port ("127.0.0.1:7878->7878/tcp")
+            val name = running.firstOrNull { (_, ports) -> Regex("""[:\s]$port->""").containsMatchIn(" $ports") }?.get(0) ?: return@map l
+            val key = when (l.service) {
+                Service.Radarr, Service.Sonarr, Service.Prowlarr -> server.output(listOf("docker", "exec", name, "cat", "/config/config.xml"))
+                    ?.let { Regex("<ApiKey>([^<]+)</ApiKey>").find(it)?.groupValues?.get(1) }
+                Service.Bazarr -> server.output(listOf("docker", "exec", name, "cat", "/config/config/config.yaml"))?.lines()?.let { lines ->
+                    val auth = lines.indexOfFirst { it.trimEnd() == "auth:" }
+                    if (auth < 0) null else lines.drop(auth + 1).takeWhile { it.startsWith(" ") }
+                        .firstOrNull { it.trim().startsWith("apikey:") }?.substringAfter("apikey:")?.trim()?.trim('\'', '"')
+                }
+                Service.Seerr -> server.output(listOf("docker", "exec", name, "cat", "/app/config/settings.json"))
+                    ?.let { runCatching { org.json.JSONObject(it).getJSONObject("main").optString("apiKey") }.getOrNull() }
+                else -> null
+            }
+            if (key.isNullOrBlank()) l else l.copy(key = key.trim())
+        }
+    }
+
     // --- shared -----------------------------------------------------------------------------------
 
     /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */

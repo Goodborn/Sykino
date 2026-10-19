@@ -36,6 +36,11 @@ interface AutomationInstaller {
     suspend fun remove(settings: Boolean): String?
     /** Whether Sykino's own automation containers are on this PC. */
     fun installed(): Boolean
+    /**
+     * The same [links] with their keys filled in where this PC can read them from the service's own settings
+     * (its Docker container's files, only read, never changed); the rest as they were.
+     */
+    suspend fun findKeys(links: List<ServiceLink>): List<ServiceLink> = links
 }
 
 /**

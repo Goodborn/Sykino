@@ -126,7 +126,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // automation being set up on this PC (over everything); the page loads afresh once it's done
     var settingUp by remember { mutableStateOf(false) }
     var automationRound by remember { mutableIntStateOf(0) }
-    var connectNow by remember { mutableIntStateOf(0) }
+    // connecting services that already run somewhere (over everything, like the set-up)
+    var connecting by remember { mutableStateOf(false) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
@@ -242,7 +243,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             }
             4 -> LibrariesPart(api, admin, scan, compact)
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, connectNow = connectNow,
+                AutomationPart(api, compact, ::tell, onConnect = { connecting = true },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }
@@ -317,7 +318,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     }
 
     Leaving(settingUp) {
-        AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connectNow++ }, onBack = { settingUp = false })
+        AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
+    }
+    Leaving(connecting) {
+        AutomationConnect(api, ::tell) { saved -> connecting = false; if (saved) automationRound++ }
     }
     Leaving(all.firstOrNull { it.id == openPerson }) { p ->
         val now = w.firstOrNull { it.userId == p.id && it.film != null } ?: w.firstOrNull { it.userId == p.id }

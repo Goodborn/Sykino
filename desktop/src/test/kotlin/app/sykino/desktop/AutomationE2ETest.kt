@@ -50,6 +50,21 @@ class AutomationE2ETest {
         override fun log(line: String) { println("  | $line") }
     }
 
+    /** Keys read from the test stack's own containers (only read), matching the keys it was given. */
+    @Test
+    fun findsKeysOfRunningServices(): Unit = runBlocking {
+        val radarr = System.getenv("SY_TEST_RADARR") ?: return@runBlocking
+        val installer = LinuxAutomationInstaller(LinuxServerInstaller(lookAtFirewall = false), lookAtFirewall = false)
+        val found = installer.findKeys(listOf(
+            app.sykino.client.data.ServiceLink(Service.Radarr, radarr), app.sykino.client.data.ServiceLink(Service.Sonarr, System.getenv("SY_TEST_SONARR")),
+            app.sykino.client.data.ServiceLink(Service.Bazarr, System.getenv("SY_TEST_BAZARR")), app.sykino.client.data.ServiceLink(Service.Seerr, System.getenv("SY_TEST_SEERR")),
+        )).associate { it.service to it.key }
+        assertEquals(System.getenv("SY_TEST_RADARR_KEY"), found[Service.Radarr])
+        assertEquals(System.getenv("SY_TEST_SONARR_KEY"), found[Service.Sonarr])
+        assertEquals(System.getenv("SY_TEST_BAZARR_KEY"), found[Service.Bazarr])
+        assertEquals(System.getenv("SY_TEST_SEERR_KEY"), found[Service.Seerr])
+    }
+
     @Test
     fun installConnectRemove(): Unit = runBlocking {
         val dir = scratch ?: return@runBlocking

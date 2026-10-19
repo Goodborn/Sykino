@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.fillMaxSize
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Requests
 import app.sykino.client.data.Session
@@ -73,6 +74,13 @@ class AutomationRenderTest {
         System.setProperty("sykino.automationTab", "Requests")
         paint(dir, "tv-Requests", true, 1920, 1080, 2f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
         paint(dir, "phone-Requests", false, 1080, 2340, 2.75f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        // over the whole of Server admin, as "Use the ones I have" and "Change connections" open it
+        paint(dir, "pc-connect", false, 1600, 1000, 1.25f, owner) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                AdminScreen(owner, onBack = {}, startTab = 5)
+                app.sykino.client.ui.AutomationConnect(owner, { _, _ -> }) {}
+            }
+        }
         paint(dir, "pc-setup", false, 1600, 1000, 1.25f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
         paint(dir, "phone-setup", false, 1080, 2340, 2.75f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
         // Mia searches for something the server doesn't have

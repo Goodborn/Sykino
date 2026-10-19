@@ -85,16 +85,11 @@ private enum class Tab(val label: String) { Requests("Requests"), Downloads("Dow
  * minding. [count] reports the waiting requests for the rail's number.
  */
 @Composable
-internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, connectNow: Int = 0,
+internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
                             count: (Int?) -> Unit) {
-    val scope = rememberCoroutineScope()
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    var connecting by remember { mutableStateOf(false) }
-    var reload by remember { mutableIntStateOf(0) }
-    // "Use the ones I have" on the set-up page
-    LaunchedEffect(connectNow) { if (connectNow > 0) connecting = true }
-    LaunchedEffect(reload) {
+    LaunchedEffect(Unit) {
         keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
         loaded = true
     }
@@ -102,18 +97,30 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     val k = keys
     if (k == null || k.empty) {
         count(null)
-        AutomationOff(compact, onSetUp, onConnect = { connecting = true })
-    } else AutomationOn(api, k, compact, tell, count, onEdit = { connecting = true })
-    Leaving(connecting) {
-        ConnectSheet(api, keys ?: AutomationKeys(), onDismiss = { connecting = false }) { saved ->
-            connecting = false
-            scope.launch {
-                runCatching { api.saveAutomationKeys(saved) }.onFailure { tell("Couldn't save the connections: ${it.message}", true); return@launch }
-                // requests start off for children's profiles
-                runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
-                tell("Connected", false)
-                reload++
-            }
+        AutomationOff(compact, onSetUp, onConnect)
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect)
+}
+
+/**
+ * "Connect your services" over the whole of Server admin (not inside its scrolling page, where a panel that
+ * scrolls itself can't be measured). [onClose] says whether something was saved, so the page loads again.
+ */
+@Composable
+internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var keys by remember { mutableStateOf<AutomationKeys?>(null) }
+    LaunchedEffect(Unit) {
+        keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
+            ?: AutomationKeys()
+    }
+    val start = keys ?: return
+    ConnectSheet(api, start, onDismiss = { onClose(false) }) { saved ->
+        scope.launch {
+            runCatching { api.saveAutomationKeys(saved) }.onFailure { tell("Couldn't save the connections: ${it.message}", true); onClose(false); return@launch }
+            // requests start off for children's profiles
+            runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
+            tell("Connected", false)
+            onClose(true)
         }
     }
 }
@@ -453,6 +460,7 @@ private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
 @Composable
 private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> Unit, onSave: (AutomationKeys) -> Unit) {
     val scope = rememberCoroutineScope()
+    val platform = LocalPlatform.current
     val shown = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr)
     val links = remember { mutableStateListOf<ServiceLink>().apply { addAll(start.links) } }
     var program by remember { mutableStateOf(start.downloader?.service ?: Service.QBittorrent) }
@@ -464,6 +472,11 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
         for (f in findServices(api.session.serverUrl)) if (links.none { it.service == f.service }) {
             links += f
             if (f.service.downloads) program = f.service
+        }
+        // on the PC that runs them, their keys are read from their own settings, so nothing needs pasting
+        platform.automationInstaller?.let { inst ->
+            val filled = runCatching { inst.findKeys(links.toList()) }.getOrDefault(links.toList())
+            links.clear(); links.addAll(filled)
         }
         looking = false
     }
