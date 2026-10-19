@@ -221,11 +221,20 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     val q3 = folders.isNotEmpty()
     val password4pc = here && check?.let { way in it.password } == true
 
+    // the fourth question, on a PC that can run the automation apps: "Just my films" unless they pick it
+    val autoInstaller = platform.automationInstaller
+    val asksAuto = here && autoInstaller != null
+    // (render tests open it picked with -Dsykino.wizardAutomate=true)
+    var automate by remember { mutableStateOf(System.getProperty("sykino.wizardAutomate") == "true") }
+    // why automation didn't finish (Jellyfin's setup carries on without it)
+    var autoProblem by remember { mutableStateOf<String?>(null) }
+
     var openFirewall by remember { mutableStateOf(false) }
     fun start() {
         val steps = buildList {
             if (here) { if (password4pc || openFirewall) add(SetupStep.Prepare); add(SetupStep.Download); add(SetupStep.Start) }
             add(SetupStep.Owner); add(SetupStep.Films)
+            if (asksAuto && automate) { add(SetupStep.Automation); add(SetupStep.Connect) }
         }
         work.reset(steps)
         check?.let { work.asks = it.asks }
@@ -241,6 +250,15 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 ?.let { work.fail(it); return@launch }
             // the PC's own server goes by its home-network address from now on (127.0.0.1 kept as a spare)
             reachAt = (if (here) api.adoptHomeAddress() else address.takeIf { app.sykino.client.data.isHomeNetwork(it) })?.let(::shortAddress)
+            // new films by themselves: the apps next to Jellyfin, connected to it; a problem there doesn't stop the rest
+            if (asksAuto && automate && autoInstaller != null) {
+                work.step(SetupStep.Automation)
+                autoProblem = runCatching {
+                    app.sykino.client.data.AutomationSetup(api, autoInstaller, installer).run(name.trim(), password, openFirewall, work)
+                }.getOrElse { it.message ?: "it stopped" }
+                autoProblem?.let { work.log("Automation: $it") }
+                work.step(SetupStep.Connect)
+            }
             work.step(SetupStep.Films); work.fraction(1f)
             kotlinx.coroutines.delay(700)
             // then the films going in, poster by poster
@@ -270,7 +288,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                     }
                     Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()
                         .padding(horizontal = if (compact) 16.dp else 24.dp).padding(top = 4.dp, bottom = 48.dp)) {
-                        Headline(if (asksInstall) "Three answers." else "Two answers.", compact,
+                        val answers = (if (asksInstall) 3 else 2) + (if (asksAuto) 1 else 0)
+                        Headline(listOf("Two answers.", "Three answers.", "Four answers.")[answers - 2], compact,
                             if (asksInstall) "No server yet? Sykino sets one up and does the rest."
                             else "Your new Jellyfin needs an owner and your films, once.")
                         if (asksInstall) Promises(Modifier.rise(1).padding(top = 18.dp))
@@ -290,15 +309,19 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                                     }
                                 })
                         }
-                        Question(++n, "Where are your films?", q3, last = true, Modifier.rise(4)) {
+                        Question(++n, "Where are your films?", q3, last = !asksAuto, Modifier.rise(4)) {
                             Folders(folders, looking, onEdit = { editing = it }, onRemove = { folders.removeAt(it) }, onAdd = { choosing = true })
                         }
-                        Column(Modifier.rise(5).padding(start = if (compact) 0.dp else 46.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (asksAuto) Question(++n, "New films by themselves?", true, last = true, Modifier.rise(5)) {
+                            Automate(automate) { automate = it }
+                        }
+                        Column(Modifier.rise(6).padding(start = if (compact) 0.dp else 46.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             // a firewall on this PC: what to open for the house is asked first, on its own page
                             GoButton("Set it all up", q1 && q2 && q3) {
                                 if (here && check?.firewall?.isNotEmpty() == true) phase = Phase.Firewall else { openFirewall = false; start() }
                             }
-                            Text(if (password4pc) "Under 5 minutes · ${check?.asksShort.orEmpty()} once" else if (here) "Under 5 minutes" else "Under a minute",
+                            Text(if (asksAuto && automate) "About 10 minutes · ${check?.asksShort.orEmpty()}"
+                                else if (password4pc) "Under 5 minutes · ${check?.asksShort.orEmpty()} once" else if (here) "Under 5 minutes" else "Under a minute",
                                 fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 10.dp))
                         }
                     }
@@ -308,7 +331,11 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                     onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask })
                 Phase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = Phase.Ask })
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
-                Phase.Done -> Done(name.trim(), reachAt, compact, filled, onDone)
+                Phase.Done -> Done(name.trim(), reachAt, compact, filled, onDone = onDone, note = when {
+                    !(asksAuto && automate) -> null
+                    autoProblem != null -> "Automation didn't finish: $autoProblem Try again in Server admin → Automation."
+                    else -> "New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources."
+                })
             }
         }
         if (choosing && source != null) FolderChooser(source, onDismiss = { choosing = false }) { path, look ->
@@ -435,6 +462,23 @@ private fun Install(check: PcCheck?, already: ServerInfo?, way: InstallWay, onWa
             }
         }
     }
+}
+
+/**
+ * "Just my films" (the default: Sykino plays what's in the folders, nothing more is installed) or complete
+ * automation, with its short summary under "What's this?" (open while it's picked).
+ */
+@Composable
+private fun Automate(on: Boolean, onPick: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("Just my films", !on) { onPick(false) }
+        Pill("Complete automation", on) { onPick(true) }
+    }
+    if (!on) Text("Sykino plays what's in your folders. Nothing else is installed.", fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+    if (!on) Text(if (open) "Less" else "What's this?", fontSize = 13.sp, color = lavender, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { open = !open }.padding(vertical = 4.dp))
+    AnimatedVisibility(on || open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Summary() }
 }
 
 /** An answer as a pill: lavender to rose when it's the one. */
@@ -729,7 +773,7 @@ private fun SetupStep.label() = when (this) {
     SetupStep.Start -> "Starting Jellyfin"
     SetupStep.Owner -> "Making you the owner"
     SetupStep.Films -> "Adding your films"
-    SetupStep.Automation -> "Downloading Seerr, Radarr and the rest"
+    SetupStep.Automation -> "Getting Seerr and the rest"
     SetupStep.Connect -> "Connecting them together"
 }
 
@@ -830,7 +874,7 @@ private fun Ring(progress: Float, failed: Boolean, size: Dp) {
 
 /** All set: a tick drawn in a gradient ring, where the house reaches the server, and Start watching. */
 @Composable
-internal fun Done(name: String, address: String?, compact: Boolean, filled: Boolean = false, onDone: () -> Unit) {
+internal fun Done(name: String, address: String?, compact: Boolean, filled: Boolean = false, note: String? = null, onDone: () -> Unit) {
     val ring = remember { Animatable(0f) }
     val tick = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -856,6 +900,8 @@ internal fun Done(name: String, address: String?, compact: Boolean, filled: Bool
         Text(if (address != null) "Phones and TVs at home find it by themselves. If one doesn't, type this address."
             else "Phones and TVs at home find it by themselves.", fontSize = 14.sp, color = Jb.textFaint, textAlign = TextAlign.Center,
             lineHeight = 20.sp, modifier = Modifier.rise(3).padding(top = 12.dp).widthIn(max = 420.dp))
+        note?.let { Text(it, fontSize = 14.sp, color = Jb.textDim, textAlign = TextAlign.Center, lineHeight = 20.sp,
+            modifier = Modifier.rise(4).padding(top = 18.dp).widthIn(max = 460.dp)) }
         Box(Modifier.rise(4).padding(top = 36.dp).widthIn(max = 360.dp)) { GoButton("Start watching", true, onDone) }
     }
 }

@@ -179,9 +179,18 @@ class SetupWizardTest {
         val home = home()
         val local = LocalFolders(home, "jordan", emptyList())
         val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
-        fun paint(name: String, w: Int, h: Int, d: Float, installer: ServerInstaller?, millis: Long = 3000, content: @androidx.compose.runtime.Composable () -> Unit) {
+        // a PC that can run the automation apps (installs nothing)
+        val automation = object : app.sykino.client.data.AutomationInstaller {
+            override suspend fun check(folders: app.sykino.client.data.AutoFolders) = app.sykino.client.data.AutoCheck(docker = true, password = true)
+            override suspend fun install(folders: app.sykino.client.data.AutoFolders, openFirewall: Boolean, progress: app.sykino.client.data.SetupProgress) =
+                null to "not in a picture"
+            override suspend fun remove(settings: Boolean): String? = null
+            override fun installed() = false
+        }
+        fun paint(name: String, w: Int, h: Int, d: Float, installer: ServerInstaller?, millis: Long = 3000, auto: Boolean = false,
+                  content: @androidx.compose.runtime.Composable () -> Unit) {
             val scene = androidx.compose.ui.ImageComposeScene(w, h, androidx.compose.ui.unit.Density(d)) {
-                CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false, installer)) { SykinoTheme(content) }
+                CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false, installer, automationInstaller = if (auto) automation else null)) { SykinoTheme(content) }
             }
             var t = 0L
             while (t < millis * 1_000_000) { scene.render(t); t += 100_000_000L; Thread.sleep(25) }
@@ -190,6 +199,23 @@ class SetupWizardTest {
         }
         val pc = FakeInstaller("http://127.0.0.1:1")
         paint("wizard_pc", 1600, 1100, 1f, pc) { SetupWizard(api, null, {}, {}, {}, {}, local) }
+        paint("wizard_pc_automation", 1600, 1700, 1f, pc, auto = true) { SetupWizard(api, null, {}, {}, {}, {}, local) }
+        System.setProperty("sykino.wizardAutomate", "true")
+        paint("wizard_pc_automation_on", 1600, 1900, 1f, pc, auto = true) { SetupWizard(api, null, {}, {}, {}, {}, local) }
+        paint("wizard_phone_automation_on", 1080, 4200, 2.75f, pc, auto = true) { SetupWizard(api, null, {}, {}, {}, {}, local) }
+        System.clearProperty("sykino.wizardAutomate")
+        val autoWork = SetupWork { it() }.apply {
+            reset(listOf(SetupStep.Download, SetupStep.Start, SetupStep.Owner, SetupStep.Films, SetupStep.Automation, SetupStep.Connect))
+            step(SetupStep.Automation); fraction(0.6f)
+        }
+        paint("wizard_working_automation_pc", 1600, 1000, 1f, pc) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().railBackground()) { Working(autoWork, false, {}, {}) }
+        }
+        paint("wizard_done_automation_pc", 1600, 1000, 1f, pc) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().railBackground()) {
+                Done("Jordan", "192.168.1.20:8096", false, onDone = {}, note = "New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources.")
+            }
+        }
         paint("wizard_pc_no_docker", 1600, 1100, 1f, FakeInstaller("http://127.0.0.1:1", listOf(InstallWay.Flatpak, InstallWay.NewDocker))) {
             SetupWizard(api, null, {}, {}, {}, {}, local)
         }
