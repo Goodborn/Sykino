@@ -31,10 +31,20 @@ import kotlin.test.assertNull
  * against the throwaway automation stack (see AutomationStackTest): JB_RENDER_DIR plus the SY_TEST_* variables.
  */
 class AutomationRenderTest {
+    /** Looks like a PC with Docker and a firewall, where Radarr already runs; installs nothing. */
+    private val pretend = object : app.sykino.client.data.AutomationInstaller {
+        override suspend fun check(folders: app.sykino.client.data.AutoFolders) = app.sykino.client.data.AutoCheck(
+            docker = true, password = true, freeGb = 812, firewall = listOf("sudo ufw allow from 192.168.1.0/24 to any app Sykino-Automation comment Sykino"))
+        override suspend fun install(folders: app.sykino.client.data.AutoFolders, openFirewall: Boolean, progress: app.sykino.client.data.SetupProgress) =
+            null to "not in a render"
+        override suspend fun remove(settings: Boolean): String? = null
+        override fun installed() = false
+    }
+
     private fun paint(dir: File, name: String, tv: Boolean, w: Int, h: Int, density: Float, api: Jellyfin, seconds: Int = 6, content: @Composable () -> Unit) {
         val requests = Requests(api)
         val scene = ImageComposeScene(w, h, Density(density)) {
-            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv), LocalIsTv provides tv) {
+            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv, automationInstaller = pretend), LocalIsTv provides tv) {
                 SykinoTheme {
                     CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalRequests provides requests,
                         content = content)
@@ -63,6 +73,8 @@ class AutomationRenderTest {
         System.setProperty("sykino.automationTab", "Requests")
         paint(dir, "tv-Requests", true, 1920, 1080, 2f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
         paint(dir, "phone-Requests", false, 1080, 2340, 2.75f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "pc-setup", false, 1600, 1000, 1.25f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
+        paint(dir, "phone-setup", false, 1080, 2340, 2.75f, owner) { app.sykino.client.ui.AutomationSetUp(owner, {}, {}, {}) }
         // Mia searches for something the server doesn't have
         val mia = signedIn("mia", "mia-pass")
         // her Seerr session is made in the background right after signing in

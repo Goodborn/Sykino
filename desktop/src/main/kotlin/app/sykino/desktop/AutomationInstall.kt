@@ -1,0 +1,241 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.desktop
+
+import app.sykino.client.data.AutoCheck
+import app.sykino.client.data.AutoFolders
+import app.sykino.client.data.AutomationInstaller
+import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.AutomationStack
+import app.sykino.client.data.JellyfinInstall
+import app.sykino.client.data.JellyfinInstall.RootJob
+import app.sykino.client.data.SeerrClient
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceException
+import app.sykino.client.data.ServiceHttp
+import app.sykino.client.data.ServiceLink
+import app.sykino.client.data.SetupProgress
+import app.sykino.client.data.SetupStep
+import app.sykino.client.data.ArrClient
+import app.sykino.client.data.QBittorrent
+import app.sykino.client.data.findServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent on this Linux PC, each in Docker on the PC's own network,
+ * with settings Sykino writes before their first start (ports, keys, where downloads go), so none of them needs
+ * its web page. Docker is installed first when it's missing, behind the same one password as Jellyfin's setup.
+ * [server] lends its ways of running things. The other parameters are for tests, which install into a corner of
+ * their own (other names, other ports, other folders, the firewall left alone).
+ */
+class LinuxAutomationInstaller(
+    private val server: LinuxServerInstaller,
+    private val home: File = File(System.getProperty("user.home")),
+    private val root: File = File(home, ".local/share/sykino/automation"),
+    private val prefix: String = AutomationStack.NAME_PREFIX,
+    private val label: String = AutomationStack.LABEL,
+    /** Added to every usual port (tests use another range). */
+    private val portOffset: Int = 0,
+    private val lookAtFirewall: Boolean = true,
+    /** Where Jellyfin answers on this PC, for finding services already running next to it. */
+    private val jellyfin: String = "http://127.0.0.1:8096",
+) : AutomationInstaller {
+
+    /** Sykino's own record of what it installed: every service's address and key (only this person can read it). */
+    private val record = File(root, "keys.json")
+
+    override fun installed() = record.exists()
+
+    override suspend fun check(folders: AutoFolders): AutoCheck = withContext(Dispatchers.IO) {
+        val f = server.facts()
+        val canRoot = f.pkexec != null
+        val docker = f.docker != null
+        val password = !docker || !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless)
+        val free = existing(File(folders.films))?.usableSpace?.div(1_000_000_000)
+        val missing = when {
+            f.dockerRootless -> "This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead."
+            !docker && (f.packages == null || !canRoot) -> "This PC can't install Docker by itself. Install Docker, then try again."
+            password && !canRoot -> "This PC can't ask for its password (pkexec is missing)."
+            free != null && free < MIN_FREE_GB -> "It needs at least $MIN_FREE_GB GB free on your films' drive ($free GB now)."
+            else -> null
+        }
+        val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
+        val ports = ports()
+        AutoCheck(docker, password, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
+            firewall = firewallFor(f, ports.values.toList(), sudo = true))
+    }
+
+    override suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?> = withContext(Dispatchers.IO) {
+        val f = server.facts()
+        if (f.dockerRootless) return@withContext null to "This PC runs Docker rootless, which Sykino's automation doesn't support."
+        for (dir in listOf(folders.films, folders.shows, folders.downloads)) {
+            if (!File(dir).isDirectory && !File(dir).mkdirs()) return@withContext null to "Sykino couldn't make the folder $dir."
+        }
+        // a second go keeps the keys and ports of the first (the services already have them)
+        val before = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val ports = AutomationStack.services.associateWith { s -> before[s]?.url?.let { portOf(it) } ?: ports().getValue(s) }
+        val keys = AutomationStack.services.associateWith { s -> before[s]?.key?.ifBlank { null } ?: AutomationStack.newKey() }
+        val qbitUser = before[Service.QBittorrent]?.user?.ifBlank { null } ?: "sykino"
+        val qbitPassword = before[Service.QBittorrent]?.password?.ifBlank { null } ?: AutomationStack.newPassword()
+        // settings before their first start, as this person (so the files stay theirs)
+        for (s in AutomationStack.services) {
+            val dir = File(root, s.name.lowercase()).apply { mkdirs() }
+            when (s) {
+                Service.Radarr, Service.Sonarr, Service.Prowlarr -> File(dir, "config.xml").takeIf { !it.exists() }
+                    ?.writeText(AutomationStack.servarrConfig(s, ports.getValue(s), keys.getValue(s)))
+                Service.QBittorrent -> File(dir, "qBittorrent").apply { mkdirs() }.resolve("qBittorrent.conf").takeIf { !it.exists() }
+                    ?.writeText(AutomationStack.qbitConfig(ports.getValue(s), qbitUser, qbitPassword, folders.downloads))
+                Service.Bazarr -> File(dir, "config").apply { mkdirs() }.resolve("config.yaml").takeIf { !it.exists() }
+                    ?.writeText(AutomationStack.bazarrConfig(ports.getValue(s)))
+                else -> {}
+            }
+        }
+        val shared = mounts(folders)
+        val tz = java.util.TimeZone.getDefault().id
+        val uid = server.id("-u"); val gid = server.id("-g")
+        val runs = AutomationStack.services.associateWith { s ->
+            AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, shared, uid, gid, tz, ports.getValue(s), prefix, label)
+        }
+        val script = AutomationStack.script(runs, prefix, label)
+        val firewall = if (openFirewall) firewallFor(f, ports.values.toList()) else emptyList()
+        val pm = f.packages
+        val rootJob = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
+            startDocker = f.docker == null || !f.dockerRunning || !f.dockerEnabled, firewall = firewall)
+        // Docker used through root when this person can't use it themselves (not in the docker group yet)
+        val dockerAsRoot = !f.dockerMine
+        if (!rootJob.empty || dockerAsRoot) {
+            server.asRoot(JellyfinInstall.rootScript(rootJob, then = if (dockerAsRoot) script else ""), progress)?.let { return@withContext null to it }
+        }
+        if (!dockerAsRoot) {
+            val file = server.scriptFile(script)
+            try {
+                if (server.run(listOf("/bin/sh", file.path), seconds = 3600) { line -> server.progressLine(line, progress) } != 0)
+                    return@withContext null to server.explain("The automation apps couldn't be started in Docker.")
+            } finally { file.parentFile.deleteRecursively() }
+        }
+        progress.step(SetupStep.Connect)
+        progress.fraction(null)
+        val links = mutableListOf<ServiceLink>()
+        for (s in AutomationStack.services) {
+            val url = "http://127.0.0.1:${ports.getValue(s)}"
+            progress.log("Waiting for ${s.label}…")
+            val link = waitFor(s, url, keys.getValue(s), qbitUser, qbitPassword)
+                ?: return@withContext null to "${s.label} was installed but didn't start. Restarting the computer usually sorts it out."
+            links += link
+        }
+        val result = AutomationKeys(links, installed = true)
+        record.parentFile.mkdirs()
+        record.writeText(result.toJson())
+        record.setReadable(false, false); record.setReadable(true, true)
+        result to null
+    }
+
+    override suspend fun remove(settings: Boolean): String? = withContext(Dispatchers.IO) {
+        val f = server.facts()
+        val script = buildString {
+            appendLine("for c in \$(docker ps -aq --filter label=$label=yes); do docker rm -f \"\$c\" >/dev/null; done")
+            // the services wrote some files as their own users
+            if (settings) appendLine("rm -rf ${JellyfinInstall.quote(root.path)}")
+        }
+        val quiet = object : SetupProgress {
+            override fun step(s: SetupStep) {}
+            override fun fraction(f: Float?) {}
+            override fun log(line: String) {}
+        }
+        if (!f.dockerMine) server.asRoot("set -e\n$script", quiet)?.let { return@withContext it }
+        else {
+            val file = server.scriptFile(script)
+            try { if (server.run(listOf("/bin/sh", file.path), seconds = 300) != 0) return@withContext "The automation apps couldn't be removed." }
+            finally { file.parentFile.deleteRecursively() }
+        }
+        if (!settings) record.delete()
+        null
+    }
+
+    // --- shared -----------------------------------------------------------------------------------
+
+    /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */
+    private fun ports(): Map<Service, Int> {
+        val taken = mutableSetOf<Int>()
+        return AutomationStack.services.associateWith { s ->
+            val want = s.port + portOffset
+            val p = (want until want + 50).firstOrNull { it !in taken && free(it) } ?: want
+            taken += p
+            p
+        }
+    }
+
+    private fun free(port: Int) = runCatching { java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress(port)) } }.isSuccess
+
+    private fun portOf(url: String) = runCatching { java.net.URI(url).port }.getOrNull()?.takeIf { it > 0 }
+
+    private fun existing(f: File): File? = generateSequence(f) { it.parentFile }.firstOrNull { it.exists() }
+
+    private fun firewallFor(f: LinuxServerInstaller.Facts, ports: List<Int>, sudo: Boolean = false): List<String> =
+        if (!lookAtFirewall) emptyList()
+        else f.firewall?.let { AutomationStack.firewallCommands(it, ports, f.homeNetworks, f.tailscale, sudo) }.orEmpty()
+
+    /**
+     * The folders the services get: the films', shows' and downloads' common parent when there is one (a single
+     * shared folder lets a finished download move into the library instantly, as a hard link), else each one.
+     */
+    internal fun mounts(folders: AutoFolders): List<String> {
+        val all = listOf(folders.films, folders.shows, folders.downloads).map { File(it).absoluteFile.normalize() }
+        val parent = all.map { it.parentFile ?: it }.reduce { a, b -> common(a, b) }
+        return if (parent.path == "/" || parent.toPath().nameCount < 2) all.map { it.path }.distinct() else listOf(parent.path)
+    }
+
+    private fun common(a: File, b: File): File {
+        var x: File? = a
+        while (x != null && !b.path.startsWith(x.path.trimEnd('/') + "/") && b.path != x.path) x = x.parentFile
+        return x ?: File("/")
+    }
+
+    /**
+     * Waits (up to three minutes) for [s] to answer with its key, and returns how to reach it. Seerr and Bazarr make
+     * their own keys on their first start, so theirs are read from their settings once they're there.
+     */
+    private suspend fun waitFor(s: Service, url: String, key: String, user: String, password: String): ServiceLink? {
+        repeat(90) {
+            val link = when (s) {
+                Service.Seerr -> seerrKey()?.let { ServiceLink(s, url, it) }
+                Service.Bazarr -> bazarrKey()?.let { ServiceLink(s, url, it) }
+                Service.QBittorrent -> ServiceLink(s, url, user = user, password = password)
+                else -> ServiceLink(s, url, key)
+            }
+            if (link != null && answers(link)) return link
+            delay(2000)
+        }
+        return null
+    }
+
+    private suspend fun answers(l: ServiceLink): Boolean = try {
+        when (l.service) {
+            Service.Radarr, Service.Sonarr, Service.Prowlarr -> ArrClient(l).status().version.isNotEmpty()
+            Service.Seerr -> SeerrClient(l).version().isNotEmpty()
+            Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
+            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
+                .obj("/api/system/status").has("data")
+            else -> false
+        }
+    } catch (e: ServiceException) { false } catch (e: Exception) { false }
+
+    private fun seerrKey(): String? = runCatching {
+        org.json.JSONObject(File(root, "seerr/settings.json").readText()).getJSONObject("main").optString("apiKey").ifBlank { null }
+    }.getOrNull()
+
+    private fun bazarrKey(): String? = runCatching {
+        val lines = File(root, "bazarr/config/config.yaml").readLines()
+        val auth = lines.indexOfFirst { it.trimEnd() == "auth:" }.takeIf { it >= 0 } ?: return@runCatching null
+        lines.drop(auth + 1).takeWhile { it.startsWith(" ") }.firstOrNull { it.trim().startsWith("apikey:") }
+            ?.substringAfter("apikey:")?.trim()?.trim('\'', '"')?.ifBlank { null }
+    }.getOrNull()
+
+    private companion object {
+        const val MIN_FREE_GB = 50L
+    }
+}

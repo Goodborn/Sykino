@@ -46,6 +46,10 @@ class Wiring(
         link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
         link(Service.Bazarr)?.let { b -> step("Connecting Bazarr") { bazarr(b) } }
         link(Service.Seerr)?.let { s -> step("Connecting Seerr") { seerr(s) } }
+        // their health pages are checked on a timer; now, so they don't show what was missing a minute ago
+        for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
+            runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
+        }
         return problems
     }
 

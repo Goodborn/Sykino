@@ -51,6 +51,8 @@ interface Platform {
 
     /** Installs Jellyfin itself on this computer (the PC app; phones and TVs only explain how). */
     val serverInstaller: app.sykino.client.data.ServerInstaller? get() = null
+    /** Puts Seerr, Radarr and the rest on this PC (the Linux PC app only). */
+    val automationInstaller: app.sykino.client.data.AutomationInstaller? get() = null
 
     /** Films kept for offline viewing (phones only). */
     val downloads: app.sykino.client.data.Downloads? get() = null

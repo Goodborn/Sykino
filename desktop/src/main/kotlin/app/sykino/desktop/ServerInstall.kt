@@ -45,7 +45,7 @@ class LinuxServerInstaller(
     override val address = "http://127.0.0.1:$port"
 
     /** What this PC has. */
-    private data class Facts(
+    internal data class Facts(
         val packages: Packages?, val pkexec: String?, val flatpak: String?, val systemd: Boolean, val lingering: Boolean,
         val firewall: Firewall?, val docker: String?, val dockerMine: Boolean, val dockerRootless: Boolean,
         val dockerRunning: Boolean, val dockerEnabled: Boolean, val homeNetworks: List<String>, val tailscale: Boolean,
@@ -55,7 +55,7 @@ class LinuxServerInstaller(
             firewall?.let { JellyfinInstall.firewallCommands(it, port, homeNetworks, tailscale, sudo) }.orEmpty()
     }
 
-    private fun facts(): Facts {
+    internal fun facts(): Facts {
         val docker = which("docker")
         val info = docker?.let { output(listOf(it, "info", "--format", "{{json .SecurityOptions}}"), seconds = 10) }
         val rootless = info?.contains("rootless") == true
@@ -231,19 +231,19 @@ class LinuxServerInstaller(
     private var step: SetupStep? = null
 
     /** A line from a script: "@@ Step" moves the checklist on; Docker's download lines move its bar. */
-    private fun progressLine(line: String, progress: SetupProgress) {
+    internal fun progressLine(line: String, progress: SetupProgress) {
         if (line.startsWith(JellyfinInstall.MARK)) {
             val s = runCatching { SetupStep.valueOf(line.removePrefix(JellyfinInstall.MARK).trim()) }.getOrNull() ?: return
             step = s; progress.step(s); progress.fraction(null)
-            if (s == SetupStep.Download) pull = JellyfinInstall.PullProgress()
+            if (s == SetupStep.Download || s == SetupStep.Automation) pull = JellyfinInstall.PullProgress()
             return
         }
         progress.log(line)
-        if (step == SetupStep.Download) pull.line(line)?.let(progress::fraction)
+        if (step == SetupStep.Download || step == SetupStep.Automation) pull.line(line)?.let(progress::fraction)
     }
 
     /** Runs [script] as root behind one password (the desktop's own password window). */
-    private fun asRoot(script: String, progress: SetupProgress): String? {
+    internal fun asRoot(script: String, progress: SetupProgress): String? {
         val pkexec = which("pkexec") ?: return "This PC can't ask for its password (pkexec is missing)."
         step = null
         progress.step(SetupStep.Prepare)
@@ -262,13 +262,13 @@ class LinuxServerInstaller(
     }
 
     /** A script in a folder only this person can open. */
-    private fun scriptFile(text: String): File {
+    internal fun scriptFile(text: String): File {
         val dir = Files.createTempDirectory("sykino-setup", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))).toFile()
         return File(dir, "setup.sh").apply { writeText(text) }
     }
 
     /** What went wrong, in words, from the last lines seen; [otherwise] when they don't say. */
-    private fun explain(otherwise: String): String {
+    internal fun explain(otherwise: String): String {
         val text = recent.joinToString("\n").lowercase()
         return when {
             listOf("could not resolve", "unable to connect", "could not connect", "name resolution", "network is unreachable",
@@ -308,12 +308,12 @@ class LinuxServerInstaller(
 
     private fun portFree() = runCatching { java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress(port)) } }.isSuccess
 
-    private fun active(unit: String) = output(listOf("systemctl", "is-active", unit))?.trim() == "active"
+    internal fun active(unit: String) = output(listOf("systemctl", "is-active", unit))?.trim() == "active"
 
-    private fun id(flag: String) = output(listOf("id", flag))?.trim()?.toIntOrNull() ?: 1000
+    internal fun id(flag: String) = output(listOf("id", flag))?.trim()?.toIntOrNull() ?: 1000
 
     /** [cmd] on PATH, or in the usual places (a menu-started app may have a short PATH). */
-    private fun which(cmd: String) = (System.getenv("PATH").orEmpty().split(':') + listOf("/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin", "/usr/sbin", "/sbin"))
+    internal fun which(cmd: String) = (System.getenv("PATH").orEmpty().split(':') + listOf("/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin", "/usr/sbin", "/sbin"))
         .filter { it.isNotEmpty() }.map { File(it, cmd) }.firstOrNull { it.canExecute() }?.path
 
     /** The container Sykino made, if there is one. */
@@ -321,7 +321,7 @@ class LinuxServerInstaller(
         output(listOf("docker", "ps", "-aq", "--filter", "label=${JellyfinInstall.LABEL}=yes"))?.lines()?.firstOrNull { it.isNotBlank() }?.trim()
 
     /** What [cmd] prints, or null when it fails. */
-    private fun output(cmd: List<String>, seconds: Long = 5): String? {
+    internal fun output(cmd: List<String>, seconds: Long = 5): String? {
         val out = StringBuilder()
         return if (run(cmd, seconds = seconds, quiet = true) { out.appendLine(it) } == 0) out.toString() else null
     }
@@ -330,7 +330,7 @@ class LinuxServerInstaller(
      * Runs [cmd] (no shell, nothing to type into), each output line to [log] — flatpak's progress bar
      * redraws with \r, which also ends a line here. Its exit code; -1 when it couldn't start or ran too long.
      */
-    private fun run(cmd: List<String>, env: Map<String, String> = emptyMap(), seconds: Long = 1800, quiet: Boolean = false,
+    internal fun run(cmd: List<String>, env: Map<String, String> = emptyMap(), seconds: Long = 1800, quiet: Boolean = false,
                     log: ((String) -> Unit)? = null): Int = runCatching {
         val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
             .apply { environment().putAll(env) }.start()

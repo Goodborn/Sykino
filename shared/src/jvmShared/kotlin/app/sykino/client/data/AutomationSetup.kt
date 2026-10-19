@@ -1,0 +1,91 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Automation from nothing to working, on the PC that runs Jellyfin, signed in as its owner: the services installed
+ * ([installer]), Jellyfin given the new folders ([server]) and libraries for them, the services connected to each
+ * other and to Jellyfin, and the keys kept for the owner's other devices. Safe to run again after it stopped
+ * halfway: every part looks before it adds.
+ */
+class AutomationSetup(private val api: Jellyfin, private val installer: AutomationInstaller, private val server: ServerInstaller?) {
+
+    /**
+     * Where new ones go: into the films and shows folders Jellyfin already has (the first of each), with downloads
+     * beside the films so they're on the same drive; folders next to the films for whatever's missing.
+     */
+    suspend fun folders(home: String = System.getProperty("user.home")): AutoFolders {
+        val libs = runCatching { api.getArr("/Library/VirtualFolders").objects() }.getOrDefault(emptyList())
+        fun first(kind: String) = libs.filter { it.optString("CollectionType") == kind }
+            .flatMap { it.optJSONArray("Locations").strings() }.firstOrNull()
+        val films = first("movies") ?: "$home/Videos/Films"
+        val beside = File(films).absoluteFile.parentFile?.path ?: home
+        val shows = first("tvshows") ?: "$beside/Shows"
+        return AutoFolders(films, shows, "$beside/$DOWNLOADS")
+    }
+
+    /**
+     * Everything, [owner] and [password] being the Jellyfin owner's (Seerr's first sign-in needs them once), into
+     * [where] (tests) or the [folders] beside the films.
+     * Null when it all worked; otherwise what's wrong, in words.
+     */
+    suspend fun run(owner: String, password: String, openFirewall: Boolean, progress: SetupProgress, where: AutoFolders? = null): String? {
+        val folders = where ?: folders()
+        val (keys, problem) = installer.install(folders, openFirewall, progress)
+        if (keys == null) return problem ?: "The automation apps couldn't be installed."
+        progress.step(SetupStep.Connect)
+        progress.log("Giving Jellyfin the new folders…")
+        server?.share(listOf(folders.films, folders.shows))?.let { progress.log(it) }
+        runCatching { libraries(folders) }.onFailure { progress.log("Libraries: ${it.message}") }
+        val jellyfinKey = runCatching { serviceKey() }.getOrElse { return "Jellyfin didn't make a key for the automation apps." }
+        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        // the services run on the PC's own network, so they reach each other and Jellyfin as Sykino does here
+        val inside = keys.links.associate { it.service to it.url }
+        val problems = Wiring(keys, inside, "http://127.0.0.1:$port" to jellyfinKey, folders.films, folders.shows, owner, password,
+            say = progress::log).all()
+        problems.forEach(progress::log)
+        runCatching { api.saveAutomationKeys(keys) }.onFailure { return "Installed, but the keys couldn't be saved on the server." }
+        runCatching { kidsOff() }
+        return problems.firstOrNull()?.let { "Installed, but not everything connected. $it" }
+    }
+
+    /** A library for each new folder Jellyfin doesn't have yet. */
+    private suspend fun libraries(f: AutoFolders) {
+        val libs = api.getArr("/Library/VirtualFolders").objects()
+        val have = libs.flatMap { it.optJSONArray("Locations").strings() }.map { it.trimEnd('/') }.toSet()
+        val names = libs.map { it.optString("Name") }.toSet()
+        for ((path, kind, name) in listOf(Triple(f.films, "movies", "Films"), Triple(f.shows, "tvshows", "Shows"))) {
+            if (path.trimEnd('/') in have) continue
+            val n = generateSequence(name) { if (it == name) "$name 2" else "$name ${it.substringAfterLast(' ').toInt() + 1}" }.first { it !in names }
+            api.post("/Library/VirtualFolders?name=${enc(n)}&collectionType=$kind&paths=${enc(path)}&refreshLibrary=false",
+                JSONObject().put("LibraryOptions", newLibraryOptions(kind)))
+        }
+    }
+
+    /** Jellyfin's key for the automation apps, made once (Jellyfin keeps it under the app's name). */
+    private suspend fun serviceKey(): String {
+        fun find(a: JSONArray?) = a.objects().firstOrNull { it.optString("AppName") == KEY_APP }?.optString("AccessToken")
+        find(api.getObj("/Auth/Keys").optJSONArray("Items"))?.let { return it }
+        api.post("/Auth/Keys?app=${enc(KEY_APP)}", JSONObject())
+        return find(api.getObj("/Auth/Keys").optJSONArray("Items")) ?: error("no key")
+    }
+
+    /** Asking for films starts off for children's profiles. */
+    private suspend fun kidsOff() {
+        api.getArr("/Users").objects()
+            .filter { u -> u.optJSONObject("Policy")?.let { it.has("MaxParentalRating") && !it.isNull("MaxParentalRating") } == true }
+            .forEach { api.setFeature(it.optString("Id"), Features.REQUESTS, false) }
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+
+    companion object {
+        const val DOWNLOADS = "Sykino downloads"
+        const val KEY_APP = "Sykino Automation"
+    }
+}

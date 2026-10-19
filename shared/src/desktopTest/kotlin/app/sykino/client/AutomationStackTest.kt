@@ -119,6 +119,8 @@ class AutomationStackTest {
 
     @Test fun familyFindsSeerrBySignInAlone() = runBlocking {
         if (!on) return@runBlocking
+        // the owner's app shares where Seerr is (another test may have left another address)
+        owner().saveAutomationKeys(keys())
         val mia = Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test")
         assertNull(mia.login("mia", "mia-pass"))
         // the Seerr session is made in the background right after signing in

@@ -30,6 +30,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override val hasOwnVolume = true
     override val updateChannel = if (Os.windows) "windows" else "linux"
     override val serverInstaller: app.sykino.client.data.ServerInstaller = if (Os.windows) WindowsServerInstaller(owner = { window }) else LinuxServerInstaller()
+    override val automationInstaller: app.sykino.client.data.AutomationInstaller? =
+        (serverInstaller as? LinuxServerInstaller)?.let { LinuxAutomationInstaller(it) }
     override var onForeground: (() -> Unit)? = null
 
     /** ~/.config/sykino (%APPDATA%\Sykino): only this user can read it (the sign-in token lives there). */

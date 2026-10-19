@@ -36,7 +36,8 @@ class ScreensTest {
     }
 
     class FakePlatform(override val isTv: Boolean, override val serverInstaller: app.sykino.client.data.ServerInstaller? = null,
-                       override val versionName: String = "2026.09.27", override val versionCode: Long = 1L) : Platform {
+                       override val versionName: String = "2026.09.27", override val versionCode: Long = 1L,
+                       override val automationInstaller: app.sykino.client.data.AutomationInstaller? = null) : Platform {
         override val deviceName = "Test"
         override val hasOwnVolume = true
         override val updateChannel = "linux"

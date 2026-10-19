@@ -1,0 +1,92 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.desktop
+
+import app.sykino.client.Prefs
+import app.sykino.client.data.AutoFolders
+import app.sykino.client.data.AutomationSetup
+import app.sykino.client.data.Board
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Service
+import app.sykino.client.data.Session
+import app.sykino.client.data.SetupProgress
+import app.sykino.client.data.SetupStep
+import app.sykino.client.data.automationKeys
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Really installs the automation apps with Sykino's own installer and connects them, then removes them again.
+ * Only with SY_AUTOMATION_E2E=<a scratch folder> and the test stack's Jellyfin (SY_TEST_JELLYFIN, owner/owner-pass,
+ * from tools/automation-test-stack.sh). Kept apart from everything else: containers named sykino-e2e-*, their own
+ * label, ports 30000 up, folders in the scratch folder, the firewall left alone.
+ */
+class AutomationE2ETest {
+    private val scratch = System.getenv("SY_AUTOMATION_E2E")?.let(::File)
+
+    private class MemoryPrefs : Prefs {
+        val m = mutableMapOf<String, Any?>()
+        override fun getString(key: String, def: String?) = m[key] as String? ?: def
+        override fun putString(key: String, value: String?) { m[key] = value }
+        override fun getBoolean(key: String, def: Boolean) = m[key] as Boolean? ?: def
+        override fun putBoolean(key: String, value: Boolean) { m[key] = value }
+        override fun getInt(key: String, def: Int) = m[key] as Int? ?: def
+        override fun putInt(key: String, value: Int) { m[key] = value }
+        @Suppress("UNCHECKED_CAST") override fun getStringSet(key: String) = m[key] as Set<String>? ?: emptySet()
+        override fun putStringSet(key: String, value: Set<String>) { m[key] = value }
+    }
+
+    private class Printed : SetupProgress {
+        val steps = mutableListOf<SetupStep>()
+        var last = -1
+        override fun step(s: SetupStep) { steps += s; println("STEP $s") }
+        override fun fraction(f: Float?) { val p = ((f ?: 0f) * 100).toInt(); if (p / 20 != last / 20) { last = p; println("  $p%") } }
+        override fun log(line: String) { println("  | $line") }
+    }
+
+    @Test
+    fun installConnectRemove(): Unit = runBlocking {
+        val dir = scratch ?: return@runBlocking
+        val jellyfin = System.getenv("SY_TEST_JELLYFIN") ?: return@runBlocking
+        val root = File(dir, "automation-e2e").apply { mkdirs() }
+        val media = File(dir, "automation-e2e-media")
+        val installer = LinuxAutomationInstaller(LinuxServerInstaller(lookAtFirewall = false), root = File(root, "config"),
+            prefix = "sykino-e2e-", label = "app.sykino.e2e", portOffset = 30000, lookAtFirewall = false, jellyfin = jellyfin)
+        val folders = AutoFolders("${media.path}/Films", "${media.path}/Shows", "${media.path}/Sykino downloads")
+        val api = Jellyfin(Session(MemoryPrefs()).apply { setServer(jellyfin, "Test") }, "e2e")
+        assertNull(api.login("owner", "owner-pass"))
+        try {
+            val check = installer.check(folders)
+            println("CHECK $check")
+            assertNull(check.missing)
+            assertEquals(listOf(media.path), installer.mounts(folders), "one shared parent, so moves are hard links")
+            val t0 = System.currentTimeMillis()
+            val progress = Printed()
+            val problem = AutomationSetup(api, installer, null).run("owner", "owner-pass", openFirewall = false, progress, where = folders)
+            println("DONE in ${(System.currentTimeMillis() - t0) / 1000}s: ${problem ?: "all connected"}")
+            assertNull(problem)
+            assertTrue(SetupStep.Automation in progress.steps && SetupStep.Connect in progress.steps)
+            val keys = assertNotNull(api.automationKeys())
+            assertEquals(6, keys.links.size)
+            val health = Board(keys).health()
+            health.forEach { println("HEALTH ${it.link.service.label} ${it.version ?: it.problem} ${it.notes.map { n -> n.message }}") }
+            assertTrue(health.all { it.ok })
+            // a second go changes nothing and still works
+            assertNull(AutomationSetup(api, installer, null).run("owner", "owner-pass", openFirewall = false, Printed(), where = folders))
+            assertEquals(keys.links.map { it.key }, api.automationKeys()!!.links.map { it.key }, "same keys the second time")
+            val q = keys[Service.QBittorrent]!!
+            assertTrue(q.password.isNotEmpty())
+        } finally {
+            println("REMOVE ${installer.remove(settings = true) ?: "ok"}")
+            val left = ProcessBuilder("docker", "ps", "-aq", "--filter", "label=app.sykino.e2e=yes").start().inputStream.bufferedReader().readText().trim()
+            assertEquals("", left, "no e2e containers left")
+            media.deleteRecursively(); root.deleteRecursively()
+        }
+    }
+}

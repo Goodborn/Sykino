@@ -150,7 +150,7 @@ internal class SetupWork(private val post: (() -> Unit) -> Unit) : SetupProgress
 
     /** The whole setup, 0..1: steps behind in full, this one by how far it is ([creep] while it can't tell). */
     fun overall(creep: Float): Float {
-        fun weight(s: SetupStep) = when (s) { SetupStep.Download -> 5f; SetupStep.Start -> 2f; else -> 1f }
+        fun weight(s: SetupStep) = when (s) { SetupStep.Download, SetupStep.Automation -> 5f; SetupStep.Start, SetupStep.Connect -> 2f; else -> 1f }
         val i = steps.indexOf(current).takeIf { it >= 0 } ?: return 0f
         val total = steps.sumOf { weight(it).toDouble() }.toFloat()
         return (steps.take(i).sumOf { weight(it).toDouble() }.toFloat() + weight(steps[i]) * (fraction ?: creep)) / total
@@ -530,7 +530,7 @@ private fun Chip(icon: ImageVector, label: String, strong: Boolean, onClick: () 
 
 /** The big lavender-to-rose button. */
 @Composable
-private fun GoButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun GoButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit by source.collectIsHighlightedAsState()
     val shape = RoundedCornerShape(50)
@@ -680,7 +680,9 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
  */
 @Composable
 internal fun FirewallStep(commands: List<String>, networks: List<String>, compact: Boolean, onOpen: () -> Unit, onSelf: () -> Unit, onBack: () -> Unit,
-                          asks: String = PcCheck(emptyList()).asks, shell: String = PcCheck(emptyList()).shell) {
+                          asks: String = PcCheck(emptyList()).asks, shell: String = PcCheck(emptyList()).shell,
+                          /** What gets through: "only Jellyfin", or the requests app. */
+                          what: String = "Jellyfin", notNow: String = "Not now: only this PC will watch") {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
@@ -691,7 +693,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
             }
             Text("Let your family in", fontSize = if (compact) 28.sp else 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.9).sp,
                 textAlign = TextAlign.Center, modifier = Modifier.rise(1).padding(top = 22.dp))
-            Text("This PC's firewall would keep the TVs and phones at home from finding Jellyfin. These let only Jellyfin through, " +
+            Text("This PC's firewall would keep the TVs and phones at home from finding $what. These let only $what through, " +
                 "and only from your home network" + (networks.firstOrNull()?.let { " ($it)" } ?: "") + ".",
                 fontSize = 16.sp, color = Jb.textDim, lineHeight = 23.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.rise(2).padding(top = 10.dp).widthIn(max = 540.dp))
@@ -710,7 +712,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
                 GoButton("Open them for me", true, onOpen)
                 Text("$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
                 GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
-                Text("Not now: only this PC will watch", fontSize = 13.sp, color = Jb.textFaint,
+                Text(notNow, fontSize = 13.sp, color = Jb.textFaint,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable(onClick = onSelf).padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
@@ -727,6 +729,8 @@ private fun SetupStep.label() = when (this) {
     SetupStep.Start -> "Starting Jellyfin"
     SetupStep.Owner -> "Making you the owner"
     SetupStep.Films -> "Adding your films"
+    SetupStep.Automation -> "Downloading Seerr, Radarr and the rest"
+    SetupStep.Connect -> "Connecting them together"
 }
 
 /** A ring that fills as it goes, the step it's on, and the short list; the raw lines behind "Show details". */

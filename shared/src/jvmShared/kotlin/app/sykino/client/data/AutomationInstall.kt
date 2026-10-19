@@ -1,0 +1,183 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import java.security.SecureRandom
+
+/** Where new films and shows go, and where they download to first (best on the same drive: moving is then instant). */
+data class AutoFolders(val films: String, val shows: String, val downloads: String)
+
+/**
+ * This PC looked over before setting automation up: whether Docker is here (else it's installed, behind the
+ * password), the services already running here ([found]: offer to connect them instead), the ports that had to
+ * move because something else has them, the free space on the films' drive, and [missing]: why it can't be done.
+ */
+data class AutoCheck(
+    val docker: Boolean,
+    val password: Boolean,
+    val found: List<ServiceLink> = emptyList(),
+    val ports: Map<Service, Int> = emptyMap(),
+    val freeGb: Long? = null,
+    val missing: String? = null,
+    /** Commands that let the family's devices reach Seerr past this PC's firewall (empty: no firewall on). */
+    val firewall: List<String> = emptyList(),
+)
+
+/** Puts the automation services on this PC (the PC app on Linux only) and takes them off again. */
+interface AutomationInstaller {
+    suspend fun check(folders: AutoFolders): AutoCheck
+    /**
+     * Installs and starts every service in Docker, each with its own key, the folders shared, and returns how Sykino
+     * reaches them (not yet connected to each other: that's [Wiring]'s), or the problem in words.
+     */
+    suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?>
+    /** The containers Sykino made go; their settings too with [settings]. Films and downloads are never touched. */
+    suspend fun remove(settings: Boolean): String?
+    /** Whether Sykino's own automation containers are on this PC. */
+    fun installed(): Boolean
+}
+
+/**
+ * The services Sykino installs, at versions tested together (pinned, so an update only comes with a Sykino release
+ * that was tested with it), and everything about running them that can be checked without running them.
+ */
+object AutomationStack {
+    /** On every container Sykino makes for automation, so only those are ever replaced or removed. */
+    const val LABEL = "app.sykino.automation"
+    const val NAME_PREFIX = "sykino-"
+
+    /** Image per service, by digest: exactly what was tested. */
+    val images = mapOf(
+        Service.Seerr to "ghcr.io/seerr-team/seerr:v3.5.0@sha256:27602401178d54f1964442287b9f23f67a3fa2252645ee8065839ea1c3f69e45",
+        Service.Radarr to "lscr.io/linuxserver/radarr:6.4.4.10685-ls322@sha256:ff4430fe2d6159b4dbaac9903acfecee5aa68dec8c929259e2f3114c63f7a09e",
+        Service.Sonarr to "lscr.io/linuxserver/sonarr:4.0.20.3014-ls329@sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc",
+        Service.Prowlarr to "lscr.io/linuxserver/prowlarr:2.6.5.5623-ls164@sha256:4e992f9b9229bc8c97c666b10b042a7360bce1d99b196e8aa29fd9805849cbf1",
+        Service.Bazarr to "lscr.io/linuxserver/bazarr:v1.6.2-ls368@sha256:fb0437897eaa7f96cf6ac42f795f8dcc208d34ec969eac5d366454e767304eb9",
+        Service.QBittorrent to "lscr.io/linuxserver/qbittorrent:5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b",
+    )
+    /** In the order they're started: the ones the others connect to first. */
+    val services = listOf(Service.QBittorrent, Service.Prowlarr, Service.Radarr, Service.Sonarr, Service.Bazarr, Service.Seerr)
+
+    fun container(s: Service, prefix: String = NAME_PREFIX) = prefix + s.name.lowercase()
+
+    private val random = SecureRandom()
+
+    /** A new API key: 32 hex characters, always with a letter (Bazarr reads an all-digit key as a number and refuses it). */
+    fun newKey(): String {
+        while (true) {
+            val k = (1..16).joinToString("") { "%02x".format(random.nextInt(256)) }
+            if (k.any { it in 'a'..'f' }) return k
+        }
+    }
+
+    /** A password for the download program's page, only ever typed by Sykino. */
+    fun newPassword(): String {
+        val chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        return (1..20).map { chars[random.nextInt(chars.length)] }.joinToString("")
+    }
+
+    /** Radarr's, Sonarr's or Prowlarr's settings before their first start: its port and key, sign-in asked only from outside the home. */
+    fun servarrConfig(s: Service, port: Int, key: String) = """
+        <Config>
+          <BindAddress>*</BindAddress>
+          <Port>$port</Port>
+          <UrlBase></UrlBase>
+          <ApiKey>$key</ApiKey>
+          <AuthenticationMethod>Forms</AuthenticationMethod>
+          <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
+          <UpdateMechanism>Docker</UpdateMechanism>
+          <LogLevel>info</LogLevel>
+          <InstanceName>${s.label}</InstanceName>
+        </Config>
+    """.trimIndent() + "\n"
+
+    /** qBittorrent's password as it stores it: PBKDF2-SHA512, 100 000 rounds, a 16-byte salt. */
+    fun qbitHash(password: String, salt: ByteArray = ByteArray(16).also(random::nextBytes)): String {
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, 100_000, 64 * 8)
+        val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512").generateSecret(spec).encoded
+        val b64 = java.util.Base64.getEncoder()
+        return "@ByteArray(${b64.encodeToString(salt)}:${b64.encodeToString(key)})"
+    }
+
+    /** qBittorrent's settings before its first start: its page's port, name and password, and where downloads go. */
+    fun qbitConfig(port: Int, user: String, password: String, downloads: String) = """
+        [BitTorrent]
+        Session\DefaultSavePath=$downloads
+        Session\TempPath=$downloads/.incomplete
+        Session\TempPathEnabled=true
+
+        [LegalNotice]
+        Accepted=true
+
+        [Preferences]
+        WebUI\Port=$port
+        WebUI\Username=$user
+        WebUI\Password_PBKDF2="${qbitHash(password)}"
+        WebUI\HostHeaderValidation=false
+        WebUI\LocalHostAuth=true
+    """.trimIndent() + "\n"
+
+    /** Bazarr's port before its first start (it fills in everything else, its key too, by itself). */
+    fun bazarrConfig(port: Int) = "general:\n  port: $port\n"
+
+    /**
+     * The `docker run` words for [s] (quoted for sh): on the PC's own network (so they reach each other and Jellyfin at
+     * 127.0.0.1, with no firewall between them), as the person (their files stay theirs), restarted with the computer.
+     * [folders] are shared at the same paths they have on the PC, so a path means the same thing everywhere.
+     */
+    fun dockerRun(s: Service, config: String, folders: List<String>, uid: Int, gid: Int, timeZone: String, port: Int,
+                  prefix: String = NAME_PREFIX, label: String = LABEL): List<String> = buildList {
+        val q = JellyfinInstall::quote
+        addAll(listOf("docker", "run", "-d", "--name", container(s, prefix), "--label", "$label=yes", "--restart", "unless-stopped", "--network", "host"))
+        addAll(listOf("-e", "PUID=$uid", "-e", "PGID=$gid", "-e", q("TZ=$timeZone")))
+        when (s) {
+            // Seerr runs as its own user and keeps its settings in /app/config; its port comes from PORT
+            Service.Seerr -> { addAll(listOf("-e", "PORT=$port", "-e", "LOG_LEVEL=info", "--user", "$uid:$gid")); addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)))) }
+            Service.QBittorrent -> { addAll(listOf("-e", "WEBUI_PORT=$port")); addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)))) }
+            else -> addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false))))
+        }
+        if (s != Service.Seerr && s != Service.Prowlarr) for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
+        add(images.getValue(s))
+    }
+
+    /**
+     * Downloads every image, then starts each container, as POSIX sh: a container of the same name is only replaced
+     * when Sykino made it (its label), anything else stops the script with a message instead.
+     */
+    fun script(runs: Map<Service, List<String>>, prefix: String = NAME_PREFIX, label: String = LABEL): String = buildString {
+        appendLine("set -e")
+        appendLine("echo '${JellyfinInstall.MARK}Automation'")
+        for (s in runs.keys) appendLine("docker pull ${images.getValue(s)}")
+        appendLine("echo '${JellyfinInstall.MARK}Connect'")
+        appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$label\"}}' \"\$1\" 2>/dev/null)\" = yes ]; }")
+        for ((s, words) in runs) {
+            val name = container(s, prefix)
+            appendLine("if docker inspect $name >/dev/null 2>&1; then")
+            appendLine("  if ours $name; then docker rm -f $name >/dev/null; else echo ${JellyfinInstall.quote("Another container is already called $name.")}; exit 3; fi")
+            appendLine("fi")
+            appendLine(words.joinToString(" "))
+        }
+    }
+
+    /** The firewall entry for Seerr (and the services' own pages for the owner's phone), from the home network only. */
+    fun firewallCommands(fw: JellyfinInstall.Firewall, ports: List<Int>, networks: List<String>, tailscale: Boolean, sudo: Boolean = false): List<String> {
+        val s = if (sudo) "sudo " else ""
+        val from = networks + if (tailscale) listOf(JellyfinInstall.TAILSCALE) else emptyList()
+        val list = ports.distinct().sorted()
+        return when (fw) {
+            JellyfinInstall.Firewall.Ufw -> listOf(
+                "printf '[$UFW_APP]\\ntitle=Sykino automation\\ndescription=Requests and downloads, set up by Sykino\\nports=${list.joinToString("|") { "$it/tcp" }}\\n' | ${s}tee /etc/ufw/applications.d/sykino-automation >/dev/null",
+            ) + from.map { "${s}ufw allow from $it to any app $UFW_APP comment Sykino" }
+            JellyfinInstall.Firewall.Firewalld -> listOf(
+                "printf '<?xml version=\"1.0\" encoding=\"utf-8\"?>\\n<service><short>Sykino automation</short><description>Requests and downloads, set up by Sykino</description>" +
+                    list.joinToString("") { "<port protocol=\"tcp\" port=\"$it\"/>" } + "</service>\\n' | ${s}tee /etc/firewalld/services/$FIREWALLD_SERVICE.xml >/dev/null",
+                "${s}firewall-cmd --reload",
+            ) + from.map { "${s}firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"$it\" service name=\"$FIREWALLD_SERVICE\" accept'" } +
+                "${s}firewall-cmd --reload"
+        }
+    }
+
+    const val UFW_APP = "Sykino-Automation"
+    const val FIREWALLD_SERVICE = "sykino-automation"
+}

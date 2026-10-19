@@ -38,7 +38,7 @@ data class PcCheck(
 )
 
 /** A setup's parts, in order, as its checklist shows them. */
-enum class SetupStep { Prepare, Download, Start, Owner, Films }
+enum class SetupStep { Prepare, Download, Start, Owner, Films, Automation, Connect }
 
 /** Where a setup is: its step, how far into it (null when it can't tell), and the raw lines behind Show details. */
 interface SetupProgress {

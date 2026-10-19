@@ -123,6 +123,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var messageAll by remember { mutableStateOf(false) }
     // requests waiting for a yes, for the rail (null: automation isn't set up)
     var automationCount by remember { mutableStateOf<Int?>(null) }
+    // automation being set up on this PC (over everything); the page loads afresh once it's done
+    var settingUp by remember { mutableStateOf(false) }
+    var automationRound by remember { mutableIntStateOf(0) }
+    var connectNow by remember { mutableIntStateOf(0) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
@@ -237,7 +241,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 ), compact)
             }
             4 -> LibrariesPart(api, admin, scan, compact)
-            5 -> AutomationPart(api, compact, ::tell, onSetUp = null) { automationCount = it }
+            5 -> androidx.compose.runtime.key(automationRound) {
+                AutomationPart(api, compact, ::tell, connectNow = connectNow,
+                    onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
+            }
         }
     }
     // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows, 5 automation); Watching now first
@@ -309,6 +316,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         }
     }
 
+    Leaving(settingUp) {
+        AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connectNow++ }, onBack = { settingUp = false })
+    }
     Leaving(all.firstOrNull { it.id == openPerson }) { p ->
         val now = w.firstOrNull { it.userId == p.id && it.film != null } ?: w.firstOrNull { it.userId == p.id }
         PersonPanel(api, p, now, online = now != null || p.id == api.session.userId,

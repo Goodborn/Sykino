@@ -85,12 +85,15 @@ private enum class Tab(val label: String) { Requests("Requests"), Downloads("Dow
  * minding. [count] reports the waiting requests for the rail's number.
  */
 @Composable
-internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, count: (Int?) -> Unit) {
+internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, connectNow: Int = 0,
+                            count: (Int?) -> Unit) {
     val scope = rememberCoroutineScope()
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    // "Use the ones I have" on the set-up page
+    LaunchedEffect(connectNow) { if (connectNow > 0) connecting = true }
     LaunchedEffect(reload) {
         keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
         loaded = true
