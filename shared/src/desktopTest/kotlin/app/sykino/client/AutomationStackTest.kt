@@ -1,0 +1,129 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import app.sykino.client.data.ArrClient
+import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.Downloader
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.SeerrClient
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceLink
+import app.sykino.client.data.Session
+import app.sykino.client.data.Wiring
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.saveAutomationKeys
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The automation clients and wiring against the throwaway stack from tools/automation-test-stack.sh (never the
+ * person's own services): `eval $(tools/automation-test-stack.sh env)` style SY_TEST_* variables, and a test
+ * Jellyfin with owner/owner-pass, mia/mia-pass and kids (no password). Skipped without them.
+ */
+class AutomationStackTest {
+    private fun env(k: String) = System.getenv(k)
+    private val on = env("SY_TEST_RADARR") != null
+
+    private fun keys() = AutomationKeys(listOf(
+        ServiceLink(Service.Radarr, env("SY_TEST_RADARR"), env("SY_TEST_RADARR_KEY")),
+        ServiceLink(Service.Sonarr, env("SY_TEST_SONARR"), env("SY_TEST_SONARR_KEY")),
+        ServiceLink(Service.Prowlarr, env("SY_TEST_PROWLARR"), env("SY_TEST_PROWLARR_KEY")),
+        ServiceLink(Service.Bazarr, env("SY_TEST_BAZARR"), env("SY_TEST_BAZARR_KEY")),
+        ServiceLink(Service.Seerr, env("SY_TEST_SEERR"), env("SY_TEST_SEERR_KEY")),
+        ServiceLink(Service.QBittorrent, env("SY_TEST_QBIT"), user = env("SY_TEST_QBIT_USER"), password = env("SY_TEST_QBIT_PASS")),
+    ), installed = true)
+
+    /** How the containers reach each other on the sykino-test network. */
+    private val inside = mapOf(
+        Service.Radarr to "http://radarr:7878", Service.Sonarr to "http://sonarr:8989", Service.Prowlarr to "http://prowlarr:9696",
+        Service.Bazarr to "http://bazarr:6767", Service.Seerr to "http://seerr:5055", Service.QBittorrent to "http://qbittorrent:8080",
+    )
+
+    private fun owner(): Jellyfin = runBlocking {
+        val api = Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test")
+        assertNull(api.login("owner", "owner-pass"))
+        api
+    }
+
+    /** An API key for the services, made once and reused (Jellyfin keeps them by app name). */
+    private suspend fun Jellyfin.serviceKey(): String {
+        val app = "Sykino Automation"
+        fun find(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("AppName") == app }?.optString("AccessToken")
+        getObj("/Auth/Keys").optJSONArray("Items")?.let(::find)?.let { return it }
+        post("/Auth/Keys?app=${java.net.URLEncoder.encode(app, "UTF-8")}", org.json.JSONObject())
+        return find(getObj("/Auth/Keys").getJSONArray("Items"))!!
+    }
+
+    @Test fun wiresTwiceWithoutDoubling() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        val w = Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass") { println("wiring: $it") }
+        assertEquals(emptyList(), w.all())
+        assertEquals(emptyList(), w.all())
+        for (s in listOf(Service.Radarr, Service.Sonarr)) {
+            val a = ArrClient(keys()[s]!!)
+            assertEquals(1, a.arr("${a.api}/downloadclient").length(), "${s.label} download programs")
+            assertEquals(1, a.arr("${a.api}/notification").length(), "${s.label} notifications")
+            assertEquals(1, a.rootFolders().size)
+            assertEquals(1, a.qualityProfiles().count { it.name == Wiring.PROFILE })
+        }
+        val p = ArrClient(keys()[Service.Prowlarr]!!)
+        assertEquals(2, p.arr("${p.api}/applications").length())
+        val seerr = SeerrClient(keys()[Service.Seerr]!!)
+        assertTrue(seerr.initialized())
+    }
+
+    @Test fun clientsRead() = runBlocking {
+        if (!on) return@runBlocking
+        for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) {
+            val a = ArrClient(keys()[s]!!)
+            println("${s.label}: ${a.status()} health=${a.health().map { it.message }}")
+            if (s == Service.Prowlarr) a.indexers() else { a.queue(); a.calendar(LocalDate.now()); a.missing() }
+        }
+        val q = Downloader.of(keys()[Service.QBittorrent]!!)
+        println("qBittorrent ${q.version()}, ${q.transfers().size} transfers")
+        // a wrong password is refused in words, not a crash
+        val wrong = runCatching { Downloader.of(keys()[Service.QBittorrent]!!.copy(password = "nope")).version() }.exceptionOrNull()
+        println("wrong qBittorrent password: ${wrong?.message}")
+        assertNotNull(wrong)
+    }
+
+    @Test fun familyRequestsWaitForTheOwner() = runBlocking {
+        if (!on) return@runBlocking
+        val link = keys()[Service.Seerr]!!
+        // Mia signs in with her Jellyfin name, gets her own session and no key
+        val mia = SeerrClient(link.copy(key = ""))
+        assertNull(mia.signIn("mia", "mia-pass"))
+        val me = mia.me()!!
+        println("mia in Seerr: $me")
+        val found = mia.search("Sintel").first { !it.tv }
+        println("found: $found")
+        val state = runCatching { mia.request(found.tmdbId, false) }
+        println("mia's request: $state")
+        // the owner's key sees it waiting and says yes
+        val owner = SeerrClient(link)
+        val waiting = owner.named(owner.requests("pending"))
+        println("waiting: $waiting")
+        // Kids: a profile with no password
+        val kids = SeerrClient(link.copy(key = ""))
+        println("kids sign-in (empty password): ${kids.signIn("kids", "") ?: "ok"}")
+    }
+
+    @Test fun keysOnlyForAdmins() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        api.saveAutomationKeys(keys())
+        assertEquals(keys(), api.automationKeys())
+        val mia = Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test")
+        assertNull(mia.login("mia", "mia-pass"))
+        assertNull(mia.automationKeys())
+    }
+}

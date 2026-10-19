@@ -1,0 +1,160 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+
+/** Where a film or show stands in Seerr, from nothing yet to ready to watch. */
+enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
+    companion object {
+        /** Seerr's media status (1 unknown … 5 available, 6 blocklisted, 7 deleted). */
+        fun of(status: Int) = when (status) { 2 -> Asked; 3 -> Coming; 4 -> Some; 5 -> Here; 6 -> Blocked; else -> None }
+    }
+}
+
+/** A film or show Seerr knows of (from TMDB): what a search or Discover row shows, with its [wanted] state. */
+data class Findable(
+    val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
+    val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?,
+) {
+    companion object {
+        const val IMAGES = "https://image.tmdb.org/t/p/"
+        internal fun of(o: JSONObject): Findable? {
+            val type = o.optString("mediaType").ifBlank { if (o.has("firstAirDate")) "tv" else "movie" }
+            if (type != "movie" && type != "tv") return null
+            val tv = type == "tv"
+            val info = o.optJSONObject("mediaInfo")
+            return Findable(o.optInt("id"), tv, o.optString(if (tv) "name" else "title"),
+                o.optString(if (tv) "firstAirDate" else "releaseDate").take(4).ifBlank { null }, o.optString("overview"),
+                o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },
+                o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
+                Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"))
+        }
+    }
+}
+
+/** One request, as the owner sees it to say yes or no. [state]: Seerr's request status (1 waiting, 2 yes, 3 no, 4 failed, 5 done). */
+data class FilmRequest(
+    val id: Int, val state: Int, val tmdbId: Int, val tv: Boolean, val who: String, val at: Instant?,
+    val wanted: Wanted, val seasons: List<Int>, var title: String = "", var poster: String? = null,
+) {
+    val waiting get() = state == 1
+}
+
+/** A download behind a request ("43% · 12 minutes left"). */
+data class Progress(val fraction: Float, val eta: Instant?)
+
+/**
+ * Seerr: requests, search and Discover. The owner's devices sign in with its API key ([key] in the link, and
+ * [actAs] to request as someone else); everyone else with their own Seerr session ([cookie]), made from their
+ * Jellyfin name and password when they sign in to Sykino.
+ */
+class SeerrClient(link: ServiceLink, var cookie: String? = null, private val actAs: Int? = null, http: OkHttpClient = ServiceHttp.client)
+    : ServiceHttp(link, http) {
+
+    override fun headers(b: Request.Builder) {
+        if (link.key.isNotEmpty()) b.header("X-Api-Key", link.key)
+        actAs?.let { b.header("X-Api-User", it.toString()) }
+        cookie?.let { b.header("Cookie", it) }
+    }
+
+    suspend fun version(): String = obj("/api/v1/status").optString("version")
+
+    /** Whether its first-time setup is done (false right after it's installed). */
+    suspend fun initialized(): Boolean = obj("/api/v1/settings/public").optBoolean("initialized")
+
+    /**
+     * Signs in with a Jellyfin account and keeps Seerr's session cookie in [cookie]; null when it worked, else
+     * what went wrong in words. Seerr asks Jellyfin itself, so the password is only passed through.
+     */
+    suspend fun signIn(name: String, password: String, email: String? = null): String? {
+        val body = JSONObject().put("username", name).put("password", password).apply { email?.let { put("email", it) } }
+        val r = send("POST", "/api/v1/auth/jellyfin", body)
+        if (r.code !in 200..299) return when (r.code) {
+            401 -> "Seerr didn't accept that name and password"
+            403 -> "Seerr doesn't let this person in yet"
+            else -> "Seerr answered ${r.code}"
+        }
+        cookie = r.cookies.map { it.substringBefore(';') }.firstOrNull { it.startsWith("connect.sid=") } ?: return "Seerr gave no session"
+        return null
+    }
+
+    /** The signed-in person's Seerr id and whether they may request without asking; null when the session has ended. */
+    suspend fun me(): Me? {
+        val r = send("GET", "/api/v1/auth/me")
+        if (r.code == 401 || r.code == 403) return null
+        if (r.code !in 200..299) throw ServiceException(service, r.code, "Seerr answered ${r.code}")
+        val o = JSONObject(r.text)
+        return Me(o.optInt("id"), o.optString("displayName"), o.optInt("permissions"))
+    }
+
+    data class Me(val id: Int, val name: String, val permissions: Int) {
+        /** Seerr's permission bits: ADMIN 2, MANAGE_REQUESTS 16, AUTO_APPROVE 128. */
+        val approves get() = permissions and (2 or 16) != 0
+        val autoApproved get() = permissions and (2 or 128) != 0
+    }
+
+    suspend fun search(query: String, language: String? = null): List<Findable> =
+        obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
+
+    /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */
+    suspend fun discover(row: String, language: String? = null): List<Findable> =
+        obj("/api/v1/discover/$row?page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
+
+    suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
+        Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
+    }.getOrNull()
+
+    /** How far the download behind [tmdbId] is, when one is running. */
+    suspend fun progress(tmdbId: Int, tv: Boolean): Progress? {
+        val d = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
+        if (d.isEmpty()) return null
+        val size = d.sumOf { it.optLong("size") }; val left = d.sumOf { it.optLong("sizeLeft") }
+        val eta = d.mapNotNull { it.optString("estimatedCompletionTime").ifBlank { null }?.let { s -> runCatching { Instant.parse(s) }.getOrNull() } }.maxOrNull()
+        return Progress(if (size > 0) ((size - left).toFloat() / size).coerceIn(0f, 1f) else 0f, eta)
+    }
+
+    /**
+     * Asks for a film, or a show's [seasons] (empty = every season Seerr knows). Returns the new request's
+     * state: 1 waiting for the owner, 2 on its way.
+     */
+    suspend fun request(tmdbId: Int, tv: Boolean, seasons: List<Int> = emptyList()): Int {
+        val body = JSONObject().put("mediaType", if (tv) "tv" else "movie").put("mediaId", tmdbId)
+        if (tv) body.put("seasons", if (seasons.isEmpty()) "all" else JSONArray(seasons))
+        val r = send("POST", "/api/v1/request", body)
+        // someone already asked: it's on the list either way
+        if (r.code == 409) return 1
+        if (r.code !in 200..299) throw ServiceException(service, r.code, if (r.code == 403) "You can't ask for films here" else "Seerr answered ${r.code}")
+        return JSONObject(r.text).optInt("status", 1)
+    }
+
+    /** Requests, newest first; [filter]: "pending", "approved", "processing", "available", "all". */
+    suspend fun requests(filter: String = "pending", take: Int = 50): List<FilmRequest> =
+        obj("/api/v1/request?take=$take&skip=0&filter=$filter&sort=added").optJSONArray("results").objects().map { o ->
+            val m = o.optJSONObject("media") ?: JSONObject()
+            FilmRequest(o.optInt("id"), o.optInt("status"), m.optInt("tmdbId"), m.optString("mediaType") == "tv",
+                o.optJSONObject("requestedBy")?.optString("displayName").orEmpty(),
+                o.optString("createdAt").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
+                Wanted.of(m.optInt("status")), o.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") })
+        }
+
+    /** Fills in each request's title and poster (Seerr's list has only the TMDB id), [cache] kept across calls. */
+    suspend fun named(list: List<FilmRequest>, cache: MutableMap<String, Findable> = mutableMapOf()): List<FilmRequest> {
+        for (r in list) {
+            val k = "${if (r.tv) "tv" else "movie"}/${r.tmdbId}"
+            val f = cache[k] ?: details(r.tmdbId, r.tv)?.also { cache[k] = it }
+            r.title = f?.title ?: "TMDB ${r.tmdbId}"; r.poster = f?.poster
+        }
+        return list
+    }
+
+    suspend fun approve(id: Int) { ok("POST", "/api/v1/request/$id/approve") }
+    suspend fun decline(id: Int) { ok("POST", "/api/v1/request/$id/decline") }
+
+    private fun lang(l: String?) = l?.takeIf { it.isNotBlank() }?.let { "&language=${enc(it)}" }.orEmpty()
+}

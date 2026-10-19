@@ -1,0 +1,278 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Connects the automation services to each other and to Jellyfin, all through their own APIs, so nobody has
+ * to open a web page. Every step reads first and only adds what's missing, so running it again (after a cut,
+ * an update, or a service that was down) never doubles anything up.
+ *
+ * [keys]: how Sykino reaches each service. [inside]: how the services reach each other (on Sykino's Docker
+ * network that's "http://radarr:7878", not Sykino's "http://127.0.0.1:7878"). [jellyfin]: Jellyfin as the
+ * services reach it, with an API key Sykino made for them. [films]/[shows]: the folders new ones go into, as
+ * Radarr and Sonarr see them. [owner]/[ownerPassword]: the Jellyfin owner, who becomes Seerr's admin.
+ */
+class Wiring(
+    private val keys: AutomationKeys,
+    private val inside: Map<Service, String>,
+    private val jellyfin: Pair<String, String>,
+    private val films: String,
+    private val shows: String,
+    private val owner: String,
+    private val ownerPassword: String,
+    private val language: String = java.util.Locale.getDefault().language.ifBlank { "en" },
+    private val say: (String) -> Unit = {},
+) {
+    private fun link(s: Service) = keys[s]
+    private fun insideUrl(s: Service) = inside[s] ?: link(s)?.url ?: error("No address for ${s.label}")
+    private fun host(url: String) = java.net.URI(url).host
+    private fun port(url: String, s: Service) = java.net.URI(url).port.takeIf { it > 0 } ?: s.port
+    private fun jellyfinPort() = java.net.URI(jellyfin.first).port.takeIf { it > 0 } ?: 8096
+
+    /** Everything, in order; returns the problems in words (empty = all connected). Later steps still run after one fails. */
+    suspend fun all(): List<String> {
+        val problems = mutableListOf<String>()
+        suspend fun step(what: String, block: suspend () -> Unit) {
+            say(what)
+            try { block() } catch (e: Exception) { problems += "$what: ${e.message ?: e::class.simpleName}" }
+        }
+        keys.downloader?.takeIf { it.service == Service.QBittorrent }?.let { q -> step("Setting up qBittorrent") { qbittorrent(q) } }
+        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { arr(ArrClient(r), films, "films") } }
+        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { arr(ArrClient(s), shows, "shows") } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
+        link(Service.Bazarr)?.let { b -> step("Connecting Bazarr") { bazarr(b) } }
+        link(Service.Seerr)?.let { s -> step("Connecting Seerr") { seerr(s) } }
+        return problems
+    }
+
+    // --- qBittorrent ------------------------------------------------------------------------------
+
+    /** Seeds until a ratio of 1 or 7 days, then stops (Radarr/Sonarr then tidy it away); downloads under /data/downloads. */
+    suspend fun qbittorrent(link: ServiceLink) {
+        val q = QBittorrent(link)
+        q.version()
+        val prefs = JSONObject()
+            .put("max_ratio_enabled", true).put("max_ratio", 1.0)
+            .put("max_seeding_time_enabled", true).put("max_seeding_time", 7 * 24 * 60)
+            // 0: stop the torrent (Radarr and Sonarr remove it once it's imported and stopped)
+            .put("max_ratio_act", 0)
+        q.setPreferences(prefs)
+    }
+
+    // --- Radarr / Sonarr --------------------------------------------------------------------------
+
+    private suspend fun arr(a: ArrClient, folder: String, category: String) {
+        val v = a.api
+        // where the films go
+        if (a.rootFolders().none { same(it.path, folder) }) a.ok("POST", "$v/rootfolder", JSONObject().put("path", folder))
+        // the download program
+        keys.downloader?.let { d -> addOnce(a, "downloadclient", d.service.implementation(), d.service.label, mapOf(
+            "host" to host(insideUrl(d.service)), "port" to port(insideUrl(d.service), d.service), "useSsl" to false,
+            "username" to d.user, "password" to d.password,
+            (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
+        ), extra = { it.put("enable", true).put("removeCompletedDownloads", true).put("removeFailedDownloads", true) }) }
+        keys.usenet?.let { u -> addOnce(a, "downloadclient", "Sabnzbd", "SABnzbd", mapOf(
+            "host" to host(insideUrl(Service.Sabnzbd)), "port" to port(insideUrl(Service.Sabnzbd), Service.Sabnzbd),
+            "apiKey" to u.key, (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
+        ), extra = { it.put("enable", true) }) }
+        // Jellyfin hears about every new film at once
+        addOnce(a, "notification", "MediaBrowser", "Jellyfin", mapOf(
+            "host" to host(jellyfin.first), "port" to jellyfinPort(),
+            "useSsl" to false, "apiKey" to jellyfin.second, "notify" to false, "updateLibrary" to true,
+        ), extra = { n ->
+            for (k in listOf("onDownload", "onUpgrade", "onRename", "onMovieDelete", "onMovieFileDelete", "onSeriesDelete", "onEpisodeFileDelete", "onImportComplete"))
+                if (n.has(k)) n.put(k, true)
+        })
+        // names Jellyfin recognises at once (the TMDB/TVDB id in the folder name)
+        val naming = a.obj("$v/config/naming")
+        if (a.service == Service.Radarr) {
+            naming.put("renameMovies", true)
+                .put("movieFolderFormat", "{Movie CleanTitle} ({Release Year}) [tmdbid-{TmdbId}]")
+                .put("standardMovieFormat", "{Movie CleanTitle} ({Release Year}) [tmdbid-{TmdbId}] - {Quality Full}")
+        } else {
+            naming.put("renameEpisodes", true)
+                .put("seriesFolderFormat", "{Series TitleYear} [tvdbid-{TvdbId}]")
+                .put("seasonFolderFormat", "Season {season:00}")
+        }
+        a.ok("PUT", "$v/config/naming", naming)
+        // instant moves (hardlinks) from downloads to the library, and room kept free on the drive
+        val mm = a.obj("$v/config/mediamanagement")
+        mm.put("copyUsingHardlinks", true).put("minimumFreeSpaceWhenImporting", 20 * 1024).put("deleteEmptyFolders", true)
+        a.ok("PUT", "$v/config/mediamanagement", mm)
+        qualityProfile(a)
+    }
+
+    /**
+     * "Sykino 1080p": 1080p wanted, 720p taken when that's all there is, no remuxes or 4K; sizes capped
+     * (about 15 GB a film, 3 GB an episode) through the 720p/1080p quality sizes.
+     */
+    suspend fun qualityProfile(a: ArrClient): Int {
+        val v = a.api
+        a.arr("$v/qualityprofile").objects().firstOrNull { it.optString("name") == PROFILE }?.let { return it.optInt("id") }
+        val p = a.obj("$v/qualityprofile/schema")
+        fun allowed(q: JSONObject): Boolean {
+            val res = q.optInt("resolution"); val src = q.optString("source").lowercase(); val name = q.optString("name").lowercase()
+            return res in setOf(720, 1080) && "remux" !in name && "raw" !in src && "remux" !in src
+        }
+        var cutoff: Int? = null
+        for (item in p.optJSONArray("items").objects()) {
+            val inner = item.optJSONArray("items").objects()
+            val qs = if (inner.isEmpty()) listOfNotNull(item.optJSONObject("quality")) else inner.mapNotNull { it.optJSONObject("quality") }
+            val ok = qs.isNotEmpty() && qs.all(::allowed)
+            item.put("allowed", ok)
+            inner.forEach { it.put("allowed", ok) }
+            if (ok && qs.any { it.optInt("resolution") == 1080 } && cutoff == null) cutoff = if (inner.isEmpty()) qs.first().optInt("id") else item.optInt("id")
+        }
+        p.put("name", PROFILE).put("upgradeAllowed", true).put("cutoff", cutoff ?: 0)
+        val id = JSONObject(a.ok("POST", "$v/qualityprofile", p)).optInt("id")
+        // size caps, MB a minute: films ~15 GB for two hours, episodes ~3 GB for 45 minutes
+        val cap = if (a.service == Service.Radarr) 125.0 else 65.0
+        val defs = a.arr("$v/qualitydefinition")
+        for (d in defs.objects()) if (d.optJSONObject("quality")?.optInt("resolution") in setOf(720, 1080)) {
+            d.put("maxSize", cap); d.put("preferredSize", cap * 0.6)
+        }
+        a.ok("PUT", "$v/qualitydefinition/update", defs)
+        return id
+    }
+
+    // --- Prowlarr ---------------------------------------------------------------------------------
+
+    /** Radarr and Sonarr as Prowlarr's apps, fully synced: a source added once reaches both. */
+    private suspend fun prowlarr(p: ArrClient) {
+        val prowlarrUrl = insideUrl(Service.Prowlarr)
+        for (s in listOf(Service.Radarr, Service.Sonarr)) {
+            val l = link(s) ?: continue
+            addOnce(p, "applications", s.name, s.label, mapOf("prowlarrUrl" to prowlarrUrl, "baseUrl" to insideUrl(s), "apiKey" to l.key),
+                extra = { it.put("syncLevel", "fullSync") })
+        }
+    }
+
+    // --- Bazarr -----------------------------------------------------------------------------------
+
+    /** Radarr and Sonarr linked, subtitles in this device's language and English, from sources that need no account. */
+    private suspend fun bazarr(b: ServiceLink) {
+        val http = BazarrHttp(b)
+        val langs = listOf(language, "en").distinct()
+        val profile = JSONArray().put(JSONObject().put("profileId", 1).put("name", "Sykino").put("cutoff", JSONObject.NULL)
+            .put("items", JSONArray(langs.mapIndexed { i, l ->
+                JSONObject().put("id", i + 1).put("language", l).put("audio_exclude", "False").put("hi", "False").put("forced", "False")
+            })).put("mustContain", JSONArray()).put("mustNotContain", JSONArray()).put("originalFormat", false).put("tag", JSONObject.NULL))
+        val form = mutableMapOf<String, Any>(
+            "languages-enabled" to langs,
+            "languages-profiles" to profile.toString(),
+            "settings-general-serie_default_enabled" to "true", "settings-general-serie_default_profile" to "1",
+            "settings-general-movie_default_enabled" to "true", "settings-general-movie_default_profile" to "1",
+            "settings-general-enabled_providers" to listOf("podnapisi", "yifysubtitles", "subf2m", "embeddedsubtitles"),
+        )
+        for (s in listOf(Service.Radarr, Service.Sonarr)) {
+            val l = link(s) ?: continue
+            val u = insideUrl(s); val k = s.name.lowercase()
+            form["settings-general-use_$k"] = "true"
+            form["settings-$k-ip"] = host(u)
+            form["settings-$k-port"] = port(u, s).toString()
+            form["settings-$k-apikey"] = l.key
+            form["settings-$k-ssl"] = "false"
+            form["settings-$k-base_url"] = "/"
+        }
+        http.ok("POST", "/api/system/settings", form = form)
+    }
+
+    private class BazarrHttp(link: ServiceLink) : ServiceHttp(link) {
+        override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", link.key) }
+    }
+
+    // --- Seerr ------------------------------------------------------------------------------------
+
+    /**
+     * Signs the Jellyfin owner in as Seerr's admin (the first sign-in also tells Seerr where Jellyfin is), turns
+     * on the film and show libraries, adds Radarr and Sonarr as defaults, and finishes Seerr's setup. Everyone
+     * else at home can then sign in with their own Jellyfin name; their requests wait for the owner's yes.
+     */
+    private suspend fun seerr(link: ServiceLink) {
+        val s = SeerrClient(link.copy(key = ""))
+        val fresh = !s.initialized()
+        val body = JSONObject().put("username", owner).put("password", ownerPassword)
+        if (fresh) {
+            val j = jellyfin.first
+            body.put("hostname", host(j)).put("port", jellyfinPort())
+                .put("useSsl", false).put("urlBase", "").put("email", "$owner@sykino.local").put("serverType", 2)
+        }
+        var r = s.send("POST", "/api/v1/auth/jellyfin", body)
+        // a try that stopped halfway already told Seerr where Jellyfin is, and it won't be told twice
+        if (r.code == 500 && "already configured" in r.text) {
+            for (k in listOf("hostname", "port", "useSsl", "urlBase", "email", "serverType")) body.remove(k)
+            r = s.send("POST", "/api/v1/auth/jellyfin", body)
+        }
+        if (r.code !in 200..299) throw ServiceException(Service.Seerr, r.code, "Seerr didn't accept the owner (${r.code}: ${r.text.take(160)})")
+        s.cookie = r.cookies.map { it.substringBefore(';') }.firstOrNull { it.startsWith("connect.sid=") }
+        // the film and show libraries
+        // (Seerr 3.5 lists only film and show libraries; a fresh Jellyfin with none answers 404)
+        val libs = runCatching { JSONArray(s.ok("POST", "/api/v1/settings/jellyfin/library/sync")).objects() }.getOrDefault(emptyList())
+        for (l in libs) if (!l.optBoolean("enabled")) s.ok("PUT", "/api/v1/settings/jellyfin/library/${l.optString("id")}", JSONObject().put("enabled", true))
+        // Radarr and Sonarr, once each
+        for ((svc, folder) in listOf(Service.Radarr to films, Service.Sonarr to shows)) {
+            val l = link(svc) ?: continue
+            val path = "/api/v1/settings/${svc.name.lowercase()}"
+            val have = JSONArray(s.ok("GET", path)).objects().firstOrNull { !it.optBoolean("is4k") }
+            val arr = ArrClient(l)
+            val profileId = qualityProfile(arr)
+            val u = insideUrl(svc)
+            val o = JSONObject().put("name", svc.label).put("hostname", host(u)).put("port", port(u, svc)).put("apiKey", l.key)
+                .put("useSsl", false).put("baseUrl", "").put("activeProfileId", profileId).put("activeProfileName", PROFILE)
+                .put("activeDirectory", folder).put("is4k", false).put("isDefault", true).put("syncEnabled", true)
+                .put("preventSearch", false).put("externalUrl", "").put("tags", JSONArray())
+            if (svc == Service.Radarr) o.put("minimumAvailability", "released")
+            else o.put("activeAnimeProfileId", profileId).put("activeAnimeDirectory", folder).put("enableSeasonFolders", true)
+                .put("seriesType", "standard").put("animeSeriesType", "anime")
+            // one already there is brought up to date (a new key or address), never added twice
+            if (have != null) s.ok("PUT", "$path/${have.optInt("id")}", o) else s.ok("POST", path, o)
+        }
+        // others may ask (REQUEST); they don't get it without the owner's yes
+        // (only what changes: Seerr refuses its read-only fields, like its key, being sent back)
+        s.ok("POST", "/api/v1/settings/main", JSONObject().put("defaultPermissions", 32).put("newPlexLogin", true).put("localLogin", false))
+        if (fresh) s.ok("POST", "/api/v1/settings/initialize")
+    }
+
+    // --- shared -----------------------------------------------------------------------------------
+
+    /**
+     * Makes sure there's a [kind] ("downloadclient", "notification", "applications") of [implementation] with
+     * [values] by field name: added from the service's own schema when there's none, put right when one is
+     * there with an old address or key (a password stays as it is: services never send passwords back).
+     */
+    private suspend fun addOnce(a: ArrClient, kind: String, implementation: String, name: String, values: Map<String, Any?>,
+                                extra: (JSONObject) -> Unit = {}) {
+        val v = a.api
+        a.arr("$v/$kind").objects().firstOrNull { it.optString("implementation").equals(implementation, true) }?.let { have ->
+            var changed = false
+            for (f in have.optJSONArray("fields").objects()) {
+                val want = values[f.optString("name")] ?: continue
+                if (f.optString("privacy") == "password") continue
+                if (f.opt("value")?.toString() != want.toString()) { f.put("value", want); changed = true }
+            }
+            if (changed) a.ok("PUT", "$v/$kind/${have.optInt("id")}?forceSave=true", have)
+            return
+        }
+        val schema = a.arr("$v/$kind/schema").objects().firstOrNull { it.optString("implementation").equals(implementation, true) }
+            ?: throw ServiceException(a.service, 404, "${a.service.label} has no $implementation")
+        schema.put("name", name)
+        for (f in schema.optJSONArray("fields").objects()) values[f.optString("name")]?.let { f.put("value", it) }
+        extra(schema)
+        a.ok("POST", "$v/$kind?forceSave=true", schema)
+    }
+
+    private fun same(a: String, b: String) = a.trimEnd('/') == b.trimEnd('/')
+
+    private fun Service.implementation() = when (this) {
+        Service.QBittorrent -> "QBittorrent"; Service.Transmission -> "Transmission"; Service.Deluge -> "Deluge"
+        Service.UTorrent -> "UTorrent"; Service.Sabnzbd -> "Sabnzbd"; else -> error("not a download program")
+    }
+
+    companion object {
+        const val PROFILE = "Sykino 1080p"
+    }
+}

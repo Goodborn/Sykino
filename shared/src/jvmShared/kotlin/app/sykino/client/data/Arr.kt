@@ -1,0 +1,146 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+
+/** Something on its way: a film or episode in Radarr's or Sonarr's queue. [left] and [size] in bytes. */
+data class QueueEntry(
+    val id: Int, val service: Service, val title: String, val detail: String?, val size: Long, val left: Long,
+    val state: String, val problem: String?, val eta: Instant?, val client: String?, val downloadId: String?,
+) {
+    val fraction get() = if (size <= 0) 0f else ((size - left).toFloat() / size).coerceIn(0f, 1f)
+}
+
+/** Coming out soon: a film's release ([service] Radarr) or an episode's air date (Sonarr). */
+data class Upcoming(val service: Service, val title: String, val detail: String?, val date: Instant, val has: Boolean, val tmdbId: Int?, val tvdbId: Int?)
+
+/** Wanted but not here yet. [id] is the film's (Radarr) or the episode's (Sonarr), for "Search now". */
+data class Missing(val service: Service, val id: Int, val title: String, val detail: String?)
+
+/** Something a service wants the owner to know ("No indexers available"). [level]: notice, warning or error. */
+data class HealthNote(val service: Service, val level: String, val message: String, val help: String?)
+
+data class RootFolder(val id: Int, val path: String, val free: Long, val reachable: Boolean)
+data class QualityProfile(val id: Int, val name: String)
+data class ServiceStatus(val service: Service, val version: String, val name: String)
+
+/** A source in Prowlarr: [ok] false when Prowlarr has paused it after failures. */
+data class Indexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val ok: Boolean = true)
+
+/**
+ * Radarr, Sonarr and Prowlarr: one API ("Servarr") with small differences, reached with the service's API key.
+ * Radarr and Sonarr are /api/v3, Prowlarr /api/v1.
+ */
+class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : ServiceHttp(link, http) {
+    /** "/api/v3", or "/api/v1" for Prowlarr. */
+    val api = if (link.service == Service.Prowlarr) "/api/v1" else "/api/v3"
+    private val films get() = service == Service.Radarr
+
+    override fun headers(b: Request.Builder) { b.header("X-Api-Key", link.key) }
+
+    suspend fun status(): ServiceStatus = obj("$api/system/status").let {
+        ServiceStatus(service, it.optString("version"), it.optString("instanceName").ifBlank { it.optString("appName") })
+    }
+
+    suspend fun health(): List<HealthNote> = arr("$api/health").objects().map {
+        HealthNote(service, it.optString("type"), it.optString("message"), it.optString("wikiUrl").ifBlank { null })
+    }
+
+    suspend fun rootFolders(): List<RootFolder> = arr("$api/rootfolder").objects().map {
+        RootFolder(it.optInt("id"), it.optString("path"), it.optLong("freeSpace"), it.optBoolean("accessible", true))
+    }
+
+    suspend fun qualityProfiles(): List<QualityProfile> = arr("$api/qualityprofile").objects().map { QualityProfile(it.optInt("id"), it.optString("name")) }
+
+    /** What's downloading right now, newest first as the service keeps it. */
+    suspend fun queue(): List<QueueEntry> {
+        val with = if (films) "includeMovie=true" else "includeSeries=true&includeEpisode=true"
+        return obj("$api/queue?page=1&pageSize=100&$with").optJSONArray("records").objects().map { r ->
+            val (title, detail) = if (films) {
+                val m = r.optJSONObject("movie")
+                (m?.optString("title") ?: r.optString("title")) to m?.optInt("year")?.takeIf { it > 0 }?.toString()
+            } else {
+                val s = r.optJSONObject("series"); val e = r.optJSONObject("episode")
+                (s?.optString("title") ?: r.optString("title")) to e?.let { episodeLabel(it) }
+            }
+            val problem = r.optJSONArray("statusMessages").objects().flatMap { it.optJSONArray("messages").strings() }.firstOrNull()
+                ?: r.optString("errorMessage").ifBlank { null }
+            QueueEntry(r.optInt("id"), service, title, detail, r.optLong("size"), r.optLong("sizeleft"),
+                r.optString("trackedDownloadState").ifBlank { r.optString("status") },
+                problem?.takeIf { r.optString("trackedDownloadStatus") != "ok" },
+                r.optString("estimatedCompletionTime").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
+                r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null })
+        }
+    }
+
+    /**
+     * Takes [id] out of the queue and the download program; with [findAnother] the release is blocklisted, so
+     * the service looks for a different one.
+     */
+    suspend fun removeFromQueue(id: Int, findAnother: Boolean) {
+        ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=$findAnother&skipRedownload=${!findAnother}")
+    }
+
+    /** Films coming out, or episodes airing, from [from] for [days] days. */
+    suspend fun calendar(from: LocalDate, days: Long = 14): List<Upcoming> {
+        val q = "start=$from&end=${from.plusDays(days)}&unmonitored=false" + if (films) "" else "&includeSeries=true"
+        return arr("$api/calendar?$q").objects().mapNotNull { o ->
+            if (films) {
+                val date = listOf("digitalRelease", "physicalRelease", "inCinemas").firstNotNullOfOrNull { k ->
+                    o.optString(k).ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                } ?: return@mapNotNull null
+                Upcoming(service, o.optString("title"), o.optInt("year").takeIf { it > 0 }?.toString(), date, o.optBoolean("hasFile"),
+                    o.optInt("tmdbId").takeIf { it > 0 }, null)
+            } else {
+                val date = o.optString("airDateUtc").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@mapNotNull null
+                val s = o.optJSONObject("series")
+                Upcoming(service, s?.optString("title") ?: o.optString("title"), episodeLabel(o), date, o.optBoolean("hasFile"),
+                    null, s?.optInt("tvdbId")?.takeIf { it > 0 })
+            }
+        }.sortedBy { it.date }
+    }
+
+    /** Wanted and released, but not downloaded yet. */
+    suspend fun missing(): List<Missing> {
+        val with = if (films) "" else "&includeSeries=true"
+        return obj("$api/wanted/missing?page=1&pageSize=100&monitored=true$with").optJSONArray("records").objects().map { o ->
+            if (films) Missing(service, o.optInt("id"), o.optString("title"), o.optInt("year").takeIf { it > 0 }?.toString())
+            else Missing(service, o.optInt("id"), o.optJSONObject("series")?.optString("title") ?: o.optString("title"), episodeLabel(o))
+        }
+    }
+
+    /** Looks for these [ids] now (films for Radarr, episodes for Sonarr); all missing ones when empty. */
+    suspend fun searchNow(ids: List<Int> = emptyList()) {
+        val body = when {
+            ids.isEmpty() -> JSONObject().put("name", if (films) "MissingMoviesSearch" else "MissingEpisodeSearch")
+            films -> JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(ids))
+            else -> JSONObject().put("name", "EpisodeSearch").put("episodeIds", JSONArray(ids))
+        }
+        ok("POST", "$api/command", body)
+    }
+
+    // --- Prowlarr ---------------------------------------------------------------------------------
+
+    suspend fun indexers(): List<Indexer> {
+        val failing = runCatching { arr("$api/indexerstatus").objects().map { it.optInt("indexerId") }.toSet() }.getOrDefault(emptySet())
+        return arr("$api/indexer").objects().map {
+            Indexer(it.optInt("id"), it.optString("name"), it.optString("protocol"), it.optBoolean("enable"), it.optInt("id") !in failing)
+        }
+    }
+
+    companion object {
+        /** "S2 · E5 · The Name". */
+        internal fun episodeLabel(e: JSONObject): String {
+            val name = e.optString("title").takeIf { it.isNotBlank() && !it.equals("TBA", true) }
+            return listOfNotNull("S${e.optInt("seasonNumber")} · E${e.optInt("episodeNumber")}", name).joinToString(" · ")
+        }
+    }
+}
+

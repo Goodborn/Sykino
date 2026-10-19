@@ -1,0 +1,180 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * The programs behind "new films by themselves": what each is for, the port it listens on by default, and
+ * how Sykino signs in to it. Seerr takes requests, Radarr and Sonarr find films and shows, Prowlarr keeps the
+ * sources for both, Bazarr fetches subtitles, and the rest download.
+ */
+enum class Service(val label: String, val port: Int, val what: String, val sign: Sign) {
+    Seerr("Seerr", 5055, "Requests", Sign.Key),
+    Radarr("Radarr", 7878, "Films", Sign.Key),
+    Sonarr("Sonarr", 8989, "Shows", Sign.Key),
+    Prowlarr("Prowlarr", 9696, "Sources", Sign.Key),
+    Bazarr("Bazarr", 6767, "Subtitles", Sign.Key),
+    QBittorrent("qBittorrent", 8080, "Downloads", Sign.Password),
+    Transmission("Transmission", 9091, "Downloads", Sign.Password),
+    Deluge("Deluge", 8112, "Downloads", Sign.Password),
+    UTorrent("µTorrent", 8080, "Downloads", Sign.Password),
+    Sabnzbd("SABnzbd", 8080, "Usenet downloads", Sign.Key),
+    Downarr("Downarr", 8083, "Direct downloads", Sign.Key);
+
+    /** How a service lets Sykino in: an API key, or a name and password (some download programs need none). */
+    enum class Sign { Key, Password }
+
+    val downloads get() = this in DOWNLOADERS
+
+    companion object {
+        val DOWNLOADERS = setOf(QBittorrent, Transmission, Deluge, UTorrent, Sabnzbd)
+        fun named(name: String) = entries.firstOrNull { it.name.equals(name, true) }
+    }
+}
+
+/** Where one service answers and how to get in: [key] or [user] + [password], whichever it uses. */
+data class ServiceLink(val service: Service, val url: String, val key: String = "", val user: String = "", val password: String = "") {
+    val base get() = url.trimEnd('/')
+
+    fun toJson(): JSONObject = JSONObject().put("service", service.name).put("url", url).put("key", key).put("user", user).put("password", password)
+
+    companion object {
+        fun fromJson(o: JSONObject): ServiceLink? = Service.named(o.optString("service"))?.let {
+            ServiceLink(it, o.optString("url"), o.optString("key"), o.optString("user"), o.optString("password"))
+        }?.takeIf { it.url.isNotBlank() }
+    }
+}
+
+/**
+ * Every service the owner's Sykino can reach, and whether Sykino put them there ([installed], so it may also
+ * update and remove them). Kept in the owner's own Jellyfin display preferences: only the owner's sign-in can
+ * read those, so the owner's phone and TV get them without typing anything, and nobody else's device ever sees
+ * a key.
+ */
+data class AutomationKeys(val links: List<ServiceLink> = emptyList(), val installed: Boolean = false) {
+    operator fun get(s: Service) = links.firstOrNull { it.service == s }
+    /** The download program in use (the first one, when several are linked). */
+    val downloader get() = links.firstOrNull { it.service.downloads && it.service != Service.Sabnzbd }
+    val usenet get() = get(Service.Sabnzbd)
+    val empty get() = links.isEmpty()
+
+    fun with(link: ServiceLink) = copy(links = links.filter { it.service != link.service } + link)
+    fun without(s: Service) = copy(links = links.filter { it.service != s })
+
+    fun toJson(): String = JSONObject().put("v", 1).put("installed", installed)
+        .put("links", JSONArray(links.map { it.toJson() })).toString()
+
+    companion object {
+        fun fromJson(text: String?): AutomationKeys = runCatching {
+            val o = JSONObject(text ?: return AutomationKeys())
+            val a = o.optJSONArray("links") ?: JSONArray()
+            AutomationKeys((0 until a.length()).mapNotNull { ServiceLink.fromJson(a.getJSONObject(it)) }, o.optBoolean("installed"))
+        }.getOrDefault(AutomationKeys())
+    }
+}
+
+/** A service said no (wrong key, wrong password) or answered with an error; [status] 0 = couldn't reach it. */
+class ServiceException(val service: Service, val status: Int, message: String) : java.io.IOException(message) {
+    /** Unreachable rather than refusing: down, wrong address, or a firewall. */
+    val unreachable get() = status == 0
+    val refused get() = status == 401 || status == 403
+}
+
+/**
+ * Plain HTTP for the automation services. Never carries Jellyfin's sign-in (each service gets only its own
+ * key), and every call gives up after a few seconds so a service that's down can't hold a screen up.
+ */
+open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
+    val service: Service get() = link.service
+
+    /** Headers every call to this service carries (its key, a session cookie). */
+    protected open fun headers(b: Request.Builder) {}
+
+    suspend fun send(method: String, path: String, body: Any? = null, form: Map<String, Any>? = null,
+                     extra: Map<String, String> = emptyMap()): Response = withContext(Dispatchers.IO) {
+        val url = if (path.startsWith("http")) path else link.base + path
+        val b = try { Request.Builder().url(url) } catch (e: IllegalArgumentException) {
+            throw ServiceException(service, 0, "${service.label}'s address isn't a web address")
+        }
+        headers(b)
+        extra.forEach { (k, v) -> b.header(k, v) }
+        val rb = when {
+            // a list is the same field once per value
+            form != null -> okhttp3.FormBody.Builder().apply {
+                form.forEach { (k, v) -> if (v is List<*>) v.forEach { add(k, it.toString()) } else add(k, v.toString()) }
+            }.build()
+            body != null -> body.toString().toRequestBody(JSON)
+            method == "POST" || method == "PUT" -> "".toRequestBody(JSON)
+            else -> null
+        }
+        b.method(method, rb)
+        try {
+            http.newCall(b.build()).execute().use { res ->
+                Response(res.code, res.body.string(), res.headers("Set-Cookie"), res.header("X-Transmission-Session-Id"))
+            }
+        } catch (e: java.io.IOException) {
+            throw ServiceException(service, 0, "Can't reach ${service.label}")
+        }
+    }
+
+    /** [send], and an error for anything but 2xx. */
+    suspend fun ok(method: String, path: String, body: Any? = null, form: Map<String, Any>? = null): String {
+        val r = send(method, path, body, form)
+        if (r.code !in 200..299) throw ServiceException(service, r.code, when (r.code) {
+            401, 403 -> "${service.label} didn't accept the key"
+            404 -> "${service.label} doesn't know $path"
+            else -> "${service.label} answered ${r.code}" + r.text.trim().take(200).let { if (it.isEmpty()) "" else ": $it" }
+        })
+        return r.text
+    }
+
+    suspend fun obj(path: String) = JSONObject(ok("GET", path))
+    suspend fun arr(path: String) = JSONArray(ok("GET", path))
+
+    data class Response(val code: Int, val text: String, val cookies: List<String>, val transmissionId: String?)
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        /** Shorter than Jellyfin's: these are glanced at, never streamed from. */
+        val client: OkHttpClient by lazy {
+            OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+        }
+        internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    }
+}
+
+/** Display-preference id and client the owner's keys are kept under on the Jellyfin server. */
+private const val KEYS_PREFS = "/DisplayPreferences/sykino-automation?userId=%s&client=sykino-automation"
+private const val KEYS_FIELD = "sykino.automation"
+
+/** The owner's automation keys from the server, or null when this person can't read them (not the owner) or there are none. */
+suspend fun Jellyfin.automationKeys(): AutomationKeys? {
+    if (!session.isAdmin) return null
+    val o = runCatching { getObj(KEYS_PREFS.format(session.userId)) }.getOrNull() ?: return null
+    return AutomationKeys.fromJson(o.optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null }).takeIf { !it.empty }
+}
+
+/**
+ * Saves [keys] for every admin on the server, so any admin's devices can look after the downloads (only an
+ * admin can do this; Jellyfin refuses one person's preferences to anyone else, tested on 12.2).
+ */
+suspend fun Jellyfin.saveAutomationKeys(keys: AutomationKeys) {
+    val custom = JSONObject().put(KEYS_FIELD, keys.toJson())
+    val body = JSONObject().put("Id", "sykino-automation").put("Client", "sykino-automation")
+        .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
+        .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal").put("CustomPrefs", custom)
+    val admins = runCatching {
+        getArr("/Users").objects().filter { it.optJSONObject("Policy")?.optBoolean("IsAdministrator") == true }.map { it.optString("Id") }
+    }.getOrDefault(emptyList())
+    for (id in (listOf(session.userId) + admins).distinct()) post(KEYS_PREFS.format(id), body)
+}
