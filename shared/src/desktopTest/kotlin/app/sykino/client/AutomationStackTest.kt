@@ -117,6 +117,22 @@ class AutomationStackTest {
         println("kids sign-in (empty password): ${kids.signIn("kids", "") ?: "ok"}")
     }
 
+    @Test fun familyFindsSeerrBySignInAlone() = runBlocking {
+        if (!on) return@runBlocking
+        val mia = Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test")
+        assertNull(mia.login("mia", "mia-pass"))
+        // the Seerr session is made in the background right after signing in
+        repeat(50) { if (mia.session.seerrCookie == null) kotlinx.coroutines.delay(100) }
+        println("mia's Seerr cookie: ${mia.session.seerrCookie?.take(20)}")
+        val r = app.sykino.client.data.Requests(mia)
+        val seerr = r.seerr()
+        println("state ${r.state}, approves ${r.approves}")
+        assertNotNull(seerr)
+        val found = seerr.search("Tears of Steel")
+        println("found ${found.map { it.title + " " + it.wanted }}")
+        assertTrue(found.isNotEmpty())
+    }
+
     @Test fun keysOnlyForAdmins() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()

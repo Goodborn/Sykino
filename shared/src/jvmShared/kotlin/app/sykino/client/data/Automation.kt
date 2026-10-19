@@ -4,6 +4,8 @@
 package app.sykino.client.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -149,7 +151,8 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
         }
-        internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        /** URL-encoded, a space as %20 (Seerr refuses "+"). */
+        internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
     }
 }
 
@@ -177,4 +180,50 @@ suspend fun Jellyfin.saveAutomationKeys(keys: AutomationKeys) {
         getArr("/Users").objects().filter { it.optJSONObject("Policy")?.optBoolean("IsAdministrator") == true }.map { it.optString("Id") }
     }.getOrDefault(emptyList())
     for (id in (listOf(session.userId) + admins).distinct()) post(KEYS_PREFS.format(id), body)
+    shareSeerr(keys[Service.Seerr]?.url)
+}
+
+/** Where Seerr is, for everyone's devices: a comment in Jellyfin's custom CSS, which anyone can read (no key in it). */
+internal val SEERR_MARK = Regex("""/\* sykino-seerr: (\S+) \*/""")
+
+/** Writes (or with null, removes) [url] as Seerr's address in Jellyfin's branding, so family members' devices find it. */
+internal suspend fun Jellyfin.shareSeerr(url: String?) {
+    val config = getObj("/System/Configuration/branding")
+    val rest = config.optString("CustomCss").replace(SEERR_MARK, "").trim()
+    val line = url?.let { "/* sykino-seerr: $it */" }
+    val css = listOfNotNull(rest.ifEmpty { null }, line).joinToString("\n")
+    if (css == config.optString("CustomCss").trim()) return
+    config.put("CustomCss", css)
+    post("/System/Configuration/branding", config)
+}
+
+/** Seerr's address as the admin shared it ([shareSeerr]), or null. */
+internal suspend fun Jellyfin.sharedSeerr(): String? = runCatching {
+    SEERR_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
+}.getOrNull()
+
+/**
+ * Looks for automation services on the computer at [serverUrl]'s address, on their usual ports, without any key:
+ * each one answers its own way (a 401 from Radarr still says it's there). Several at once, a couple of seconds.
+ */
+suspend fun findServices(serverUrl: String): List<ServiceLink> = kotlinx.coroutines.coroutineScope {
+    val host = runCatching { java.net.URI(serverUrl).host }.getOrNull() ?: return@coroutineScope emptyList()
+    val quick = ServiceHttp.client.newBuilder().connectTimeout(1500, TimeUnit.MILLISECONDS).readTimeout(2500, TimeUnit.MILLISECONDS).build()
+    suspend fun answers(s: Service, path: String, ok: (ServiceHttp.Response) -> Boolean): ServiceLink? {
+        val link = ServiceLink(s, "http://$host:${s.port}")
+        val r = runCatching { ServiceHttp(link, quick).send("GET", path) }.getOrNull() ?: return null
+        return link.takeIf { ok(r) }
+    }
+    val checks = listOf<suspend () -> ServiceLink?>(
+        { answers(Service.Seerr, "/api/v1/status") { it.code == 200 && "version" in it.text } },
+        { answers(Service.Radarr, "/api/v3/system/status") { it.code == 401 || "Radarr" in it.text } },
+        { answers(Service.Sonarr, "/api/v3/system/status") { it.code == 401 || "Sonarr" in it.text } },
+        { answers(Service.Prowlarr, "/api/v1/system/status") { it.code == 401 || "Prowlarr" in it.text } },
+        { answers(Service.Bazarr, "/") { "bazarr" in it.text.lowercase() } },
+        { answers(Service.QBittorrent, "/api/v2/app/version") { it.code == 403 || it.text.startsWith("v") } },
+        { answers(Service.Transmission, "/transmission/rpc") { it.code == 409 } },
+        { answers(Service.Deluge, "/json") { it.code in setOf(200, 400) && "deluge" in it.text.lowercase() } },
+        { answers(Service.Downarr, "/api/v1/status") { it.code in setOf(200, 401) && "downarr" in it.text.lowercase() } },
+    )
+    checks.map { c -> async { c() } }.awaitAll().filterNotNull()
 }

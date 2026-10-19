@@ -382,6 +382,8 @@ fun BrowseScreen(
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
                     else -> "Nothing found."
                 }, color = Jb.textDim)
+                // what matches but isn't on the server, to ask for
+                if (isSearch) AskRow(query, compact, cell)
             }
         }
 

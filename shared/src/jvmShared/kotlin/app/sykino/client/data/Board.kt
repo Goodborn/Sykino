@@ -1,0 +1,115 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+
+/** One service as the Health page shows it: its version when it answers, else what's wrong, and its own warnings. */
+data class ServiceHealth(val link: ServiceLink, val version: String?, val problem: String?, val notes: List<HealthNote> = emptyList()) {
+    val ok get() = problem == null
+}
+
+/**
+ * One download as the owner sees it: what it is (from Radarr or Sonarr when they asked for it) and how it's
+ * going (from the download program). Either side can be missing: a torrent someone added by hand has no
+ * [queue], a Usenet download Sykino can't see in a program has no [transfer].
+ */
+data class Fetching(val title: String, val detail: String?, val fraction: Float, val speed: Long, val etaSeconds: Long?,
+                    val state: TransferState, val problem: String?, val queue: QueueEntry?, val transfer: Transfer?) {
+    val key get() = transfer?.id ?: "q${queue?.service}/${queue?.id}"
+}
+
+/** Everything Server admin's Automation page shows, read from the services in [keys] (each one may be down). */
+class Board(val keys: AutomationKeys) {
+    private val radarr = keys[Service.Radarr]?.let(::ArrClient)
+    private val sonarr = keys[Service.Sonarr]?.let(::ArrClient)
+    private val prowlarr = keys[Service.Prowlarr]?.let(::ArrClient)
+    private val downloaders = keys.links.filter { it.service.downloads }.map { Downloader.of(it) }
+    val seerr = keys[Service.Seerr]?.let { SeerrClient(it) }
+
+    /** Every linked service: up (its version) or not (why), with its warnings. */
+    suspend fun health(): List<ServiceHealth> = coroutineScope {
+        keys.links.map { l ->
+            async {
+                try {
+                    when (l.service) {
+                        Service.Radarr, Service.Sonarr, Service.Prowlarr -> {
+                            val a = ArrClient(l)
+                            ServiceHealth(l, a.status().version, null, runCatching { a.health() }.getOrDefault(emptyList()))
+                        }
+                        Service.Seerr -> ServiceHealth(l, SeerrClient(l).version(), null)
+                        Service.Bazarr -> ServiceHealth(l, bazarrVersion(l), null)
+                        Service.Downarr -> ServiceHealth(l, ServiceHttp(l).obj("/api/v1/status").optString("version").ifBlank { "on" }, null)
+                        else -> ServiceHealth(l, Downloader.of(l).version(), null)
+                    }
+                } catch (e: ServiceException) {
+                    ServiceHealth(l, null, when {
+                        e.unreachable -> "Not answering. Is it running?"
+                        e.refused -> "Doesn't accept the key or password any more"
+                        else -> e.message ?: "Answered with an error"
+                    })
+                } catch (e: Exception) {
+                    ServiceHealth(l, null, "Answered something unexpected")
+                }
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun bazarrVersion(l: ServiceLink): String {
+        val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
+        return h.obj("/api/system/status").optJSONObject("data")?.optString("bazarr_version").orEmpty()
+    }
+
+    /** Radarr's and Sonarr's queues joined with what the download programs say, the busiest first. */
+    suspend fun downloads(): List<Fetching> = coroutineScope {
+        val queued = listOfNotNull(radarr, sonarr).map { async { runCatching { it.queue() }.getOrDefault(emptyList()) } }
+        val moving = downloaders.map { async { runCatching { it.transfers() }.getOrDefault(emptyList()) } }
+        merge(queued.awaitAll().flatten(), moving.awaitAll().flatten())
+    }
+
+    suspend fun upcoming(from: LocalDate = LocalDate.now()): List<Upcoming> = coroutineScope {
+        listOfNotNull(radarr, sonarr).map { async { runCatching { it.calendar(from) }.getOrDefault(emptyList()) } }.awaitAll().flatten().sortedBy { it.date }
+    }
+
+    suspend fun missing(): List<Missing> = coroutineScope {
+        listOfNotNull(radarr, sonarr).map { async { runCatching { it.missing() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+    }
+
+    suspend fun indexers(): List<Indexer>? = prowlarr?.let { runCatching { it.indexers() }.getOrNull() }
+
+    suspend fun searchNow(m: Missing) { (if (m.service == Service.Radarr) radarr else sonarr)?.searchNow(listOf(m.id)) }
+    suspend fun searchAllMissing() { radarr?.searchNow(); sonarr?.searchNow() }
+
+    private fun program(t: Transfer) = downloaders.firstOrNull { it.service == t.service }
+    suspend fun pause(d: Fetching) { d.transfer?.let { program(it)?.pause(it.id) } }
+    suspend fun resume(d: Fetching) { d.transfer?.let { program(it)?.resume(it.id) } }
+
+    /** Gone from the queue and the program; [findAnother]: Radarr/Sonarr blocklist it and look for a different one. */
+    suspend fun remove(d: Fetching, findAnother: Boolean) {
+        val q = d.queue
+        if (q != null) (if (q.service == Service.Radarr) radarr else sonarr)?.removeFromQueue(q.id, findAnother)
+        else d.transfer?.let { program(it)?.remove(it.id, files = true) }
+    }
+
+    companion object {
+        /** Joins queue entries to transfers by the download's id (a torrent's hash, any case). */
+        internal fun merge(queue: List<QueueEntry>, transfers: List<Transfer>): List<Fetching> {
+            val byId = transfers.associateBy { it.id.lowercase() }
+            val used = mutableSetOf<String>()
+            val joined = queue.map { q ->
+                val t = q.downloadId?.lowercase()?.let(byId::get)?.also { used += it.id.lowercase() }
+                Fetching(q.title, q.detail, t?.fraction ?: q.fraction, t?.speed ?: 0, t?.etaSeconds
+                    ?: q.eta?.let { (it.epochSecond - System.currentTimeMillis() / 1000).takeIf { s -> s > 0 } },
+                    t?.state ?: TransferState.Waiting, q.problem ?: t?.problem, q, t)
+            }
+            // what nobody asked Radarr or Sonarr for, but is still downloading (seeding is left out: it's done)
+            val alone = transfers.filter { it.id.lowercase() !in used && it.state !in setOf(TransferState.Seeding, TransferState.Done) }
+                .map { Fetching(it.name, null, it.fraction, it.speed, it.etaSeconds, it.state, it.problem, null, it) }
+            return (joined + alone).sortedWith(compareByDescending<Fetching> { it.state == TransferState.Downloading }.thenByDescending { it.speed })
+        }
+    }
+}

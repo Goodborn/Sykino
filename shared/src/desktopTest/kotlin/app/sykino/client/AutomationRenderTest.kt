@@ -1,0 +1,78 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Requests
+import app.sykino.client.data.Session
+import app.sykino.client.data.Settings
+import app.sykino.client.ui.AdminScreen
+import app.sykino.client.ui.BrowseMemory
+import app.sykino.client.ui.BrowseScreen
+import app.sykino.client.data.Filter
+import app.sykino.client.ui.LocalApi
+import app.sykino.client.ui.LocalIsTv
+import app.sykino.client.ui.LocalRequests
+import app.sykino.client.ui.LocalSettings
+import app.sykino.client.ui.Section
+import app.sykino.client.ui.SykinoTheme
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertNull
+
+/**
+ * Paints Server admin's Automation page (each tab, PC, TV and phone) and a search with "Not on your server yet",
+ * against the throwaway automation stack (see AutomationStackTest): JB_RENDER_DIR plus the SY_TEST_* variables.
+ */
+class AutomationRenderTest {
+    private fun paint(dir: File, name: String, tv: Boolean, w: Int, h: Int, density: Float, api: Jellyfin, seconds: Int = 6, content: @Composable () -> Unit) {
+        val requests = Requests(api)
+        val scene = ImageComposeScene(w, h, Density(density)) {
+            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv), LocalIsTv provides tv) {
+                SykinoTheme {
+                    CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalRequests provides requests,
+                        content = content)
+                }
+            }
+        }
+        var t = 0L
+        repeat(seconds * 10) { scene.render(t); t += 100_000_000L; Thread.sleep(100) }
+        scene.render(t).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
+        runCatching { scene.close() }
+    }
+
+    private fun signedIn(name: String, password: String) = runBlocking {
+        Jellyfin(Session(MemoryPrefs()).apply { setServer(System.getenv("SY_TEST_JELLYFIN"), "Test") }, "Test").also { assertNull(it.login(name, password)) }
+    }
+
+    @Test fun paintAutomation() {
+        val root = System.getenv("JB_RENDER_DIR") ?: return
+        if (System.getenv("SY_TEST_JELLYFIN") == null) return
+        val dir = File(root, "automation").apply { mkdirs() }
+        val owner = signedIn("owner", "owner-pass")
+        for (tab in listOf("Requests", "Downloads", "Coming", "Missing", "Sources", "Health")) {
+            System.setProperty("sykino.automationTab", tab)
+            paint(dir, "pc-$tab", false, 1600, 1000, 1.25f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        }
+        System.setProperty("sykino.automationTab", "Requests")
+        paint(dir, "tv-Requests", true, 1920, 1080, 2f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "phone-Requests", false, 1080, 2340, 2.75f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        // Mia searches for something the server doesn't have
+        val mia = signedIn("mia", "mia-pass")
+        // her Seerr session is made in the background right after signing in
+        Thread.sleep(2500)
+        val memory = BrowseMemory(Filter()).apply { query = "Tears of Steel" }
+        paint(dir, "pc-search", false, 1600, 1000, 1.25f, mia, seconds = 8) {
+            BrowseScreen(mia, Settings(ScreensTestPrefs()), Section.Search, null, {}, {}, {}, {}, {}, memory)
+        }
+        paint(dir, "phone-search", false, 1080, 2340, 2.75f, mia, seconds = 8) {
+            BrowseScreen(mia, Settings(ScreensTestPrefs()), Section.Search, null, {}, {}, {}, {}, {}, BrowseMemory(Filter()).apply { query = "Tears of Steel" })
+        }
+    }
+}

@@ -333,6 +333,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         // an admin's app gives switches set before the markers existed their markers, once per server
         if (session.isAdmin && !session.featureMarkersMoved && api.markOldFeatureSwitches()) session.featureMarkersMoved = true
     }
+    // asking for films that aren't on the server yet, as this person
+    val requests = remember(session.serverId, session.userId) { app.sykino.client.data.Requests(api) }
     // a short message over everything ("This film isn't available on this profile")
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
@@ -411,7 +413,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         LocalSettings provides settings, LocalApi provides api,
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
-        LocalFeatures provides features) {
+        LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
     // Going deeper slides in from the right, going back from the left; both with a soft fade.
     // Every move starts a moment after it's asked for: building the new page takes a frame or two
     // longer than usual, and with the move already running those frames were a jump at its start.

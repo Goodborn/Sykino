@@ -121,6 +121,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     }
 
     var messageAll by remember { mutableStateOf(false) }
+    // requests waiting for a yes, for the rail (null: automation isn't set up)
+    var automationCount by remember { mutableStateOf<Int?>(null) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
@@ -235,10 +237,11 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 ), compact)
             }
             4 -> LibrariesPart(api, admin, scan, compact)
+            5 -> AutomationPart(api, compact, ::tell, onSetUp = null) { automationCount = it }
         }
     }
-    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows); Watching now first
-    var open by remember { mutableStateOf((System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 4)) }
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows, 5 automation); Watching now first
+    var open by remember { mutableStateOf((System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
     val features = app.sykino.client.LocalFeatures.current
     val featuresOn = listOf(features.findLine, features.storySearch, features.smoother, setup?.introMarkers == true && features.skipIntro,
         setup?.chapterPictures == true && features.chapterPictures).count { it }
@@ -251,9 +254,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AdminPart("Devices", "Phones, TVs and computers signed in to $server", JbIcons.devices, devices?.let { connected.toString() }),
         AdminPart("App features", "Switch them on or off for everyone on $server", JbIcons.spark, "$featuresOn on"),
         AdminPart("Films & shows", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
+        AdminPart("Automation", "Requests, downloads and what's coming", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 3, 4))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 3, 4), "New films" to listOf(5))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"
@@ -452,11 +456,11 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
 }
 
 @Composable
-private fun Waiting() = Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(32.dp) }
+internal fun Waiting() = Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(32.dp) }
 
 /** Nothing to show: an icon, a line and what to do about it, in a quiet dashed card. */
 @Composable
-private fun NothingHere(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, line: String) {
+internal fun NothingHere(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, line: String) {
     Column(Modifier.fillMaxWidth().dashed(hairline2, 18.dp).padding(vertical = 44.dp, horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         IconTile(icon, Jb.textDim, 44.dp)

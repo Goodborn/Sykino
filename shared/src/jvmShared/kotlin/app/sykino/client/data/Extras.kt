@@ -106,6 +106,8 @@ class Features {
     var skipIntro by mutableStateOf(true)
     var chapterPictures by mutableStateOf(true)
     var smoother by mutableStateOf(true)
+    /** Asking for films and shows that aren't on the server yet (Seerr); off for Kids when automation is set up. */
+    var requests by mutableStateOf(true)
 
     companion object {
         const val FIND_LINE = "jb.findLine"
@@ -113,14 +115,15 @@ class Features {
         const val SKIP_INTRO = "jb.skipIntro"
         const val CHAPTER_PICTURES = "jb.chapterPictures"
         const val SMOOTHER = "jb.smoother"
-        internal val KEYS = listOf(FIND_LINE, STORY_SEARCH, SKIP_INTRO, CHAPTER_PICTURES, SMOOTHER)
+        const val REQUESTS = "jb.requests"
+        internal val KEYS = listOf(FIND_LINE, STORY_SEARCH, SKIP_INTRO, CHAPTER_PICTURES, SMOOTHER, REQUESTS)
         /** What marks a switched-off feature in a policy's blocked tags. */
         internal const val MARKER = "sykino-off:"
 
         /** The marker for the feature [key]: readable in Jellyfin's own dashboard too ("sykino-off:find-a-line"). */
         internal fun marker(key: String) = MARKER + when (key) {
             FIND_LINE -> "find-a-line"; STORY_SEARCH -> "story-search"; SKIP_INTRO -> "skip-intro"
-            CHAPTER_PICTURES -> "chapter-pictures"; SMOOTHER -> "smoother-playback"; else -> key
+            CHAPTER_PICTURES -> "chapter-pictures"; SMOOTHER -> "smoother-playback"; REQUESTS -> "requests"; else -> key
         }
     }
 }
@@ -160,6 +163,7 @@ suspend fun Jellyfin.loadFeatures(into: Features) {
     into.skipIntro = on(Features.SKIP_INTRO)
     into.chapterPictures = on(Features.CHAPTER_PICTURES)
     into.smoother = on(Features.SMOOTHER)
+    into.requests = on(Features.REQUESTS)
 }
 
 /**

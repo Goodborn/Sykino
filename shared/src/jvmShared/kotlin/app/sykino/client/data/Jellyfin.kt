@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -50,6 +51,11 @@ class Session(private val prefs: Prefs) {
     var wallPosters: List<String> = prefs.getString("wallPosters", null)
         ?.let { runCatching { JSONArray(it).strings() }.getOrNull() } ?: emptyList()
         private set
+
+    /** This person's Seerr session on this server (made when they sign in, see [Requests]), so asking for a film needs no password. */
+    var seerrCookie: String?
+        get() = prefs.getString("seerr:$serverId:$userId", null)
+        set(v) { prefs.putString("seerr:$serverId:$userId", v) }
 
     /** Signed in with an empty PIN: the profile's password was removed, so skip the box again. */
     fun rememberOneTap(name: String) {
@@ -480,6 +486,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         user.optJSONObject("Policy")?.let { session.rememberHours(name, Hours.from(it.optJSONArray("AccessSchedules")), it.optBoolean("IsDisabled")) }
         resting = null
         rememberFace(user.getString("Id"))
+        // their Seerr session too, while the password is at hand (in the background: signing in never waits for it)
+        if (password.isNotEmpty()) Requests.background.launch { Requests.signInQuietly(this@Jellyfin, name, password) }
         null
     } catch (e: ApiException) {
         when (e.status) {

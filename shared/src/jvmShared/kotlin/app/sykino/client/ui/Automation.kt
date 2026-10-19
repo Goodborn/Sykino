@@ -1,0 +1,519 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.LocalPlatform
+import app.sykino.client.keepsFocus
+import app.sykino.client.swallowsTaps
+import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.Board
+import app.sykino.client.data.Features
+import app.sykino.client.data.Fetching
+import app.sykino.client.data.FilmRequest
+import app.sykino.client.data.Indexer
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Missing
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceHealth
+import app.sykino.client.data.ServiceLink
+import app.sykino.client.data.TransferState
+import app.sykino.client.data.Upcoming
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.findServices
+import app.sykino.client.data.objects
+import app.sykino.client.data.reachableFrom
+import app.sykino.client.data.saveAutomationKeys
+import app.sykino.client.data.setFeature
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** What the short summary says automation does, on the first-run question and on Server admin. */
+internal val AUTOMATION_SUMMARY = listOf(
+    "Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.",
+    "New episodes of shows you follow come in by themselves.",
+    "Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.",
+    "You add where downloads come from yourself. Only download what you have the right to.",
+    "It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.",
+)
+
+/** The Automation page's parts, in the order of its pills. */
+private enum class Tab(val label: String) { Requests("Requests"), Downloads("Downloads"), Coming("Coming up"), Missing("Missing"), Sources("Sources"), Health("Health") }
+
+/**
+ * Server admin → Automation. Off: what it is, and "Connect what you have" (the PC can also set it all up,
+ * [onSetUp]). On: requests to say yes or no to, the downloads, what's coming, what's missing, the sources and
+ * each service's health, read straight from the services, every one of which may be down without the page
+ * minding. [count] reports the waiting requests for the rail's number.
+ */
+@Composable
+internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, count: (Int?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var keys by remember { mutableStateOf<AutomationKeys?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
+        loaded = true
+    }
+    if (!loaded) { Waiting(); return }
+    val k = keys
+    if (k == null || k.empty) {
+        count(null)
+        AutomationOff(compact, onSetUp, onConnect = { connecting = true })
+    } else AutomationOn(api, k, compact, tell, count, onEdit = { connecting = true })
+    Leaving(connecting) {
+        ConnectSheet(api, keys ?: AutomationKeys(), onDismiss = { connecting = false }) { saved ->
+            connecting = false
+            scope.launch {
+                runCatching { api.saveAutomationKeys(saved) }.onFailure { tell("Couldn't save the connections: ${it.message}", true); return@launch }
+                // requests start off for children's profiles
+                runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
+                tell("Connected", false)
+                reload++
+            }
+        }
+    }
+}
+
+/** Profiles with an age limit: the Kids profile and any other child. */
+internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Users").objects()
+    .filter { u -> u.optJSONObject("Policy")?.let { it.has("MaxParentalRating") && !it.isNull("MaxParentalRating") } == true }
+    .map { it.optString("Id") }
+
+@Composable
+private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: () -> Unit) {
+    GroupCard {
+        Column(Modifier.padding(if (compact) 18.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("New films by themselves", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            AUTOMATION_SUMMARY.forEach { line ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(Modifier.padding(top = 8.dp).size(6.dp).clip(RoundedCornerShape(50)).background(Jb.accent))
+                    Spacer(Modifier.width(12.dp))
+                    Text(line, fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+                if (onSetUp != null) GradientButton("Set it up", onSetUp)
+                GlassButton("Connect what you have", JbIcons.server, onConnect)
+            }
+            if (onSetUp == null) Text("Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.",
+                fontSize = 12.5.sp, color = Jb.textFaint)
+        }
+    }
+}
+
+@Composable
+private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val board = remember(keys) { Board(keys) }
+    // (render tests pick the tab with -Dsykino.automationTab=Health)
+    var tab by remember { mutableStateOf(System.getProperty("sykino.automationTab")?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.Requests) }
+    var waiting by remember { mutableStateOf<List<FilmRequest>?>(null) }
+    var recent by remember { mutableStateOf<List<FilmRequest>>(emptyList()) }
+    var downloads by remember { mutableStateOf<List<Fetching>?>(null) }
+    var coming by remember { mutableStateOf<List<Upcoming>?>(null) }
+    var missing by remember { mutableStateOf<List<Missing>?>(null) }
+    var sources by remember { mutableStateOf<List<Indexer>?>(null) }
+    var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
+    var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
+
+    // requests and health in the background (the rail's number, the warnings); the open tab more often
+    LaunchedEffect(board, refresh) {
+        while (true) {
+            app.sykino.client.AppVisibility.awaitVisible()
+            board.seerr?.let { s ->
+                waiting = runCatching { s.named(s.requests("pending"), known) }.getOrNull() ?: waiting
+                recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
+            }
+            count(waiting?.size)
+            health = board.health()
+            delay(60_000)
+        }
+    }
+    LaunchedEffect(board, tab, refresh) {
+        while (true) {
+            app.sykino.client.AppVisibility.awaitVisible()
+            when (tab) {
+                Tab.Downloads -> downloads = board.downloads()
+                Tab.Coming -> coming = board.upcoming()
+                Tab.Missing -> missing = board.missing()
+                Tab.Sources -> sources = board.indexers() ?: emptyList()
+                else -> {}
+            }
+            delay(if (tab == Tab.Downloads) 3000 else 60_000)
+        }
+    }
+
+    val problems = health.orEmpty().count { !it.ok }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tab.entries.forEach { t ->
+                RailPill(t.label, t == tab, count = when (t) {
+                    Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
+                    Tab.Health -> problems; else -> null
+                }) { tab = t }
+            }
+        }
+        when (tab) {
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell) { refresh++ }
+            Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
+            Tab.Coming -> ComingTab(coming)
+            Tab.Missing -> MissingTab(board, missing, tell)
+            Tab.Sources -> SourcesTab(keys, sources)
+            Tab.Health -> HealthTab(health, onEdit)
+        }
+    }
+    Leaving(ask) { (question, action) ->
+        ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
+            onDismiss = { ask = null })
+    }
+}
+
+// --- Requests --------------------------------------------------------------------------------------
+
+@Composable
+private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, changed: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    if (board.seerr == null) { NothingHere(JbIcons.plus, "Seerr isn't connected", "Connect Seerr on the Health tab to see what your family asks for."); return }
+    if (waiting == null) { Waiting(); return }
+    if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
+    else GroupCard {
+        waiting.forEachIndexed { i, r ->
+            if (i > 0) RowLine()
+            RequestRow(r, compact) {
+                GlassButton("No", JbIcons.close, { scope.launch {
+                    runCatching { board.seerr.decline(r.id) }.onSuccess { tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                    changed()
+                } }, small = true)
+                GradientButton("Yes", { scope.launch {
+                    runCatching { board.seerr.approve(r.id) }.onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                    changed()
+                } })
+            }
+        }
+    }
+    if (recent.isNotEmpty()) {
+        Eyebrow("Lately", Modifier.padding(top = 6.dp))
+        GroupCard {
+            recent.forEachIndexed { i, r ->
+                if (i > 0) RowLine()
+                RequestRow(r, compact) {
+                    val (text, color) = when (r.state) {
+                        3 -> "Said no" to Jb.textFaint
+                        4 -> "Failed" to bad
+                        else -> r.wanted.label() ?: ("On its way" to Color(0xFF8FB5E6))
+                    }
+                    StatusChip(text, color)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestRow(r: FilmRequest, compact: Boolean, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(44.dp).height(66.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxWidth().fillMaxHeight(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val what = if (r.tv) (if (r.seasons.isEmpty()) "Series" else "Series · season ${r.seasons.joinToString(", ")}") else "Film"
+            Text(listOfNotNull(what, r.who.ifBlank { null }?.let { "asked by $it" }, if (compact) null else r.at?.let(::ago)).joinToString(" · "),
+                fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+    }
+}
+
+private fun ago(t: java.time.Instant): String {
+    val min = (System.currentTimeMillis() - t.toEpochMilli()) / 60_000
+    return when { min < 1 -> "just now"; min < 60 -> "$min min ago"; min < 1440 -> "${min / 60} h ago"; else -> "${min / 1440} days ago" }
+}
+
+// --- Downloads -------------------------------------------------------------------------------------
+
+@Composable
+private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, tell: (String, Boolean) -> Unit,
+                         ask: (String, suspend () -> Unit) -> Unit, changed: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    if (list == null) { Waiting(); return }
+    if (list.isEmpty()) { NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take."); return }
+    GroupCard {
+        list.forEachIndexed { i, d ->
+            if (i > 0) RowLine()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(d.detail, stateWords(d), d.problem).joinToString(" · "), fontSize = 12.5.sp,
+                            color = if (d.problem != null) bad else Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (d.transfer != null) {
+                        val paused = d.state == TransferState.Paused
+                        JbButton(null, { scope.launch { runCatching { if (paused) board.resume(d) else board.pause(d) }
+                            .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
+                            icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
+                    }
+                    JbButton(null, {
+                        ask(if (d.queue != null) "Remove ${d.title} and look for another copy?" else "Remove ${d.title}?") {
+                            board.remove(d, findAnother = d.queue != null)
+                        }
+                    }, icon = JbIcons.trash, round = true, description = "Remove")
+                }
+                Bar(d.fraction, d.problem != null)
+            }
+        }
+    }
+}
+
+private fun stateWords(d: Fetching): String {
+    val pct = "${(d.fraction * 100).toInt()}%"
+    return when (d.state) {
+        TransferState.Downloading -> listOfNotNull(pct, speed(d.speed), d.etaSeconds?.let { "${duration(it)} left" }).joinToString(" · ")
+        TransferState.Paused -> "$pct · paused"
+        TransferState.Waiting -> "$pct · waiting its turn"
+        TransferState.Checking -> "checking"
+        TransferState.Stuck -> "$pct · nobody's sharing it right now"
+        TransferState.Seeding, TransferState.Done -> "done, moving it in"
+        TransferState.Failed -> "failed"
+    }
+}
+
+private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(bytes / 1e6) else "${bytes / 1000} kB/s"
+private fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
+
+@Composable
+private fun Bar(fraction: Float, bad: Boolean) {
+    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50))
+            .background(if (bad) app.sykino.client.ui.bad else Jb.accent))
+    }
+}
+
+// --- Coming up, Missing ----------------------------------------------------------------------------
+
+@Composable
+private fun ComingTab(list: List<Upcoming>?) {
+    if (list == null) { Waiting(); return }
+    if (list.isEmpty()) { NothingHere(JbIcons.tv, "Nothing in the next two weeks", "New episodes and films you follow show here before they come out."); return }
+    val day = DateTimeFormatter.ofPattern("EEEE d MMMM")
+    list.groupBy { it.date.atZone(ZoneId.systemDefault()).toLocalDate() }.forEach { (date, items) ->
+        Eyebrow(day.format(date), Modifier.padding(top = 4.dp))
+        GroupCard {
+            items.forEachIndexed { i, u ->
+                if (i > 0) RowLine()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(if (u.service == Service.Radarr) JbIcons.film else JbIcons.tv, Jb.textDim, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(u.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        u.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (u.has) StatusChip("Here", Color(0xFF8FD2B0))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    if (list == null) { Waiting(); return }
+    if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Everything you follow that's out is on your server."); return }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${list.size} out but not here yet", fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.weight(1f))
+        GlassButton("Look for all", JbIcons.search, { scope.launch {
+            runCatching { board.searchAllMissing() }.onSuccess { tell("Looking for all of them", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+        } }, small = true)
+    }
+    GroupCard {
+        list.take(100).forEachIndexed { i, m ->
+            if (i > 0) RowLine()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
+                }
+                GlassButton("Look now", null, { scope.launch {
+                    runCatching { board.searchNow(m) }.onSuccess { tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                } }, small = true)
+            }
+        }
+    }
+}
+
+// --- Sources, Health -------------------------------------------------------------------------------
+
+@Composable
+private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?) {
+    val platform = LocalPlatform.current
+    val prowlarr = keys[Service.Prowlarr]
+    if (prowlarr == null) { NothingHere(JbIcons.search, "Prowlarr isn't connected", "Prowlarr keeps the places films are found. Connect it on the Health tab."); return }
+    if (list == null) { Waiting(); return }
+    if (list.isEmpty()) NothingHere(JbIcons.search, "No sources yet", "Nothing can be found until you add where downloads come from. Sykino comes with none.")
+    else GroupCard {
+        list.forEachIndexed { i, x ->
+            if (i > 0) RowLine()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(x.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(x.protocol.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Jb.textFaint)
+                }
+                when {
+                    !x.enabled -> StatusChip("Off", Jb.textFaint)
+                    !x.ok -> StatusChip("Failing", bad)
+                    else -> StatusChip("Working", Color(0xFF8FD2B0))
+                }
+            }
+        }
+    }
+    GlassButton("Add a source in Prowlarr", JbIcons.plus, { platform.openUrl(prowlarr.base + "/add") })
+}
+
+@Composable
+private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
+    if (list == null) { Waiting(); return }
+    GroupCard {
+        list.forEachIndexed { i, h ->
+            if (i > 0) RowLine()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${h.link.service.label} · ${h.link.service.what}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(h.problem ?: "Version ${h.version}", fontSize = 12.5.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
+                    }
+                    StatusChip(if (h.ok) "Working" else "Not working", if (h.ok) Color(0xFF8FD2B0) else bad)
+                }
+                // the service's own warnings, minus the one about Allowed Hosts (it's on the home network only)
+                h.notes.filter { it.level != "ok" && "Allowed Hosts" !in it.message }.forEach { n ->
+                    Text("• ${n.message}", fontSize = 12.5.sp, color = if (n.level == "error") bad else Jb.textDim, lineHeight = 17.sp)
+                }
+            }
+        }
+    }
+    GlassButton("Change connections", JbIcons.gear, onEdit)
+}
+
+// --- Connecting ------------------------------------------------------------------------------------
+
+/**
+ * Where each service is and its key (or name and password), found by itself where it can: the services on the
+ * same computer as Jellyfin are filled in, only their keys are left to paste. Each one is tried before it's saved.
+ */
+@Composable
+private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> Unit, onSave: (AutomationKeys) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val shown = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr)
+    val links = remember { mutableStateListOf<ServiceLink>().apply { addAll(start.links) } }
+    var program by remember { mutableStateOf(start.downloader?.service ?: Service.QBittorrent) }
+    var looking by remember { mutableStateOf(start.empty) }
+    var trying by remember { mutableStateOf(false) }
+    var problems by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if (!looking) return@LaunchedEffect
+        for (f in findServices(api.session.serverUrl)) if (links.none { it.service == f.service }) {
+            links += f
+            if (f.service.downloads) program = f.service
+        }
+        looking = false
+    }
+    fun get(s: Service) = links.firstOrNull { it.service == s } ?: ServiceLink(s, "")
+    fun set(l: ServiceLink) { val i = links.indexOfFirst { it.service == l.service }; if (i >= 0) links[i] = l else links += l }
+    Overlay(onDismiss) {
+        Text("Connect your services", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(if (looking) "Looking next to your server…" else "Paste each one's API key (in its Settings → General). Leave out what you don't have.",
+            fontSize = 13.sp, color = Jb.textDim)
+        for (s in shown + program) {
+            val l = get(s)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Eyebrow("${s.label} · ${s.what}")
+                if (s == program) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Service.DOWNLOADERS.filter { it != Service.Sabnzbd }.forEach { d -> RailPill(d.label, d == program) {
+                        links.removeAll { it.service == program }; program = d
+                    } }
+                }
+                JbField(l.url, { set(l.copy(url = it.trim())) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
+                if (s.sign == Service.Sign.Key) JbField(l.key, { set(l.copy(key = it.trim())) }, "API key", Modifier.fillMaxWidth())
+                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s != Service.Deluge) JbField(l.user, { set(l.copy(user = it)) }, "Name", Modifier.weight(1f))
+                    JbField(l.password, { set(l.copy(password = it)) }, "Password", Modifier.weight(1f), password = true)
+                }
+            }
+        }
+        problems.forEach { Text(it, fontSize = 13.sp, color = bad) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+            GlassButton("Cancel", null, onDismiss)
+            GradientButton(if (trying) "Trying…" else "Try and save", {
+                if (trying) return@GradientButton
+                trying = true
+                scope.launch {
+                    val keep = links.filter { it.url.isNotBlank() && (it.service in shown || it.service == program) }
+                    val board = Board(AutomationKeys(keep))
+                    val bad = board.health().filter { !it.ok }
+                    problems = bad.map { "${it.link.service.label}: ${it.problem}" }
+                    trying = false
+                    if (bad.isEmpty() && keep.isNotEmpty()) onSave(AutomationKeys(keep, installed = start.installed))
+                }
+            }, busy = trying)
+        }
+    }
+}
+
+/** A scrolling panel over the page, closed by Back or a tap outside it. */
+@Composable
+private fun Overlay(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val appear by rememberAppear()
+    Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color.Black.copy(alpha = 0.6f * appear)).clickableQuiet(onDismiss), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(20.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Jb.surface)
+            .swallowsTaps().keepsFocus().verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    }
+}
