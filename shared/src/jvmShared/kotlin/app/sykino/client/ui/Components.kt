@@ -124,6 +124,10 @@ fun JbButton(
     val hovered by source.collectIsHoveredAsState()
     val focused = if (hoverOnly) hovered else highlighted
     val pressed by source.collectIsPressedAsState()
+    // a click with the mouse gives the button focus, which would keep it lit after the mouse leaves: let go of it again
+    // (keyboard and remote keep theirs)
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val onTv = LocalIsTv.current
     val bg by animateColorAsState(
         when {
             primary && focused -> Jb.focus
@@ -149,7 +153,8 @@ fun JbButton(
             .background(bg, shape)
             // light: a thin hairline edge, champagne when it's chosen
             .then(if (light) Modifier.border(1.dp, if (focused) Jb.focus.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f), shape) else Modifier)
-            .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled && !busy, onClick = onClick)
+            .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled && !busy,
+                onClick = { if (hovered && !onTv) focusManager.clearFocus(); onClick() })
             .padding(horizontal = if (round) 0.dp else 22.dp),
         contentAlignment = Alignment.Center,
     ) {
