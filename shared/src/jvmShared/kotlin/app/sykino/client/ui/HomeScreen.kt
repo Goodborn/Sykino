@@ -150,8 +150,22 @@ fun HomeScreen(
     // the order changed in Settings: Home follows straight away, without asking the server again
     LaunchedEffect(settings?.homeOrder) { state.loaded?.let { state.rows = arrange(it, state.genres, order()) } }
 
+    val requests = LocalRequests.current
+    val canAsk = app.sykino.client.LocalFeatures.current.requests
+    var asking by remember { mutableStateOf<app.sykino.client.data.Findable?>(null) }
     suspend fun load() {
         var rows = api.homeRows()
+        // Top new releases: what's new and popular on TMDB through Seerr, the ones on the server open, the rest can be asked for
+        if (canAsk && requests != null) runCatching {
+            val list = requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty()
+            if (list.isNotEmpty()) {
+                val entries = list.map { f ->
+                    app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
+                        api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } else null)
+                }
+                rows = rows.filterNot { it.key == "top-new" } + HomeRow("top-new", "Top new releases", emptyList(), entries)
+            }
+        }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
         (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
             api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
@@ -336,6 +350,12 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
+                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }) { i, e ->
+                                val wide = !tall
+                                TopTile(api, e, if (tall) tileWidth * 0.58f else tileWidth, tall,
+                                    modifier = Modifier.rowEdges(i, row.top.size),
+                                    onClick = { e.item?.let(onOpen) ?: run { asking = e.find } })
+                            }
                             itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
                                 val target = state.lastFocus
                                     ?.takeIf { (key, idx) -> rows.any { r -> r.key == key && idx < r.items.size } }
@@ -386,6 +406,11 @@ fun HomeScreen(
             .padding(top = barSpace(compact) + 28.dp, end = gutter))
 
         // a small card in the bottom-right corner, clear of the gesture bar
+        Leaving(asking) { f ->
+            if (requests != null) AskSheet(f, requests,
+                onDone = { u -> state.rows = state.rows?.map { r -> if (r.top.isEmpty()) r else r.copy(top = r.top.map { if (it.find.tmdbId == u.tmdbId) it.copy(find = u) else it }) } },
+                onDismiss = { asking = null })
+        }
         UpdateBanner(api, updates, Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 14.dp), compact = true)
 
@@ -558,6 +583,30 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
     }
 }
 
+/** A film in Top new releases: opens when the server has it, otherwise a "Request" mark and the ask sheet. */
+@Composable
+private fun TopTile(api: Jellyfin, e: app.sykino.client.data.TopEntry, width: Dp, tall: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val item = e.item
+    if (item != null) {
+        Tile(api, item, width, modifier, tall = tall, onFocus = {}, onClick = onClick)
+        return
+    }
+    val f = e.find
+    val source = remember { MutableInteractionSource() }
+    Column(modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface).posterEdge()) {
+            Text(f.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2, modifier = Modifier.align(Alignment.Center).padding(12.dp))
+            (if (tall) f.poster ?: f.backdrop else f.backdrop ?: f.poster)?.let {
+                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            val (text, color) = f.wanted.label() ?: ("Request" to Jb.accent)
+            StatusChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)))
+        }
+        if (LocalShowTitles.current) Text(f.title, color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
 /** Which of Settings → Home rows a row is. */
 internal fun HomeRow.kind(): Settings.HomeRowKind = when {
     key == "resume" -> Settings.HomeRowKind.Resume
@@ -579,7 +628,7 @@ internal fun arrange(rows: List<HomeRow>, genres: List<HomeRow>?, order: List<Se
     val hide = resumeIds(rows)
     return order.flatMap { k -> all.filter { it.kind() == k } }
         .map { r -> if (r.key == "resume" || r.key == "nextup") r else r.copy(items = r.items.filterNot { it.inside(hide) }) }
-        .filter { it.items.isNotEmpty() }
+        .filter { it.items.isNotEmpty() || it.top.isNotEmpty() }
 }
 
 /** The films and series in Continue watching. */

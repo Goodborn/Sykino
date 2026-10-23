@@ -227,6 +227,8 @@ data class Filter(
     val rating: Rating = Rating.Any,
     val favorites: Boolean = false,
     val watched: Watched = Watched.Any,
+    /** more genres picked besides [genre]: a film must have all of them */
+    val also: List<String> = emptyList(),
 ) {
     enum class Watched(val label: String) { Any("Watched or not"), Unwatched("Unwatched"), Watched("Watched") }
     enum class Quality(val label: String) { Any("Any quality"), UHD("4K") }
@@ -234,7 +236,10 @@ data class Filter(
     val active get() = genre != null || decade != null || quality != Quality.Any || rating != Rating.Any || watched != Watched.Any
 }
 
-data class HomeRow(val key: String, val title: String, val items: List<Item>)
+/** One film in Top new releases: from Seerr, and the library's own copy when the server has it. */
+data class TopEntry(val find: Findable, val item: Item?)
+
+data class HomeRow(val key: String, val title: String, val items: List<Item>, val top: List<TopEntry> = emptyList())
 
 data class ExternalSubtitle(val url: String, val codec: String, val language: String?, val title: String)
 

@@ -20,7 +20,7 @@ enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
 /** A film or show Seerr knows of (from TMDB): what a search or Discover row shows, with its [wanted] state. */
 data class Findable(
     val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
-    val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?,
+    val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null,
 ) {
     companion object {
         const val IMAGES = "https://image.tmdb.org/t/p/"
@@ -33,7 +33,8 @@ data class Findable(
                 o.optString(if (tv) "firstAirDate" else "releaseDate").take(4).ifBlank { null }, o.optString("overview"),
                 o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },
                 o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
-                Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"))
+                Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
+                o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null })
         }
     }
 }
@@ -105,6 +106,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */
     suspend fun discover(row: String, language: String? = null): List<Findable> =
         obj("/api/v1/discover/$row?page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
+
+    /** The newest films people are watching: Seerr's trending and popular films that are out, newest first. */
+    suspend fun topNew(language: String? = null): List<Findable> {
+        val all = (runCatching { discover("trending", language) }.getOrDefault(emptyList()) + runCatching { discover("movies", language) }.getOrDefault(emptyList()))
+            .filter { !it.tv }.distinctBy { it.tmdbId }
+        val today = java.time.LocalDate.now()
+        val out = all.filter { it.date != null && it.date <= today.toString() }
+        val recent = out.filter { it.date!! >= today.minusDays(150).toString() }
+        return (recent.takeIf { it.size >= 6 } ?: out).sortedByDescending { it.date }.take(20)
+    }
 
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))

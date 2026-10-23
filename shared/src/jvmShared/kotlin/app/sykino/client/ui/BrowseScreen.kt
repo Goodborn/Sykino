@@ -307,12 +307,11 @@ fun BrowseScreen(
 
     suspend fun more() {
         if (loading || (total >= 0 && items.size >= total)) return
-        if (isSearch && query.isBlank() && !filter.active) return
         loading = true
         val gen = memory.generation
         // rows need everything at once to group it by genre
         // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
-        val split = section == Section.Movies || section == Section.Shows || section == Section.Anime
+        val split = section == Section.Movies || section == Section.Shows || section == Section.Anime || filter.also.isNotEmpty()
         var count: Int
         var page: List<Item>
         while (true) {
@@ -322,7 +321,9 @@ fun BrowseScreen(
             // results in, and a film there twice crashed the grid)
             if (gen != memory.generation) return
             memory.fetched += page.size
-            if (split) page = page.filter { it.isAnime == (section == Section.Anime) }
+            if (split && section in setOf(Section.Movies, Section.Shows, Section.Anime)) page = page.filter { it.isAnime == (section == Section.Anime) }
+            // the server's genre filter means "any of"; a film must have every picked genre, so the rest is checked here
+            if (filter.also.isNotEmpty()) page = page.filter { p -> filter.also.all { a -> p.genres.any { it.equals(a, ignoreCase = true) } } }
             if (!split || page.isNotEmpty() || memory.fetched >= count) break
         }
         val seen = items.map { it.id }.toHashSet()
@@ -394,7 +395,7 @@ fun BrowseScreen(
                     JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                 }
-                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> DropMenu(listOf("All genres") + genreNames, filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
@@ -410,7 +411,6 @@ fun BrowseScreen(
                     }
                 })
                 if (total == 0 && !loading) Text(when {
-                    isSearch && query.isBlank() && !filter.active -> "Type a name, or pick a filter."
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
                     else -> "Nothing found."
                 }, color = Jb.textDim)
@@ -514,39 +514,51 @@ private fun Loading() {
 }
 
 @Composable
-private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
+private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, compact: Boolean, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
                         onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // All / Unwatched / Watched / Favorites in one pill
-            item {
-                val labels = listOf("All", "Unwatched", "Watched", "Favorites")
-                val at = when { filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(3.dp)) {
-                    labels.forEachIndexed { i, l ->
-                        val source = remember { MutableInteractionSource() }
-                        val focused by source.collectIsHighlightedAsState()
-                        val bg by androidx.compose.animation.animateColorAsState(if (focused) Jb.focus else if (i == at) Jb.accent else Color.Transparent, tween(260), label = "seg")
-                        val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else Jb.textDim, tween(260), label = "segInk")
-                        Text(l, fontSize = 14.sp, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).hoverable(source)
-                                .clickable(interactionSource = source, indication = null) {
-                                    onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
-                                }.padding(horizontal = 14.dp, vertical = 7.dp))
-                    }
-                }
+    val picked = listOfNotNull(filter.genre) + filter.also
+    val segmented: @Composable () -> Unit = {
+        val labels = listOf("All", "Unwatched", "Watched", "Favorites")
+        val at = when { filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
+        Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(3.dp)) {
+            labels.forEachIndexed { i, l ->
+                val source = remember { MutableInteractionSource() }
+                val focused by source.collectIsHighlightedAsState()
+                val bg by androidx.compose.animation.animateColorAsState(if (focused) Jb.focus else if (i == at) Jb.accent else Color.Transparent, tween(260), label = "seg")
+                val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else Jb.textDim, tween(260), label = "segInk")
+                Text(l, fontSize = 14.sp, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).hoverable(source)
+                        .clickable(interactionSource = source, indication = null) {
+                            onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
+                        }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
-            item { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
-            item { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
-            item { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
-            if (random) item { Chip("🎲 Random", true, arrow = false) { onOpen("random") } }
-            if (filter.copy(genre = if (genreChip) filter.genre else null, favorites = false).active) item { Chip("Clear", false, quiet = true, onClick = onClear) }
         }
-        // the genres themselves, one press each (press the lit one again to let go)
+    }
+    val years: @Composable () -> Unit = { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
+    val quality: @Composable () -> Unit = { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
+    val age: @Composable () -> Unit = { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
+    val rest: @Composable () -> Unit = {
+        if (random) Chip("🎲 Random", true, arrow = false) { onOpen("random") }
+        if (filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty()))
+            Chip("Clear", false, quiet = true, onClick = onClear)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
+        if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            item { segmented() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            segmented()
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { years(); quality(); age(); rest() }
+        }
+        // the genres: press as many as you like (Drama + Comedy); press a lit one again to let it go
         if (genreChip && genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(genres, key = { it }) { g ->
-                val on = filter.genre == g
-                Chip(if (on) "$g  ✕" else g, on, arrow = false) { onFilter(filter.copy(genre = if (on) null else g)) }
+                val on = picked.any { it.equals(g, ignoreCase = true) }
+                Chip(if (on) "$g  ✕" else g, on, arrow = false) {
+                    val next = if (on) picked.filterNot { it.equals(g, ignoreCase = true) } else picked + g
+                    onFilter(filter.copy(genre = next.firstOrNull(), also = next.drop(1)))
+                }
             }
         }
     }
