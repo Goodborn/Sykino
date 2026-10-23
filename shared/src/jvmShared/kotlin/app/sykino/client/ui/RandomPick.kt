@@ -3,6 +3,7 @@ package app.sykino.client.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,11 +55,12 @@ fun RandomPick(
 ) {
     BackHandler(onBack = onDismiss)
     val appear by rememberAppear()
-    var round by remember { mutableIntStateOf(0) }
     var pool by remember { mutableStateOf<List<Item>?>(null) }
-    // starts from the Watched filter on the page; the switch here changes it for this spin only
-    var skipSeen by remember { mutableStateOf(filter.watched == Filter.Watched.Unwatched) }
-    LaunchedEffect(round, skipSeen) {
+    // the spin waits until Spin is pressed; the box below it is for this spin only (a Watched filter on the page still holds when it is unticked)
+    var skipSeen by remember { mutableStateOf(true) }
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(started) {
+        if (!started) return@LaunchedEffect
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
         val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
@@ -84,16 +85,28 @@ fun RandomPick(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(24.dp).clickableQuiet {}) {
             Row(Modifier.width(cellW * 3 + gap * 2), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(if (!started) "Feeling lucky?" else if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
             }
-            Text(if (skipSeen) "Skipping ones I've watched" else "Including ones I've watched", fontSize = 13.sp,
-                color = if (skipSeen) Jb.onAccent else Jb.textDim, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (skipSeen) Jb.accent else Color.White.copy(alpha = 0.1f))
-                    .clickableQuiet { skipSeen = !skipSeen }.padding(horizontal = 14.dp, vertical = 8.dp))
-            when {
+            if (!started) {
+                val champagne = Color(0xFFE8C27E)
+                Row(Modifier.clip(RoundedCornerShape(50)).clickableQuiet { skipSeen = !skipSeen }.padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (skipSeen) champagne else Color.White.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center) {
+                        if (skipSeen) Image(JbIcons.check, null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF2A1F0C)))
+                    }
+                    Text("Skip movies I've already watched", fontSize = 15.sp, color = Jb.text)
+                }
+                Text("Spin", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2A1F0C),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(champagne)
+                        .clickableQuiet { started = true }.padding(horizontal = 56.dp, vertical = 13.dp))
+            } else when {
                 pool == null -> LogoLoader(40.dp)
-                pool!!.isEmpty() -> Text("Nothing to pick from with these filters.", color = Jb.textDim)
+                pool!!.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Nothing to pick from with these filters.", color = Jb.textDim)
+                    JbButton("Back", { started = false })
+                }
                 else -> {
                     val density = LocalDensity.current
                     val step = with(density) { (cellW + gap).toPx() }
@@ -130,12 +143,11 @@ fun RandomPick(
                         Text(win.subtitle, color = Jb.textDim, fontSize = 14.sp)
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             JbButton("Open", { onPick(win) }, primary = true, enabled = landed)
-                            JbButton("Spin again", { round++ }, enabled = landed)
+                            JbButton("Spin again", { started = false }, enabled = landed)
                         }
                     }
                 }
             }
-            if (pool?.isEmpty() == true) JbButton("Close", onDismiss)
         }
     }
     }
