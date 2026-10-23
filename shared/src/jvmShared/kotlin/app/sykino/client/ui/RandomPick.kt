@@ -8,8 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.lazy.items
-import app.sykino.client.data.PublicUser
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,22 +57,13 @@ fun RandomPick(
     val appear by rememberAppear()
     var round by remember { mutableIntStateOf(0) }
     var pool by remember { mutableStateOf<List<Item>?>(null) }
-    // who is picking: anyone switched on skips what they have seen, so a film is only left out when someone who cares has watched it
-    var people by remember { mutableStateOf<List<PublicUser>>(emptyList()) }
-    var skipping by remember { mutableStateOf(emptySet<String>()) }
-    var hidden by remember { mutableStateOf(emptySet<String>()) }
-    val me = api.session.userId
-    LaunchedEffect(Unit) { people = api.publicUsers() }
-    LaunchedEffect(round, skipping) {
+    // starts from the Watched filter on the page; the switch here changes it for this spin only
+    var skipSeen by remember { mutableStateOf(filter.watched == Filter.Watched.Unwatched) }
+    LaunchedEffect(round, skipSeen) {
         pool = null
-        val mine = me in skipping
-        val f = if (mine) filter.copy(watched = Filter.Watched.Unwatched) else filter
+        val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
         val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
-        val seen = HashSet<String>(); val denied = HashSet<String>()
-        for (u in skipping) if (u != me) api.playedBy(u, types)?.let { seen += it } ?: denied.add(u)
-        hidden = denied
-        val ok = got.filter { it.id !in seen }
-        pool = (if (splitOff) ok.filter { it.isAnime == (section == Section.Anime) } else ok).shuffled()
+        pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
     }
     val gap = 14.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -98,20 +87,10 @@ fun RandomPick(
                 Text(if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
             }
-            if (people.size > 1) Column(Modifier.width(cellW * 3 + gap * 2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Skip what's been watched by", color = Jb.textDim, fontSize = 13.sp)
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(people, key = { it.id }) { u ->
-                        val on = u.id in skipping
-                        Text(if (u.id == me) "Me" else u.name, fontSize = 13.sp, color = if (on) Jb.onAccent else Jb.textDim,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.White.copy(alpha = 0.1f))
-                                .clickableQuiet { skipping = if (on) skipping - u.id else skipping + u.id }.padding(horizontal = 12.dp, vertical = 7.dp))
-                    }
-                }
-                if (hidden.isNotEmpty()) Text("The server doesn't share ${people.filter { it.id in hidden }.joinToString { it.name }}'s history with you, so that's not counted.",
-                    color = Jb.textFaint, fontSize = 12.sp)
-            }
+            Text(if (skipSeen) "Skipping ones I've watched" else "Including ones I've watched", fontSize = 13.sp,
+                color = if (skipSeen) Jb.onAccent else Jb.textDim, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (skipSeen) Jb.accent else Color.White.copy(alpha = 0.1f))
+                    .clickableQuiet { skipSeen = !skipSeen }.padding(horizontal = 14.dp, vertical = 8.dp))
             when {
                 pool == null -> LogoLoader(40.dp)
                 pool!!.isEmpty() -> Text("Nothing to pick from with these filters.", color = Jb.textDim)
