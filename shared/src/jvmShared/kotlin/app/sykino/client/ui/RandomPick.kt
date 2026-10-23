@@ -2,6 +2,9 @@ package app.sykino.client.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,11 +72,15 @@ fun RandomPick(
     }
     val gap = 14.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val cellW = minOf(200.dp, (maxWidth - 48.dp - gap * 2) / 2.7f)
+    val cellW = minOf(150.dp, (maxWidth - 48.dp - gap * 2) / 2.7f)
     val spin = remember { Animatable(0f) }
     var landed by remember { mutableStateOf(false) }
-    val reel = remember(pool) { pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.dropLast(1) + p.first() } } }
-    val winnerIndex = (reel?.size ?: 1) - 1
+    // the winner is not the last poster: a few more films follow it, so the reel looks like it slowed down on one of many
+    val after = 5
+    val reel = remember(pool) { pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.take(r.size - after - 1) + p.first() + r.takeLast(after) } } }
+    val winnerIndex = (reel?.size ?: 1) - 1 - after
+    val pop by animateFloatAsState(if (landed) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "pop")
+    val reveal by animateFloatAsState(if (landed) 1f else 0f, tween(420), label = "reveal")
     LaunchedEffect(reel) {
         landed = false
         spin.snapTo(0f)
@@ -83,18 +90,18 @@ fun RandomPick(
     }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.78f)).clickableQuiet(onDismiss),
         contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.padding(24.dp).clickableQuiet {}) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(20.dp).clickableQuiet {}) {
             Row(Modifier.width(cellW * 3 + gap * 2), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (!started) "Feeling lucky?" else if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(if (!started) "🎲 Feeling lucky?" else if (landed) "🎉 Tonight's pick" else "Picking something…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
             }
             if (!started) {
                 val champagne = Color(0xFFE8C27E)
                 // what to pick from: two quiet choices side by side, then Spin
                 Column(Modifier.width(cellW * 3 + gap * 2).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PickChoice("Watched", listOf("Anything", "Not yet seen"), if (skipSeen) 1 else 0) { skipSeen = it == 1 }
                 }
                 Text("Spin", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2A1F0C),
@@ -109,7 +116,7 @@ fun RandomPick(
                 else -> {
                     val density = LocalDensity.current
                     val step = with(density) { (cellW + gap).toPx() }
-                    Box(Modifier.width(cellW * 3 + gap * 2).height(cellW * 1.5f + 40.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(cellW * 3 + gap * 2).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         // the reel moves left; the poster nearest the middle is big, the rest shrink and dim
                         reel!!.forEachIndexed { i, item ->
                             val d = i - spin.value
@@ -119,9 +126,9 @@ fun RandomPick(
                                 Box(Modifier.width(cellW).height(cellW * 1.5f)
                                     .graphicsLayer {
                                         translationX = d * step
-                                        val sc = 0.78f + 0.3f * near + (if (winner) 0.06f else 0f)
+                                        val sc = 0.78f + 0.3f * near + (if (i == winnerIndex) 0.1f * pop else 0f)
                                         scaleX = sc; scaleY = sc
-                                        alpha = 0.35f + 0.65f * near
+                                        alpha = 0.45f + 0.55f * near
                                     }
                                     .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
                                     .then(if (winner) Modifier.border(2.dp, Jb.accent, RoundedCornerShape(10.dp)) else Modifier)) {
@@ -134,13 +141,16 @@ fun RandomPick(
                                 }
                             }
                         }
+                        // a fixed frame in the middle while the reel runs; it gives way to the winner's own glow
+                        Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.5f * (1f - pop); scaleX = 1.1f; scaleY = 1.1f }
+                            .border(1.5.dp, Color.White, RoundedCornerShape(12.dp)))
                     }
                     val win = reel!![winnerIndex]
-                    Column(Modifier.graphicsLayer { alpha = if (landed) 1f else 0f }, horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(win.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        Text(win.subtitle, color = Jb.textDim, fontSize = 14.sp)
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 14.dp.toPx() }, horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(win.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(win.subtitle, color = Jb.textDim, fontSize = 13.sp)
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             JbButton("Open", { onPick(win) }, primary = true, enabled = landed)
                             JbButton("Spin again", { started = false }, enabled = landed)
                         }
