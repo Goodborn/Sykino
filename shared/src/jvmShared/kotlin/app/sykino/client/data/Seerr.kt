@@ -47,6 +47,12 @@ data class FilmRequest(
     val waiting get() = state == 1
 }
 
+/** More about a film or show, from Seerr: [seasons] are (number, episodes); [size] and [quality] only once a download is running. */
+data class More(
+    val runtime: Int?, val rating: Double?, val genres: List<String>, val seasons: List<Pair<Int, Int>>,
+    val size: Long, val quality: String?,
+)
+
 /** A download behind a request ("43% · 12 minutes left"). */
 data class Progress(val fraction: Float, val eta: Instant?)
 
@@ -114,6 +120,20 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
 
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
+    }.getOrNull()
+
+    suspend fun more(tmdbId: Int, tv: Boolean): More? = runCatching {
+        val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")
+        val d = o.optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
+        // the release's own name says the quality ("Film.2024.1080p.BluRay…")
+        val quality = d.firstNotNullOfOrNull { Regex("(2160p|1080p|720p|480p)", RegexOption.IGNORE_CASE).find(it.optString("title"))?.value?.lowercase() }
+        More(
+            (if (tv) o.optJSONArray("episodeRunTime")?.optInt(0, 0) else o.optInt("runtime")).takeIf { it != null && it > 0 },
+            o.optDouble("voteAverage").takeIf { !it.isNaN() && it > 0 },
+            o.optJSONArray("genres").objects().map { it.optString("name") }.filter { it.isNotBlank() },
+            o.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") > 0 }.map { it.optInt("seasonNumber") to it.optInt("episodeCount") }.sortedBy { it.first },
+            d.sumOf { it.optLong("size") }, quality,
+        )
     }.getOrNull()
 
     /** The numbers of a show's seasons (specials, season 0, left out), as Seerr knows them; empty when it can't say. */
