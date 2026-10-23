@@ -189,16 +189,19 @@ private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
     }
 }
 
-/** A row that scrolls sideways with the mouse wheel, as a PC has no sideways wheel. */
-private fun Modifier.wheelScroll(state: androidx.compose.foundation.ScrollState): Modifier = composed {
+/** A row that scrolls sideways with the mouse wheel and by dragging it with the mouse, as a PC has no sideways wheel or touch. */
+internal fun Modifier.wheelScroll(state: androidx.compose.foundation.ScrollState): Modifier = composed {
     val scope = rememberCoroutineScope()
-    this
-        .pointerInput(state) {
-            awaitPointerEventScope {
-                while (true) {
-                    val e = awaitPointerEvent()
-                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
-                        val d = e.changes.first().scrollDelta
+    pointerInput(state) {
+        awaitPointerEventScope {
+            var dragging = false
+            var pressedAt = 0f
+            while (true) {
+                val e = awaitPointerEvent()
+                val c = e.changes.first()
+                when {
+                    e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll -> {
+                        val d = c.scrollDelta
                         val by = if (d.x != 0f) d.x else d.y
                         // sideways only while there's room to go that way, so the sheet can still scroll up and down at the ends
                         if (by > 0 && state.value < state.maxValue || by < 0 && state.value > 0) {
@@ -206,9 +209,19 @@ private fun Modifier.wheelScroll(state: androidx.compose.foundation.ScrollState)
                             e.changes.forEach { it.consume() }
                         }
                     }
+                    // a mouse press held and moved drags the row; touch already scrolls it
+                    c.type == androidx.compose.ui.input.pointer.PointerType.Mouse && c.pressed -> {
+                        if (!c.previousPressed) { pressedAt = c.position.x; dragging = false }
+                        else {
+                            if (!dragging && kotlin.math.abs(c.position.x - pressedAt) > 8f) dragging = true
+                            if (dragging) { scope.launch { state.scrollBy(pressedAt.let { c.previousPosition.x - c.position.x }) }; c.consume() }
+                        }
+                    }
+                    !c.pressed -> dragging = false
                 }
             }
         }
+    }
 }
 
 @Composable
