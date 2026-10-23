@@ -115,6 +115,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
 @Composable
 internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val platform = app.sykino.client.LocalPlatform.current
     var allSeasons by remember { mutableStateOf(false) }
     // the seasons to ask for (first one to start with), listed once Seerr says how many there are
     var seasons by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -143,6 +144,8 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                     state.getOrNull() == 1 && !requests.autoApproved -> "Asked. It comes as soon as the server's owner says yes."
                     else -> "On its way. It shows up in Sykino by itself when it's here."
                 }
+                // now there is something to be told about: a phone asks to show notifications (once) and starts looking
+                if (state?.isSuccess == true) platform.readyAlertsChanged(true)
                 if (state?.isSuccess == true) onDone(f.copy(wanted = if (state.getOrNull() == 1 && !requests.autoApproved) Wanted.Asked else Wanted.Coming))
             }
         },

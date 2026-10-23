@@ -60,6 +60,14 @@ class AndroidPlatform(
         return AutoCloseable { if (lock.isHeld) lock.release() }
     }
 
+    override fun readyAlertsChanged(on: Boolean) {
+        // Android 13 and later ask once before an app may show notifications
+        if (on && ReadyAlerts.enabled(context) && Build.VERSION.SDK_INT >= 33 && !isTv &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+        ReadyAlerts.sync(context)
+    }
+
     /** Android asks once per app before it may install updates ("Install unknown apps"). */
     override fun canInstallUpdates() = context.packageManager.canRequestPackageInstalls()
 

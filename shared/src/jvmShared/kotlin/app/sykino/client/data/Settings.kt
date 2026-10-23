@@ -168,6 +168,12 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         set(v) { _filmFacts.value = v; prefs.putString("filmFacts", v.name) }
 
 
+    /** A message (a notification on phones) when a film this person asked for is ready to watch. */
+    private val _readyAlerts = mutableStateOf(prefs.getBoolean("readyAlerts", true))
+    var readyAlerts: Boolean
+        get() = _readyAlerts.value
+        set(v) { _readyAlerts.value = v; prefs.putBoolean("readyAlerts", v) }
+
     /** Watch party: show others which film it's on (in the party's name). */
     var roomShare: Boolean
         get() = _roomShare.value

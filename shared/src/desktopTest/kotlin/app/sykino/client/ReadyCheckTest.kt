@@ -1,0 +1,80 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import app.sykino.client.data.ReadyCheck
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceLink
+import app.sykino.client.data.SeerrClient
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import java.net.InetSocketAddress
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ReadyCheckTest {
+    private class MemoryPrefs : Prefs {
+        val m = mutableMapOf<String, Any?>()
+        override fun getString(key: String, def: String?) = m[key] as String? ?: def
+        override fun putString(key: String, value: String?) { m[key] = value }
+        override fun getBoolean(key: String, def: Boolean) = m[key] as Boolean? ?: def
+        override fun putBoolean(key: String, value: Boolean) { m[key] = value }
+        override fun getInt(key: String, def: Int) = m[key] as Int? ?: def
+        override fun putInt(key: String, value: Int) { m[key] = value }
+        @Suppress("UNCHECKED_CAST") override fun getStringSet(key: String) = m[key] as Set<String>? ?: emptySet()
+        override fun putStringSet(key: String, value: Set<String>) { m[key] = value }
+    }
+
+    /** A Seerr that answers with whatever [requests] holds: (id, request status, media status, tmdb id). */
+    private fun serve(requests: () -> List<List<Int>>): Pair<HttpServer, SeerrClient> {
+        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        fun reply(e: com.sun.net.httpserver.HttpExchange, body: String) {
+            val b = body.toByteArray(); e.responseHeaders.add("Content-Type", "application/json"); e.sendResponseHeaders(200, b.size.toLong()); e.responseBody.use { it.write(b) }
+        }
+        s.createContext("/api/v1/auth/me") { reply(it, """{"id":7,"displayName":"Mia","permissions":0}""") }
+        s.createContext("/api/v1/movie") { e -> reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"title":"Film ${e.requestURI.path.substringAfterLast('/')}"}""") }
+        s.createContext("/api/v1/request") { e ->
+            assertTrue(e.requestURI.query.contains("requestedBy=7"), "only their own requests are asked for")
+            reply(e, """{"results":[""" + requests().joinToString(",") { (id, st, media, tmdb) ->
+                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"movie","status":$media},"requestedBy":{"displayName":"Mia"}}""" } + "]}")
+        }
+        s.start()
+        return s to SeerrClient(ServiceLink(Service.Seerr, "http://127.0.0.1:${s.address.port}", key = "k"))
+    }
+
+    @Test fun tellsOnceWhenARequestBecomesReady() = runBlocking {
+        var list = listOf(listOf(1, 2, 5, 100), listOf(2, 2, 3, 200))   // one already here, one coming
+        val (server, seerr) = serve { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        // the first look only learns what is there: nothing is announced, but one is still on its way
+        val first = check.look(seerr)!!
+        assertTrue(first.fresh.isEmpty()); assertTrue(first.waiting)
+        // the second film arrives
+        list = listOf(listOf(1, 2, 5, 100), listOf(2, 2, 5, 200))
+        val second = check.look(seerr)!!
+        assertEquals(listOf("Film 200"), second.fresh.map { it.title }); assertFalse(second.waiting)
+        assertEquals("Film 200 is ready to watch", ReadyCheck.sentence(second.fresh))
+        // not told yet: it is offered again; once told, never again
+        assertEquals(1, check.look(seerr)!!.fresh.size)
+        check.told(second.fresh)
+        assertTrue(check.look(seerr)!!.fresh.isEmpty())
+        server.stop(0)
+    }
+
+    @Test fun declinedRequestsAndPartialShowsAreNotAnnounced() = runBlocking {
+        var list = listOf(listOf(1, 2, 1, 100))
+        val (server, seerr) = serve { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        check.look(seerr)
+        list = listOf(listOf(1, 3, 5, 100), listOf(2, 2, 4, 200))   // declined but the film exists; another only partly here
+        assertTrue(check.look(seerr)!!.fresh.isEmpty())
+        server.stop(0)
+    }
+
+    @Test fun noSeerrMeansNoAnswer() = runBlocking {
+        assertEquals(null, ReadyCheck(MemoryPrefs(), "s", "u").look(null))
+    }
+}

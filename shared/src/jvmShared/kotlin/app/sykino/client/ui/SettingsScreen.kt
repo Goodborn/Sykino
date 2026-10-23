@@ -135,6 +135,7 @@ private var ownScene: Pair<String, Scene>? = null
  */
 @Composable
 fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startSetting: Int = 0) {
+    val platform = app.sykino.client.LocalPlatform.current
     var shown by remember { mutableStateOf(startSetting) }
     // Home rows: the row last picked (it's the one Left and Right move)
     var homeLit by remember { mutableStateOf(0) }
@@ -183,6 +184,16 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             Group("Everywhere", JbIcons.spark, listOf(
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
+                Setting("Ready alerts", "A message when a film you asked for is ready to watch. On phones also a notification, even when Sykino is closed", JbIcons.bell,
+                    listOf("Off", "On"), yes(settings.readyAlerts), { i, m ->
+                        Box(m.background(Jb.surface), contentAlignment = Alignment.Center) {
+                            Row(Modifier.graphicsLayer { alpha = if (i == 1) 1f else 0.3f }.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Image(JbIcons.bell, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                                Column { Text("Dune is ready to watch", fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text("Open Sykino to start", fontSize = 11.sp, color = Jb.textDim) }
+                            }
+                        }
+                    }, switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
             )),
             // the order of Home's rows, last of all (set once and left alone)
             Group("Home layout", JbIcons.rows, listOf(

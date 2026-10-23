@@ -144,9 +144,9 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         return JSONObject(r.text).optInt("status", 1)
     }
 
-    /** Requests, newest first; [filter]: "pending", "approved", "processing", "available", "all". */
-    suspend fun requests(filter: String = "pending", take: Int = 50): List<FilmRequest> =
-        obj("/api/v1/request?take=$take&skip=0&filter=$filter&sort=added").optJSONArray("results").objects().map { o ->
+    /** Requests, newest first; [filter]: "pending", "approved", "processing", "available", "all". [by]: only this Seerr user's. */
+    suspend fun requests(filter: String = "pending", take: Int = 50, by: Int? = null): List<FilmRequest> =
+        obj("/api/v1/request?take=$take&skip=0&filter=$filter&sort=added" + (by?.let { "&requestedBy=$it" } ?: "")).optJSONArray("results").objects().map { o ->
             val m = o.optJSONObject("media") ?: JSONObject()
             FilmRequest(o.optInt("id"), o.optInt("status"), m.optInt("tmdbId"), m.optString("mediaType") == "tv",
                 o.optJSONObject("requestedBy")?.optString("displayName").orEmpty(),

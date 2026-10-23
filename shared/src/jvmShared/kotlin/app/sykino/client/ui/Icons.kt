@@ -86,6 +86,7 @@ object JbIcons {
     val devices = icon("devices", "M4 4h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" to false, "M6 18h7" to false,
         "M19.2 8h2.1a1.2 1.2 0 0 1 1.2 1.2v8.6a1.2 1.2 0 0 1-1.2 1.2h-2.1a1.2 1.2 0 0 1-1.2-1.2V9.2A1.2 1.2 0 0 1 19.2 8z" to false)
     val spark = icon("spark", "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" to false)
+    val bell = icon("bell", "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" to false, "M10 21h4" to false)
     val message = icon("message", "M4 5h16v11H9l-5 4z" to false)
     val stop = icon("stop", "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" to false)
     val close = icon("close", "M6 6l12 12M18 6L6 18" to false)

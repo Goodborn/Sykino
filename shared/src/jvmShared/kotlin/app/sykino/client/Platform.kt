@@ -60,6 +60,9 @@ interface Platform {
     /** Films kept for offline viewing (phones only). */
     val downloads: app.sykino.client.data.Downloads? get() = null
 
+    /** Phones: the "ready" alerts were switched on or off, so the background check starts or stops (and Android is asked to allow notifications). */
+    fun readyAlertsChanged(on: Boolean) {}
+
     fun canInstallUpdates(): Boolean
     fun requestInstallPermission()
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */

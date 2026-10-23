@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- "your film is ready" notifications, and the repeating look keeps going after a restart -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- in-app updates from the Jellyfin server -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- lets its own updates install without an extra confirmation (Android 12+) -->
@@ -40,6 +43,8 @@
         </activity>
 
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
+
+        <service android:name=".ReadyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- hands a downloaded update to Android's installer (only the updates folder is shared) -->
         <provider
