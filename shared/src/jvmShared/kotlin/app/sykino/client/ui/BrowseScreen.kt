@@ -65,6 +65,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -392,7 +394,21 @@ fun BrowseScreen(
                     JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                 }
-                FilterChips(filter, genre == null, random = !isSearch && section != Section.Favorites, onOpen = { menu = it }, onClear = { filter = base })
+                FilterChips(filter, genre == null, random = !isSearch && section != Section.Favorites, open = menu, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                    val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
+                    when (key) {
+                        "genre" -> DropMenu(listOf("All genres") + genreNames, filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
+                            { i -> filter = filter.copy(genre = if (i == 0) null else genreNames[i - 1]); menu = null }, { menu = null })
+                        "watched" -> DropMenu(Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
+                            { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, { menu = null })
+                        "decade" -> DropMenu(decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
+                            { i -> filter = filter.copy(decade = decades[i]); menu = null }, { menu = null })
+                        "quality" -> DropMenu(Filter.Quality.entries.map { it.label }, filter.quality.ordinal,
+                            { i -> filter = filter.copy(quality = Filter.Quality.entries[i]); menu = null }, { menu = null })
+                        "rating" -> DropMenu(Filter.Rating.entries.map { it.label }, filter.rating.ordinal,
+                            { i -> filter = filter.copy(rating = Filter.Rating.entries[i]); menu = null }, { menu = null })
+                    }
+                })
                 if (total == 0 && !loading) Text(when {
                     isSearch && query.isBlank() && !filter.active -> "Type a name, or pick a filter."
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
@@ -483,25 +499,10 @@ fun BrowseScreen(
         } }
         NavBar(section, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page)
 
-        Leaving(menu) { open -> when (open) {
-            "genre" -> ChoiceSheet("Genre", listOf("All genres") + genreNames,
-                selected = filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
-                onPick = { i -> filter = filter.copy(genre = if (i == 0) null else genreNames[i - 1]); menu = null },
-                onDismiss = { menu = null })
-            "watched" -> ChoiceSheet("Watched", Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
-                onPick = { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, onDismiss = { menu = null })
-            "random" -> RandomPick(api, types, filter, section == Section.Movies || section == Section.Shows || section == Section.Anime,
+        Leaving(menu.takeIf { it == "random" }) { _ ->
+            RandomPick(api, types, filter, section == Section.Movies || section == Section.Shows || section == Section.Anime,
                 section, onPick = { menu = null; onOpen(it) }, onDismiss = { menu = null })
-            "decade" -> {
-                val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
-                ChoiceSheet("Years", decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
-                    onPick = { i -> filter = filter.copy(decade = decades[i]); menu = null }, onDismiss = { menu = null })
-            }
-            "quality" -> ChoiceSheet("Quality", Filter.Quality.entries.map { it.label }, filter.quality.ordinal,
-                onPick = { i -> filter = filter.copy(quality = Filter.Quality.entries[i]); menu = null }, onDismiss = { menu = null })
-            "rating" -> ChoiceSheet("Age rating", Filter.Rating.entries.map { it.label }, filter.rating.ordinal,
-                onPick = { i -> filter = filter.copy(rating = Filter.Rating.entries[i]); menu = null }, onDismiss = { menu = null })
-        } }
+        }
     }
 }
 
@@ -513,15 +514,56 @@ private fun Loading() {
 }
 
 @Composable
-private fun FilterChips(filter: Filter, genreChip: Boolean, random: Boolean, onOpen: (String) -> Unit, onClear: () -> Unit) {
+private fun FilterChips(filter: Filter, genreChip: Boolean, random: Boolean, open: String?, drop: @Composable (String) -> Unit, onOpen: (String) -> Unit, onClear: () -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (random) item { Chip("🎲 Random", true) { onOpen("random") } }
-        if (genreChip) item { Chip(filter.genre ?: "Genre", filter.genre != null) { onOpen("genre") } }
-        item { Chip(if (filter.watched == Filter.Watched.Any) "Watched" else filter.watched.label, filter.watched != Filter.Watched.Any) { onOpen("watched") } }
-        item { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") } }
-        item { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") } }
-        item { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") } }
+        if (genreChip) item { Box { Chip(filter.genre ?: "Genre", filter.genre != null) { onOpen("genre") }; if (open == "genre") drop("genre") } }
+        item { Box { Chip(if (filter.watched == Filter.Watched.Any) "Watched" else filter.watched.label, filter.watched != Filter.Watched.Any) { onOpen("watched") }; if (open == "watched") drop("watched") } }
+        item { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
+        item { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
+        item { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
         if (filter.copy(genre = if (genreChip) filter.genre else null).active) item { Chip("Clear", false, quiet = true, onClick = onClear) }
+    }
+}
+
+/** A list that drops down right under the chip that was pressed. */
+@Composable
+private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val position = remember(gap) { object : androidx.compose.ui.window.PopupPositionProvider {
+        override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+            layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+            val x = anchorBounds.left.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width))
+            val below = anchorBounds.bottom + gap
+            val y = if (below + popupContentSize.height <= windowSize.height) below else maxOf(0, anchorBounds.top - gap - popupContentSize.height)
+            return androidx.compose.ui.unit.IntOffset(x, y)
+        }
+    } }
+    androidx.compose.ui.window.Popup(position, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val first = rememberStartFocus()
+        val appear by rememberAppear()
+        Column(
+            Modifier.graphicsLayer { alpha = appear; scaleY = 0.94f + 0.06f * appear; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, 0f) }
+                .width(IntrinsicSize.Max).widthIn(min = 170.dp, max = 280.dp).heightIn(max = 340.dp)
+                .shadow(12.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Jb.surface)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 6.dp),
+        ) {
+            options.forEachIndexed { i, o ->
+                val source = remember { MutableInteractionSource() }
+                val focused by source.collectIsHighlightedAsState()
+                Row(
+                    (if (i == maxOf(selected, 0)) Modifier.startFocus(first) else Modifier).fillMaxWidth()
+                        .background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
+                        .hoverable(source).clickable(interactionSource = source, indication = null) { onPick(i) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(o, fontSize = 14.sp, color = if (i == selected || focused) Jb.text else Jb.textDim,
+                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (i == selected) Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
+                }
+            }
+        }
     }
 }
 

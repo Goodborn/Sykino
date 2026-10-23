@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,7 @@ fun RandomPick(
     var pool by remember { mutableStateOf<List<Item>?>(null) }
     LaunchedEffect(round) {
         pool = null
-        val got = api.library(types, 0, filter, limit = 80, random = true).first
+        val got = api.library(types, 0, filter, limit = if (splitOff) 2000 else 80, random = true).first
         pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
     }
     val cellW = 120.dp
@@ -77,7 +78,10 @@ fun RandomPick(
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(24.dp).clickableQuiet {}) {
-            Text(if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.width(cellW * 3 + gap * 2), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
+            }
             when {
                 pool == null -> LogoLoader(40.dp)
                 pool!!.isEmpty() -> Text("Nothing to pick from with these filters.", color = Jb.textDim)
