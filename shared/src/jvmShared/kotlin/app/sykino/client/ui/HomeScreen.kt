@@ -283,13 +283,9 @@ fun HomeScreen(
                 val first = info.visibleItemsInfo.firstOrNull()
                 if (ls.firstVisibleItemIndex == 0 || first == null) ls.firstVisibleItemScrollOffset.toFloat()
                 else {
-                    val hero = with(density) { heroHeight.toPx() }
+                    val hero = with(density) { (heroHeight + lift).toPx() }
                     val rowPx = (first.size + info.mainAxisItemSpacing).toFloat()
-                    // the gap under the banner is an item of its own, so the rows start one place later
-                    val gapItems = if (lift > 0.dp) 1 else 0
-                    val gapPx = if (gapItems == 1) with(density) { lift.toPx() } + info.mainAxisItemSpacing else 0f
-                    if (ls.firstVisibleItemIndex == 1 && gapItems == 1) hero + info.mainAxisItemSpacing + ls.firstVisibleItemScrollOffset
-                    else hero + info.mainAxisItemSpacing + gapPx + (ls.firstVisibleItemIndex - 1 - gapItems) * rowPx + ls.firstVisibleItemScrollOffset
+                    hero + info.mainAxisItemSpacing + (ls.firstVisibleItemIndex - 1) * rowPx + ls.firstVisibleItemScrollOffset
                 }
             }
         }
@@ -341,7 +337,7 @@ fun HomeScreen(
             item(key = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
+                    Hero(api, featured, heroHeight, lift, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
@@ -356,7 +352,6 @@ fun HomeScreen(
                         focus = roomFocus)
                 }
             }
-            if (lift > 0.dp) item(key = "lift") { Spacer(Modifier.height(lift)) }
             if (rows != null) rows.forEach { row ->
                 item(key = row.key) {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
@@ -472,11 +467,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onOpen: (Item) -> Unit,
+private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onOpen: (Item) -> Unit,
                  onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
     val bottom = 18.dp
-    Box(Modifier.fillMaxWidth().heightIn(min = height).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
+    Box(Modifier.fillMaxWidth().heightIn(min = height + drop).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
         // a TV draws the title, words and buttons smaller (as on a film's page), so they sit lower and more of the backdrop shows
         val scale = if (LocalIsTv.current && short) TV_DETAIL_SCALE else 1f
         Box(Modifier.align(Alignment.BottomStart)) { Scaled(scale) {
