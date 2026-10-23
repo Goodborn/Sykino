@@ -405,8 +405,16 @@ internal fun PageBack(onBack: () -> Unit, inset: androidx.compose.ui.unit.Dp, mo
     val look = LocalSettings.current?.playerButtons ?: app.sykino.client.data.Settings.PlayerButtons.Champagne
     Box(modifier.padding(top = 14.dp).offset(x = (if (playerCompact) 6.dp else 14.dp) - inset)) {
         androidx.compose.runtime.CompositionLocalProvider(app.sykino.client.LocalPlayerLook provides look) {
-            if (look == app.sykino.client.data.Settings.PlayerButtons.Capsules) app.sykino.client.ToolGroup { app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack) }
-            else app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack)
+            val goHome = LocalGoHome.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (look == app.sykino.client.data.Settings.PlayerButtons.Capsules) {
+                    app.sykino.client.ToolGroup { app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack) }
+                    if (goHome != null) app.sykino.client.ToolGroup { app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome) }
+                } else {
+                    app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack)
+                    if (goHome != null) app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome)
+                }
+            }
         }
     }
 }

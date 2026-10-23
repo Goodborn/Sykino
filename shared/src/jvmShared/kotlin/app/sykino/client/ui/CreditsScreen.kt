@@ -68,6 +68,7 @@ fun CreditsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().jbPage().safeDrawingPadding()) {
         Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             JbButton(null, { if (open != null) open = null else onBack() }, icon = JbIcons.back, round = true, description = "Back")
+            HomeNextToBack()
             Spacer(Modifier.width(10.dp))
             Text(if (open == null) "Open-source licences" else credits.first { it.text == open }.licence, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }

@@ -67,6 +67,7 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().jbPage().safeDrawingPadding()) {
         Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+            HomeNextToBack()
             Spacer(Modifier.width(10.dp))
             Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold)
         }

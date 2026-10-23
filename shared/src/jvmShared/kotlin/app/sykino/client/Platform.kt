@@ -63,6 +63,8 @@ interface Platform {
     suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String?
     /** Restarts the app, when they tap Restart now after an update. */
     fun restart() {}
+    /** Closes the app completely, from the profile menu. */
+    fun quit() {}
 
     @Composable fun BackHandler(enabled: Boolean, onBack: () -> Unit)
     @Composable fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit)

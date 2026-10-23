@@ -39,6 +39,7 @@ class VideoWindow(private val owner: Window, onReady: (Long) -> Unit) {
         background = Color.BLACK
         Layers.passFocusOn(this)
         add(canvas)
+        SubtitleDrop.install(this)
         // keep mpv's drawing area the full size of the window (AWT doesn't always lay out again)
         addComponentListener(object : ComponentAdapter() {
             override fun componentResized(e: ComponentEvent) { canvas.setBounds(0, 0, width, height); validate() }
@@ -126,6 +127,7 @@ fun VideoOverlay(owner: Window, visible: Boolean, onPreviewKeyEvent: (KeyEvent) 
                 owner.addWindowListener(restack)
                 rootPane.putClientProperty("jb.restack", restack)
                 Layers.controls = this@apply
+                SubtitleDrop.install(this@apply)
                 addComponentListener(object : ComponentAdapter() {
                     override fun componentShown(e: ComponentEvent) {
                         place(this@apply, owner)
@@ -162,6 +164,8 @@ private val fullState = java.util.WeakHashMap<Window, Boolean>()
 internal object Layers {
     @Volatile var video: Long? = null
     @Volatile var controls: Window? = null
+    /** Full screen was asked of the window manager (Main.kt). */
+    @Volatile var fullscreen = false
 
     @Volatile private var typingInControls = false
 
@@ -217,7 +221,9 @@ private fun place(d: Window, owner: Window) {
     // full screen: cover the panel too. Java's content bounds are off by the title bar, and
     // KWin keeps normal windows off the panel, so the layers are made full-screen windows
     val screen = owner.graphicsConfiguration?.bounds
-    val full = screen != null && owner.width >= screen.width && owner.height >= screen.height
+    // asked for full screen, or the window as big as the screen (the window manager can hand back a window a title
+    // bar short, which left a black strip under the picture)
+    val full = screen != null && (Layers.fullscreen || owner.width >= screen.width && owner.height >= screen.height)
     if (PlayerLog.layers) PlayerLog.write("layer ${d.javaClass.simpleName}: full $full, window ${owner.bounds}, screen $screen, showing ${d.isShowing}")
     if (d.isShowing && fullState[d] != full) {
         fullState[d] = full

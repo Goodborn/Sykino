@@ -69,6 +69,7 @@ fun main(args: Array<String>) {
         val full = platform.fullscreen.value
         if (testSize != null) { state.placement = WindowPlacement.Floating; state.size = androidx.compose.ui.unit.DpSize(testSize[0].dp, testSize[1].dp) }
         else androidx.compose.runtime.LaunchedEffect(full, platform.window) {
+            Layers.fullscreen = full
             val id = platform.window?.let { runCatching { com.sun.jna.Native.getWindowID(it) }.getOrNull() }
             val how = when {
                 Os.windows && platform.window != null -> { Win32.fullscreen(platform.window!!, full); "Windows" }
@@ -79,6 +80,7 @@ fun main(args: Array<String>) {
         }
         // closing the window quits the app at once (no tray, no goodbye screen)
         var leaving by remember { mutableStateOf(false) }
+        platform.onQuit = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }
         Window(
             onCloseRequest = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }, state = state, title = "Sykino", icon = painterResource(Res.drawable.logo),
             onPreviewKeyEvent = { e ->
@@ -97,6 +99,7 @@ fun main(args: Array<String>) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(s * 1000); platform.closePlayer?.invoke(); leaving = true }
             }
             platform.window = window
+            SubtitleDrop.install(window)
             if (Os.windows) androidx.compose.runtime.LaunchedEffect(window) { Win32.darkTitleBar(window) }
             // minimised: lookups that only feed the screen wait (see AppVisibility)
             androidx.compose.runtime.DisposableEffect(window) {

@@ -389,3 +389,11 @@ fun RailField(
         },
     )
 }
+
+/** The Home button that sits right after a page's Back button; absent when Back already lands on Home. */
+@Composable
+fun HomeNextToBack(size: Dp = 38.dp, modifier: Modifier = Modifier) {
+    val goHome = LocalGoHome.current ?: return
+    Spacer(Modifier.width(8.dp))
+    RoundButton(JbIcons.home, "Home", size = size, modifier = modifier, onClick = goHome)
+}

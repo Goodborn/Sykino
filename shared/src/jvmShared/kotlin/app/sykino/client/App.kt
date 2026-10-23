@@ -155,6 +155,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex)
         if (s != Section.Home) go(Screen.Browse(s))
     }
+    fun home() { while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex) }
     TestNav.go = ::go; TestNav.back = ::back; TestNav.section = ::section
 
     // The server got a new address? Find it again by its id; then look for app updates.
@@ -411,6 +412,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     CompositionLocalProvider(LocalPerformance provides perf, LocalShowTitles provides settings.showTitles,
         LocalSettings provides settings, LocalApi provides api,
+        app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {

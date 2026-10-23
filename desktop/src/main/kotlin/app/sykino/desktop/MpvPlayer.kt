@@ -598,6 +598,20 @@ private fun PlayerBody(
             else -> false
         }
     }
+    // subtitle files dragged onto the player: added to the film and picked
+    DisposableEffect(engine) {
+        val drop: (List<java.io.File>) -> Unit = { files ->
+            scope.launch {
+                files.forEach { f -> engine.command("sub-add", f.absolutePath, "select", f.nameWithoutExtension) }
+                delay(300)
+                tracks = readTracks(engine, engine.get("track-list/count")?.toIntOrNull() ?: 0)
+                subDelayShownAt = 0
+                show()
+            }
+        }
+        app.sykino.desktop.SubtitleDrop.handler = drop
+        onDispose { if (app.sykino.desktop.SubtitleDrop.handler === drop) app.sykino.desktop.SubtitleDrop.handler = null }
+    }
     DisposableEffect(Unit) {
         val h: (Key) -> Boolean = { keys.value(it) }
         val up: (Key) -> Unit = { if (it == Key.Enter || it == Key.NumPadEnter || it == Key.L) lock.keyUp() }
@@ -626,6 +640,8 @@ private fun PlayerBody(
             .onPointerEvent(PointerEventType.Move) { show() }
             .onPointerEvent(PointerEventType.Scroll) { e ->
                 val dy = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                // a list that is open (subtitles, audio…) takes the wheel for itself
+                if (menu != null || showChapters || e.changes.any { it.isConsumed }) return@onPointerEvent
                 if (lock.locked) lock.poked++ else setVolume(platform.volume + if (dy < 0) 5 else -5)
             }
             .pointerInput(Unit) {

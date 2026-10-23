@@ -66,6 +66,7 @@ fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(JbIcons.back, "Back", size = 38.dp, onClick = onBack)
+                    HomeNextToBack()
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("About", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)

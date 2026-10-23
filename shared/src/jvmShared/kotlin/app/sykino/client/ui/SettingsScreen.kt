@@ -218,6 +218,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
 @Composable
 private fun Head(p: Page, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     RoundButton(JbIcons.back, "Back", size = 38.dp, onClick = p.onBack)
+    HomeNextToBack()
     Spacer(Modifier.width(12.dp))
     Column {
         Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)

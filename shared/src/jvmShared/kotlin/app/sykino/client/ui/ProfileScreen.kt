@@ -177,7 +177,7 @@ fun ProfileScreen(api: Jellyfin, onLogout: () -> Unit, onOpen: (Item) -> Unit, o
             if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
                 Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 30.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack) }
+                    Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack); HomeNextToBack() }
                     Spacer(Modifier.height(10.dp))
                     Identity(api, i, a, b, ring)
                     Spacer(Modifier.height(26.dp))
@@ -188,7 +188,7 @@ fun ProfileScreen(api: Jellyfin, onLogout: () -> Unit, onOpen: (Item) -> Unit, o
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack) }
+                Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack); HomeNextToBack() }
                 Identity(api, i, a, b, 190.dp)
                 Spacer(Modifier.height(22.dp))
                 Details(api, i, failed, a, b, onOpen, twoByTwo = true)

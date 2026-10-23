@@ -31,7 +31,11 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override val updateChannel = if (Os.windows) "windows" else "linux"
     override val serverInstaller: app.sykino.client.data.ServerInstaller = if (Os.windows) WindowsServerInstaller(owner = { window }) else LinuxServerInstaller()
     override val automationInstaller: app.sykino.client.data.AutomationInstaller? =
-        (serverInstaller as? LinuxServerInstaller)?.let { LinuxAutomationInstaller(it) }
+        when (val server = serverInstaller) {
+            is LinuxServerInstaller -> LinuxAutomationInstaller(server)
+            is WindowsServerInstaller -> WindowsAutomationInstaller(server)
+            else -> null
+        }
     override var onForeground: (() -> Unit)? = null
 
     /** ~/.config/sykino (%APPDATA%\Sykino): only this user can read it (the sign-in token lives there). */
@@ -206,6 +210,10 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     /** Closes a playing film at once (its windows sit above the main one), e.g. when quitting. */
     var closePlayer: (() -> Unit)? = null
+
+    /** Set by the window: quits the app like its close button. */
+    var onQuit: (() -> Unit)? = null
+    override fun quit() { onQuit?.invoke() }
 
     /** The player's keyboard shortcuts while a film is open (handled at window level). */
     var playerKeys: ((androidx.compose.ui.input.key.Key) -> Boolean)? = null

@@ -162,7 +162,10 @@ fun FranchisePage(api: Jellyfin, f: Franchise, onOpen: (Item) -> Unit, onBack: (
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
-                    JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+                        HomeNextToBack()
+                    }
                     Spacer(Modifier.height(if (compact) 60.dp else 120.dp))
                     Text(f.name, fontSize = if (compact) 30.sp else 42.sp, fontWeight = FontWeight.Bold)
                     val years = f.films.mapNotNull { it.year }

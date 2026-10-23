@@ -86,6 +86,12 @@ class Session(private val prefs: Prefs) {
         earlyStops.optJSONObject("$userId/$itemId")?.optLong("ms")?.takeIf { it > 0 }
     }
 
+    /** The items left early on this device, newest first (the server's own Continue watching leaves them out). */
+    fun earlyStopIds(): List<String> = synchronized(earlyStops) {
+        earlyStops.keys().asSequence().filter { it.startsWith("$userId/") }
+            .sortedByDescending { earlyStops.getJSONObject(it).optLong("at") }.map { it.substringAfter('/') }.toList()
+    }
+
     /** null forgets it (the server knows better now). */
     fun rememberEarlyStop(itemId: String, ms: Long?) = synchronized(earlyStops) {
         val key = "$userId/$itemId"
@@ -640,7 +646,12 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 itemsOf("/Items$u&Recursive=true&Filters=IsResumable&IncludeItemTypes=Movie,Episode,Video,MusicVideo" +
                     "&CollapseBoxSetItems=false&SortBy=DatePlayed&SortOrder=Descending&Limit=24$f")
             }.getOrDefault(emptyList())
-            mergeResume(started, listed).take(24)
+            // what shows "Resume" on its page always shows here: a stop in the first minutes is only remembered on this
+            // device (the server counts it as never started), so those are asked for by name
+            val early = session.earlyStopIds().take(24).takeIf { it.isNotEmpty() }?.let { ids ->
+                runCatching { itemsOf("/Items$u&Ids=${ids.joinToString(",")}&IncludeItemTypes=Movie,Episode,Video,MusicVideo$f") }.getOrDefault(emptyList())
+            }.orEmpty().filter { it.resumable }
+            mergeResume(early + started, listed).take(24)
         }
         val hidden = async { hiddenNextUp() }
         val nextUp = async { itemsOf("/Shows/NextUp$u&Limit=40&EnableResumable=false$f").filter { it.id !in hidden.await() }.take(24) }

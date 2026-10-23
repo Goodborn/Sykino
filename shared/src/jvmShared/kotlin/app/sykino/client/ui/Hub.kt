@@ -59,6 +59,7 @@ private val cream = Color(0xFFF6E4BD)
 @Composable
 internal fun AdminHead(line: String, onBack: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
     RoundButton(JbIcons.back, "Back", size = 38.dp, onClick = onBack)
+    HomeNextToBack()
     Spacer(Modifier.width(12.dp))
     Column {
         Text("Server admin", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)

@@ -160,6 +160,8 @@ class AndroidPlatform(
         )
     }
 
+    override fun quit() { (context as? android.app.Activity)?.finishAffinity() }
+
     @Composable
     override fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 

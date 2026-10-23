@@ -113,15 +113,17 @@ class BrowseMemory(base: Filter) {
     internal var loadedFor: Any? = null
     /** bumped on every fresh load: a page still on its way for an older one is dropped, not added */
     internal var generation = 0
+    /** how far into the server's list the loaded pages reach (Series and Anime split one list, so items.size is not it) */
+    internal var fetched = 0
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
     val list = androidx.compose.foundation.lazy.LazyListState()
     val rows = androidx.compose.foundation.lazy.LazyListState()
 }
 
 enum class Section(val label: String) {
-    Home("Home"), Movies("Movies"), Shows("Series"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
+    Home("Home"), Movies("Movies"), Shows("Series"), Anime("Anime"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
     val icon get() = when (this) {
-        Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv
+        Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv; Anime -> JbIcons.spark
         Favorites -> JbIcons.heart; Franchises -> JbIcons.stack; Search -> JbIcons.search
     }
 }
@@ -235,6 +237,7 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     val openAbout = LocalOpenAbout.current
     MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
     MenuLine("Log out", JbIcons.logout, Modifier, onLogout)
+    MenuLine("Quit Sykino", JbIcons.close, Modifier) { onClose(); platform.quit() }
 }
 
 @Composable
@@ -286,7 +289,7 @@ fun BrowseScreen(
     memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
 ) {
     BackHandler(onBack = onBack)
-    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; else -> "Movie,Series" }
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows, Section.Anime -> "Series"; else -> "Movie,Series" }
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
     var query by memory::query
@@ -306,13 +309,24 @@ fun BrowseScreen(
         loading = true
         val gen = memory.generation
         // rows need everything at once to group it by genre
-        val (page, count) = api.library(types, items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
-        // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
-        // results in, and a film there twice crashed the grid)
-        if (gen != memory.generation) return
+        // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
+        val split = section == Section.Shows || section == Section.Anime
+        var count: Int
+        var page: List<Item>
+        while (true) {
+            val got = api.library(types, if (split) memory.fetched else items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+            page = got.first; count = got.second
+            // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
+            // results in, and a film there twice crashed the grid)
+            if (gen != memory.generation) return
+            memory.fetched += page.size
+            if (split) page = page.filter { it.isAnime == (section == Section.Anime) }
+            if (!split || page.isNotEmpty() || memory.fetched >= count) break
+        }
         val seen = items.map { it.id }.toHashSet()
         items += page.filter { seen.add(it.id) }
-        total = count
+        // the other half isn't counted, so more is asked for until the list runs out
+        total = if (split && memory.fetched < count) items.size + 1 else if (split) items.size else count
         // after the name matches: films whose story, cast or crew mention the words (admin can switch it off)
         if (isSearch && storySearch && query.isNotBlank() && items.size >= count && !filter.active) {
             val story = api.storyMatches(query, types)
@@ -322,7 +336,7 @@ fun BrowseScreen(
         }
         loading = false
     }
-    fun reload() { memory.generation++; items.clear(); total = -1; loading = false; scope.launch { more() } }
+    fun reload() { memory.generation++; memory.fetched = 0; items.clear(); total = -1; loading = false; scope.launch { more() } }
     // back from a film's page: what was loaded is still here, so only a real change loads again
     fun reloadIfChanged() {
         val key = Triple(filter, layout, query)
@@ -336,6 +350,7 @@ fun BrowseScreen(
     val refresh: suspend () -> Unit = {
         runCatching { api.pickAddress() }
         memory.generation++
+        memory.fetched = 0
         items.clear(); total = -1; loading = false
         memory.loadedFor = Triple(filter, layout, query)
         runCatching { more() }
@@ -364,6 +379,7 @@ fun BrowseScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (genre != null) {
                         JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+                        HomeNextToBack()
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
