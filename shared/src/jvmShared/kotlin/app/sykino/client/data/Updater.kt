@@ -45,7 +45,7 @@ object Updater {
         api.http.newCall(Request.Builder().url(base + "version.json").header("Cache-Control", "no-cache").build()).execute().use { res ->
             if (!res.isSuccessful) null
             // phones/TVs: the "app" entry, the PC app: "pc"
-            else JSONObject(res.body.string()).optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; else -> channel })
+            else JSONObject(res.body.string()).optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; "linux-portable" -> "pcPortable"; else -> channel })
         }
     } catch (_: Exception) { null }
 

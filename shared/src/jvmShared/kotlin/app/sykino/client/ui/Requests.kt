@@ -159,7 +159,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             val m = more
             val facts = listOfNotNull(
                 m?.runtime?.let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" },
-                m?.rating?.let { "★ %.1f".format(it) },
+                m?.rating?.let { "★ %.1f".format(java.util.Locale.ROOT, it) },
                 m?.genres?.take(3)?.joinToString(", ")?.ifBlank { null },
             ).joinToString(" · ")
             if (facts.isNotEmpty()) Text(facts, fontSize = 13.sp, color = Jb.textDim)

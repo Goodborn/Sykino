@@ -506,7 +506,7 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
             Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
         }
-        item.communityRating?.let { Text("★ %.1f".format(it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+        item.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 14.sp) }
     }
 }

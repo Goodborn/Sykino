@@ -87,14 +87,17 @@ internal val AUTOMATION_SUMMARY = listOf(
 )
 
 /** The Automation page's parts, in the order of its pills. */
-/** The tabs in the order things happen, each with the app that does it ([app]) and what it's for ([about]). */
-private enum class Tab(val label: String, val app: String, val about: String) {
-    Requests("Requests", "Seerr", "Your family asks for films and shows. Say yes or no."),
-    Sources("Sources", "Prowlarr", "The sites downloads are found on, shared with Radarr and Sonarr."),
-    Downloads("Downloads", "qBittorrent", "What's downloading right now."),
-    Coming("Coming up", "Radarr \u00b7 Sonarr", "Films and episodes due in the next two weeks."),
-    Missing("Missing", "Radarr \u00b7 Sonarr", "Wanted but not found yet. Search again from here."),
-    Health("Health", "All apps", "Whether each app is working, and what it does."),
+/** The tabs in the order things happen, each with the apps that do it ([apps]) and what it's for ([about]). */
+private enum class Tab(val label: String, val apps: List<Service>, val about: String) {
+    Requests("Requests", listOf(Service.Seerr), "Your family asks for films and shows. Say yes or no."),
+    Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on."),
+    Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now."),
+    Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes due in the next two weeks."),
+    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Wanted but not found yet. Search again from here."),
+    Health("Health", emptyList(), "Whether each app is working, and what it does.");
+
+    /** The ones of [apps] this server has, by name ("Radarr · Sonarr", "qBittorrent"); null when it has none. */
+    fun hint(keys: AutomationKeys) = apps.filter { keys[it] != null }.map { it.label }.ifEmpty { null }?.joinToString(" \u00b7 ")
 }
 
 /**
@@ -123,7 +126,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
             if (working.isEmpty()) return@runCatching
             val saved = working.fold(raw) { k, l -> k.with(l) }
             api.saveAutomationKeys(saved)
-            linkServices(saved)
+            linkServices(saved, api)
             keys = saved.reachFrom(api.session.serverUrl)
             tell("Connected ${working.joinToString(" and ") { it.service.label }}", false)
         }
@@ -155,16 +158,20 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
             // requests start off for children's profiles
             runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
             // Radarr and Sonarr get the download program, Prowlarr gets Radarr and Sonarr
-            val problems = runCatching { linkServices(saved) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
+            val problems = runCatching { linkServices(saved, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
             if (problems.isEmpty()) tell("Connected", false) else tell("Saved, but not everything connected: ${problems.first()}", true)
             onClose(true)
         }
     }
 }
 
-/** Connects what [keys] holds to each other (see [Wiring.link]); the problems in words, empty when all went well. */
-internal suspend fun linkServices(keys: AutomationKeys): List<String> =
-    Wiring(keys, keys.links.associate { it.service to it.url }, "" to "", "", "", "", "").link()
+/**
+ * Connects what [keys] holds to each other (see [Wiring.link]); the problems in words, empty when all went well.
+ * [api]'s server address is one of the places tried for how the services see each other.
+ */
+internal suspend fun linkServices(keys: AutomationKeys, api: Jellyfin): List<String> =
+    Wiring(keys, keys.links.associate { it.service to it.url }, "" to "", "", "", "", "")
+        .link(runCatching { java.net.URI(api.session.serverUrl).host }.getOrNull())
 
 /** Profiles with an age limit: the Kids profile and any other child. */
 internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Users").objects()
@@ -245,15 +252,13 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
 
     val problems = health.orEmpty().count { !it.ok }
-    // the download program they use, named on its tab
-    val downloader = keys.links.firstOrNull { it.service.downloads }?.service?.label
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tab.entries.forEach { t ->
                 RailPill(t.label, t == tab, count = when (t) {
                     Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
                     Tab.Health -> problems; else -> null
-                }, hint = if (t == Tab.Downloads) downloader ?: t.app else t.app) { tab = t }
+                }, hint = t.hint(keys)) { tab = t }
             }
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
@@ -271,7 +276,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Health -> {
                 HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onLink = {
                     scope.launch {
-                        val problems = runCatching { linkServices(keys) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
+                        val problems = runCatching { linkServices(keys, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
                         if (problems.isEmpty()) tell("Connected to each other", false) else tell(problems.first(), true)
                         refresh++
                     }
@@ -443,8 +448,8 @@ private fun stateWords(d: Fetching): String = when (d.state) {
     TransferState.Failed -> "Failed"
 }
 
-private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(bytes / 1e6) else "${bytes / 1000} kB/s"
-private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".format(b / 1e9) else if (b >= 1_000_000) "%.0f MB".format(b / 1e6) else "${b / 1000} kB"
+private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(java.util.Locale.ROOT, bytes / 1e6) else "${bytes / 1000} kB/s"
+private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".format(java.util.Locale.ROOT, b / 1e9) else if (b >= 1_000_000) "%.0f MB".format(java.util.Locale.ROOT, b / 1e6) else "${b / 1000} kB"
 private fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
 
 /** The progress, easing from one reading to the next; a soft light runs along it while it's downloading. */

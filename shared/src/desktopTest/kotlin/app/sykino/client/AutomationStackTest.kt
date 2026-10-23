@@ -209,6 +209,28 @@ class AutomationStackTest {
         }
     }
 
+    /**
+     * Services Sykino didn't set up, connected by the addresses Sykino uses (127.0.0.1 and their published ports):
+     * linking them finds how they see each other (here only by their Docker names), tested by each service itself.
+     */
+    @Test fun linksExistingServicesWhereTheySeeEachOther() = runBlocking {
+        if (!on) return@runBlocking
+        val radarr = ArrClient(keys()[Service.Radarr]!!); val prowlarr = ArrClient(keys()[Service.Prowlarr]!!)
+        // as if never linked
+        radarr.arr("${radarr.api}/downloadclient").let { a -> (0 until a.length()).forEach { radarr.ok("DELETE", "${radarr.api}/downloadclient/${a.getJSONObject(it).optInt("id")}") } }
+        prowlarr.arr("${prowlarr.api}/applications").let { a -> (0 until a.length()).forEach { prowlarr.ok("DELETE", "${prowlarr.api}/applications/${a.getJSONObject(it).optInt("id")}") } }
+        val k = keys()
+        val problems = Wiring(k, k.links.associate { it.service to it.url }, "" to "", "", "", "", "").link("127.0.0.1")
+        println("problems: $problems")
+        assertEquals(emptyList(), problems)
+        val client = radarr.arr("${radarr.api}/downloadclient").getJSONObject(0).getJSONArray("fields")
+        val host = (0 until client.length()).map { client.getJSONObject(it) }.first { it.optString("name") == "host" }.optString("value")
+        assertEquals("qbittorrent", host)
+        val app = prowlarr.arr("${prowlarr.api}/applications").getJSONObject(0).getJSONArray("fields")
+        val base = (0 until app.length()).map { app.getJSONObject(it) }.first { it.optString("name") == "baseUrl" }.optString("value")
+        assertTrue(base.startsWith("http://radarr:") || base.startsWith("http://sonarr:"), base)
+    }
+
     @Test fun keysOnlyForAdmins() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()

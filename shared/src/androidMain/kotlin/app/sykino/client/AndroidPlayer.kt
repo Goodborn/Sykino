@@ -551,7 +551,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         val same = display.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
         val rate = paceRate(now.refreshRate, same.map { it.refreshRate }, fps) ?: return@LaunchedEffect
         val mode = same.first { it.refreshRate == rate }
-        android.util.Log.i("Sykino", "Film Pace: ${"%.3f".format(fps)} fps, screen ${now.refreshRate} -> ${mode.refreshRate} Hz")
+        android.util.Log.i("Sykino", "Film Pace: ${"%.3f".format(java.util.Locale.ROOT, fps)} fps, screen ${now.refreshRate} -> ${mode.refreshRate} Hz")
         w.attributes = w.attributes.apply { preferredDisplayModeId = mode.modeId }
     }
     DisposableEffect(Unit) {
@@ -1155,7 +1155,7 @@ private fun StatsOverlay(player: ExoPlayer, info: PlayInfo?, stats: PlaybackStat
     @Suppress("UNUSED_EXPRESSION") tick
     val v = player.videoFormat
     val a = player.audioFormat
-    fun mbps(bits: Long) = if (bits > 0) "%.1f Mb/s".format(bits / 1_000_000.0) else "–"
+    fun mbps(bits: Long) = if (bits > 0) "%.1f Mb/s".format(java.util.Locale.ROOT, bits / 1_000_000.0) else "–"
     val dvDecoder = stats.videoDecoder?.lowercase()?.let { "dolby" in it || "dvhe" in it || "dvav" in it || ".dv." in it } == true
     val hdr = when {
         v?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION || v?.codecs?.startsWith("dv") == true ->
@@ -1168,7 +1168,7 @@ private fun StatsOverlay(player: ExoPlayer, info: PlayInfo?, stats: PlaybackStat
         v?.let { f ->
             add("Video" to listOfNotNull(resolutionLabel(f.width, f.height), codecName(f.sampleMimeType),
                 // the file's own rate: a converted stream only reports it rounded (23 for 23.976)
-                (info?.source?.fps?.takeIf { it > 0 } ?: f.frameRate.toDouble().takeIf { it > 0 })?.let { "%.3f fps".format(it).replace(".000", "") }).joinToString(" · "))
+                (info?.source?.fps?.takeIf { it > 0 } ?: f.frameRate.toDouble().takeIf { it > 0 })?.let { "%.3f fps".format(java.util.Locale.ROOT, it).replace(".000", "") }).joinToString(" · "))
             add("Range" to hdr)
         }
         a?.let { f ->
@@ -1181,7 +1181,7 @@ private fun StatsOverlay(player: ExoPlayer, info: PlayInfo?, stats: PlaybackStat
             add("Audio" to listOfNotNull(codecName(f.sampleMimeType), ch, how).joinToString(" · "))
         }
         add("Network" to listOfNotNull(mbps(stats.bandwidth), info?.source?.bitrate?.takeIf { it > 0 }?.let { "file ${mbps(it)}" }).joinToString(" · "))
-        add("Smooth" to "${stats.dropped} dropped · ${"%.0f".format(stats.buffered / 1000.0)} s buffered")
+        add("Smooth" to "${stats.dropped} dropped · ${"%.0f".format(java.util.Locale.ROOT, stats.buffered / 1000.0)} s buffered")
     }
     val why = info?.why?.takeIf { info.converted }
     val help = when {

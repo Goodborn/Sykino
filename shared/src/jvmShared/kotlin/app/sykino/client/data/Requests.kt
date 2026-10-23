@@ -98,7 +98,7 @@ class Requests(private val api: Jellyfin) {
          */
         suspend fun findSeerr(api: Jellyfin): String? {
             val serverUrl = api.session.serverUrl
-            val shared = api.sharedSeerr()?.let { ServiceLink(Service.Seerr, it).reachableFrom(serverUrl).url }
+            val shared = api.sharedSeerr()?.let { ServiceLink(Service.Seerr, it).reachFrom(serverUrl).url }
             val host = runCatching { URI(serverUrl) }.getOrNull()?.takeIf { it.host != null }
             val usual = host?.let { URI(it.scheme ?: "http", null, it.host, Service.Seerr.port, null, null, null).toString() }
             return listOfNotNull(shared, usual).distinct().firstOrNull { url ->

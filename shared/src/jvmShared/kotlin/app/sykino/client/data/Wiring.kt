@@ -31,6 +31,9 @@ class Wiring(
     private val pc: AutoFolders? = null,
 ) {
     private var keepExisting = false
+    /** Set by [link]: the services weren't set up by Sykino, so where they see each other is found by trying. */
+    private var serverHost: String? = null
+    private var probing = false
     private fun link(s: Service) = keys[s]
     private fun insideUrl(s: Service) = inside[s] ?: link(s)?.url ?: error("No address for ${s.label}")
     private fun host(url: String) = java.net.URI(url).host
@@ -63,10 +66,12 @@ class Wiring(
      * program, and Prowlarr gets Radarr and Sonarr, so sources added in Prowlarr reach both. Folders, naming and
      * quality are left as the person set them. Returns the problems in words (empty = all connected).
      */
-    suspend fun link(): List<String> {
+    suspend fun link(serverHost: String? = null): List<String> {
         // addresses typed into Sykino (127.0.0.1, the PC's name) aren't how the services see each other (Docker names):
-        // what's already set up between them is left alone
+        // what's already set up between them is left alone, and what's new is tried at each likely address ([routes])
         keepExisting = true
+        probing = true
+        this.serverHost = serverHost
         val problems = mutableListOf<String>()
         suspend fun step(what: String, block: suspend () -> Unit) {
             say(what)
@@ -100,11 +105,15 @@ class Wiring(
     /** The download program (and SABnzbd, when there is one) as a download client of [a]; what's already there is kept. */
     private suspend fun downloadClients(a: ArrClient, category: String) {
         val v = a.api
-        keys.downloader?.let { d -> addOnce(a, "downloadclient", d.service.implementation(), d.service.label, mapOf(
-            "host" to host(insideUrl(d.service)), "port" to port(insideUrl(d.service), d.service), "useSsl" to false,
-            "username" to d.user, "password" to d.password,
-            (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
-        ), extra = { it.put("enable", true).put("removeCompletedDownloads", true).put("removeFailedDownloads", true) }) }
+        keys.downloader?.let { d ->
+            val ways = routes(d.service).map { url -> mapOf(
+                "host" to host(url), "port" to port(url, d.service), "useSsl" to false,
+                "username" to d.user, "password" to d.password,
+                (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
+            ) }
+            addOnce(a, "downloadclient", d.service.implementation(), d.service.label, ways.first(), ways.drop(1),
+                extra = { it.put("enable", true).put("removeCompletedDownloads", true).put("removeFailedDownloads", true) })
+        }
         keys.usenet?.let { u -> addOnce(a, "downloadclient", "Sabnzbd", "SABnzbd", mapOf(
             "host" to host(insideUrl(Service.Sabnzbd)), "port" to port(insideUrl(Service.Sabnzbd), Service.Sabnzbd),
             "apiKey" to u.key, (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
@@ -180,11 +189,11 @@ class Wiring(
 
     /** Radarr and Sonarr as Prowlarr's apps, fully synced: a source added once reaches both. */
     private suspend fun prowlarr(p: ArrClient) {
-        val prowlarrUrl = insideUrl(Service.Prowlarr)
         for (s in listOf(Service.Radarr, Service.Sonarr)) {
             val l = link(s) ?: continue
-            addOnce(p, "applications", s.name, s.label, mapOf("prowlarrUrl" to prowlarrUrl, "baseUrl" to insideUrl(s), "apiKey" to l.key),
-                extra = { it.put("syncLevel", "fullSync") })
+            // Radarr reaches Prowlarr the same way Prowlarr reaches Radarr (both by Docker name, or both by an address)
+            val ways = routes(s).zip(routes(Service.Prowlarr)).map { (app, back) -> mapOf("prowlarrUrl" to back, "baseUrl" to app, "apiKey" to l.key) }
+            addOnce(p, "applications", s.name, s.label, ways.first(), ways.drop(1), extra = { it.put("syncLevel", "fullSync") })
         }
     }
 
@@ -281,8 +290,27 @@ class Wiring(
      * [values] by field name: added from the service's own schema when there's none, put right when one is
      * there with an old address or key (a password stays as it is: services never send passwords back).
      */
+    /**
+     * The addresses [s] may be seen at by the other services, the likeliest first: as Sykino set it up ([inside]),
+     * or, for services that were already there ([probing]), its Docker name, the address Sykino has, the server's
+     * address, then Docker's ways to the computer itself. Always as many as there are for any other service, in
+     * the same order, so a pair can be matched up.
+     */
+    private fun routes(s: Service): List<String> {
+        val saved = insideUrl(s)
+        if (!probing) return listOf(saved)
+        val u = java.net.URI(saved)
+        val scheme = u.scheme ?: "http"; val port = port(saved, s)
+        val loopback = u.host in setOf("127.0.0.1", "localhost", "::1")
+        val name = s.name.lowercase()
+        // inside Docker it usually listens on its usual port, whatever it's published on
+        return listOf("$scheme://$name:${s.port}", "$scheme://$name:$port") +
+            listOf(if (loopback) null else u.host, serverHost, "host.docker.internal", "172.17.0.1", if (loopback) u.host else null)
+                .map { h -> h?.let { "$scheme://$it:$port" } ?: saved }
+    }
+
     private suspend fun addOnce(a: ArrClient, kind: String, implementation: String, name: String, values: Map<String, Any?>,
-                                extra: (JSONObject) -> Unit = {}) {
+                                others: List<Map<String, Any?>> = emptyList(), extra: (JSONObject) -> Unit = {}) {
         val v = a.api
         a.arr("$v/$kind").objects().firstOrNull { it.optString("implementation").equals(implementation, true) }?.let { have ->
             if (keepExisting) return
@@ -297,10 +325,16 @@ class Wiring(
         }
         val schema = a.arr("$v/$kind/schema").objects().firstOrNull { it.optString("implementation").equals(implementation, true) }
             ?: throw ServiceException(a.service, 404, "${a.service.label} has no $implementation")
-        schema.put("name", name)
-        for (f in schema.optJSONArray("fields").objects()) values[f.optString("name")]?.let { f.put("value", it) }
-        extra(schema)
-        a.ok("POST", "$v/$kind?forceSave=true", schema)
+        fun filled(with: Map<String, Any?>) = JSONObject(schema.toString()).also { o ->
+            o.put("name", name)
+            for (f in o.optJSONArray("fields").objects()) with[f.optString("name")]?.let { f.put("value", it) }
+            extra(o)
+        }
+        // each way tried with the service's own test; the first that works is kept, else the first one, said as a problem
+        val tries = (listOf(values) + others).distinct()
+        val works = if (tries.size == 1) tries.first() else tries.firstOrNull { w -> a.send("POST", "$v/$kind/test", filled(w)).code in 200..299 }
+        a.ok("POST", "$v/$kind?forceSave=true", filled(works ?: values))
+        if (works == null) throw ServiceException(a.service, 0, "${a.service.label} couldn't reach $name at any of its addresses; check it in ${a.service.label}")
     }
 
     private fun same(a: String, b: String) = a.trimEnd('/') == b.trimEnd('/')
