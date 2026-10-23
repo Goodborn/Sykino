@@ -268,6 +268,12 @@ fun HomeScreen(
         // the first screen shows the banner, Continue watching and Next up
         val heroHeight = when { compact -> maxHeight * 0.56f; short -> maxHeight * 0.5f; else -> maxHeight * 0.54f }
         val density = LocalDensity.current
+        // The first row sits low: its names end just above the screen's foot, so the next row's title only shows once you scroll.
+        // The gap goes between the banner and the row (a TV keeps banner and first row together, as it did).
+        val rowGap = if (compact) 12.dp else 20.dp
+        val firstTile = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
+        val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile + (if (LocalShowTitles.current) 30.dp else 0.dp)
+        val lift = if (isTv || compact) 0.dp else (maxHeight - 14.dp - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * 0.16f)
         // How far the page has scrolled, in px (items above the first visible one are estimated
         // from the hero's and the first visible row's heights).
         val scrolled by remember {
@@ -279,7 +285,11 @@ fun HomeScreen(
                 else {
                     val hero = with(density) { heroHeight.toPx() }
                     val rowPx = (first.size + info.mainAxisItemSpacing).toFloat()
-                    hero + info.mainAxisItemSpacing + (ls.firstVisibleItemIndex - 1) * rowPx + ls.firstVisibleItemScrollOffset
+                    // the gap under the banner is an item of its own, so the rows start one place later
+                    val gapItems = if (lift > 0.dp) 1 else 0
+                    val gapPx = if (gapItems == 1) with(density) { lift.toPx() } + info.mainAxisItemSpacing else 0f
+                    if (ls.firstVisibleItemIndex == 1 && gapItems == 1) hero + info.mainAxisItemSpacing + ls.firstVisibleItemScrollOffset
+                    else hero + info.mainAxisItemSpacing + gapPx + (ls.firstVisibleItemIndex - 1 - gapItems) * rowPx + ls.firstVisibleItemScrollOffset
                 }
             }
         }
@@ -346,6 +356,7 @@ fun HomeScreen(
                         focus = roomFocus)
                 }
             }
+            if (lift > 0.dp) item(key = "lift") { Spacer(Modifier.height(lift)) }
             if (rows != null) rows.forEach { row ->
                 item(key = row.key) {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
