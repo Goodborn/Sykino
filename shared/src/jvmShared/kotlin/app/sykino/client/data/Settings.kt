@@ -73,7 +73,7 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     private val _tallPosters = mutableStateOf(prefs.getBoolean("tallPosters", false))
 
-    /** Home's rows show upright posters instead of wide pictures (Continue watching keeps its wide stills). */
+    /** Home's rows show upright posters instead of wide pictures. */
     var tallPosters: Boolean
         get() = _tallPosters.value
         set(v) { _tallPosters.value = v; prefs.putBoolean("tallPosters", v) }

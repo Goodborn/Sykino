@@ -380,8 +380,8 @@ fun HomeScreen(
                                     ?: (rows.first().key to 0)
                                 val isRestore = target.first == row.key && target.second == i
                                 Tile(
-                                    api, item, if (tall && row.key != "resume" && row.key != "nextup") tileWidth * 0.58f else tileWidth,
-                                    tall = tall && row.key != "resume" && row.key != "nextup",
+                                    api, item, if (tall) tileWidth * 0.58f else tileWidth,
+                                    tall = tall,
                                     modifier = (if (isRestore) Modifier.focusRequester(restore) else Modifier).rowEdges(i, row.items.size),
                                     onFocus = { state.lastFocus = row.key to i },
                                     onClick = {
