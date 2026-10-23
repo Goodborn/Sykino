@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -377,7 +378,7 @@ fun BrowseScreen(
             genre != null -> genre
             isSearch -> "Search"
             section == Section.Favorites -> "Favorites"
-            else -> "All ${section.label}"
+            else -> null
         }
         val header: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -387,7 +388,8 @@ fun BrowseScreen(
                         HomeNextToBack()
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (title != null) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    else Spacer(Modifier.weight(1f))
                     LayoutSwitch(layout) { settings.browseLayout = it }
                 }
                 if (isSearch) {
@@ -451,7 +453,7 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                    items(items, key = { it.id }) { PosterTile(api, it, cell) { onOpen(it) } }
+                    items(items, key = { it.id }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
                     if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                 }
             }
@@ -469,7 +471,7 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item { header() }
-                    items(items, key = { it.id }) { ListRow(api, it) { onOpen(it) } }
+                    items(items, key = { it.id }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
                     if (loading) item { Loading() }
                 }
             }
@@ -555,19 +557,23 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     val years: @Composable () -> Unit = { Box { Chip("Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
     val quality: @Composable () -> Unit = { Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
     val age: @Composable () -> Unit = { Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
+    val randomChip: @Composable () -> Unit = { if (random) Chip("Random", true, arrow = false) { onOpen("random") } }
+    // always there, so the chips don't shift when a filter is picked; faded and inert while nothing is filtered
     val rest: @Composable () -> Unit = {
-        if (random) Chip("🎲 Random", true, arrow = false) { onOpen("random") }
-        if (filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty()))
-            Chip("Clear", false, quiet = true, onClick = onClear)
+        val any = filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty())
+        Chip("Clear", false, quiet = true, enabled = any, onClick = onClear)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
         if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { segmented() }; item { kind() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
-        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            segmented()
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
+            item { segmented() }; item { kind() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { randomChip() }; item { Row { rest() } }
+        } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                segmented()
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
+            }
+            randomChip()
         }
     }
 }
@@ -623,20 +629,21 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
 }
 
 @Composable
-private fun Chip(label: String, on: Boolean, quiet: Boolean = false, arrow: Boolean = true, onClick: () -> Unit) {
+private fun Chip(label: String, on: Boolean, quiet: Boolean = false, arrow: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     // the colour eases between lit and not instead of snapping
     val bg by androidx.compose.animation.animateColorAsState(
         when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> Color.White.copy(alpha = 0.08f) }, tween(260), label = "chip")
     val ink by androidx.compose.animation.animateColorAsState(if (focused || on) Jb.onAccent else Jb.textDim, tween(260), label = "chipInk")
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (enabled) 1f else 0.35f, tween(260), label = "chipFade")
     Text(
         if (quiet || on || !arrow) label else "$label ▾", fontSize = 14.sp,
         color = ink,
         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(50))
+        modifier = Modifier.alpha(fade).clip(RoundedCornerShape(50))
             .background(bg)
-            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+            .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

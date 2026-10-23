@@ -94,8 +94,6 @@ fun FranchisesScreen(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Franchises", fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Film series with more than one film on your server", color = Jb.textFaint, fontSize = 14.sp)
                     if (list?.isEmpty() == true) Text("No film series found yet.", color = Jb.textDim, modifier = Modifier.padding(top = 10.dp))
                 }
             }
