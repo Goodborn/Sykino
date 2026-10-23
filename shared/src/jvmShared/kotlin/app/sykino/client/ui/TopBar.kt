@@ -137,7 +137,15 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     ) {
         tabs.forEach { t ->
             val on = t == current
-            BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+            if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+                // Home is an icon, spaced like the search icon at the other end
+                val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
+                    .padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon),
+                    contentAlignment = Alignment.Center) {
+                    Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+                }
+            } else BarItem({ onSection(t) }, tab = t, current = current) { lit ->
                 Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                     color = if (on) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim),
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
@@ -157,7 +165,14 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     }
     @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
         tabs.forEach { t ->
-            BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+            if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+                val on = t == current
+                val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
+                Box(contentAlignment = Alignment.Center) {
+                    Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp).goldLine(on))
+                    Image(JbIcons.home, "Home", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+                }
+            } else BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
                 // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
                 Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
                     color = ink(if (t == current || lit) Jb.text else Jb.textDim),
