@@ -304,7 +304,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     Facts(item, onGenre, onAbout = { about = true })
                   }
-                  if (!isSeries) CastAndSeries(api, cast, includedIn.takeIf { onFranchise != null }.orEmpty(), g, compact, short, isTv,
+                  if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv,
                       onPerson, { onFranchise?.invoke(it) })
                   // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
                   // so the title and buttons stand at the same height on both
@@ -349,8 +349,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             val cast = castOf(item)
 
             if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson) } } }
-            // a show's page scrolls on to its film series under the cast (a film has them under its cast too, on its first screen)
-            if (isSeries && includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
+            // the film series a film or show is part of wait under the first screen: scroll down to them
+            if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
                     IncludedInRow(api, includedIn, g, compact, 86.dp * 1.5f, onFranchise)
                 } }
