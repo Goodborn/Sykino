@@ -63,3 +63,17 @@ fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Floa
             }
         } else Modifier)
 }
+
+/** A soft shadow into the edges of a poster (a touch at the top, more at the foot and the sides) and a hairline just inside, so it sits in the page rather than on it. */
+fun Modifier.posterEdge(): Modifier = drawWithCache {
+    val down = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.16f), 0.22f to Color.Transparent, 0.68f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.42f))
+    val sides = androidx.compose.ui.graphics.Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = 0.22f), 0.14f to Color.Transparent, 0.86f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f))
+    val line = Stroke(2.dp.toPx())
+    onDrawWithContent {
+        drawContent()
+        drawRect(down); drawRect(sides)
+        drawRect(Color.White.copy(alpha = 0.09f), style = line)
+    }
+}

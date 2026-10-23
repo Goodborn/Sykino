@@ -496,7 +496,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface).posterEdge()) {
             Text(item.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2,
                 modifier = Modifier.align(Alignment.Center).padding(12.dp))
             val px = with(density) { (width * 1.1f).roundToPx() }

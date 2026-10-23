@@ -696,8 +696,12 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             }
         // no popularity on a home server: the best rated of what came out in the last three months
         val topNew = async {
-            val since = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 90L * 86_400_000))
-            runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$since&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f") }.getOrDefault(emptyList())
+            // the best rated of what came out in the last three months; a quiet spell widens to the year
+            suspend fun since(days: Long) = runCatching {
+                val from = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - days * 86_400_000))
+                itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$from&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f")
+            }.getOrDefault(emptyList())
+            since(90).takeIf { it.size >= 5 } ?: since(365)
         }
         val libs = latest.awaitAll()
         val recent = libs.filter { it.key.startsWith("recent-") }
