@@ -6,6 +6,7 @@ package app.sykino.client.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -63,11 +64,11 @@ fun RandomPick(
     BackHandler(onBack = onDismiss)
     val appear by rememberAppear()
     var pool by remember { mutableStateOf<List<Item>?>(null) }
-    // the spin waits until Spin is pressed; the box below it is for this spin only (a Watched filter on the page still holds when it is unticked)
+    // the box is for this spin only (a Watched filter on the page still holds when it is unticked)
     var skipSeen by remember { mutableStateOf(true) }
     var started by remember { mutableStateOf(false) }
-    LaunchedEffect(started) {
-        if (!started) return@LaunchedEffect
+    // the films are fetched as soon as the window opens, so posters already drift past before Spin is pressed
+    LaunchedEffect(skipSeen) {
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
         val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
@@ -80,7 +81,7 @@ fun RandomPick(
     var landed by remember { mutableStateOf(false) }
     // the winner is not the last poster: a few more films follow it, so the reel looks like it slowed down on one of many
     val after = 5
-    val reel = remember(pool) { pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.take(r.size - after - 1) + p.first() + r.takeLast(after) } } }
+    val reel = remember(pool, started) { if (!started) null else pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.take(r.size - after - 1) + p.first() + r.takeLast(after) } } }
     val winnerIndex = (reel?.size ?: 1) - 1 - after
     val pop by animateFloatAsState(if (landed) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "pop")
     val reveal by animateFloatAsState(if (landed) 1f else 0f, tween(420), label = "reveal")
@@ -91,77 +92,116 @@ fun RandomPick(
         spin.animateTo(winnerIndex.toFloat(), tween(4200, easing = CubicBezierEasing(0.1f, 0.7f, 0.1f, 1f)))
         landed = true
     }
+    val density = LocalDensity.current
+    val windowW = cellW * 3 + gap * 2
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.78f)).clickableQuiet(onDismiss),
         contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.padding(20.dp).clickableQuiet {}) {
-            Row(Modifier.width(cellW * 3 + gap * 2), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (!started) "🎲 Feeling lucky?" else if (landed) "🎉 Tonight's pick" else "Picking something…", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Row(Modifier.width(windowW), horizontalArrangement = Arrangement.End) {
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
             }
-            if (!started) {
-                val champagne = Color(0xFFE8C27E)
-                // what to pick from: two quiet choices side by side, then Spin
-                Column(Modifier.width(cellW * 3 + gap * 2).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PickChoice("Watched", listOf("Anything", "Not yet seen"), if (skipSeen) 1 else 0) { skipSeen = it == 1 }
-                }
-                Text("Spin", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2A1F0C),
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(champagne)
-                        .clickableQuiet { started = true }.padding(horizontal = 56.dp, vertical = 13.dp))
-            } else when {
-                pool == null -> LogoLoader(40.dp)
-                pool!!.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val list = pool
+            when {
+                list == null -> Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
+                list.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Nothing to pick from with these filters.", color = Jb.textDim)
-                    JbButton("Back", { started = false })
+                    if (skipSeen) JbButton("Include seen ones", { skipSeen = false })
                 }
                 else -> {
-                    val density = LocalDensity.current
-                    val step = with(density) { (cellW + gap).toPx() }
-                    Box(Modifier.width(cellW * 3 + gap * 2).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        // the reel moves left; the poster nearest the middle is big, the rest shrink and dim
-                        reel!!.forEachIndexed { i, item ->
-                            val d = i - spin.value
-                            if (abs(d) < 2.6f) {
-                                val near = (1f - abs(d).coerceAtMost(1f))
-                                val winner = landed && i == winnerIndex
-                                Box(Modifier.width(cellW).height(cellW * 1.5f)
-                                    .graphicsLayer {
-                                        translationX = d * step
-                                        val sc = 0.78f + 0.3f * near + (if (i == winnerIndex) 0.1f * pop else 0f)
-                                        scaleX = sc; scaleY = sc
-                                        alpha = 0.45f + 0.55f * near
-                                    }
-                                    .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
-                                    .then(if (winner) Modifier.border(2.dp, Jb.accent, RoundedCornerShape(10.dp)) else Modifier)) {
-                                    item.imageTags["Primary"]?.let { tag ->
-                                        api.image(item.id, "Primary", with(density) { (cellW * 1.2f).roundToPx() }, tag)?.let {
-                                            AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).build(), null,
-                                                Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        }
-                                    } ?: Text(item.name, color = Jb.textFaint, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
-                                }
-                            }
-                        }
+                    // idle: the films drift slowly past; spinning: the reel runs and slows onto the winner
+                    val drift by androidx.compose.animation.core.rememberInfiniteTransition(label = "drift").animateFloat(0f, list.size.toFloat(),
+                        androidx.compose.animation.core.infiniteRepeatable(tween(list.size.coerceIn(6, 60) * 1800, easing = androidx.compose.animation.core.LinearEasing)), label = "driftAt")
+                    val r = reel
+                    Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        ReelView(api, cellW, gap, if (r == null) drift else spin.value, if (r == null) { i -> list[Math.floorMod(i, list.size)] } else { i -> r[i.coerceIn(0, r.size - 1)] },
+                            winnerIndex = if (r == null) -1 else winnerIndex, landed = landed, pop = pop, bound = r?.size)
                         // a fixed frame in the middle while the reel runs; it gives way to the winner's own glow
                         Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.5f * (1f - pop); scaleX = 1.1f; scaleY = 1.1f }
                             .border(1.5.dp, Color.White, RoundedCornerShape(12.dp)))
                     }
-                    val win = reel!![winnerIndex]
-                    Column(Modifier.graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 14.dp.toPx() }, horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(win.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                        Text(win.subtitle, color = Jb.textDim, fontSize = 13.sp)
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            JbButton("Open", { onPick(win) }, primary = true, enabled = landed)
-                            JbButton("Spin again", { started = false }, enabled = landed)
+                    if (!started) Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // eye: only films not seen yet; crossed eye: anything
+                        JbButton(null, { skipSeen = !skipSeen }, icon = if (skipSeen) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 22.dp,
+                            tint = if (skipSeen) Color(0xFFE8C27E) else null, description = if (skipSeen) "Only films not seen yet" else "Anything, seen or not",
+                            modifier = Modifier.size(48.dp))
+                        SpinButton { pool = pool?.shuffled(); started = true }
+                        Spacer(Modifier.size(48.dp))
+                    } else {
+                        val win = r?.getOrNull(winnerIndex)
+                        Column(Modifier.graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 14.dp.toPx() }.height(96.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (win != null) {
+                                Text(win.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                                Text(win.subtitle, color = Jb.textDim, fontSize = 13.sp)
+                                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    JbButton("Open", { onPick(win) }, primary = true, enabled = landed)
+                                    JbButton("Spin again", { started = false }, enabled = landed)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+    }
+}
+
+/** A big round champagne button with a ring that breathes out of it. */
+@Composable
+private fun SpinButton(onClick: () -> Unit) {
+    val champagne = Color(0xFFE8C27E)
+    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "spinHint").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearOutSlowInEasing)), label = "ring")
+    val tilt by androidx.compose.animation.core.rememberInfiniteTransition(label = "tiltHint").animateFloat(-12f, 12f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "tilt")
+    Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(72.dp).graphicsLayer { scaleX = 1f + 0.45f * t; scaleY = scaleX; alpha = 0.55f * (1f - t) }
+            .border(2.dp, champagne, RoundedCornerShape(50)))
+        Box(Modifier.size(72.dp).clip(RoundedCornerShape(50)).background(champagne).clickableQuiet(onClick), contentAlignment = Alignment.Center) {
+            Image(JbIcons.refresh, "Spin", Modifier.size(34.dp).graphicsLayer { rotationZ = tilt },
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF2A1F0C)))
+        }
+    }
+}
+
+/**
+ * Posters along a line, [pos] being the one in the middle: those near it are big and bright, the rest shrink and dim.
+ * [itemAt] gives the film at an index; the [winnerIndex] one gets its glow once [landed].
+ */
+@Composable
+private fun ReelView(api: Jellyfin, cellW: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp, pos: Float, itemAt: (Int) -> Item,
+                     winnerIndex: Int, landed: Boolean, pop: Float, bound: Int?) {
+    val density = LocalDensity.current
+    val step = with(density) { (cellW + gap).toPx() }
+    val mid = pos.roundToInt()
+    for (i in mid - 3..mid + 3) {
+        if (bound != null && i !in 0 until bound) continue
+        val d = i - pos
+        if (abs(d) >= 2.6f) continue
+        val item = itemAt(i)
+        val near = (1f - abs(d).coerceAtMost(1f))
+        val winner = landed && i == winnerIndex
+        androidx.compose.runtime.key(i) {
+            Box(Modifier.width(cellW).height(cellW * 1.5f)
+                .graphicsLayer {
+                    translationX = d * step
+                    val sc = 0.78f + 0.3f * near + (if (i == winnerIndex) 0.1f * pop else 0f)
+                    scaleX = sc; scaleY = sc
+                    alpha = 0.45f + 0.55f * near
+                }
+                .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
+                .then(if (winner) Modifier.border(2.dp, Jb.accent, RoundedCornerShape(10.dp)) else Modifier)) {
+                item.imageTags["Primary"]?.let { tag ->
+                    api.image(item.id, "Primary", with(density) { (cellW * 1.2f).roundToPx() }, tag)?.let {
+                        AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).build(), null,
+                            Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                } ?: Text(item.name, color = Jb.textFaint, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
+            }
+        }
     }
 }
 

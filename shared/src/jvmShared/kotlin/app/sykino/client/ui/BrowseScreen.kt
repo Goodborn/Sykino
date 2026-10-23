@@ -303,7 +303,8 @@ fun BrowseScreen(
     var loading by remember(section, genre) { mutableStateOf(false) }
     var menu by remember { mutableStateOf<String?>(null) }
     var genreNames by remember(section) { mutableStateOf<List<String>>(emptyList()) }
-    val layout = settings.browseLayout
+    // the posters always sit in a grid
+    val layout = Settings.Layout.Grid
     val isSearch = section == Section.Search
     val storySearch = app.sykino.client.LocalFeatures.current.storySearch
     val scope = rememberCoroutineScope()
@@ -390,7 +391,6 @@ fun BrowseScreen(
                     }
                     if (title != null) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
-                    LayoutSwitch(layout) { settings.browseLayout = it }
                 }
                 if (isSearch) {
                     // opening Search puts the cursor in the field, ready to type
