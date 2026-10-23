@@ -338,7 +338,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val requests = remember(session.serverId, session.userId) { app.sykino.client.data.Requests(api) }
     // a short message over everything ("This film isn't available on this profile")
     var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
+    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(7000); notice = null } }
     // a film they asked for is ready to watch: said here while the app is open (phones also get a notification
     // when it's closed, see ReadyJob). Once a minute while something of theirs is still on its way, else rarely.
     val ready = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId) }
@@ -347,10 +347,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         while (true) {
             AppVisibility.awaitVisible()
             val look = runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()
-            // not over a film that is playing: it waits for the next look
-            if (look != null && look.fresh.isNotEmpty() && stack.last() !is Screen.Player) {
+            // a notification always; the banner not over a film that is playing
+            if (look != null && look.fresh.isNotEmpty()) {
                 ready.told(look.fresh)
-                notice = "🎬 " + app.sykino.client.data.ReadyCheck.sentence(look.fresh)
+                platform.notifyReady(look.fresh)
+                if (stack.last() !is Screen.Player) notice = "🎬 " + app.sykino.client.data.ReadyCheck.sentence(look.fresh)
             }
             kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.waiting) 60_000L else 300_000L)
         }

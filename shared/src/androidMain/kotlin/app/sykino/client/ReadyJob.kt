@@ -94,6 +94,13 @@ object ReadyAlerts {
         return look.waiting
     }
 
+    /** Called by the open app when it finds films ready: the same notification the background look posts. */
+    fun notifyNow(ctx: Context, list: List<FilmRequest>) {
+        if (!enabled(ctx)) return
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.areNotificationsEnabled() && list.isNotEmpty()) post(ctx, nm, list)
+    }
+
     private fun post(ctx: Context, nm: NotificationManager, list: List<FilmRequest>) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Ready to watch", NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = "When a film or show you asked for is ready to watch" })

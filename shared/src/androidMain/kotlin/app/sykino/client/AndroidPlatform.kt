@@ -68,6 +68,8 @@ class AndroidPlatform(
         ReadyAlerts.sync(context)
     }
 
+    override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
+
     /** Android asks once per app before it may install updates ("Install unknown apps"). */
     override fun canInstallUpdates() = context.packageManager.canRequestPackageInstalls()
 

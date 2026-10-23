@@ -63,6 +63,9 @@ interface Platform {
     /** Phones: the "ready" alerts were switched on or off, so the background check starts or stops (and Android is asked to allow notifications). */
     fun readyAlertsChanged(on: Boolean) {}
 
+    /** Phones: a system notification that these films are ready, also while the app is open. */
+    fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) {}
+
     fun canInstallUpdates(): Boolean
     fun requestInstallPermission()
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */
