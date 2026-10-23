@@ -293,7 +293,9 @@ fun BrowseScreen(
     BackHandler(onBack = onBack)
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
-    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> "Movie,Series" }
+    // read when asked, so a page loading after a change always uses the type picked now
+    fun typesNow() = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> "Movie,Series" }
+    val types = typesNow()
     var query by memory::query
     val items = memory.items
     var total by memory::total
@@ -315,7 +317,7 @@ fun BrowseScreen(
         var count: Int
         var page: List<Item>
         while (true) {
-            val got = api.library(types, if (split) memory.fetched else items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+            val got = api.library(typesNow(), if (split) memory.fetched else items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
             page = got.first; count = got.second
             // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
             // results in, and a film there twice crashed the grid)
@@ -409,15 +411,15 @@ fun BrowseScreen(
                             }, { menu = null }, marked = names.indices.filter { i -> picked.any { it.equals(names[i], ignoreCase = true) } }.toSet())
                         }
                         "kind" -> DropMenu(Filter.Kind.entries.map { it.label }, filter.kind.ordinal,
-                            { i -> filter = filter.copy(kind = Filter.Kind.entries[i]); menu = null }, { menu = null })
+                            { i -> filter = filter.copy(kind = Filter.Kind.entries[i].takeIf { it != filter.kind } ?: Filter.Kind.Any); menu = null }, { menu = null })
                         "watched" -> DropMenu(Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
-                            { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, { menu = null })
+                            { i -> filter = filter.copy(watched = Filter.Watched.entries[i].takeIf { it != filter.watched } ?: Filter.Watched.Any); menu = null }, { menu = null })
                         "decade" -> DropMenu(decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
-                            { i -> filter = filter.copy(decade = decades[i]); menu = null }, { menu = null })
+                            { i -> filter = filter.copy(decade = decades[i].takeIf { it != filter.decade }); menu = null }, { menu = null })
                         "quality" -> DropMenu(Filter.Quality.entries.map { it.label }, filter.quality.ordinal,
-                            { i -> filter = filter.copy(quality = Filter.Quality.entries[i]); menu = null }, { menu = null })
+                            { i -> filter = filter.copy(quality = Filter.Quality.entries[i].takeIf { it != filter.quality } ?: Filter.Quality.Any); menu = null }, { menu = null })
                         "rating" -> DropMenu(Filter.Rating.entries.map { it.label }, filter.rating.ordinal,
-                            { i -> filter = filter.copy(rating = Filter.Rating.entries[i]); menu = null }, { menu = null })
+                            { i -> filter = filter.copy(rating = Filter.Rating.entries[i].takeIf { it != filter.rating } ?: Filter.Rating.Any); menu = null }, { menu = null })
                     }
                 })
                 if (total == 0 && !loading) Text(when {
