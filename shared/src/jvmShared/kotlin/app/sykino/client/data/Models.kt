@@ -229,11 +229,14 @@ data class Filter(
     val watched: Watched = Watched.Any,
     /** more genres picked besides [genre]: a film must have all of them */
     val also: List<String> = emptyList(),
+    /** Anime page only: films, shows or both */
+    val kind: Kind = Kind.Any,
 ) {
+    enum class Kind(val label: String, val types: String) { Any("Movies & series", "Movie,Series"), Movies("Movies", "Movie"), Series("Series", "Series") }
     enum class Watched(val label: String) { Any("Watched or not"), Unwatched("Unwatched"), Watched("Watched") }
     enum class Quality(val label: String) { Any("Any quality"), UHD("4K") }
     enum class Rating(val label: String) { Any("Any age"), Kids("Kids (G–PG)"), Teens("Teens (up to PG-13)"), Adults("Adults") }
-    val active get() = genre != null || decade != null || quality != Quality.Any || rating != Rating.Any || watched != Watched.Any
+    val active get() = genre != null || decade != null || quality != Quality.Any || rating != Rating.Any || watched != Watched.Any || kind != Kind.Any
 }
 
 /** One film in Top new releases: from Seerr, and the library's own copy when the server has it. */

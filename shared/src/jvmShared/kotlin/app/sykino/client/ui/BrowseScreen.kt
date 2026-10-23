@@ -291,9 +291,9 @@ fun BrowseScreen(
     memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
 ) {
     BackHandler(onBack = onBack)
-    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> "Movie,Series"; else -> "Movie,Series" }
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> "Movie,Series" }
     var query by memory::query
     val items = memory.items
     var total by memory::total
@@ -395,7 +395,7 @@ fun BrowseScreen(
                     JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                 }
-                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -408,6 +408,8 @@ fun BrowseScreen(
                                 filter = filter.copy(genre = next.firstOrNull(), also = next.drop(1))
                             }, { menu = null }, marked = names.indices.filter { i -> picked.any { it.equals(names[i], ignoreCase = true) } }.toSet())
                         }
+                        "kind" -> DropMenu(Filter.Kind.entries.map { it.label }, filter.kind.ordinal,
+                            { i -> filter = filter.copy(kind = Filter.Kind.entries[i]); menu = null }, { menu = null })
                         "watched" -> DropMenu(Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
                             { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, { menu = null })
                         "decade" -> DropMenu(decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
@@ -522,7 +524,7 @@ private fun Loading() {
 }
 
 @Composable
-private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, compact: Boolean, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
+private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, compact: Boolean, kindChip: Boolean = false, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
                         onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
     val picked = listOfNotNull(filter.genre) + filter.also
     val segmented: @Composable () -> Unit = {
@@ -545,6 +547,9 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     val genresChip: @Composable () -> Unit = {
         if (genreChip && genres.isNotEmpty()) Box { Chip("Genres", picked.isNotEmpty()) { onOpen("genre") }; if (open == "genre") drop("genre") }
     }
+    val kind: @Composable () -> Unit = {
+        if (kindChip) Box { Chip(if (filter.kind == Filter.Kind.Any) "Type" else filter.kind.label, filter.kind != Filter.Kind.Any) { onOpen("kind") }; if (open == "kind") drop("kind") }
+    }
     val years: @Composable () -> Unit = { Box { Chip("Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
     val quality: @Composable () -> Unit = { Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
     val age: @Composable () -> Unit = { Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
@@ -556,11 +561,11 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
         if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { segmented() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
+            item { segmented() }; item { kind() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             segmented()
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { genresChip(); years(); quality(); age(); rest() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
         }
     }
 }
