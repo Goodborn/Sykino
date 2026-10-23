@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.items
+import app.sykino.client.data.PublicUser
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,13 +59,26 @@ fun RandomPick(
     val appear by rememberAppear()
     var round by remember { mutableIntStateOf(0) }
     var pool by remember { mutableStateOf<List<Item>?>(null) }
-    LaunchedEffect(round) {
+    // who is picking: anyone switched on skips what they have seen, so a film is only left out when someone who cares has watched it
+    var people by remember { mutableStateOf<List<PublicUser>>(emptyList()) }
+    var skipping by remember { mutableStateOf(emptySet<String>()) }
+    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    val me = api.session.userId
+    LaunchedEffect(Unit) { people = api.publicUsers() }
+    LaunchedEffect(round, skipping) {
         pool = null
-        val got = api.library(types, 0, filter, limit = if (splitOff) 2000 else 80, random = true).first
-        pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
+        val mine = me in skipping
+        val f = if (mine) filter.copy(watched = Filter.Watched.Unwatched) else filter
+        val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
+        val seen = HashSet<String>(); val denied = HashSet<String>()
+        for (u in skipping) if (u != me) api.playedBy(u, types)?.let { seen += it } ?: denied.add(u)
+        hidden = denied
+        val ok = got.filter { it.id !in seen }
+        pool = (if (splitOff) ok.filter { it.isAnime == (section == Section.Anime) } else ok).shuffled()
     }
-    val cellW = 120.dp
-    val gap = 12.dp
+    val gap = 14.dp
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val cellW = minOf(200.dp, (maxWidth - 48.dp - gap * 2) / 2.7f)
     val spin = remember { Animatable(0f) }
     var landed by remember { mutableStateOf(false) }
     val reel = remember(pool) { pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.dropLast(1) + p.first() } } }
@@ -82,13 +98,27 @@ fun RandomPick(
                 Text(if (landed) "Tonight's pick" else "Picking something…", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
             }
+            if (people.size > 1) Column(Modifier.width(cellW * 3 + gap * 2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Skip what's been watched by", color = Jb.textDim, fontSize = 13.sp)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(people, key = { it.id }) { u ->
+                        val on = u.id in skipping
+                        Text(if (u.id == me) "Me" else u.name, fontSize = 13.sp, color = if (on) Jb.onAccent else Jb.textDim,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.White.copy(alpha = 0.1f))
+                                .clickableQuiet { skipping = if (on) skipping - u.id else skipping + u.id }.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                }
+                if (hidden.isNotEmpty()) Text("The server doesn't share ${people.filter { it.id in hidden }.joinToString { it.name }}'s history with you, so that's not counted.",
+                    color = Jb.textFaint, fontSize = 12.sp)
+            }
             when {
                 pool == null -> LogoLoader(40.dp)
                 pool!!.isEmpty() -> Text("Nothing to pick from with these filters.", color = Jb.textDim)
                 else -> {
                     val density = LocalDensity.current
                     val step = with(density) { (cellW + gap).toPx() }
-                    Box(Modifier.width(cellW * 3 + gap * 2).height(cellW * 1.5f + 24.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(cellW * 3 + gap * 2).height(cellW * 1.5f + 40.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         // the reel moves left; the poster nearest the middle is big, the rest shrink and dim
                         reel!!.forEachIndexed { i, item ->
                             val d = i - spin.value
@@ -128,5 +158,6 @@ fun RandomPick(
             }
             if (pool?.isEmpty() == true) JbButton("Close", onDismiss)
         }
+    }
     }
 }

@@ -493,6 +493,12 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }.sortedWith(compareBy({ !it.lastUsed }, { order.indexOf(it.where) }, { ipOrder(it.address) }))
     }
 
+    /** Ids of what another profile has watched (null when the server won't tell, which it only does for admins). */
+    suspend fun playedBy(userId: String, types: String): Set<String>? = try {
+        getObj("/Items?userId=$userId&Recursive=true&IncludeItemTypes=$types&Filters=IsPlayed&Limit=10000&Fields=")
+            .optJSONArray("Items").objects().map { it.getString("Id") }.toSet()
+    } catch (_: Exception) { null }
+
     suspend fun publicUsers(): List<PublicUser> = try {
         getArr("/Users/Public").objects().map {
             PublicUser(it.getString("Id"), it.optString("Name"), it.optBoolean("HasPassword"), it.str("PrimaryImageTag"))
