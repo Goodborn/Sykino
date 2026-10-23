@@ -127,11 +127,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     var story by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
-    // Seerr's idea of it can be stale (the film was deleted from the disk): checked against the server once
-    var wanted by remember { mutableStateOf(f.wanted) }
-    LaunchedEffect(f.tmdbId) {
-        if (requests.clearIfStale(f)) { wanted = Wanted.None; onDone(f.copy(wanted = Wanted.None)) }
-    }
+    val wanted = f.wanted
     val can = wanted == Wanted.None
     ConfirmDialog(
         text = listOfNotNull(f.title, f.year?.let { "($it)" }).joinToString(" "),

@@ -125,6 +125,11 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     /** Clears Seerr's record of a film it wrongly thinks is on the server (its files are never touched). True when done. */
     suspend fun forget(mediaId: Int): Boolean = runCatching { send("DELETE", "/api/v1/media/$mediaId").code in 200..299 }.getOrDefault(false)
 
+    /** Everything Seerr thinks is on the server: its media id and the Jellyfin item it points at. */
+    suspend fun onServer(): List<Pair<Int, String>> =
+        obj("/api/v1/media?take=2000&skip=0&filter=allavailable").optJSONArray("results").objects()
+            .mapNotNull { o -> o.optString("jellyfinMediaId").ifBlank { null }?.let { o.optInt("id") to it } }
+
     suspend fun more(tmdbId: Int, tv: Boolean): More? = runCatching {
         val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")
         val d = o.optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()

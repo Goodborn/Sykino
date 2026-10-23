@@ -58,14 +58,19 @@ class Requests(private val api: Jellyfin) {
     }
 
     /**
-     * Seerr says [f] is on the server but Jellyfin doesn't have it (deleted from the disk, and Seerr hasn't noticed):
-     * Seerr's record is cleared so it can be asked for again. True when it was stale and is now cleared.
+     * Films deleted from the disk that Seerr still calls "on your server" (it only notices on its own slow scans):
+     * every Seerr entry whose Jellyfin item is gone is cleared, so it can be asked for again. Owners only, on a
+     * pull-down. Returns how many were cleared.
      */
-    suspend fun clearIfStale(f: Findable): Boolean {
-        if (f.wanted != Wanted.Here && f.wanted != Wanted.Some) return false
-        val id = f.mediaId ?: return false
-        if (api.hasTmdb(f.tmdbId, f.tv) != false) return false
-        return seerr()?.forget(id) == true
+    suspend fun clearDeleted(): Int {
+        val seerr = seerr() ?: return 0
+        if (!approves) return 0
+        val listed = runCatching { seerr.onServer() }.getOrNull() ?: return 0
+        if (listed.isEmpty()) return 0
+        val there = api.stillThere(listed.map { it.second }) ?: return 0
+        // the server answered with none at all: something is wrong with it, not with every film
+        if (there.isEmpty()) return 0
+        return listed.filter { it.second !in there }.count { seerr.forget(it.first) }
     }
 
     /** Signs in to Seerr with this person's Jellyfin password (once, when the kept session has run out). */

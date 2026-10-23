@@ -214,6 +214,8 @@ fun HomeScreen(
         if (api.session.isAdmin) {
             runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
             kotlinx.coroutines.delay(6000)
+            // and Seerr forgets films that are gone, so they can be asked for again
+            runCatching { requests?.clearDeleted() }
         }
         runCatching { state.genres = api.genreRows() }
         runCatching { load() }

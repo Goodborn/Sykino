@@ -1004,10 +1004,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         true
     } catch (_: Exception) { false }
 
-    /** Whether the server has this TMDB film or show; null when it couldn't be asked (offline), so nobody acts on a guess. */
-    suspend fun hasTmdb(tmdbId: Int, tv: Boolean): Boolean? = try {
-        getObj("/Items?userId=${session.userId}&Recursive=true&AnyProviderIdEquals=tmdb.$tmdbId&IncludeItemTypes=${if (tv) "Series" else "Movie"}&Limit=1")
-            .optJSONArray("Items").objects().isNotEmpty()
+    /** Which of these item [ids] the server still has; null when it couldn't be asked, so nobody acts on a guess. */
+    suspend fun stillThere(ids: List<String>): Set<String>? = try {
+        ids.chunked(100).flatMap { part ->
+            getObj("/Items?Ids=${part.joinToString(",")}&Recursive=true&EnableImages=false").optJSONArray("Items").objects().map { it.optString("Id") }
+        }.toSet()
     } catch (_: Exception) { null }
 
     internal suspend fun itemsOf(path: String): List<Item> = try {
