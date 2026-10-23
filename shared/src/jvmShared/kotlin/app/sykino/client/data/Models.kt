@@ -226,10 +226,12 @@ data class Filter(
     val quality: Quality = Quality.Any,
     val rating: Rating = Rating.Any,
     val favorites: Boolean = false,
+    val watched: Watched = Watched.Any,
 ) {
+    enum class Watched(val label: String) { Any("Watched or not"), Unwatched("Unwatched"), Watched("Watched") }
     enum class Quality(val label: String) { Any("Any quality"), UHD("4K") }
     enum class Rating(val label: String) { Any("Any age"), Kids("Kids (G–PG)"), Teens("Teens (up to PG-13)"), Adults("Adults") }
-    val active get() = genre != null || decade != null || quality != Quality.Any || rating != Rating.Any
+    val active get() = genre != null || decade != null || quality != Quality.Any || rating != Rating.Any || watched != Watched.Any
 }
 
 data class HomeRow(val key: String, val title: String, val items: List<Item>)

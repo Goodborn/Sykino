@@ -392,7 +392,7 @@ fun BrowseScreen(
                     JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                 }
-                FilterChips(filter, genre == null, onOpen = { menu = it }, onClear = { filter = base })
+                FilterChips(filter, genre == null, random = !isSearch && section != Section.Favorites, onOpen = { menu = it }, onClear = { filter = base })
                 if (total == 0 && !loading) Text(when {
                     isSearch && query.isBlank() && !filter.active -> "Type a name, or pick a filter."
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
@@ -488,6 +488,10 @@ fun BrowseScreen(
                 selected = filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
                 onPick = { i -> filter = filter.copy(genre = if (i == 0) null else genreNames[i - 1]); menu = null },
                 onDismiss = { menu = null })
+            "watched" -> ChoiceSheet("Watched", Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
+                onPick = { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, onDismiss = { menu = null })
+            "random" -> RandomPick(api, types, filter, section == Section.Movies || section == Section.Shows || section == Section.Anime,
+                section, onPick = { menu = null; onOpen(it) }, onDismiss = { menu = null })
             "decade" -> {
                 val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                 ChoiceSheet("Years", decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
@@ -509,9 +513,11 @@ private fun Loading() {
 }
 
 @Composable
-private fun FilterChips(filter: Filter, genreChip: Boolean, onOpen: (String) -> Unit, onClear: () -> Unit) {
+private fun FilterChips(filter: Filter, genreChip: Boolean, random: Boolean, onOpen: (String) -> Unit, onClear: () -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (random) item { Chip("🎲 Random", true) { onOpen("random") } }
         if (genreChip) item { Chip(filter.genre ?: "Genre", filter.genre != null) { onOpen("genre") } }
+        item { Chip(if (filter.watched == Filter.Watched.Any) "Watched" else filter.watched.label, filter.watched != Filter.Watched.Any) { onOpen("watched") } }
         item { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") } }
         item { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") } }
         item { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") } }

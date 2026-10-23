@@ -790,9 +790,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
 
     /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. */
-    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120): Pair<List<Item>, Int> = try {
+    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> = try {
         val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
-        val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=SortName&SortOrder=Ascending" +
+        val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=${if (random) "Random" else "SortName"}&SortOrder=Ascending" +
             "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
         if (term.isNotBlank()) q.append("&SearchTerm=").append(enc(term.trim()))
         filter.genre?.let { q.append("&Genres=").append(enc(it)) }
@@ -808,6 +808,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
         if (filter.quality == Filter.Quality.UHD) q.append("&Is4K=true")
         if (filter.favorites) q.append("&IsFavorite=true")
+        when (filter.watched) {
+            Filter.Watched.Watched -> q.append("&IsPlayed=true")
+            Filter.Watched.Unwatched -> q.append("&IsPlayed=false")
+            Filter.Watched.Any -> {}
+        }
         q.append("&StartIndex=$start&Limit=$limit")
         val o = getObj(q.toString())
         o.optJSONArray("Items").objects().parsed() to o.optInt("TotalRecordCount")
