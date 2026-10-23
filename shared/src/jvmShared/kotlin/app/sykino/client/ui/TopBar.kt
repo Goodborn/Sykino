@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.Anime, Section.Favorites, Section.Franchises)
+private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.Anime, Section.Franchises)
 
 /** Sizes for the screen it's on: a phone, a TV (seen from the sofa), a PC window or something in between. */
 private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, val modern: Boolean = false) {

@@ -394,7 +394,7 @@ fun BrowseScreen(
                     JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                 }
-                FilterChips(filter, genre == null, random = !isSearch && section != Section.Favorites, open = menu, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> DropMenu(listOf("All genres") + genreNames, filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
@@ -514,17 +514,49 @@ private fun Loading() {
 }
 
 @Composable
-private fun FilterChips(filter: Filter, genreChip: Boolean, random: Boolean, open: String?, drop: @Composable (String) -> Unit, onOpen: (String) -> Unit, onClear: () -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (random) item { Chip("🎲 Random", true) { onOpen("random") } }
-        if (genreChip) item { Box { Chip(filter.genre ?: "Genre", filter.genre != null) { onOpen("genre") }; if (open == "genre") drop("genre") } }
-        item { Box { Chip(if (filter.watched == Filter.Watched.Any) "Watched" else filter.watched.label, filter.watched != Filter.Watched.Any) { onOpen("watched") }; if (open == "watched") drop("watched") } }
-        item { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
-        item { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
-        item { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
-        if (filter.copy(genre = if (genreChip) filter.genre else null).active) item { Chip("Clear", false, quiet = true, onClick = onClear) }
+private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
+                        onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // All / Unwatched / Watched / Favorites in one pill
+            item {
+                val labels = listOf("All", "Unwatched", "Watched", "Favorites")
+                val at = when { filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(3.dp)) {
+                    labels.forEachIndexed { i, l ->
+                        val source = remember { MutableInteractionSource() }
+                        val focused by source.collectIsHighlightedAsState()
+                        val bg by androidx.compose.animation.animateColorAsState(if (focused) Jb.focus else if (i == at) Jb.accent else Color.Transparent, tween(260), label = "seg")
+                        val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else Jb.textDim, tween(260), label = "segInk")
+                        Text(l, fontSize = 14.sp, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).hoverable(source)
+                                .clickable(interactionSource = source, indication = null) {
+                                    onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
+                                }.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                }
+            }
+            item { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
+            item { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
+            item { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
+            if (random) item { Chip("🎲 Random", true, arrow = false) { onOpen("random") } }
+            if (filter.copy(genre = if (genreChip) filter.genre else null, favorites = false).active) item { Chip("Clear", false, quiet = true, onClick = onClear) }
+        }
+        // the genres themselves, one press each (press the lit one again to let go)
+        if (genreChip && genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(genres, key = { it }) { g ->
+                val on = filter.genre == g
+                Chip(if (on) "$g  ✕" else g, on, arrow = false) { onFilter(filter.copy(genre = if (on) null else g)) }
+            }
+        }
     }
 }
+
+/** The kinds of film and show, not the server's every tag ("Based on a Novel", "USA", "Murder"…). */
+private val mainGenres = listOf("Action", "Adventure", "Animation", "Anime", "Biography", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy",
+    "History", "Horror", "Kids", "Music", "Musical", "Mystery", "Reality", "Romance", "Science Fiction", "Sci-Fi", "Sport", "Superhero", "Thriller", "War", "Western",
+    "Action & Adventure", "Sci-Fi & Fantasy", "War & Politics", "Film-Noir", "Short", "Disaster", "Talk Show", "News")
+internal fun List<String>.mainGenresOnly() = filter { g -> mainGenres.any { it.equals(g, ignoreCase = true) } }
 
 /** A list that drops down right under the chip that was pressed. */
 @Composable
@@ -568,15 +600,19 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
 }
 
 @Composable
-private fun Chip(label: String, on: Boolean, quiet: Boolean = false, onClick: () -> Unit) {
+private fun Chip(label: String, on: Boolean, quiet: Boolean = false, arrow: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
+    // the colour eases between lit and not instead of snapping
+    val bg by androidx.compose.animation.animateColorAsState(
+        when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> Color.White.copy(alpha = 0.08f) }, tween(260), label = "chip")
+    val ink by androidx.compose.animation.animateColorAsState(if (focused || on) Jb.onAccent else Jb.textDim, tween(260), label = "chipInk")
     Text(
-        if (quiet || on) label else "$label ▾", fontSize = 14.sp,
-        color = when { focused -> Jb.onAccent; on -> Jb.onAccent; else -> Jb.textDim },
+        if (quiet || on || !arrow) label else "$label ▾", fontSize = 14.sp,
+        color = ink,
         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(50))
-            .background(when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> Color.White.copy(alpha = 0.08f) })
+            .background(bg)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
