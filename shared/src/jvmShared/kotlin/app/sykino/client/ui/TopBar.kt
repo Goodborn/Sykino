@@ -63,11 +63,11 @@ import androidx.compose.ui.unit.sp
 private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.Anime, Section.Favorites, Section.Franchises)
 
 /** Sizes for the screen it's on: a phone, a TV (seen from the sofa), a PC window or something in between. */
-private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean) {
+private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, val modern: Boolean = false) {
     /** A PC window: the face is big. */
     val pc = !phone && !tv
     /** A PC or TV: search is the last tab, next to Franchises; a phone has it beside the face. */
-    val searchTab = !phone
+    val searchTab = !phone && !modern
     val logo = when { wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
     val face = when { wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
     /** How far the logo and face sit below the words' middle on a PC, so they're level with the words and their gold line together. */
@@ -76,6 +76,10 @@ private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean) {
     val icon = when { wide || tv -> 22.dp; phone -> 19.dp; else -> 20.dp }
     val word = when { wide -> 21.sp; tv -> 20.sp; phone -> 18.sp; else -> 19.sp }
 }
+
+/** Room for the logo, a centred pill of tabs and the round buttons on one line. */
+@Composable
+private fun isModern() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 820.dp
 
 @Composable
 private fun isWide() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 1000.dp && !LocalIsTv.current
@@ -94,7 +98,7 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
            onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null) {
     var open by remember { mutableStateOf(false) }
     val tv = LocalIsTv.current
-    val s = BarSizes(compact, tv, isWide())
+    val s = BarSizes(compact, tv, isWide(), modern = !compact && isModern())
     // Down on the remote goes back to where it was on the page; set on every button of the bar itself, as a
     // scrolling row of tabs would otherwise keep it from the tabs inside
     val down = if (page != null) Modifier.focusProperties { this.down = page } else Modifier
@@ -125,6 +129,22 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 @Composable
 private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
                       faceDown: FocusRequester?) {
+    // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
+    @Composable fun Pill(modifier: Modifier) = Row(
+        modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { t ->
+            val on = t == current
+            BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+                Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    color = if (on) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
+                        .padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
+            }
+        }
+    }
     @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
         tabs.forEach { t ->
             BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
@@ -147,7 +167,16 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         }
     }
     // the bar's buttons each send Down to the page themselves; the face sends it to [faceDown] (Home's watch party)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    if (s.modern) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BarLogo(s, Modifier.align(Alignment.CenterStart))
+        Pill(Modifier)
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            SearchButton(current, s, onSection)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
+                .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
+        }
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
         BarLogo(s, Modifier.offset(y = s.level))
         if (!s.phone) Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
         Spacer(Modifier.weight(1f))
@@ -252,7 +281,9 @@ fun Wordmark(size: TextUnit) = Text(
 @Composable
 private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> Unit) {
     BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
-        Box(Modifier.size(s.icon + 18.dp).clip(CircleShape).background(if (current == Section.Search) Color.White.copy(alpha = 0.16f) else Color.Transparent),
+        Box(Modifier.size(s.icon + 18.dp).clip(CircleShape)
+            .background(if (current == Section.Search) Color.White.copy(alpha = 0.16f) else if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
+            .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
             contentAlignment = Alignment.Center) {
             Image(JbIcons.search, "Search", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || current == Section.Search) Jb.text else Jb.text.copy(alpha = 0.85f))))
         }

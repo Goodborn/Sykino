@@ -541,18 +541,18 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
     if (pool.size < 2) return
     val from = state.bannerAt / 8 * 8
     val isTv = LocalIsTv.current
-    // a dark pill behind them so they show on any picture; every dot has a wide, tall place to press
-    Row(modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // small dots with the open one drawn out long, like a thin pill; each has a wide, tall place to press
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         for (i in from until minOf(pool.size, from + 8)) {
             val on = i == state.bannerAt
-            val width by androidx.compose.animation.core.animateDpAsState(if (on) 26.dp else 8.dp, tween(300), label = "dot")
+            val width by androidx.compose.animation.core.animateDpAsState(if (on) 24.dp else 5.dp, tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "dot")
             Box(
                 Modifier.height(44.dp).then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     state.bannerJumped = System.currentTimeMillis(); state.bannerAt = i; state.featured = pool[i]
-                }).padding(horizontal = 7.dp),
+                }).padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(width).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else 0.5f)))
+                Box(Modifier.width(width).height(5.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.38f)))
             }
         }
     }
