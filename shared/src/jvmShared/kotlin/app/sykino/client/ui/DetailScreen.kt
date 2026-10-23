@@ -636,7 +636,9 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             modifier = Modifier.padding(start = start, bottom = 12.dp))
         val state = rememberLazyListState()
         val first = remember { FocusRequester() }
-        val tile = tileHeight * 1.6f
+        // upright posters when Settings → Home posters says so, as tall as the wide ones would be
+        val tall = LocalSettings.current?.tallPosters == true
+        val tile = if (tall) tileHeight / 1.5f else tileHeight * 1.6f
         LazyRow(
             state = state,
             modifier = Modifier.mouseDrag(state).enterFirst(first),
@@ -645,7 +647,7 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             itemsIndexed(list, key = { _, it -> it.key }) { i, f ->
-                Box(Modifier.width(tile).rowEdges(i, list.size).firstOf(i, first)) { FranchiseTile(api, f, tile) { onOpen(f) } }
+                Box(Modifier.width(tile).rowEdges(i, list.size).firstOf(i, first)) { FranchiseTile(api, f, tile, tall) { onOpen(f) } }
             }
         }
     }

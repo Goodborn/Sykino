@@ -110,15 +110,16 @@ fun FranchisesScreen(
 
 /** Wide tile: the series' backdrop, its name and how many films. As wide as its place (a grid cell, or [width] in a row). */
 @Composable
-internal fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, onClick: () -> Unit) {
+internal fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, tall: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(380), label = "s")
     val density = LocalDensity.current
     val px = with(density) { (width * 1.3f).roundToPx() }
-    val picture = f.films.firstNotNullOfOrNull { api.backdrop(it, px) }
+    val picture = if (tall) f.films.firstNotNullOfOrNull { api.poster(it, px) } ?: f.films.firstNotNullOfOrNull { api.backdrop(it, px) }
+        else f.films.firstNotNullOfOrNull { api.backdrop(it, px) }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(16f / 10f).graphicsLayer { scaleX = scale; scaleY = scale }
+        Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 16f / 10f).graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp)).background(Jb.surface)
             .focusRing(focused, RoundedCornerShape(12.dp), 3.dp)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
