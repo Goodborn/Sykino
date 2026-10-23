@@ -108,8 +108,9 @@ internal fun ScanBar(progress: Float, modifier: Modifier = Modifier, height: Dp 
 // --- Home: a small pill top right ------------------------------------------------------------------
 
 /**
- * While the server takes films in (admins only, they're the ones who added them): a small glass pill
- * with a slim bar. When it's done it says so for a moment and [onFinished] brings the new films in.
+ * While the server takes films in or lets them go (admins only, they're the ones who changed them): a small
+ * glass pill with a slim bar. Only when the library really changes: a scan that finds nothing new shows nothing.
+ * When it's done it says so for a moment and [onFinished] brings the new films in.
  */
 @Composable
 internal fun ScanPill(api: Jellyfin, modifier: Modifier = Modifier, onFinished: () -> Unit) {
@@ -117,20 +118,28 @@ internal fun ScanPill(api: Jellyfin, modifier: Modifier = Modifier, onFinished: 
     val scan = remember { LibraryScan(api) }
     var done by remember { mutableStateOf(false) }
     var watched by remember { mutableStateOf(false) }
+    // the library's size when last seen settled; the pill shows once it differs
+    var changed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        var before = scan.size()
         while (true) {
             app.sykino.client.AppVisibility.awaitVisible()
             // the pill only shows the bar: no need to ask for the newest films too, every few seconds
             scan.check(withFilms = false)
+            if (scan.running || watched) scan.size()?.let { now -> if (before == null) before = now else if (now != before) changed = true }
             if (scan.running) watched = true
             else if (watched) {
-                watched = false; done = true; onFinished()
-                delay(2800); done = false
+                watched = false
+                if (changed) {
+                    done = true; onFinished()
+                    delay(2800); done = false
+                }
+                changed = false; before = scan.size()
             }
             delay(if (scan.running) 2000 else 6000)
         }
     }
-    AnimatedVisibility(scan.running || done, modifier,
+    AnimatedVisibility((scan.running && changed) || done, modifier,
         enter = fadeIn(tween(500)) + slideInVertically(tween(600, easing = calm)) { -it / 2 },
         exit = fadeOut(tween(500)) + slideOutVertically(tween(600, easing = calm)) { -it / 2 }) {
         val glow by endless(0.35f, 1f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), still = 0.8f, label = "dot")

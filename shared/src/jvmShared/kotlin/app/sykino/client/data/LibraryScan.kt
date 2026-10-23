@@ -39,6 +39,11 @@ class LibraryScan(private val api: Jellyfin) {
         } catch (_: Exception) {}
     }
 
+    /** How many films, shows and episodes the server has (null when it couldn't say): a change means the library changed. */
+    suspend fun size(): Int? = try {
+        api.getObj("/Items?userId=${api.session.userId}&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=0").optInt("TotalRecordCount")
+    } catch (_: Exception) { null }
+
     /**
      * Keeps looking every [everyMs] until the scan is over: [startGraceMs] for it to begin (Jellyfin
      * starts it a moment after a library is added), then as long as it runs. Calls [onFinished] if it ran.
