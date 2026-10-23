@@ -356,7 +356,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             // the film series a film or show is part of wait under the first screen: scroll down to them
             if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
-                    IncludedInRow(api, includedIn, g, compact, (if (compact) 86.dp else 128.dp) * 1.5f, onFranchise)
+                    IncludedInRow(api, includedIn, g, compact, (if (compact) 104.dp else 150.dp) * 1.5f, onFranchise)
                 } }
             }
         }
@@ -624,7 +624,7 @@ private fun CastAndSeries(api: Jellyfin, cast: List<Person>, series: List<Franch
     val small = isTv && short
     val personW = if (small) 72.dp else if (compact || short) 86.dp else 128.dp
     if (cast.isNotEmpty()) CastRow(api, cast, gutter, compact || short, onPerson, small)
-    if (series.isNotEmpty()) IncludedInRow(api, series, gutter, compact || short, personW * 1.5f, onSeries)
+    if (series.isNotEmpty()) IncludedInRow(api, series, gutter, compact || short, (if (compact || short) 104.dp else 150.dp) * 1.5f, onSeries)
 }
 
 /** "Included in": the film series this film or show is part of, each opening its page; tiles [tileHeight] tall. */
@@ -636,7 +636,7 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             modifier = Modifier.padding(start = start, bottom = 12.dp))
         val state = rememberLazyListState()
         val first = remember { FocusRequester() }
-        // the same upright size as a cast member's picture, so Cast & Crew and Included in line up
+        // the same upright size as the posters on Home, Movies and an actor's page (150 dp, 104 on a phone)
         val tall = true
         val tile = tileHeight / 1.5f
         LazyRow(
