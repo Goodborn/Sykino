@@ -68,8 +68,8 @@ private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, v
     val pc = !phone && !tv
     /** A PC or TV: search is the last tab, next to Franchises; a phone has it beside the face. */
     val searchTab = !phone
-    val logo = when { wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
-    val face = when { modern -> 46.dp; wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
+    val logo = when { modern -> 48.dp; wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
+    val face = when { modern -> 56.dp; wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
     /** How far the logo and face sit below the words' middle on a PC, so they're level with the words and their gold line together. */
     val level = if (pc && !modern) 6.dp else 0.dp
     val text = when { wide || tv -> 17.sp; phone -> 14.sp; else -> 15.sp }
@@ -131,7 +131,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                       faceDown: FocusRequester?) {
     // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
     @Composable fun Pill(modifier: Modifier) = Row(
-        modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
+        modifier.height(s.logo).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
             .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
