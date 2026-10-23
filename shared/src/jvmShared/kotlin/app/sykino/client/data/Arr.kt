@@ -14,6 +14,8 @@ import java.time.LocalDate
 data class QueueEntry(
     val id: Int, val service: Service, val title: String, val detail: String?, val size: Long, val left: Long,
     val state: String, val problem: String?, val eta: Instant?, val client: String?, val downloadId: String?,
+    /** The film's or show's poster, as Radarr or Sonarr know it. */
+    val poster: String? = null,
 ) {
     val fraction get() = if (size <= 0) 0f else ((size - left).toFloat() / size).coerceIn(0f, 1f)
 }
@@ -74,6 +76,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     suspend fun queue(): List<QueueEntry> {
         val with = if (films) "includeMovie=true" else "includeSeries=true&includeEpisode=true"
         return obj("$api/queue?page=1&pageSize=100&$with").optJSONArray("records").objects().map { r ->
+            val art = (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optJSONArray("images").objects()
+                .firstOrNull { it.optString("coverType") == "poster" }?.optString("remoteUrl")?.takeIf { it.startsWith("http") }
             val (title, detail) = if (films) {
                 val m = r.optJSONObject("movie")
                 (m?.optString("title") ?: r.optString("title")) to m?.optInt("year")?.takeIf { it > 0 }?.toString()
@@ -90,7 +94,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
                 r.optString("trackedDownloadState").ifBlank { r.optString("status") },
                 problem?.takeIf { r.optString("trackedDownloadStatus") != "ok" },
                 r.optString("estimatedCompletionTime").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null })
+                r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null }, art)
         }
     }
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import coil3.compose.AsyncImage
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -356,7 +357,9 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
             val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(when { paused -> JbIcons.pause; d.queue?.service == Service.Sonarr || d.transfer?.name?.contains(Regex("S\\d\\d", RegexOption.IGNORE_CASE)) == true -> JbIcons.tv; else -> JbIcons.film }, tint, 38.dp)
+                    if (d.poster != null) AsyncImage(d.poster, null, Modifier.width(46.dp).height(69.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    else IconTile(when { paused -> JbIcons.pause; d.queue?.service == Service.Sonarr || d.transfer?.name?.contains(Regex("S\\d\\d", RegexOption.IGNORE_CASE)) == true -> JbIcons.tv; else -> JbIcons.film }, tint, 38.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

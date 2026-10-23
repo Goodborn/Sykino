@@ -21,6 +21,7 @@ data class ServiceHealth(val link: ServiceLink, val version: String?, val proble
 data class Fetching(val title: String, val detail: String?, val fraction: Float, val speed: Long, val etaSeconds: Long?,
                     val state: TransferState, val problem: String?, val queue: QueueEntry?, val transfer: Transfer?) {
     val key get() = transfer?.id ?: "q${queue?.service}/${queue?.id}"
+    val poster get() = queue?.poster
     /** Bytes in all, from the download program or else from Radarr's or Sonarr's queue. */
     val size get() = transfer?.size?.takeIf { it > 0 } ?: queue?.size ?: 0L
 }
