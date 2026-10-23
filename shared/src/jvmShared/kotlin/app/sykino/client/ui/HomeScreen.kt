@@ -113,6 +113,8 @@ class HomeState {
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
     var bannerAt by androidx.compose.runtime.mutableIntStateOf(0)
     var bannerJumped = 0L
+    /** when Top new releases was last asked of Seerr */
+    var topNewAt = 0L
     // the remote is on the banner's buttons: it stays on this film
     var heroFocused by mutableStateOf(false)
     // when the remote was last pressed on Home
@@ -153,19 +155,33 @@ fun HomeScreen(
     val requests = LocalRequests.current
     val canAsk = app.sykino.client.LocalFeatures.current.requests
     var asking by remember { mutableStateOf<app.sykino.client.data.Findable?>(null) }
+    // Top new releases: Seerr's Movies tab; the ones on the server open, the rest can be asked for
+    suspend fun topNewRow(): HomeRow? {
+        if (!canAsk || requests == null) return null
+        val list = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
+        if (list.isEmpty()) return null
+        state.topNewAt = System.currentTimeMillis()
+        val entries = list.map { f ->
+            app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
+                runCatching { api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } }.getOrNull() else null)
+        }
+        return HomeRow("top-new", "Top new releases", emptyList(), entries)
+    }
+    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer)
+    LaunchedEffect(requests, canAsk) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            app.sykino.client.AppVisibility.awaitVisible()
+            val loaded = state.loaded ?: continue
+            if (System.currentTimeMillis() - state.topNewAt < 600_000) continue
+            val top = topNewRow() ?: continue
+            state.loaded = loaded.filterNot { it.key == "top-new" } + top
+            state.rows = arrange(state.loaded!!, state.genres, order())
+        }
+    }
     suspend fun load() {
         var rows = api.homeRows()
-        // Top new releases: what's new and popular on TMDB through Seerr, the ones on the server open, the rest can be asked for
-        if (canAsk && requests != null) runCatching {
-            val list = requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty()
-            if (list.isNotEmpty()) {
-                val entries = list.map { f ->
-                    app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
-                        api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } else null)
-                }
-                rows = rows.filterNot { it.key == "top-new" } + HomeRow("top-new", "Top new releases", emptyList(), entries)
-            }
-        }
+        topNewRow()?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
         (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
             api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
