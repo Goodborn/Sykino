@@ -57,6 +57,17 @@ class Requests(private val api: Jellyfin) {
         c
     }
 
+    /**
+     * Seerr says [f] is on the server but Jellyfin doesn't have it (deleted from the disk, and Seerr hasn't noticed):
+     * Seerr's record is cleared so it can be asked for again. True when it was stale and is now cleared.
+     */
+    suspend fun clearIfStale(f: Findable): Boolean {
+        if (f.wanted != Wanted.Here && f.wanted != Wanted.Some) return false
+        val id = f.mediaId ?: return false
+        if (api.hasTmdb(f.tmdbId, f.tv) != false) return false
+        return seerr()?.forget(id) == true
+    }
+
     /** Signs in to Seerr with this person's Jellyfin password (once, when the kept session has run out). */
     suspend fun signIn(password: String): String? {
         val url = findSeerr(api) ?: return "Can't find the requests server"

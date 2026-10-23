@@ -127,7 +127,12 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     var story by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
-    val can = f.wanted == Wanted.None
+    // Seerr's idea of it can be stale (the film was deleted from the disk): checked against the server once
+    var wanted by remember { mutableStateOf(f.wanted) }
+    LaunchedEffect(f.tmdbId) {
+        if (requests.clearIfStale(f)) { wanted = Wanted.None; onDone(f.copy(wanted = Wanted.None)) }
+    }
+    val can = wanted == Wanted.None
     ConfirmDialog(
         text = listOfNotNull(f.title, f.year?.let { "($it)" }).joinToString(" "),
         confirm = when { busy -> "Asking…"; said != null || !can -> "Close"; else -> "Ask for it" },
@@ -153,7 +158,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             }
         },
         extra = {
-            f.wanted.label()?.let { (text, color) -> StatusChip(text, color) }
+            wanted.label()?.let { (text, color) -> StatusChip(text, color) }
             // the facts first; the story is a line that opens when pressed
             val m = more
             val facts = listOfNotNull(
@@ -167,7 +172,8 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 m.size > 0 -> listOfNotNull(m.quality, app.sykino.client.ui.formatBytes(m.size)).joinToString(" · ")
                 else -> null
             }
-            Text(get?.let { "Download: $it" } ?: "Quality and size show here once the download starts", fontSize = 13.sp, color = Jb.text)
+            if (wanted != Wanted.Here && wanted != Wanted.Some)
+                Text(get?.let { "Download: $it" } ?: "Quality and size show here once the download starts", fontSize = 13.sp, color = Jb.text)
             if (f.tv && m != null && m.seasons.isNotEmpty())
                 Text(m.seasons.joinToString("  ·  ") { (n, e) -> "S$n: $e ep" }, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
             if (f.overview.isNotBlank()) Text(f.overview, fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp,

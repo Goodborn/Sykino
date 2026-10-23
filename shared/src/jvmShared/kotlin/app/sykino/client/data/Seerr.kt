@@ -122,6 +122,9 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
     }.getOrNull()
 
+    /** Clears Seerr's record of a film it wrongly thinks is on the server (its files are never touched). True when done. */
+    suspend fun forget(mediaId: Int): Boolean = runCatching { send("DELETE", "/api/v1/media/$mediaId").code in 200..299 }.getOrDefault(false)
+
     suspend fun more(tmdbId: Int, tv: Boolean): More? = runCatching {
         val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")
         val d = o.optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
