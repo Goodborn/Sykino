@@ -67,11 +67,11 @@ private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, v
     /** A PC window: the face is big. */
     val pc = !phone && !tv
     /** A PC or TV: search is the last tab, next to Franchises; a phone has it beside the face. */
-    val searchTab = !phone && !modern
+    val searchTab = !phone
     val logo = when { wide -> 48.dp; tv -> 46.dp; phone -> 36.dp; else -> 42.dp }
-    val face = when { wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
+    val face = when { modern -> 46.dp; wide -> 84.dp; tv -> 50.dp; phone -> 38.dp; else -> 72.dp }
     /** How far the logo and face sit below the words' middle on a PC, so they're level with the words and their gold line together. */
-    val level = if (pc) 6.dp else 0.dp
+    val level = if (pc && !modern) 6.dp else 0.dp
     val text = when { wide || tv -> 17.sp; phone -> 14.sp; else -> 15.sp }
     val icon = when { wide || tv -> 22.dp; phone -> 19.dp; else -> 20.dp }
     val word = when { wide -> 21.sp; tv -> 20.sp; phone -> 18.sp; else -> 19.sp }
@@ -144,6 +144,16 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                         .padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
             }
         }
+        // search is the last of the tabs, as before, an icon as tall as the words
+        val onSearch = current == Section.Search
+        BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
+            val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
+            Box(Modifier.clip(RoundedCornerShape(50)).background(if (onSearch) Jb.accent else Color.Transparent)
+                .padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(with(LocalDensity.current) { s.text.toDp() } * 1.25f),
+                contentAlignment = Alignment.Center) {
+                Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (onSearch) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+            }
+        }
     }
     @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
         tabs.forEach { t ->
@@ -171,8 +181,6 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.align(Alignment.CenterStart))
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            SearchButton(current, s, onSection)
-            Spacer(Modifier.width(12.dp))
             Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
         }
