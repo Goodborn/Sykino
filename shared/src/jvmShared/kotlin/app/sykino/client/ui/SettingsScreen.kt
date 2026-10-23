@@ -161,6 +161,12 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             Group("Home", JbIcons.home, listOf(
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
+                Setting("Home posters", "Rows on Home show wide pictures or upright posters. Continue watching stays wide", JbIcons.grid,
+                    listOf("Wide", "Upright"), yes(settings.tallPosters), { i, m ->
+                        Row(m.background(Jb.surface), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                            repeat(4) { Box(Modifier.width(if (i == 1) 30.dp else 54.dp).aspectRatio(if (i == 1) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.18f))) }
+                        }
+                    }) { settings.tallPosters = it == 1 },
             )),
             Group("Film pages", JbIcons.film, listOf(
                 Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,

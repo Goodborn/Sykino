@@ -68,8 +68,15 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     /** Home's rows, in the order picked under Settings → Home rows. */
     enum class HomeRowKind(val label: String) {
-        Resume("Continue watching"), NextUp("Next up"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
+        Resume("Continue watching"), TopNew("Top new releases"), TopRated("Top rated"), NextUp("Next up"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
     }
+
+    private val _tallPosters = mutableStateOf(prefs.getBoolean("tallPosters", false))
+
+    /** Home's rows show upright posters instead of wide pictures (Continue watching keeps its wide stills). */
+    var tallPosters: Boolean
+        get() = _tallPosters.value
+        set(v) { _tallPosters.value = v; prefs.putBoolean("tallPosters", v) }
 
     private val _homeOrder = mutableStateOf(readHomeOrder(prefs.getString("homeOrder", null)))
 
@@ -202,5 +209,8 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 /** A saved row order: the kinds it names (known ones, once each), then any it leaves out in their usual place. */
 internal fun readHomeOrder(saved: String?): List<Settings.HomeRowKind> {
     val named = saved.orEmpty().split(",").mapNotNull { n -> Settings.HomeRowKind.entries.firstOrNull { it.name == n.trim() } }.distinct()
-    return named + Settings.HomeRowKind.entries.filterNot { it in named }
+    val missing = Settings.HomeRowKind.entries.filterNot { it in named }
+    // rows added later (Top rated…) come in right under Continue watching, not at the very bottom
+    val at = if (named.isEmpty()) 0 else named.indexOf(Settings.HomeRowKind.Resume) + 1
+    return named.take(at) + missing + named.drop(at)
 }

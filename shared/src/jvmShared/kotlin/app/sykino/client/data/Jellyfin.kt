@@ -696,12 +696,19 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                     )
                 }
             }
+        val topRated = async { runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=CommunityRating&SortOrder=Descending&MinCommunityRating=1&Limit=24$f") }.getOrDefault(emptyList()) }
+        // no popularity on a home server: the best rated of what came out in the last three months
+        val topNew = async {
+            val since = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 90L * 86_400_000))
+            runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$since&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f") }.getOrDefault(emptyList())
+        }
         val libs = latest.awaitAll()
         val recent = libs.filter { it.key.startsWith("recent-") }
         // with several film libraries, say which one
         val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
             views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
-        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("nextup", "Next up", nextUp.await())) +
+        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await()),
+            HomeRow("top-rated", "Top rated", topRated.await()), HomeRow("nextup", "Next up", nextUp.await())) +
             named + libs.filter { it.key.startsWith("latest-") })
             .filter { it.items.isNotEmpty() }
     }

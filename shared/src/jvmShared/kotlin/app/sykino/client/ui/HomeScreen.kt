@@ -109,6 +109,10 @@ fun aheadState() = LazyListState(androidx.compose.foundation.lazy.layout.LazyLay
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
     var featured by mutableStateOf<Item?>(null)
+    /** the films the banner turns through, and where it is in them (the dots under it) */
+    var bannerPool by mutableStateOf<List<Item>>(emptyList())
+    var bannerAt by androidx.compose.runtime.mutableIntStateOf(0)
+    var bannerJumped = 0L
     // the remote is on the banner's buttons: it stays on this film
     var heroFocused by mutableStateOf(false)
     // when the remote was last pressed on Home
@@ -202,14 +206,17 @@ fun HomeScreen(
             .shuffled()
         if (pool.size < 2) return@LaunchedEffect
         val every = if (perf) 30_000L else 10_000L
-        var i = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
+        state.bannerPool = pool
+        state.bannerAt = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
             delay(every)
+            // a dot was just pressed: let that film stay a while
+            if (System.currentTimeMillis() - state.bannerJumped < 20_000) continue
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
             if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000) continue
-            i = (i + 1) % pool.size
-            state.featured = pool[i]
+            state.bannerAt = (state.bannerAt + 1) % pool.size
+            state.featured = pool[state.bannerAt]
         }
     }
 
@@ -224,6 +231,7 @@ fun HomeScreen(
         val w = maxWidth
         val compact = w < 600.dp
         val gutter = pageGutter(w, compact)
+        val tall = settings?.tallPosters == true
         val tileWidth = ((w - gutter * 2) / (if (compact) 2.25f else 5.2f)).coerceIn(140.dp, 340.dp)
         // TVs are 540dp tall: keep hero + first row on one screen there.
         val short = maxHeight < 600.dp
@@ -299,6 +307,7 @@ fun HomeScreen(
                             // (just after the focus scroll, which only nudges it into view)
                             if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
                         })
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 4.dp))
                     // on wider screens the panel stands in the banner's foot and must stay clear of the profile face above
                     RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
@@ -333,7 +342,8 @@ fun HomeScreen(
                                     ?: (rows.first().key to 0)
                                 val isRestore = target.first == row.key && target.second == i
                                 Tile(
-                                    api, item, tileWidth,
+                                    api, item, if (tall && row.key != "resume" && row.key != "nextup") tileWidth * 0.58f else tileWidth,
+                                    tall = tall && row.key != "resume" && row.key != "nextup",
                                     modifier = (if (isRestore) Modifier.focusRequester(restore) else Modifier).rowEdges(i, row.items.size),
                                     onFocus = { state.lastFocus = row.key to i },
                                     onClick = {
@@ -471,7 +481,7 @@ internal class KeepVisible(private val top: Float, private val bottom: Float) : 
 
 /** A wide 3:2 picture tile with title, subtitle and watch progress. */
 @Composable
-fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, onFocus: () -> Unit, onClick: () -> Unit,
+fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, tall: Boolean = false, onFocus: () -> Unit, onClick: () -> Unit,
          onRemove: (() -> Unit)? = null) {
     val isTv = LocalIsTv.current
     val source = remember { MutableInteractionSource() }
@@ -486,11 +496,11 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, on
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface)) {
             Text(item.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2,
                 modifier = Modifier.align(Alignment.Center).padding(12.dp))
             val px = with(density) { (width * 1.1f).roundToPx() }
-            api.wideImage(item, px)?.let {
+            (if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px))?.let {
                 AsyncImage(
                     ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(),
                     null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -524,10 +534,35 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, on
     }
 }
 
+/** One dot per film the banner turns through (eight at a time): the lit one is on show, a click goes back to that film. */
+@Composable
+private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
+    val pool = state.bannerPool
+    if (pool.size < 2) return
+    val group = state.bannerAt / 8
+    val from = group * 8
+    val isTv = LocalIsTv.current
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (i in from until minOf(pool.size, from + 8)) {
+            val on = i == state.bannerAt
+            val width by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 6.dp, tween(300), label = "dot")
+            Box(
+                Modifier.then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    state.bannerJumped = System.currentTimeMillis(); state.bannerAt = i; state.featured = pool[i]
+                }).padding(vertical = 10.dp, horizontal = 1.dp),
+            ) {
+                Box(Modifier.width(width).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.4f)))
+            }
+        }
+    }
+}
+
 /** Which of Settings → Home rows a row is. */
 internal fun HomeRow.kind(): Settings.HomeRowKind = when {
     key == "resume" -> Settings.HomeRowKind.Resume
     key == "nextup" -> Settings.HomeRowKind.NextUp
+    key == "top-new" -> Settings.HomeRowKind.TopNew
+    key == "top-rated" -> Settings.HomeRowKind.TopRated
     key.startsWith("recent-") -> Settings.HomeRowKind.Recent
     key.startsWith("genre-") -> Settings.HomeRowKind.Genres
     else -> Settings.HomeRowKind.Shows

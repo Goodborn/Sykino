@@ -18,7 +18,7 @@ class HomeOrderTest {
     @Test
     fun savedOrderKeepsEveryKindOnce() {
         assertEquals(HomeRowKind.entries, readHomeOrder(null))
-        assertEquals(listOf(HomeRowKind.Recent, HomeRowKind.Resume, HomeRowKind.NextUp, HomeRowKind.Genres, HomeRowKind.Shows),
+        assertEquals(listOf(HomeRowKind.Recent, HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.TopRated, HomeRowKind.NextUp, HomeRowKind.Genres, HomeRowKind.Shows),
             readHomeOrder("Recent,Resume,Recent,Nonsense"))
     }
 
