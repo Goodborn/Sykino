@@ -32,7 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -94,9 +97,25 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
                             onAddSource: () -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    val platform = LocalPlatform.current
     LaunchedEffect(Unit) {
-        keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
+        val raw = runCatching { api.automationKeys() }.getOrNull()
+        keys = raw?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
         loaded = true
+        // a service that's running but was left out of the connections (Prowlarr, say) is connected here, without asking
+        if (raw != null && !raw.empty) runCatching {
+            val missing = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr).filter { raw[it] == null }
+            if (missing.isEmpty()) return@runCatching
+            var found = findServices(api.session.serverUrl, alsoHere = platform.isPc).filter { it.service in missing }.map { autofill(it) }
+            platform.automationInstaller?.let { found = it.findKeys(found) }
+            val working = Board(AutomationKeys(found.filter { it.key.isNotBlank() })).health().filter { it.ok }.map { it.link }
+            if (working.isEmpty()) return@runCatching
+            val saved = working.fold(raw) { k, l -> k.with(l) }
+            api.saveAutomationKeys(saved)
+            linkServices(saved)
+            keys = saved.copy(links = saved.links.map { it.reachableFrom(api.session.serverUrl) })
+            tell("Connected ${working.joinToString(" and ") { it.service.label }}", false)
+        }
     }
     if (!loaded) { Waiting(); return }
     val k = keys
@@ -323,56 +342,85 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
     val scope = rememberCoroutineScope()
     if (list == null) { Waiting(); return }
     if (list.isEmpty()) { NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take."); return }
+    val green = Color(0xFF8FD2B0)
+    val active = list.filter { it.state == TransferState.Downloading }
+    // the whole picture first: how many are coming in and how fast
+    if (active.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        StatusChip("${active.size} downloading", Jb.accent)
+        speed(active.sumOf { it.speed })?.let { StatusChip("\u2193 $it in all", green) }
+    }
     GroupCard {
         list.forEachIndexed { i, d ->
             if (i > 0) RowLine()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val paused = d.state == TransferState.Paused
+            val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(when { paused -> JbIcons.pause; d.queue?.service == Service.Sonarr || d.transfer?.name?.contains(Regex("S\\d\\d", RegexOption.IGNORE_CASE)) == true -> JbIcons.tv; else -> JbIcons.film }, tint, 38.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(d.detail, stateWords(d), d.problem).joinToString(" · "), fontSize = 12.5.sp,
-                            color = if (d.problem != null) bad else Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val line = listOfNotNull(d.detail, d.problem).joinToString(" \u00b7 ")
+                        if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = if (d.problem != null) bad else Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(10.dp))
-                    if (d.transfer != null) {
-                        val paused = d.state == TransferState.Paused
-                        JbButton(null, { scope.launch { runCatching { if (paused) board.resume(d) else board.pause(d) }
-                            .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
-                            icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
-                    }
+                    Text("${(d.fraction * 100).toInt()}%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
+                    Spacer(Modifier.width(10.dp))
+                    if (d.transfer != null) JbButton(null, { scope.launch { runCatching { if (paused) board.resume(d) else board.pause(d) }
+                        .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
+                        icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
                     JbButton(null, {
                         ask(if (d.queue != null) "Remove ${d.title} and look for another copy?" else "Remove ${d.title}?") {
                             board.remove(d, findAnother = d.queue != null)
                         }
                     }, icon = JbIcons.trash, round = true, description = "Remove")
                 }
-                Bar(d.fraction, d.problem != null)
+                Bar(d.fraction, d.problem != null, d.state == TransferState.Downloading)
+                // speed, time left and size as little tags, the state when it isn't simply downloading
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (d.state == TransferState.Downloading) {
+                        speed(d.speed)?.let { StatusChip("\u2193 $it", green) }
+                        d.etaSeconds?.let { StatusChip("${duration(it)} left", Jb.text) }
+                    } else StatusChip(stateWords(d), tint)
+                    if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
+                    (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
+                }
             }
         }
     }
 }
 
-private fun stateWords(d: Fetching): String {
-    val pct = "${(d.fraction * 100).toInt()}%"
-    return when (d.state) {
-        TransferState.Downloading -> listOfNotNull(pct, speed(d.speed), d.etaSeconds?.let { "${duration(it)} left" }).joinToString(" · ")
-        TransferState.Paused -> "$pct · paused"
-        TransferState.Waiting -> "$pct · waiting its turn"
-        TransferState.Checking -> "checking"
-        TransferState.Stuck -> "$pct · nobody's sharing it right now"
-        TransferState.Seeding, TransferState.Done -> "done, moving it in"
-        TransferState.Failed -> "failed"
-    }
+private fun stateWords(d: Fetching): String = when (d.state) {
+    TransferState.Downloading -> "Downloading"
+    TransferState.Paused -> "Paused"
+    TransferState.Waiting -> "Waiting its turn"
+    TransferState.Checking -> "Checking"
+    TransferState.Stuck -> "Nobody's sharing it right now"
+    TransferState.Seeding, TransferState.Done -> "Done, moving it in"
+    TransferState.Failed -> "Failed"
 }
 
 private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(bytes / 1e6) else "${bytes / 1000} kB/s"
+private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".format(b / 1e9) else if (b >= 1_000_000) "%.0f MB".format(b / 1e6) else "${b / 1000} kB"
 private fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
 
+/** The progress, easing from one reading to the next; a soft light runs along it while it's downloading. */
 @Composable
-private fun Bar(fraction: Float, bad: Boolean) {
-    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50))
-            .background(if (bad) app.sykino.client.ui.bad else Jb.accent))
+private fun Bar(fraction: Float, bad: Boolean, moving: Boolean) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900), label = "fetch")
+    val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)), label = "sweepAt")
+    val color = if (bad) app.sykino.client.ui.bad else Jb.accent
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+        Box(Modifier.fillMaxWidth(shown).height(8.dp).clip(RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color)))
+            .drawWithContent {
+                drawContent()
+                if (moving && size.width > 0f) {
+                    val w = size.width * 0.3f; val x = (size.width + w) * sweep - w
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent), startX = x, endX = x + w))
+                }
+            })
     }
 }
 
