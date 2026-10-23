@@ -408,8 +408,6 @@ fun BrowseScreen(
                             { i -> filter = filter.copy(quality = Filter.Quality.entries[i]); menu = null }, { menu = null })
                         "rating" -> DropMenu(Filter.Rating.entries.map { it.label }, filter.rating.ordinal,
                             { i -> filter = filter.copy(rating = Filter.Rating.entries[i]); menu = null }, { menu = null })
-                        "language" -> DropMenu(Filter.Language.entries.map { it.label }, filter.language.ordinal,
-                            { i -> filter = filter.copy(language = Filter.Language.entries[i]); menu = null }, { menu = null })
                     }
                 })
                 if (total == 0 && !loading) Text(when {
@@ -539,7 +537,6 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     val years: @Composable () -> Unit = { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
     val quality: @Composable () -> Unit = { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
     val age: @Composable () -> Unit = { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
-    val language: @Composable () -> Unit = { Box { Chip(if (filter.language == Filter.Language.Any) "Language" else filter.language.label, filter.language != Filter.Language.Any) { onOpen("language") }; if (open == "language") drop("language") } }
     val rest: @Composable () -> Unit = {
         if (random) Chip("🎲 Random", true, arrow = false) { onOpen("random") }
         if (filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty()))
@@ -548,11 +545,11 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
         if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { segmented() }; item { years() }; item { quality() }; item { age() }; item { language() }; item { Row { rest() } }
+            item { segmented() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             segmented()
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { years(); quality(); age(); language(); rest() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { years(); quality(); age(); rest() }
         }
         // the genres: press as many as you like (Drama + Comedy); press a lit one again to let it go
         if (genreChip && genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

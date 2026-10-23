@@ -59,13 +59,11 @@ fun RandomPick(
     var pool by remember { mutableStateOf<List<Item>?>(null) }
     // the spin waits until Spin is pressed; the box below it is for this spin only (a Watched filter on the page still holds when it is unticked)
     var skipSeen by remember { mutableStateOf(true) }
-    var language by remember { mutableStateOf(filter.language) }
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(started) {
         if (!started) return@LaunchedEffect
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
-            .copy(language = language)
         val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
         pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
     }
@@ -97,7 +95,6 @@ fun RandomPick(
                 Column(Modifier.width(cellW * 3 + gap * 2).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PickChoice("Language", listOf("Any", "Albanian dub", "Albanian subs"), language.ordinal) { language = Filter.Language.entries[it] }
                     PickChoice("Watched", listOf("Anything", "Not yet seen"), if (skipSeen) 1 else 0) { skipSeen = it == 1 }
                 }
                 Text("Spin", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2A1F0C),

@@ -194,13 +194,10 @@ private fun DetailsTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
     var story by remember { mutableStateOf(item.overview ?: "") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val tag = " (Albanian dub)"
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Change the title or story, for instance to say a film is a dub. A refresh from the databases won't undo it.",
+        Text("Change the title or story. A refresh from the databases won't undo it.",
             fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
         RailField(name, { name = it }, "Title")
-        GlassButton(if (name.endsWith(tag)) "Remove “Albanian dub” from the title" else "Add “Albanian dub” to the title", JbIcons.audio,
-            { name = if (name.endsWith(tag)) name.removeSuffix(tag) else name.trimEnd() + tag }, Modifier.fillMaxWidth(), small = true)
         BasicTextField(story, { story = it }, textStyle = TextStyle(fontFamily = Jb.font, color = Jb.text, fontSize = 15.sp, lineHeight = 21.sp),
             cursorBrush = SolidColor(Jb.accent),
             modifier = Modifier.fillMaxWidth(),

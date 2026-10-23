@@ -805,48 +805,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
 
     /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. */
-    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> {
-        if (filter.language == Filter.Language.Any) return libraryPage(types, start, filter, term, limit, random)
-        // the server can't filter by language: read the whole list (other filters applied), keep what has the tracks, then page it here
-        val (dubbed, subtitled) = albanian() ?: return emptyList<Item>() to 0
-        val keep = if (filter.language == Filter.Language.Dubbed) dubbed else subtitled
-        val all = libraryPage(types, 0, filter.copy(language = Filter.Language.Any), term, 5000, random).first.filter { it.id in keep }
-        return all.drop(start).take(limit) to all.size
-    }
-
-    /** Ids of films and shows with Albanian sound / Albanian subtitles on this server, kept for ten minutes. */
-    private var albanianCache: Triple<String, Long, Pair<Set<String>, Set<String>>>? = null
-
-    private suspend fun albanian(): Pair<Set<String>, Set<String>>? {
-        val owner = "${session.serverUrl}|${session.userId}"
-        albanianCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.let { return it.third }
-        return try {
-            val dubbed = HashSet<String>(); val subtitled = HashSet<String>()
-            fun isAlbanian(s: JSONObject) = s.optString("Language").lowercase() in setOf("alb", "sqi", "sq") ||
-                s.optString("DisplayLanguage").startsWith("Albanian", ignoreCase = true)
-            var at = 0
-            while (true) {
-                val o = getObj("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Episode&Fields=MediaSources,MediaStreams" +
-                    "&EnableImages=false&EnableUserData=false&StartIndex=$at&Limit=300")
-                val page = o.optJSONArray("Items").objects()
-                for (it in page) {
-                    val streams = it.optJSONArray("MediaStreams").objects().ifEmpty {
-                        it.optJSONArray("MediaSources").objects().flatMap { m -> m.optJSONArray("MediaStreams").objects() }
-                    }
-                    val ids = listOfNotNull(it.optString("Id"), it.optString("SeriesId").ifEmpty { null })
-                    for (s in streams.filter(::isAlbanian)) when (s.optString("Type")) {
-                        "Audio" -> dubbed.addAll(ids)
-                        "Subtitle" -> subtitled.addAll(ids)
-                    }
-                }
-                at += page.size
-                if (page.isEmpty() || at >= o.optInt("TotalRecordCount")) break
-            }
-            (dubbed to subtitled).also { albanianCache = Triple(owner, System.currentTimeMillis(), it) }
-        } catch (_: Exception) { null }
-    }
-
-    private suspend fun libraryPage(types: String, start: Int, filter: Filter, term: String, limit: Int, random: Boolean): Pair<List<Item>, Int> = try {
+    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> = try {
         val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
         val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=${if (random) "Random" else "SortName"}&SortOrder=Ascending" +
             "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
