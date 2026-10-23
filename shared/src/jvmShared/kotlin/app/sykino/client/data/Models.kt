@@ -130,8 +130,10 @@ data class Item(
     val originalTitle: String? = null,
 ) {
     val isEpisode get() = type == "Episode"
-    /** Tagged Anime by the server (TheTVDB / Sonarr do); these live on the Anime tab, not in Series. */
-    val isAnime get() = genres.any { it.equals("Anime", ignoreCase = true) }
+    /** Anime lives on the Anime tab only, never in Movies or Series: tagged Anime by the server (TheTVDB / Sonarr do),
+     *  or animation made in Japan (servers like TMDb only say "Animation"). */
+    val isAnime: Boolean get() = genres.any { it.equals("Anime", ignoreCase = true) } ||
+        (genres.any { it.equals("Animation", ignoreCase = true) } && origin.contains("ja"))
     val isFolderLike get() = type == "Series" || type == "Season" || type == "BoxSet"
 
     val title get() = if (isEpisode) seriesName ?: name else name

@@ -289,7 +289,7 @@ fun BrowseScreen(
     memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
 ) {
     BackHandler(onBack = onBack)
-    val types = when (section) { Section.Movies -> "Movie"; Section.Shows, Section.Anime -> "Series"; else -> "Movie,Series" }
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> "Movie,Series"; else -> "Movie,Series" }
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
     var query by memory::query
@@ -310,7 +310,7 @@ fun BrowseScreen(
         val gen = memory.generation
         // rows need everything at once to group it by genre
         // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
-        val split = section == Section.Shows || section == Section.Anime
+        val split = section == Section.Movies || section == Section.Shows || section == Section.Anime
         var count: Int
         var page: List<Item>
         while (true) {

@@ -793,7 +793,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120): Pair<List<Item>, Int> = try {
         val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
         val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=SortName&SortOrder=Ascending" +
-            "&Fields=$FIELDS,Genres&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+            "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
         if (term.isNotBlank()) q.append("&SearchTerm=").append(enc(term.trim()))
         filter.genre?.let { q.append("&Genres=").append(enc(it)) }
         filter.decade?.let { d ->
