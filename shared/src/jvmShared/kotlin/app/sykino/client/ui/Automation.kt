@@ -69,6 +69,7 @@ import app.sykino.client.data.automationKeys
 import app.sykino.client.data.findServices
 import app.sykino.client.data.objects
 import app.sykino.client.data.reachableFrom
+import app.sykino.client.data.reachFrom
 import app.sykino.client.data.saveAutomationKeys
 import app.sykino.client.data.setFeature
 import kotlinx.coroutines.delay
@@ -110,7 +111,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     val platform = LocalPlatform.current
     LaunchedEffect(Unit) {
         val raw = runCatching { api.automationKeys() }.getOrNull()
-        keys = raw?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
+        keys = raw?.reachFrom(api.session.serverUrl)
         loaded = true
         // a service that's running but was left out of the connections (Prowlarr, say) is connected here, without asking
         if (raw != null && !raw.empty) runCatching {
@@ -123,7 +124,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
             val saved = working.fold(raw) { k, l -> k.with(l) }
             api.saveAutomationKeys(saved)
             linkServices(saved)
-            keys = saved.copy(links = saved.links.map { it.reachableFrom(api.session.serverUrl) })
+            keys = saved.reachFrom(api.session.serverUrl)
             tell("Connected ${working.joinToString(" and ") { it.service.label }}", false)
         }
     }

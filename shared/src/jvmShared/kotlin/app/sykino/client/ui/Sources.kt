@@ -39,7 +39,7 @@ import app.sykino.client.data.Service
 import app.sykino.client.data.SourceKind
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.objects
-import app.sykino.client.data.reachableFrom
+import app.sykino.client.data.reachFrom
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import kotlinx.coroutines.launch
@@ -63,7 +63,7 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
     var picked by remember { mutableStateOf<SourceKind?>(null) }
     var added by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(Unit) {
-        val link = runCatching { api.automationKeys() }.getOrNull()?.get(Service.Prowlarr)?.reachableFrom(api.session.serverUrl)
+        val link = runCatching { api.automationKeys() }.getOrNull()?.get(Service.Prowlarr)?.reachFrom(api.session.serverUrl)
         if (link == null) { problem = "Prowlarr isn't connected."; return@LaunchedEffect }
         val p = ArrClient(link)
         prowlarr = p

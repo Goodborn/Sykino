@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.URI
@@ -41,7 +42,7 @@ class Requests(private val api: Jellyfin) {
     suspend fun seerr(): SeerrClient? = lock.withLock {
         client?.let { return it }
         val keys = runCatching { api.automationKeys() }.getOrNull()
-        val link = keys?.get(Service.Seerr)?.reachableFrom(api.session.serverUrl)
+        val link = keys?.get(Service.Seerr)?.reachFrom(api.session.serverUrl)
         if (link != null) {
             val c = SeerrClient(link)
             val me = runCatching { c.me() }.getOrNull()
@@ -124,4 +125,30 @@ fun ServiceLink.reachableFrom(serverUrl: String): ServiceLink {
     val server = runCatching { URI(serverUrl).host }.getOrNull() ?: return this
     if (server in setOf("127.0.0.1", "localhost", "::1")) return this
     return copy(url = URI(mine.scheme, mine.userInfo, server, mine.port, mine.path, mine.query, null).toString())
+}
+
+/**
+ * [reachableFrom], and when that address doesn't answer from this device (another network's, say a Tailscale
+ * address on a phone at home), the same port on the computer this device reaches Jellyfin at, if that answers.
+ * Only for this device: what's saved stays as the owner set it.
+ */
+suspend fun ServiceLink.reachFrom(serverUrl: String): ServiceLink {
+    val near = reachableFrom(serverUrl)
+    val mine = runCatching { URI(near.url) }.getOrNull()?.takeIf { it.host != null } ?: return near
+    val server = runCatching { URI(serverUrl).host }.getOrNull() ?: return near
+    if (mine.host == server || answers(mine.host, port(mine))) return near
+    if (!answers(server, port(mine))) return near
+    return near.copy(url = URI(mine.scheme, mine.userInfo, server, mine.port, mine.path, mine.query, null).toString())
+}
+
+/** Every link in [keys] as this device reaches it ([reachFrom]), all at once. */
+suspend fun AutomationKeys.reachFrom(serverUrl: String): AutomationKeys = kotlinx.coroutines.coroutineScope {
+    copy(links = links.map { l -> async { l.reachFrom(serverUrl) } }.map { it.await() })
+}
+
+private fun port(u: URI) = if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80
+
+/** Whether something listens at [host]:[port], within a second and a half. */
+private suspend fun answers(host: String, port: Int): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 1500) }; true }.getOrDefault(false)
 }
