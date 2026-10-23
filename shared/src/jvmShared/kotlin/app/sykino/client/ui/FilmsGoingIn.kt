@@ -141,9 +141,9 @@ internal fun ScanPill(api: Jellyfin, modifier: Modifier = Modifier, onFinished: 
             } else Box(Modifier.size(9.dp).graphicsLayer { alpha = glow; scaleX = 0.8f + 0.3f * glow; scaleY = scaleX }.clip(CircleShape).background(railGradient))
             Spacer(Modifier.width(10.dp))
             AnimatedContent(done, label = "pill", transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }) { d ->
-                if (d) Text("Your films are in", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (d) Text("Your library is updated", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 else Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Adding films", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Updating library", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(12.dp))
                     ScanBar(scan.progress, Modifier.width(90.dp), height = 4.dp)
                     Spacer(Modifier.width(10.dp))
