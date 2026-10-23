@@ -124,7 +124,7 @@ fun UpdateBanner(api: Jellyfin, state: UpdateState, modifier: Modifier = Modifie
  * (a page loading behind and putting the remote on its first row), it comes straight back to [main].
  */
 @Composable
-private fun Modifier.holdsRemote(main: FocusRequester, active: Boolean = true): Modifier {
+internal fun Modifier.holdsRemote(main: FocusRequester, active: Boolean = true): Modifier {
     if (!LocalIsTv.current || !active) return this
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

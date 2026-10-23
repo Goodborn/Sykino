@@ -339,22 +339,34 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // a short message over everything ("This film isn't available on this profile")
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(7000); notice = null } }
-    // a film they asked for is ready to watch: said here while the app is open (phones also get a notification
-    // when it's closed, see ReadyJob). Once a minute while something of theirs is still on its way, else rarely.
+    // a request of theirs was approved, or is ready to watch: a card here while the app is open, even when the
+    // phone already said it (phones notify when it's closed, see ReadyJob, which keeps its own list). Once a minute
+    // while something of theirs is still on its way, else rarely.
     val ready = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId) }
+    val phone = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId, "phone") }
+    val arrivals = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.ui.Arrival>() }
     LaunchedEffect(ready, signedIn, settings.readyAlerts) {
         if (!signedIn || !settings.readyAlerts || test != null) return@LaunchedEffect
         while (true) {
             AppVisibility.awaitVisible()
             val look = runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()
-            // a notification always; the banner not over a film that is playing
-            if (look != null && look.fresh.isNotEmpty()) {
-                ready.told(look.fresh)
-                platform.notifyReady(look.fresh)
-                if (stack.last() !is Screen.Player) notice = "🎬 " + app.sykino.client.data.ReadyCheck.sentence(look.fresh)
+            if (look != null) {
+                // ready supersedes approved; the phone needn't say what the card already did
+                val readyIds = look.fresh.map { it.id }.toSet()
+                arrivals.removeAll { it.request.id in readyIds }
+                arrivals += look.approved.filter { it.id !in readyIds }.map { app.sykino.client.ui.Arrival(it, false) } + look.fresh.map { app.sykino.client.ui.Arrival(it, true) }
+                ready.told(look.fresh); ready.told(look.approved, approved = true)
+                phone.told(look.fresh); phone.told(look.approved, approved = true)
             }
             kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.waiting) 60_000L else 300_000L)
         }
+    }
+    // a film page asked for from outside (a tap on a phone notification), once signed in
+    LaunchedEffect(app.sykino.client.ui.Arrivals.open, signedIn) {
+        val id = app.sykino.client.ui.Arrivals.open ?: return@LaunchedEffect
+        if (!signedIn) return@LaunchedEffect
+        app.sykino.client.ui.Arrivals.open = null
+        runCatching { api.item(id) }.getOrNull()?.let { go(Screen.Details(it)) }
     }
     // a message from an admin (Admin → Message), over everything, the player too
     var message by remember { mutableStateOf<app.sykino.client.data.SyncPlay.Message?>(null) }
@@ -592,9 +604,23 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
     if (!splash) Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomEnd) {
         app.sykino.client.ui.UpdatedCard(updates, Modifier.padding(20.dp))
+        // one at a time, and not over a film that's playing
+        val arrival = arrivals.firstOrNull()?.takeIf { stack.last() !is Screen.Player && updates.justUpdated == null }
+        androidx.compose.animation.AnimatedVisibility(arrival != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(arrival) }.apply { arrival?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.ArrivalCard(shown, onWatch = {
+                arrivals.remove(shown)
+                scope.launch { openRequest(api, shown.request)?.let { go(Screen.Details(it)) } }
+            }, onClose = { arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
+        }
     }
     TourProbe.Frames()
     if (splash) Splash(quick = perf, holdMs = if (firstRun) 5000 else 0,
         caption = if (firstRun) "Looking for your Jellyfin server…" else null) { splash = false; if (TourProbe.on) TourProbe.report("intro", 3000) }
     }
 }
+
+/** The film or show behind [r] on the server: by the id Seerr knows, else by its name. */
+private suspend fun openRequest(api: app.sykino.client.data.Jellyfin, r: app.sykino.client.data.FilmRequest): app.sykino.client.data.Item? =
+    r.jellyfinId?.let { runCatching { api.item(it) }.getOrNull() }
+        ?: runCatching { api.library(if (r.tv) "Series" else "Movie", 0, term = r.title, limit = 5).first.firstOrNull { it.name.equals(r.title, true) } }.getOrNull()

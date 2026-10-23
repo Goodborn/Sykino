@@ -6,16 +6,24 @@ package app.sykino.client.data
 import app.sykino.client.Prefs
 
 /**
- * Which of this person's own requests have become ready to watch since they were last told, so the app can say
- * so (a message while it's open; on phones a notification from [app.sykino.client.ReadyJob] even when it's closed).
- * What was already told is kept in [prefs], so the app and the phone's background check never say it twice.
+ * Which of this person's own requests were approved, or became ready to watch, since they were last told, so it
+ * can be said: a card while the app is open, and on phones a notification from [app.sykino.client.ReadyJob] even
+ * when it's closed. Each [channel] ("app", "phone") keeps what it told in [prefs], so neither says a thing twice
+ * and the app still shows its card for something the phone already announced.
  */
-class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String) {
-    /** [fresh]: ready since last told (titles and posters filled in); [waiting]: some request of theirs isn't ready yet. */
-    class Look(val fresh: List<FilmRequest>, val waiting: Boolean)
+class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, channel: String = "app") {
+    /**
+     * [fresh]: ready since last told; [approved]: said yes to by someone else and on its way, not told yet (both
+     * with titles and posters filled in); [waiting]: some request of theirs isn't ready yet.
+     */
+    class Look(val fresh: List<FilmRequest>, val waiting: Boolean, val approved: List<FilmRequest> = emptyList())
 
-    private val seenKey = "seen:$serverId:$userId"
-    private val startedKey = "started:$serverId:$userId"
+    // the app keeps the keys it always had
+    private val pre = if (channel == "app") "" else "$channel-"
+    private val seenKey = "${pre}seen:$serverId:$userId"
+    private val startedKey = "${pre}started:$serverId:$userId"
+    private val yesKey = "${pre}yes:$serverId:$userId"
+    private val askedKey = "${pre}asked:$serverId:$userId"
     private var me: Int? = null
 
     /** Null when there's no Seerr to ask ([seerr] null: no way in yet), or it didn't answer. [known]: titles already looked up. */
@@ -26,24 +34,34 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String) {
         // an approved (or finished) request whose film or show is now fully on the server
         val ready = mine.filter { (it.state == 2 || it.state == 5) && it.wanted == Wanted.Here }
         val waiting = mine.any { it.state in 1..2 && it.wanted != Wanted.Here && it.wanted != Wanted.Blocked }
+        // asked and waiting for a yes: remembered, so the yes can be told even when Seerr doesn't say who gave it
+        val asked = prefs.getStringSet(askedKey) + mine.filter { it.state == 1 }.map { it.id.toString() }
+        prefs.putStringSet(askedKey, keepNewest(asked))
+        val yes = mine.filter { it.state == 2 && it.wanted != Wanted.Here && (it.byOther || it.id.toString() in asked) }
         // the very first look only learns what is already there, so turning this on never floods them
         if (!prefs.getBoolean(startedKey, false)) {
             prefs.putStringSet(seenKey, ready.map { it.id.toString() }.toSet())
+            prefs.putStringSet(yesKey, yes.map { it.id.toString() }.toSet())
             prefs.putBoolean(startedKey, true)
             return Look(emptyList(), waiting)
         }
         val told = prefs.getStringSet(seenKey)
+        val toldYes = prefs.getStringSet(yesKey)
         val fresh = ready.filter { it.id.toString() !in told }
-        return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting)
+        val approved = yes.filter { it.id.toString() !in toldYes }
+        return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
+            if (approved.isEmpty()) approved else seerr.named(approved, known))
     }
 
-    /** These have been told, whether as a message or a notification. */
-    fun told(list: List<FilmRequest>) {
+    /** These have been told, whether as a card or a notification: ready ones, and approved ones ([approved]). */
+    fun told(list: List<FilmRequest>, approved: Boolean = false) {
         if (list.isEmpty()) return
-        val all = prefs.getStringSet(seenKey) + list.map { it.id.toString() }
-        // only the newest few hundred are kept
-        prefs.putStringSet(seenKey, if (all.size <= 300) all else all.sortedByDescending { it.toIntOrNull() ?: 0 }.take(300).toSet())
+        val key = if (approved) yesKey else seenKey
+        prefs.putStringSet(key, keepNewest(prefs.getStringSet(key) + list.map { it.id.toString() }))
     }
+
+    // only the newest few hundred are kept
+    private fun keepNewest(all: Set<String>) = if (all.size <= 300) all else all.sortedByDescending { it.toIntOrNull() ?: 0 }.take(300).toSet()
 
     companion object {
         /** "Dune is ready to watch", "Dune and Alien are ready to watch", "4 films are ready to watch". */

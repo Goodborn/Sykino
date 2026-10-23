@@ -39,7 +39,7 @@ class ReadyCheckTest {
         s.createContext("/api/v1/request") { e ->
             assertTrue(e.requestURI.query.contains("requestedBy=7"), "only their own requests are asked for")
             reply(e, """{"results":[""" + requests().joinToString(",") { (id, st, media, tmdb) ->
-                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"movie","status":$media},"requestedBy":{"displayName":"Mia"}}""" } + "]}")
+                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"movie","status":$media},"requestedBy":{"id":7,"displayName":"Mia"},"modifiedBy":{"id":${if (st == 2 && tmdb % 2 == 1) 1 else 7}}}""" } + "]}")
         }
         s.start()
         return s to SeerrClient(ServiceLink(Service.Seerr, "http://127.0.0.1:${s.address.port}", key = "k"))
@@ -71,6 +71,45 @@ class ReadyCheckTest {
         check.look(seerr)
         list = listOf(listOf(1, 3, 5, 100), listOf(2, 2, 4, 200))   // declined but the film exists; another only partly here
         assertTrue(check.look(seerr)!!.fresh.isEmpty())
+        server.stop(0)
+    }
+
+    /** Approved by the owner (an odd tmdb id here), or seen waiting first: told once as approved, then as ready. */
+    @Test fun tellsApprovedThenReady() = runBlocking {
+        var list = listOf(listOf(1, 1, 2, 300))   // waiting for a yes
+        val (server, seerr) = serve { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        assertTrue(check.look(seerr)!!.approved.isEmpty())
+        list = listOf(listOf(1, 2, 3, 300), listOf(2, 2, 3, 401))   // the yes; and one approved by the owner
+        val yes = check.look(seerr)!!
+        assertEquals(listOf("Film 300", "Film 401"), yes.approved.map { it.title })
+        check.told(yes.approved, approved = true)
+        assertTrue(check.look(seerr)!!.approved.isEmpty())
+        list = listOf(listOf(1, 2, 5, 300), listOf(2, 2, 3, 401))
+        assertEquals(listOf("Film 300"), check.look(seerr)!!.fresh.map { it.title })
+        server.stop(0)
+    }
+
+    @Test fun ownRequestsAreNotToldAsApproved() = runBlocking {
+        var list = emptyList<List<Int>>()
+        val (server, seerr) = serve { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        check.look(seerr)
+        list = listOf(listOf(1, 2, 3, 500))   // asked and approved by themselves at once
+        assertTrue(check.look(seerr)!!.approved.isEmpty())
+        server.stop(0)
+    }
+
+    @Test fun theAppStillShowsWhatThePhoneTold() = runBlocking {
+        var list = listOf(listOf(1, 2, 3, 200))
+        val (server, seerr) = serve { list }
+        val prefs = MemoryPrefs()
+        val app = ReadyCheck(prefs, "srv", "mia"); val phone = ReadyCheck(prefs, "srv", "mia", "phone")
+        app.look(seerr); phone.look(seerr)
+        list = listOf(listOf(1, 2, 5, 200))
+        phone.told(phone.look(seerr)!!.fresh)
+        assertTrue(phone.look(seerr)!!.fresh.isEmpty())
+        assertEquals(1, app.look(seerr)!!.fresh.size)
         server.stop(0)
     }
 

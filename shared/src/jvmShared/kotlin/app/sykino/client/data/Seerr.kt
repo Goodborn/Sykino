@@ -43,6 +43,8 @@ data class Findable(
 data class FilmRequest(
     val id: Int, val state: Int, val tmdbId: Int, val tv: Boolean, val who: String, val at: Instant?,
     val wanted: Wanted, val seasons: List<Int>, var title: String = "", var poster: String? = null,
+    /** The film or show on the Jellyfin server once it's there; [byOther]: approved by someone else (not asked by an admin). */
+    val jellyfinId: String? = null, val byOther: Boolean = false,
 ) {
     val waiting get() = state == 1
 }
@@ -176,10 +178,14 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     suspend fun requests(filter: String = "pending", take: Int = 50, by: Int? = null): List<FilmRequest> =
         obj("/api/v1/request?take=$take&skip=0&filter=$filter&sort=added" + (by?.let { "&requestedBy=$it" } ?: "")).optJSONArray("results").objects().map { o ->
             val m = o.optJSONObject("media") ?: JSONObject()
+            val asker = o.optJSONObject("requestedBy")?.optInt("id") ?: 0
+            val approver = o.optJSONObject("modifiedBy")?.optInt("id") ?: 0
             FilmRequest(o.optInt("id"), o.optInt("status"), m.optInt("tmdbId"), m.optString("mediaType") == "tv",
                 o.optJSONObject("requestedBy")?.optString("displayName").orEmpty(),
                 o.optString("createdAt").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                Wanted.of(m.optInt("status")), o.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") })
+                Wanted.of(m.optInt("status")), o.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") },
+                jellyfinId = m.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" },
+                byOther = approver != 0 && approver != asker)
         }
 
     /** Fills in each request's title and poster (Seerr's list has only the TMDB id), [cache] kept across calls. */

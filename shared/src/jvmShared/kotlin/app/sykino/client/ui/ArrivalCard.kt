@@ -1,0 +1,81 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.FilmRequest
+
+/** Something they asked for: approved and on its way, or [ready] to watch. */
+data class Arrival(val request: FilmRequest, val ready: Boolean)
+
+/** Where the app is told to open a film from outside (a phone notification): its Jellyfin id, until it's opened. */
+object Arrivals {
+    var open by mutableStateOf<String?>(null)
+}
+
+/**
+ * The card in the corner when a request was approved or is ready: its poster, its name and one short line.
+ * Ready ones offer Watch (its page) and Later; approved ones just OK. Looks like [UpdatedCard].
+ */
+@Composable
+fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val main = remember { FocusRequester() }
+    val r = a.request
+    Row(
+        modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
+            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(if (a.ready) "READY TO WATCH" else "APPROVED", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp, color = if (a.ready) Jb.accent else Color(0xFF8FB5E6))
+            Text(r.title.ifBlank { "Your request" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (a.ready) "In your library now." else "Downloading. You'll hear when it's ready.", fontSize = 13.sp, color = Jb.textDim)
+            val first = rememberStartFocus(LocalIsTv.current, r.id to a.ready)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (a.ready) {
+                    JbButton("Later", onClose)
+                    JbButton("Watch", onWatch, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+                } else JbButton("OK", onClose, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+            }
+        }
+    }
+}

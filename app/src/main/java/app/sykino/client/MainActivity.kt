@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -35,6 +36,17 @@ class MainActivity : ComponentActivity() {
     }
 
 
+    /** A tap on a "ready to watch" notification: that film's page. */
+    private fun openFrom(intent: Intent?) {
+        intent?.getStringExtra(ReadyAlerts.OPEN_ITEM)?.let { app.sykino.client.ui.Arrivals.open = it }
+        intent?.removeExtra(ReadyAlerts.OPEN_ITEM)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -45,6 +57,7 @@ class MainActivity : ComponentActivity() {
         val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
         val settings = Settings(platform.prefs("settings"), tv = platform.isTv)
         ReadyAlerts.sync(this)
+        openFrom(intent)
         // automated test run (debug builds only): am start ... --es server URL --es user NAME --es pass PW --ez play true
         if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("noresume", false)) System.setProperty("jb.test.noresume", "1")
