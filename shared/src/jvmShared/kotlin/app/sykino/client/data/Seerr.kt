@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -107,18 +108,29 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     suspend fun discover(row: String, language: String? = null, extra: String = "", page: Int = 1): List<Findable> =
         obj("/api/v1/discover/$row?page=$page" + lang(language) + extra).optJSONArray("results").objects().mapNotNull(Findable::of)
 
-    /** The newest films people are watching: Seerr's trending and popular films that are out, newest first. */
-    suspend fun topNew(language: String? = null): List<Findable> {
-        // English-language (American) films only: Seerr filters the popular list by original language, and the trending one is checked here
-        val en = "&originalLanguage=en"
-        val all = (runCatching { discover("movies", language, en) }.getOrDefault(emptyList()) + runCatching { discover("movies", language, en, 2) }.getOrDefault(emptyList()) +
-            runCatching { discover("trending", language) }.getOrDefault(emptyList()))
-            .filter { !it.tv && it.original == "en" }.distinctBy { it.tmdbId }
+    /**
+     * The newest films people are watching, as released in the USA whatever language they're in (a Korean hit counts):
+     * the year's popular films and the trending ones, kept when their US release (cinema or digital) is recent, newest first.
+     */
+    suspend fun topNew(language: String? = null): List<Findable> = kotlinx.coroutines.coroutineScope {
         val today = java.time.LocalDate.now()
-        val out = all.filter { it.date != null && it.date <= today.toString() }
-        val recent = out.filter { it.date!! >= today.minusDays(150).toString() }
-        return (recent.takeIf { it.size >= 6 } ?: out).sortedByDescending { it.date }.take(20)
+        val window = "&primaryReleaseDateGte=${today.minusDays(365)}&primaryReleaseDateLte=$today&sortBy=popularity.desc"
+        val pool = (runCatching { discover("movies", language, window) }.getOrDefault(emptyList()) +
+            runCatching { discover("movies", language, window, 2) }.getOrDefault(emptyList()) +
+            runCatching { discover("trending", language) }.getOrDefault(emptyList()))
+            .filter { !it.tv }.distinctBy { it.tmdbId }.take(45)
+        val us = pool.map { f -> async { usRelease(f.tmdbId)?.let { f.copy(date = it) } } }.let { kotlinx.coroutines.awaitAll(*it.toTypedArray()) }.filterNotNull()
+            .filter { it.date!! <= today.toString() }
+        val recent = us.filter { it.date!! >= today.minusDays(150).toString() }
+        (recent.takeIf { it.size >= 6 } ?: us).sortedByDescending { it.date }.take(20)
     }
+
+    /** The day a film came out in the USA (its first cinema or digital release there), if it did. */
+    private suspend fun usRelease(tmdbId: Int): String? = runCatching {
+        obj("/api/v1/movie/$tmdbId").optJSONObject("releases")?.optJSONArray("results").objects()
+            .firstOrNull { it.optString("iso_3166_1") == "US" }?.optJSONArray("release_dates").objects()
+            .filter { it.optInt("type") in 2..4 }.mapNotNull { it.optString("release_date").take(10).ifBlank { null } }.minOrNull()
+    }.getOrNull()
 
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
