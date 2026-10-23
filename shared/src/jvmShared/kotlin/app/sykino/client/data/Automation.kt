@@ -37,6 +37,25 @@ enum class Service(val label: String, val port: Int, val what: String, val sign:
     /** Gluetun: qBittorrent's way out to the internet through the person's VPN, and nothing else ([port]: its control page). */
     Vpn("VPN", 8000, "Private downloads", Sign.Key);
 
+    /** What it does, in a few words (Server admin → Automation). */
+    val does: String get() = when (this) {
+        Seerr -> "Takes requests from your family"
+        Prowlarr -> "Keeps the sites downloads are found on"
+        Radarr -> "Finds films and picks the best copy"
+        Sonarr -> "Follows shows and gets new episodes"
+        Bazarr -> "Adds subtitles"
+        Sabnzbd -> "Downloads from Usenet"
+        Downarr -> "Direct downloads through a debrid account"
+        JDownloader -> "Downloads for Downarr"
+        Vpn -> "Sends downloads through your VPN"
+        else -> "Downloads what Radarr and Sonarr pick"
+    }
+
+    /** Where it sits in the chain, request to subtitles: the order Automation lists them in. */
+    val step: Int get() = when (this) {
+        Seerr -> 0; Prowlarr -> 1; Radarr -> 2; Sonarr -> 3; Bazarr -> 6; Vpn -> 7; else -> if (downloads) 4 else 5
+    }
+
     /** How a service lets Sykino in: an API key, or a name and password (some download programs need none). */
     enum class Sign { Key, Password }
 

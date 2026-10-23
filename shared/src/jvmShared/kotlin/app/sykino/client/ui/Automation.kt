@@ -86,7 +86,15 @@ internal val AUTOMATION_SUMMARY = listOf(
 )
 
 /** The Automation page's parts, in the order of its pills. */
-private enum class Tab(val label: String) { Requests("Requests"), Downloads("Downloads"), Coming("Coming up"), Missing("Missing"), Sources("Sources"), Health("Health") }
+/** The tabs in the order things happen, each with the app that does it ([app]) and what it's for ([about]). */
+private enum class Tab(val label: String, val app: String, val about: String) {
+    Requests("Requests", "Seerr", "Your family asks for films and shows. Say yes or no."),
+    Sources("Sources", "Prowlarr", "The sites downloads are found on, shared with Radarr and Sonarr."),
+    Downloads("Downloads", "qBittorrent", "What's downloading right now."),
+    Coming("Coming up", "Radarr \u00b7 Sonarr", "Films and episodes due in the next two weeks."),
+    Missing("Missing", "Radarr \u00b7 Sonarr", "Wanted but not found yet. Search again from here."),
+    Health("Health", "All apps", "Whether each app is working, and what it does."),
+}
 
 /**
  * Server admin → Automation. Off: what it is, and "Connect what you have" (the PC can also set it all up,
@@ -236,15 +244,18 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
 
     val problems = health.orEmpty().count { !it.ok }
+    // the download program they use, named on its tab
+    val downloader = keys.links.firstOrNull { it.service.downloads }?.service?.label
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tab.entries.forEach { t ->
                 RailPill(t.label, t == tab, count = when (t) {
                     Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
                     Tab.Health -> problems; else -> null
-                }) { tab = t }
+                }, hint = if (t == Tab.Downloads) downloader ?: t.app else t.app) { tab = t }
             }
         }
+        Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
             Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, onYes = { r ->
                 scope.launch {
@@ -552,13 +563,14 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         }
     }
     GroupCard {
-        list.forEachIndexed { i, h ->
+        list.sortedBy { it.link.service.step }.forEachIndexed { i, h ->
             if (i > 0) RowLine()
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${h.link.service.label} · ${h.link.service.what}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.5.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
+                        Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
                     }
                     StatusChip(if (h.ok) "Working" else "Not working", if (h.ok) Color(0xFF8FD2B0) else bad)
                 }

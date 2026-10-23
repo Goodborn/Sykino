@@ -45,10 +45,13 @@ import app.sykino.client.swallowsTaps
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** The most-used open torrent sites, by their names in Prowlarr's catalogue: offered before anything is typed. */
+private val POPULAR = listOf("The Pirate Bay", "1337x", "YTS", "EZTV", "Knaben", "LimeTorrents", "TorrentDownload", "Uindex", "Nyaa.si", "kickasstorrents.to")
+
 /**
- * "Add a source", over the whole of Server admin: a search through Prowlarr's own catalogue (Sykino suggests
- * none), then just the fields that source asks for, tried by Prowlarr before it's added. [onClose] says whether
- * one was added.
+ * "Add a source", over the whole of Server admin: the most used open ones from Prowlarr's own catalogue ([POPULAR],
+ * those it knows), or a search through all of it; then just the fields that source asks for, tried by Prowlarr
+ * before it's added. [onClose] says whether one was added.
  */
 @Composable
 internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
@@ -58,12 +61,14 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
     var problem by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<SourceKind?>(null) }
+    var added by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(Unit) {
         val link = runCatching { api.automationKeys() }.getOrNull()?.get(Service.Prowlarr)?.reachableFrom(api.session.serverUrl)
         if (link == null) { problem = "Prowlarr isn't connected."; return@LaunchedEffect }
         val p = ArrClient(link)
         prowlarr = p
         all = runCatching { p.catalogue() }.onFailure { problem = it.message }.getOrNull()
+        added = runCatching { p.indexers().map { it.name.lowercase() }.toSet() }.getOrDefault(emptySet())
     }
     BackHandler { if (picked != null) picked = null else onClose(false) }
     val appear by rememberAppear()
@@ -81,25 +86,30 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
                 problem?.let { Text(it, fontSize = 13.sp, color = bad) }
                 val list = all
                 if (list == null && problem == null) Spinner(24.dp)
-                else if (list != null && query.isNotBlank()) {
-                    val shown = list.filter { it.name.contains(query.trim(), true) }.take(30)
-                    if (shown.isEmpty()) Text("None with that name.", fontSize = 13.sp, color = Jb.textFaint)
+                else if (list != null) {
+                    val typed = query.isNotBlank()
+                    val shown = if (typed) list.filter { it.name.contains(query.trim(), true) }.take(30)
+                        else POPULAR.mapNotNull { n -> list.firstOrNull { it.name.equals(n, true) } }
+                    if (!typed && shown.isNotEmpty()) Eyebrow("Most used")
+                    if (shown.isEmpty()) Text(if (typed) "None with that name." else "Type its name.", fontSize = 13.sp, color = Jb.textFaint)
                     else GroupCard {
                         shown.forEachIndexed { i, k ->
                             if (i > 0) RowLine()
-                            Hit({ picked = k }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
+                            val have = k.name.lowercase() in added
+                            Hit({ if (!have) picked = k }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(k.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(k.description, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    StatusChip(when (k.privacy) { "public" -> "Open"; else -> "Needs an account" } + " · " + k.protocol.replaceFirstChar { it.uppercase() },
+                                    if (have) StatusChip("Added", Color(0xFF8FD2B0))
+                                    else StatusChip(when (k.privacy) { "public" -> "Open"; else -> "Needs an account" } + " · " + k.protocol.replaceFirstChar { it.uppercase() },
                                         if (k.privacy == "public") Color(0xFF8FB5E6) else Color(0xFFE8C27E))
                                 }
                             }
                         }
                     }
-                } else Text("Type its name.", fontSize = 13.sp, color = Jb.textFaint)
+                }
                 GlassButton("Close", null, { onClose(false) })
             } else SourceForm(p, onBack = { picked = null }) { values ->
                 val c = prowlarr ?: return@SourceForm "Prowlarr isn't connected."

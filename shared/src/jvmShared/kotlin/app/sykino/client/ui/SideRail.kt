@@ -115,7 +115,7 @@ internal fun Modifier.tvRing(on: Boolean, shape: androidx.compose.ui.graphics.Sh
 
 /** A round topic pill: phones' topics, the Devices filter. */
 @Composable
-fun RailPill(label: String, selected: Boolean, icon: ImageVector? = null, count: Int? = null, onClick: () -> Unit) {
+fun RailPill(label: String, selected: Boolean, icon: ImageVector? = null, count: Int? = null, hint: String? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit by source.collectIsHighlightedAsState()
     val shape = RoundedCornerShape(50)
@@ -128,6 +128,8 @@ fun RailPill(label: String, selected: Boolean, icon: ImageVector? = null, count:
     ) {
         if (icon != null) { Image(icon, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(if (selected) Jb.text else Jb.textDim)); Spacer(Modifier.width(7.dp)) }
         Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (selected || lit) Jb.text else Jb.textDim, maxLines = 1, softWrap = false)
+        // the app behind it, quieter
+        hint?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)) }
         count?.takeIf { it > 0 }?.let { CountBadge(it, Modifier.padding(start = 7.dp)) }
     }
 }

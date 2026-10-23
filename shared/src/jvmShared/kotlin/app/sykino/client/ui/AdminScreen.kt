@@ -263,7 +263,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AdminPart("Devices", "Phones, TVs and computers signed in to $server", JbIcons.devices, devices?.let { connected.toString() }),
         AdminPart("App features", "Switch them on or off for everyone on $server", JbIcons.spark, "$featuresOn on"),
         AdminPart("Films & shows", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
-        AdminPart("Automation", "Requests, downloads and what's coming", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
+        AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
     )
     // grouped as Settings is: what's going on now, then what the server holds
     val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 3, 4), "New films" to listOf(5))
