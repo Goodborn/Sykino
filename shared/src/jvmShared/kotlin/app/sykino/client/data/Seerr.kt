@@ -20,7 +20,7 @@ enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
 /** A film or show Seerr knows of (from TMDB): what a search or Discover row shows, with its [wanted] state. */
 data class Findable(
     val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
-    val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null,
+    val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null, val original: String? = null,
 ) {
     companion object {
         const val IMAGES = "https://image.tmdb.org/t/p/"
@@ -34,7 +34,7 @@ data class Findable(
                 o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },
                 o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
                 Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
-                o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null })
+                o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null })
         }
     }
 }
@@ -104,13 +104,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
 
     /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */
-    suspend fun discover(row: String, language: String? = null): List<Findable> =
-        obj("/api/v1/discover/$row?page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
+    suspend fun discover(row: String, language: String? = null, extra: String = "", page: Int = 1): List<Findable> =
+        obj("/api/v1/discover/$row?page=$page" + lang(language) + extra).optJSONArray("results").objects().mapNotNull(Findable::of)
 
     /** The newest films people are watching: Seerr's trending and popular films that are out, newest first. */
     suspend fun topNew(language: String? = null): List<Findable> {
-        val all = (runCatching { discover("trending", language) }.getOrDefault(emptyList()) + runCatching { discover("movies", language) }.getOrDefault(emptyList()))
-            .filter { !it.tv }.distinctBy { it.tmdbId }
+        // English-language (American) films only: Seerr filters the popular list by original language, and the trending one is checked here
+        val en = "&originalLanguage=en"
+        val all = (runCatching { discover("movies", language, en) }.getOrDefault(emptyList()) + runCatching { discover("movies", language, en, 2) }.getOrDefault(emptyList()) +
+            runCatching { discover("trending", language) }.getOrDefault(emptyList()))
+            .filter { !it.tv && it.original == "en" }.distinctBy { it.tmdbId }
         val today = java.time.LocalDate.now()
         val out = all.filter { it.date != null && it.date <= today.toString() }
         val recent = out.filter { it.date!! >= today.minusDays(150).toString() }

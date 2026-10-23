@@ -99,4 +99,5 @@ object JbIcons {
     val box = icon("box", "M12 3l8 4.5v9L12 21l-8-4.5v-9z" to false, "M4 7.5l8 4.5 8-4.5M12 12v9" to false)
     val eye = icon("eye", "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" to false, "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" to false)
     val eyeOff = icon("eyeOff", "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" to false, "M4 4l16 16" to false)
+    val edit = icon("edit", "M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z" to false, "M14.5 7.5l3 3" to false)
 }

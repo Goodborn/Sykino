@@ -124,6 +124,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var subPick by remember(start.id, version) { mutableStateOf<Int?>(null) }
     var trackMenu by remember { mutableStateOf<String?>(null) }
     var about by remember { mutableStateOf(false) }
+    var identify by remember { mutableStateOf(false) }
     // the film series this is part of, by the cast; looked for with the details, so the page is laid out once
     var includedIn by remember(start.id) { mutableStateOf(before?.includedIn ?: emptyList()) }
 
@@ -275,6 +276,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         }, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
+                        // the admin can say which film this really is (a dub or an odd file name picks the wrong one)
+                        if (api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
+                            iconSize = 22.dp, description = "Identify")
                     }
                   }
                   } }
@@ -371,6 +375,12 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             val now = subOf(trackSource, subPick)
             ChoiceSheet("Subtitles", listOf("Off") + list.map { long(it) }, if (now == null) 0 else list.indexOf(now) + 1,
                 onPick = { subPick = if (it == 0) -1 else list[it - 1].index; trackMenu = null }, onDismiss = { trackMenu = null })
+        }
+        Leaving(identify) {
+            IdentifySheet(api, item, onDone = { fresh ->
+                identify = false; item = fresh
+                synchronized(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
+            }, onDismiss = { identify = false })
         }
         Leaving(about) { AboutSheet(item, compact, onGenre = { about = false; onGenre(it) }, onDismiss = { about = false }) }
         Leaving(versionMenu) {
