@@ -276,9 +276,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         }, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
-                        // the admin can say which film this really is (a dub or an odd file name picks the wrong one)
+                        // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
                         if (api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
-                            iconSize = 22.dp, description = "Identify")
+                            iconSize = 22.dp, description = "Edit")
                     }
                   }
                   } }
@@ -377,7 +377,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 onPick = { subPick = if (it == 0) -1 else list[it - 1].index; trackMenu = null }, onDismiss = { trackMenu = null })
         }
         Leaving(identify) {
-            IdentifySheet(api, item, onDone = { fresh ->
+            EditSheet(api, item, onDone = { fresh ->
                 identify = false; item = fresh
                 synchronized(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
             }, onDismiss = { identify = false })

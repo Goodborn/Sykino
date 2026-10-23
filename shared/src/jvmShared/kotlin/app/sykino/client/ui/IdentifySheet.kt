@@ -4,6 +4,7 @@
 package app.sykino.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import app.sykino.client.LocalPlatform
 import app.sykino.client.data.Identify
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
@@ -39,11 +46,35 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 /**
- * Admin: pick which film or show this really is. Searches the server's online databases (name, "name 2001" or a TMDb
- * number); the pick replaces the name, story, cast and pictures. [onDone] gets the item as the server now has it.
+ * Admin: fix a film or show. Identify (which film it really is), Poster (one from the databases, a link, or a file
+ * on this computer) and Details (title and story, e.g. to say it is dubbed). [onDone] gets the item as the server now has it.
  */
 @Composable
-fun IdentifySheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit) {
+fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
+    PopupSheet(onDismiss) {
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Edit", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f)).padding(3.dp)) {
+                listOf("Identify", "Poster", "Details").forEachIndexed { i, label ->
+                    val on = i == tab
+                    Text(label, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = if (on) Jb.onAccent else Jb.textDim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
+                            .clickableQuiet { tab = i }.padding(vertical = 8.dp))
+                }
+            }
+            when (tab) {
+                0 -> IdentifyTab(api, item, onDone)
+                1 -> PosterTab(api, item, onDone)
+                else -> DetailsTab(api, item, onDone)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdentifyTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
     val identify = remember { Identify(api) }
     val scope = rememberCoroutineScope()
     var typed by remember { mutableStateOf(listOfNotNull(item.name, item.year).joinToString(" ")) }
@@ -62,9 +93,7 @@ fun IdentifySheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: 
     }
     LaunchedEffect(Unit) { search() }
 
-    PopupSheet(onDismiss) {
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Identify", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Pick the right ${if (item.type == "Series") "show" else "film"}. Its name, story, cast and pictures replace the ones now.",
                 fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
             RailField(typed, { typed = it }, "Name, name and year, or a TMDb number", onDone = ::search)
@@ -89,7 +118,6 @@ fun IdentifySheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: 
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -107,5 +135,93 @@ private fun MatchRow(m: Identify.Match, onPick: () -> Unit) {
             if (m.source.isNotEmpty()) Text(m.source, fontSize = 12.sp, color = Jb.textFaint)
             m.overview?.let { Text(it, fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
+    }
+}
+
+@Composable
+private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
+    val identify = remember { Identify(api) }
+    val platform = LocalPlatform.current
+    val scope = rememberCoroutineScope()
+    var pictures by remember { mutableStateOf<List<Identify.Picture>?>(null) }
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { pictures = runCatching { identify.pictures(item) }.getOrDefault(emptyList()) }
+
+    fun set(work: suspend () -> Unit) {
+        if (busy) return
+        busy = true; problem = null
+        scope.launch {
+            val ok = runCatching { work() }.isSuccess
+            val fresh = if (ok) api.item(item.id) else null
+            busy = false
+            if (fresh != null) onDone(fresh) else problem = "The server didn't take that picture."
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Use your own poster, or choose one the online databases have.", fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+        if (platform.canPickPicture) GlassButton("Choose a file from this computer", JbIcons.folder, {
+            scope.launch { platform.pickPicture()?.let { (bytes, type) -> set { identify.uploadPicture(item, bytes, type) } } }
+        }, Modifier.fillMaxWidth())
+        RailField(link, { link = it }, "…or paste a picture link (https://…)", onDone = { if (link.startsWith("http")) set { identify.usePicture(item, link.trim()) } })
+        GlassButton("Use this link", JbIcons.download, { if (link.startsWith("http")) set { identify.usePicture(item, link.trim()) } }, Modifier.fillMaxWidth())
+        problem?.let { Text(it, color = Jb.textDim, fontSize = 14.sp) }
+        when {
+            busy -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
+            pictures == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
+            pictures!!.isEmpty() -> Text("The databases have no other posters for this one.", color = Jb.textDim, fontSize = 14.sp)
+            else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pictures!!.forEach { p ->
+                    Column(Modifier.width(100.dp).clickableQuiet { set { identify.usePicture(item, p.url) } }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AsyncImage(p.thumb, null, Modifier.width(100.dp).height(150.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
+                            contentScale = ContentScale.Crop)
+                        Text(listOfNotNull(p.language?.uppercase(), p.provider.takeIf { it.isNotEmpty() }).joinToString("  ·  "),
+                            fontSize = 11.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
+    val identify = remember { Identify(api) }
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(item.name) }
+    var story by remember { mutableStateOf(item.overview ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val tag = " (Albanian dub)"
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Change the title or story, for instance to say a film is a dub. A refresh from the databases won't undo it.",
+            fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+        RailField(name, { name = it }, "Title")
+        GlassButton(if (name.endsWith(tag)) "Remove “Albanian dub” from the title" else "Add “Albanian dub” to the title", JbIcons.audio,
+            { name = if (name.endsWith(tag)) name.removeSuffix(tag) else name.trimEnd() + tag }, Modifier.fillMaxWidth(), small = true)
+        BasicTextField(story, { story = it }, textStyle = TextStyle(fontFamily = Jb.font, color = Jb.text, fontSize = 15.sp, lineHeight = 21.sp),
+            cursorBrush = SolidColor(Jb.accent),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().height(150.dp).background(Color.White.copy(alpha = 0.03f), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(14.dp)) {
+                    if (story.isEmpty()) Text("Story", color = Jb.textFaint, fontSize = 15.sp)
+                    inner()
+                }
+            })
+        problem?.let { Text(it, color = Jb.textDim, fontSize = 14.sp) }
+        GradientButton("Save", {
+            if (!busy && name.isNotBlank()) {
+                busy = true; problem = null
+                scope.launch {
+                    val ok = runCatching { identify.saveDetails(item, name.trim(), story.trim()) }.isSuccess
+                    val fresh = if (ok) api.item(item.id) else null
+                    busy = false
+                    if (fresh != null) onDone(fresh) else problem = "The server didn't take that."
+                }
+            }
+        }, Modifier.fillMaxWidth(), busy = busy)
     }
 }

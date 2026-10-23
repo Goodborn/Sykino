@@ -46,6 +46,20 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     override fun openUrl(url: String) = Os.open(url)
 
+    override val canPickPicture = true
+    override suspend fun pickPicture(): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {
+        var chosen: File? = null
+        javax.swing.SwingUtilities.invokeAndWait {
+            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose a picture", java.awt.FileDialog.LOAD)
+            dialog.setFilenameFilter { _, name -> name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp") } }
+            dialog.isVisible = true
+            chosen = dialog.file?.let { File(dialog.directory, it) }
+        }
+        chosen?.takeIf { it.length() in 1..20_000_000 }?.let { f ->
+            f.readBytes() to when (f.extension.lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; else -> "image/jpeg" }
+        }
+    }
+
     override fun multicastLock(): AutoCloseable? = null
 
     override fun canInstallUpdates() = true

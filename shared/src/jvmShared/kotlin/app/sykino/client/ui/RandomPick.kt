@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,11 +59,13 @@ fun RandomPick(
     var pool by remember { mutableStateOf<List<Item>?>(null) }
     // the spin waits until Spin is pressed; the box below it is for this spin only (a Watched filter on the page still holds when it is unticked)
     var skipSeen by remember { mutableStateOf(true) }
+    var language by remember { mutableStateOf(filter.language) }
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(started) {
         if (!started) return@LaunchedEffect
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
+            .copy(language = language)
         val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
         pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
     }
@@ -90,13 +93,12 @@ fun RandomPick(
             }
             if (!started) {
                 val champagne = Color(0xFFE8C27E)
-                Row(Modifier.clip(RoundedCornerShape(50)).clickableQuiet { skipSeen = !skipSeen }.padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (skipSeen) champagne else Color.White.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center) {
-                        if (skipSeen) Image(JbIcons.check, null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF2A1F0C)))
-                    }
-                    Text("Skip movies I've already watched", fontSize = 15.sp, color = Jb.text)
+                // what to pick from: two quiet choices side by side, then Spin
+                Column(Modifier.width(cellW * 3 + gap * 2).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PickChoice("Language", listOf("Any", "Albanian dub", "Albanian subs"), language.ordinal) { language = Filter.Language.entries[it] }
+                    PickChoice("Watched", listOf("Anything", "Not yet seen"), if (skipSeen) 1 else 0) { skipSeen = it == 1 }
                 }
                 Text("Spin", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2A1F0C),
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(champagne)
@@ -150,5 +152,23 @@ fun RandomPick(
             }
         }
     }
+    }
+}
+
+/** A small caption and a pill of options with the chosen one lit. */
+@Composable
+private fun PickChoice(label: String, options: List<String>, at: Int, onPick: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label.uppercase(), fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = Jb.textFaint)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(3.dp)) {
+            options.forEachIndexed { i, o ->
+                val on = i == at
+                val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFE8C27E) else Color.Transparent, tween(220), label = "pick")
+                val ink by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF2A1F0C) else Jb.textDim, tween(220), label = "pickInk")
+                Text(o, fontSize = 14.sp, color = ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(bg).clickableQuiet { onPick(i) }.padding(vertical = 9.dp))
+            }
+        }
     }
 }

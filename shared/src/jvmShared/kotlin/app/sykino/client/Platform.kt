@@ -43,6 +43,9 @@ interface Platform {
 
     fun prefs(name: String): Prefs
     fun openUrl(url: String)
+    /** Choosing a picture file from this computer (the PC app): its bytes and type, null if none was chosen. */
+    val canPickPicture: Boolean get() = false
+    suspend fun pickPicture(): Pair<ByteArray, String>? = null
     /** Lets UDP broadcast replies in while searching for servers (Wi-Fi on Android). */
     fun multicastLock(): AutoCloseable?
 

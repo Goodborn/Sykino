@@ -37,4 +37,37 @@ class Identify(private val api: Jellyfin) {
     suspend fun apply(item: Item, match: Match) {
         api.post("/Items/RemoteSearch/Apply/${item.id}?replaceAllImages=true", match.raw)
     }
+
+    /** A picture the online databases offer for the item: [url] to use, [thumb] to show. */
+    class Picture(val url: String, val thumb: String, val provider: String, val language: String?, val size: String)
+
+    suspend fun pictures(item: Item): List<Picture> {
+        val o = api.getObj("/Items/${item.id}/RemoteImages?type=Primary&includeAllLanguages=true&limit=36")
+        val a = o.optJSONArray("Images") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("Url").isNotEmpty() }.map {
+            Picture(it.optString("Url"), it.optString("ThumbnailUrl").ifEmpty { it.optString("Url") }, it.optString("ProviderName"),
+                it.optString("Language").takeIf { l -> l.isNotEmpty() && l != "null" }, "${it.optInt("Width")}×${it.optInt("Height")}")
+        }
+    }
+
+    /** Fetches the picture at [url] (one of [pictures], or any link) to the server and makes it the poster. */
+    suspend fun usePicture(item: Item, url: String) {
+        api.post("/Items/${item.id}/RemoteImages/Download?type=Primary&imageUrl=${java.net.URLEncoder.encode(url, "UTF-8")}", JSONObject())
+    }
+
+    /** A picture from this computer becomes the poster. */
+    suspend fun uploadPicture(item: Item, bytes: ByteArray, contentType: String) {
+        api.uploadImage("/Items/${item.id}/Images/Primary", bytes, contentType)
+    }
+
+    /** New title and story, saved the way Jellyfin's own editor does and locked so a refresh keeps them. */
+    suspend fun saveDetails(item: Item, name: String, overview: String) {
+        val dto = api.getObj("/Items/${item.id}?userId=${api.session.userId}")
+        dto.put("Name", name).put("Overview", overview)
+        val locked = dto.optJSONArray("LockedFields") ?: JSONArray()
+        val has = (0 until locked.length()).map { locked.optString(it) }
+        for (f in listOf("Name", "Overview")) if (f !in has) locked.put(f)
+        dto.put("LockedFields", locked)
+        api.post("/Items/${item.id}", dto)
+    }
 }

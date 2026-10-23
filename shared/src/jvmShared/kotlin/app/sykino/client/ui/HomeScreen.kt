@@ -266,7 +266,7 @@ fun HomeScreen(
         // TVs are 540dp tall: keep hero + first row on one screen there.
         val short = maxHeight < 600.dp
         // the first screen shows the banner, Continue watching and Next up
-        val heroHeight = when { compact -> maxHeight * 0.615f; short -> maxHeight * 0.56f; else -> maxHeight * 0.64f }
+        val heroHeight = when { compact -> maxHeight * 0.56f; short -> maxHeight * 0.5f; else -> maxHeight * 0.54f }
         val density = LocalDensity.current
         // How far the page has scrolled, in px (items above the first visible one are estimated
         // from the hero's and the first visible row's heights).
@@ -317,7 +317,8 @@ fun HomeScreen(
         val topKeep = with(density) { 110.dp.toPx() }
         val bottomKeep = with(density) { 36.dp.toPx() }
         val rooms = openRooms()
-        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(topKeep, bottomKeep) { KeepVisible(topKeep, bottomKeep) }) {
+        // a TV keeps the focused row whole; with a mouse or finger the page never moves by itself (rows still slide sideways to a poster)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(topKeep, bottomKeep, isTv) { if (isTv) KeepVisible(topKeep, bottomKeep) else StayPut }) {
         PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = barSpace(compact)) {
         androidx.compose.runtime.key(state.refreshes) {
         LazyColumn(
@@ -358,6 +359,7 @@ fun HomeScreen(
                         // the extra top/bottom padding is part of the row, so there's more to grab when swiping
                         // always comes to rest on a poster's edge, lined up with the other rows
                         val snap = rowSnap(rowState)
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides (if (isTv) LocalBringIntoViewSpec.current else Reveal)) {
                         LazyRow(
                             flingBehavior = snap,
                             state = rowState,
@@ -390,6 +392,7 @@ fun HomeScreen(
                                     onRemove = if (row.key == "resume" || row.key == "nextup") ({ removing = row.key to item }) else null,
                                 )
                             }
+                        }
                         }
                         }
                     }
@@ -504,6 +507,26 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, gutter: Dp, compact: Bo
         }
         } }
     }
+}
+
+/** Slides just far enough to show what was pressed (what a row does for a poster at its edge). */
+@OptIn(ExperimentalFoundationApi::class)
+internal val Reveal = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val end = offset + size
+        return when {
+            offset >= 0f && end <= containerSize -> 0f
+            offset < 0f && end > containerSize -> 0f
+            offset < 0f || size > containerSize -> offset
+            else -> end - containerSize
+        }
+    }
+}
+
+/** The page doesn't scroll to what was pressed. */
+@OptIn(ExperimentalFoundationApi::class)
+internal val StayPut = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
 }
 
 /** Scrolls just enough to show a focused row whole (the TV default centres it and hides the banner). */
