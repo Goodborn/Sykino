@@ -129,6 +129,8 @@ private data class MpvTrack(val id: String, val type: String, val label: String,
  */
 @Composable
 fun MpvPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Boolean, sourceId: String?, platform: DesktopPlatform, onClose: () -> Unit) {
+    // films play through the system's mpv library: without it, how to get it on this PC instead of a crash
+    if (!mpvThere) { NoMpv(onClose); return }
     var native by remember { mutableStateOf(canEmbedVideo(platform)) }
     var resumeAt by remember { mutableStateOf<Double?>(null) }
     val options = remember {
@@ -873,7 +875,7 @@ private fun Stats(engine: MpvEngine, info: PlayInfo?, network: NetworkHealth, mo
     val ch = engine.get("audio-params/channel-count")?.toIntOrNull()
     val rows = listOf(
         "Video" to listOfNotNull(resolutionLabel(w, h), engine.get("video-format")?.uppercase()?.let { if (tenBit) "$it 10-bit" else it },
-            fps?.let { "%.3f fps".format(it).replace(".000", "") }).joinToString(" · "),
+            fps?.let { "%.3f fps".format(java.util.Locale.ROOT, it).replace(".000", "") }).joinToString(" · "),
         "Range" to when {
             dv != null && native -> "Dolby Vision $dv · fully processed"
             dv != null -> "Dolby Vision $dv · HDR base only"
@@ -885,9 +887,9 @@ private fun Stats(engine: MpvEngine, info: PlayInfo?, network: NetworkHealth, mo
             ch?.let { when (it) { 8 -> "7.1"; 6 -> "5.1"; 2 -> "stereo"; 1 -> "mono"; else -> "$it ch" } }).joinToString(" · ").ifEmpty { "–" },
         "Graphics" to (when (engine.mode) { "native" -> "mpv gpu-next"; "gpu" -> "GPU (copied)"; "cpu" -> "CPU"; else -> engine.mode } +
             " · decoded on " + (if (hw != null) "GPU" else "CPU")),
-        "Network" to listOfNotNull(engine.double("cache-speed")?.takeIf { it > 0 }?.let { "%.1f Mb/s".format(it * 8 / 1_000_000) },
-            info?.source?.bitrate?.takeIf { it > 0 }?.let { "file %.1f Mb/s".format(it / 1_000_000.0) }).joinToString(" · ").ifEmpty { "–" },
-        "Smooth" to "${engine.get("frame-drop-count") ?: "0"} dropped · ${engine.double("demuxer-cache-duration")?.let { "%.0f s".format(it) } ?: "–"} buffered",
+        "Network" to listOfNotNull(engine.double("cache-speed")?.takeIf { it > 0 }?.let { "%.1f Mb/s".format(java.util.Locale.ROOT, it * 8 / 1_000_000) },
+            info?.source?.bitrate?.takeIf { it > 0 }?.let { "file %.1f Mb/s".format(java.util.Locale.ROOT, it / 1_000_000.0) }).joinToString(" · ").ifEmpty { "–" },
+        "Smooth" to "${engine.get("frame-drop-count") ?: "0"} dropped · ${engine.double("demuxer-cache-duration")?.let { "%.0f s".format(java.util.Locale.ROOT, it) } ?: "–"} buffered",
     )
     StatsCard(direct = info?.converted != true, rows = rows, modifier = modifier, network = network,
         help = info?.why?.takeIf { info.converted }?.let { mapOf((if (info.soundOnly) "Audio" else "Video") to it) } ?: emptyMap())
@@ -909,3 +911,32 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
 private fun subBox(on: Boolean): List<Pair<String, String>> =
     if (on) listOf("sub-border-style" to "background-box", "sub-back-color" to "#B3000000", "sub-ass-override" to "force")
     else listOf("sub-border-style" to "outline-and-shadow", "sub-ass-override" to "scale")
+
+/** Whether libmpv could be loaded (Linux has it from the system; the Windows app carries its own). */
+private val mpvThere: Boolean by lazy { runCatching { Mpv.lib; true }.getOrDefault(false) }
+
+/** The way to get libmpv on this Linux, by the package tool it has; null when it can't tell. */
+internal fun mpvInstallHint(has: (String) -> Boolean = { tool -> System.getenv("PATH").orEmpty().split(':').any { java.io.File(it, tool).canExecute() } }): String? = when {
+    has("apt-get") -> "sudo apt install libmpv2"
+    has("dnf") -> "sudo dnf install mpv-libs"
+    has("zypper") -> "sudo zypper install libmpv2"
+    has("pacman") -> "sudo pacman -S mpv"
+    has("apk") -> "sudo apk add mpv-libs"
+    else -> null
+}
+
+@Composable
+private fun NoMpv(onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Sykino needs mpv to play films", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White)
+            Text("Install mpv from your software store, then open Sykino again." +
+                (mpvInstallHint()?.let { " Or in a terminal:" } ?: ""), fontSize = 14.sp, color = Color(0xFFB0AEB6), lineHeight = 20.sp)
+            mpvInstallHint()?.let {
+                Text(it, fontSize = 15.sp, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)).padding(12.dp))
+            }
+            JbButton("Back", onClose, primary = true)
+        }
+    }
+}

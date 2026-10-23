@@ -17,6 +17,18 @@ object Os {
         if (windows) File(env("APPDATA") ?: "$home\\AppData\\Roaming", "Sykino")
         else File(env("XDG_CONFIG_HOME") ?: "$home/.config", "sykino")
 
+    /**
+     * The folder of a portable Linux install (packaging/linux/install.sh: its versions side by side and "current"),
+     * when this app is one; null for the Arch package, Windows, or running from a build.
+     */
+    val portableRoot: File? get() {
+        if (windows) return null
+        // jpackage's launcher says where it is: <root>/<version>/bin/sykino
+        val launcher = System.getProperty("jpackage.app-path")?.let(::File) ?: return null
+        val root = launcher.absoluteFile.parentFile?.parentFile?.parentFile ?: return null
+        return root.takeIf { File(it, "current").exists() && it.canWrite() }
+    }
+
     /** Downloads and logs: ~/.cache/sykino, or %LOCALAPPDATA%\Sykino. */
     val cache: File get() =
         if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", "Sykino")

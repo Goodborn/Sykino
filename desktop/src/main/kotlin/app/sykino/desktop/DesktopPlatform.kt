@@ -28,7 +28,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override val deviceName: String = Os.computerName
     override val isTv = false
     override val hasOwnVolume = true
-    override val updateChannel = if (Os.windows) "windows" else "linux"
+    // the Arch package, or the portable folder for any other Linux (each has its own release)
+    override val updateChannel = if (Os.windows) "windows" else if (Os.portableRoot != null) "linux-portable" else "linux"
     override val serverInstaller: app.sykino.client.data.ServerInstaller = if (Os.windows) WindowsServerInstaller(owner = { window }) else LinuxServerInstaller()
     override val automationInstaller: app.sykino.client.data.AutomationInstaller? =
         when (val server = serverInstaller) {
@@ -114,6 +115,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             sig.writeBytes(signature)
             onProgress(1f)
             if (Os.windows) return@withContext WindowsUpdate.stage(file).also { sig.delete() }
+            Os.portableRoot?.let { root -> return@withContext installPortable(root, file).also { file.delete(); sig.delete() } }
             val cmd = if (silentUpdates) listOf("pkexec", helper.path, file.absolutePath, sig.absolutePath)
                 else listOf("pkexec", "pacman", "-U", "--noconfirm", file.absolutePath)
             // the PC can be busy installing its own updates (pacman takes one at a time): wait for it to
@@ -145,6 +147,24 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             // no addresses or ports in front of people: the download failed, it'll be offered again
             "The update couldn't be downloaded. Try again in a moment."
         }
+    }
+
+    /**
+     * A portable install updates itself, no password: the checked archive is unpacked and its install.sh puts the
+     * new version beside the running one and points "current" at it. It starts next time Sykino opens.
+     */
+    private fun installPortable(root: File, archive: File): String? {
+        val work = File(Os.cache, "unpack").apply { deleteRecursively(); mkdirs() }
+        try {
+            if (ProcessBuilder("tar", "-xzf", archive.absolutePath, "-C", work.path).redirectErrorStream(true).start().waitFor() != 0)
+                return "The update couldn't be unpacked. It'll try again later."
+            val script = work.listFiles()?.firstOrNull { it.isDirectory }?.let { File(it, "install.sh") }?.takeIf { it.isFile }
+                ?: return "The update couldn't be unpacked. It'll try again later."
+            val p = ProcessBuilder("/bin/sh", script.path).redirectErrorStream(true)
+                .apply { environment()["XDG_DATA_HOME"] = root.parentFile.path }.start()
+            val log = p.inputStream.bufferedReader().readText()
+            return if (p.waitFor() == 0) null else { System.err.println("update failed: $log"); "The update couldn't be installed. It'll try again later." }
+        } finally { work.deleteRecursively() }
     }
 
     /**

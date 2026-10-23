@@ -109,13 +109,18 @@ sign() {
     || { echo "PC package signature doesn't check out"; exit 1; }
 }
 # the PC app (pacman package); only where plain files are served (not inside Jellyfin)
-linux=""
+linux="" portable=""
 if [ $do_linux = 1 ]; then
   bake_notes pc
   pkg=$(tools/package-linux.sh "$code" "$name")
   linux=$(basename "$pkg")
   cp "$pkg" "$tmp/$linux"
   sign "$linux"
+  # the same app for any Linux: a folder with install.sh, updating itself without a password
+  arc=$(tools/package-portable.sh "$code" "$name")
+  portable=$(basename "$arc")
+  cp "$arc" "$tmp/$portable"
+  sign "$portable"
 fi
 # the Windows app (.msi, built here), signed with the same key
 windows=""
@@ -127,11 +132,11 @@ if [ $do_windows = 1 ]; then
   sign "$windows"
 fi
 # version.json: the platform not rebuilt keeps its entry as it was
-python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" "$windows" <<'PY'
+python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" "$windows" "$portable" <<'PY'
 import hashlib, json, sys
-code, name, apk, notes, linux, tmp, old, do_android, head, windows = sys.argv[1:]
+code, name, apk, notes, linux, tmp, old, do_android, head, windows, portable = sys.argv[1:]
 # only the current entries are kept
-v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc", "windows")}
+v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc", "pcPortable", "windows")}
 # each platform keeps its recent notes, so someone who skipped updates sees everything since theirs
 def history(entry):
     return ([{"versionCode": int(code), "versionName": name, "notes": notes}] + entry.get("history", []))[:30]
@@ -143,6 +148,10 @@ if linux:
     h = hashlib.sha256(open(f"{tmp}/{linux}", "rb").read()).hexdigest()
     v["pc"] = {"versionCode": int(code), "versionName": name, "file": linux, "sig": linux + ".sig", "notes": notes, "sha256": h, "commit": head,
                "history": history(v.get("pc", {}))}
+if portable:
+    h = hashlib.sha256(open(f"{tmp}/{portable}", "rb").read()).hexdigest()
+    v["pcPortable"] = {"versionCode": int(code), "versionName": name, "file": portable, "sig": portable + ".sig", "notes": notes, "sha256": h,
+                       "commit": head, "history": history(v.get("pcPortable", {}))}
 if windows:
     h = hashlib.sha256(open(f"{tmp}/{windows}", "rb").read()).hexdigest()
     v["windows"] = {"versionCode": int(code), "versionName": name, "file": windows, "sig": windows + ".sig", "notes": notes, "sha256": h, "commit": head,
@@ -163,6 +172,11 @@ else
     cp "$tmp/$linux.sig" "$dest/$linux.sig"
     cp "$tmp/$linux" "$dest/$linux.part" && mv "$dest/$linux.part" "$dest/$linux"
   fi
+  if [ -n "$portable" ]; then
+    find "$dest" -maxdepth 1 -name 'sykino-*-linux-x86_64.tar.gz*' ! -name "$portable" ! -name "$portable.sig" -delete
+    cp "$tmp/$portable.sig" "$dest/$portable.sig"
+    cp "$tmp/$portable" "$dest/$portable.part" && mv "$dest/$portable.part" "$dest/$portable"
+  fi
   if [ -n "$windows" ]; then
     find "$dest" -maxdepth 1 -name 'Sykino-*.msi*' ! -name "$windows" ! -name "$windows.sig" -delete
     cp "$tmp/$windows.sig" "$dest/$windows.sig"
@@ -177,6 +191,7 @@ if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
   cp "$tmp/$linux" "$tmp/sykino-x86_64.pkg.tar.zst"   # stable names for the README's download buttons
   extra=()
   [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/Sykino.msi" && extra=("$tmp/$windows" "$tmp/$windows.sig" "$tmp/Sykino.msi")
+  [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/sykino-linux-x86_64.tar.gz" && extra+=("$tmp/$portable" "$tmp/$portable.sig" "$tmp/sykino-linux-x86_64.tar.gz")
   # readable notes for the release page: headings and bullets, admin-only lines marked as such
   body=$(printf '%s\n' "$notes" | python3 -c '
 import sys

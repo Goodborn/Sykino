@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Google TV" src="https://img.shields.io/badge/Google%20TV-000?style=flat-square&logo=googletv&logoColor=E8C27E">
   <img alt="Android" src="https://img.shields.io/badge/Android-000?style=flat-square&logo=android&logoColor=E8C27E">
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-000?style=flat-square&logo=archlinux&logoColor=E8C27E">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-000?style=flat-square&logo=linux&logoColor=E8C27E">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-000?style=flat-square&logo=windows&logoColor=E8C27E">
   <img alt="For Jellyfin" src="https://img.shields.io/badge/For%20Jellyfin-000?style=flat-square&logo=jellyfin&logoColor=E8C27E">
   <img alt="Free, no ads, no tracking" src="https://img.shields.io/badge/Free%20·%20No%20ads%20·%20No%20tracking-E8C27E?style=flat-square">
@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://github.com/Goodborn/Sykino/releases/latest/download/Sykino.apk"><img src="screenshots/get-android.webp" height="96" alt="Download for Android"></a>
   <a href="#google-tv"><img src="screenshots/get-tv.webp" height="96" alt="Install on Google TV"></a>
-  <a href="https://github.com/Goodborn/Sykino/releases/latest/download/sykino-x86_64.pkg.tar.zst"><img src="screenshots/get-pc.webp" height="96" alt="Download for Linux"></a>
+  <a href="#linux-pc"><img src="screenshots/get-pc.webp" height="96" alt="Download for Linux"></a>
 </p>
 
 ### Android phone
@@ -36,12 +36,19 @@ github.com/Goodborn/Sykino/releases/latest/download/Sykino.apk
 ```
 
 ### Linux PC
-Download the package and open it with your software installer, or run:
+**Any Linux** (Ubuntu, Mint, Fedora, Debian, openSUSE…): download **[sykino-linux-x86_64.tar.gz](https://github.com/Goodborn/Sykino/releases/latest/download/sykino-linux-x86_64.tar.gz)**, then:
+
+```bash
+cd ~/Downloads && tar -xzf sykino-linux-x86_64.tar.gz && sh sykino-*-linux-x86_64/install.sh
+```
+<sub>No password needed; Sykino is in your app menu and updates itself. It plays films with mpv: install mpv from your software store if it isn't there (the installer says how).</sub>
+
+**Arch, CachyOS, Manjaro**: the package instead, with your software installer or:
 
 ```bash
 sudo pacman -U ~/Downloads/sykino-x86_64.pkg.tar.zst
 ```
-<sub>Arch, CachyOS, Manjaro and friends. No server yet? Sykino sets one up on this PC.</sub>
+<sub>No server yet? Sykino sets one up on this PC.</sub>
 
 ### Windows PC
 Download **[Sykino.msi](https://github.com/Goodborn/Sykino/releases/latest/download/Sykino.msi)** and open it. Sykino installs in a few seconds and opens.<br>
