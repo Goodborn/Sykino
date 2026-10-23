@@ -542,13 +542,12 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
             }
         }
     }
-    val genreLabel = when (picked.size) { 0 -> "Genres"; 1 -> picked[0]; else -> "${picked[0]} +${picked.size - 1}" }
     val genresChip: @Composable () -> Unit = {
-        if (genreChip && genres.isNotEmpty()) Box { Chip(genreLabel, picked.isNotEmpty()) { onOpen("genre") }; if (open == "genre") drop("genre") }
+        if (genreChip && genres.isNotEmpty()) Box { Chip("Genres", picked.isNotEmpty()) { onOpen("genre") }; if (open == "genre") drop("genre") }
     }
-    val years: @Composable () -> Unit = { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
-    val quality: @Composable () -> Unit = { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
-    val age: @Composable () -> Unit = { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
+    val years: @Composable () -> Unit = { Box { Chip("Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
+    val quality: @Composable () -> Unit = { Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
+    val age: @Composable () -> Unit = { Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
     val rest: @Composable () -> Unit = {
         if (random) Chip("🎲 Random", true, arrow = false) { onOpen("random") }
         if (filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty()))
@@ -604,9 +603,12 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(o, fontSize = 14.sp, color = if (i == selected || i in marked || focused) Jb.text else Jb.textDim,
-                        fontWeight = if (i == selected || i in marked) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
-                    if (i == selected || i in marked) Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
+                    val on = i == selected || i in marked
+                    val ink by androidx.compose.animation.animateColorAsState(if (on || focused) Jb.text else Jb.textDim, tween(220), label = "dropInk")
+                    val tick by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(220), label = "dropTick")
+                    Text(o, fontSize = 14.sp, color = ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                    Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp).graphicsLayer { alpha = tick; scaleX = 0.6f + 0.4f * tick; scaleY = 0.6f + 0.4f * tick },
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
                 }
             }
         }
