@@ -52,6 +52,7 @@ import app.sykino.client.data.keyPage
 import app.sykino.client.data.openPage
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.Board
+import app.sykino.client.data.RootFolder
 import app.sykino.client.data.Features
 import app.sykino.client.data.Fetching
 import app.sykino.client.data.FilmRequest
@@ -198,6 +199,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    // a yes waiting for the owner to pick which folder (disk) it goes in
+    var placing by remember { mutableStateOf<Pair<FilmRequest, List<RootFolder>>?>(null) }
     var seerrProblem by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
@@ -243,7 +246,12 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit) { refresh++ }
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, onYes = { r ->
+                scope.launch {
+                    val folders = board.folders(r.tv)
+                    if (folders.size > 1) placing = r to folders else approve(board, r, null, tell) { refresh++ }
+                }
+            }) { refresh++ }
             Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
@@ -260,6 +268,11 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
     }
+    Leaving(placing) { (r, folders) ->
+        ChoiceSheet("Where should ${r.title} go?", folders.map(::folderLabel), selected = -1,
+            onPick = { i -> placing = null; scope.launch { approve(board, r, folders[i].path, tell) { refresh++ } } },
+            onDismiss = { placing = null })
+    }
     Leaving(ask) { (question, action) ->
         ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
             onDismiss = { ask = null })
@@ -269,7 +282,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 // --- Requests --------------------------------------------------------------------------------------
 
 @Composable
-private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit, changed: () -> Unit) {
+private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
+                        onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
@@ -287,10 +301,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                     runCatching { board.seerr.decline(r.id) }.onSuccess { tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                     changed()
                 } }, small = true)
-                GradientButton("Yes", { scope.launch {
-                    runCatching { board.seerr.approve(r.id) }.onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
-                    changed()
-                } })
+                GradientButton("Yes", { onYes(r) })
             }
         }
     }
@@ -310,6 +321,23 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             }
         }
     }
+}
+
+/** Says yes to [r], first putting it in [folder] when one was picked. */
+private suspend fun approve(board: Board, r: FilmRequest, folder: String?, tell: (String, Boolean) -> Unit, changed: () -> Unit) {
+    val seerr = board.seerr ?: return
+    runCatching { folder?.let { seerr.placeIn(r.id, it) }; seerr.approve(r.id) }
+        .onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+    changed()
+}
+
+/** A folder as the owner reads it: "/moviesssd" is "Movies (SSD) · 271.8 GB free". */
+internal fun folderLabel(f: RootFolder): String {
+    val name = f.path.trimEnd('/').substringAfterLast('/').ifBlank { f.path }
+    val disk = Regex("(?i)[ _-]?(ssd|hdd|nvme|m2)$").find(name)
+    val base = (if (disk != null && disk.range.first > 0) name.substring(0, disk.range.first) else name).replaceFirstChar { it.uppercase() }
+    val label = if (disk != null && disk.range.first > 0) "$base (${disk.groupValues[1].uppercase()})" else base
+    return if (f.free > 0) "$label · ${bytes(f.free)} free" else label
 }
 
 @Composable

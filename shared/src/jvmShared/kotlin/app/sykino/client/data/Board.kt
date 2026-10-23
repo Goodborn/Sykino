@@ -95,6 +95,10 @@ class Board(val keys: AutomationKeys) {
         listOfNotNull(radarr, sonarr).map { async { runCatching { it.missing() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
     }
 
+    /** The folders a film (Radarr) or show (Sonarr) can go in, the ones it can reach; more than one means asking where. */
+    suspend fun folders(tv: Boolean): List<RootFolder> =
+        (if (tv) sonarr else radarr)?.let { runCatching { it.rootFolders() }.getOrNull() }.orEmpty().filter { it.reachable }
+
     suspend fun indexers(): List<Indexer>? = prowlarr?.let { runCatching { it.indexers() }.getOrNull() }
 
     suspend fun searchNow(m: Missing) { (if (m.service == Service.Radarr) radarr else sonarr)?.searchNow(listOf(m.id)) }

@@ -163,6 +163,45 @@ class AutomationStackTest {
         }
     }
 
+    /** Two folders in Radarr (an HDD and an SSD): the owner's yes puts the film in the one picked. */
+    @Test fun yesGoesInThePickedFolder() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        val radarr = ArrClient(keys()[Service.Radarr]!!)
+        // a second folder that's there in any container; taken away again at the end
+        val second = org.json.JSONObject(radarr.ok("POST", "${radarr.api}/rootfolder", org.json.JSONObject().put("path", "/tmp")))
+        val owner = SeerrClient(keys()[Service.Seerr]!!)
+        var movieId: Int? = null
+        try {
+            val board = app.sykino.client.data.Board(keys())
+            assertEquals(listOf("/data/films", "/tmp"), board.folders(tv = false).map { it.path }.sorted())
+            val mia = SeerrClient(keys()[Service.Seerr]!!.copy(key = ""))
+            assertNull(mia.signIn("mia", "mia-pass"))
+            val film = mia.search("Elephants Dream").first { !it.tv }
+            runCatching { mia.request(film.tmdbId, false) }
+            val r = owner.requests("pending").first { it.tmdbId == film.tmdbId }
+            owner.placeIn(r.id, "/tmp")
+            assertEquals("/tmp", owner.obj("/api/v1/request/${r.id}").optString("rootFolder"))
+            owner.approve(r.id)
+            var path = ""
+            repeat(30) {
+                if (path.isEmpty()) {
+                    radarr.arr("${radarr.api}/movie?tmdbId=${film.tmdbId}").let { a ->
+                        if (a.length() > 0) { movieId = a.getJSONObject(0).optInt("id"); path = a.getJSONObject(0).optString("path") }
+                    }
+                    if (path.isEmpty()) kotlinx.coroutines.delay(1000)
+                }
+            }
+            println("Radarr put it in $path")
+            assertTrue(path.startsWith("/tmp/"), path)
+            owner.ok("DELETE", "/api/v1/request/${r.id}")
+        } finally {
+            movieId?.let { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") }
+            radarr.ok("DELETE", "${radarr.api}/rootfolder/${second.optInt("id")}")
+        }
+    }
+
     @Test fun keysOnlyForAdmins() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()

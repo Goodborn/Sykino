@@ -193,6 +193,17 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
 
     suspend fun approve(id: Int) { ok("POST", "/api/v1/request/$id/approve") }
+
+    /** Sends request [id] to Radarr's or Sonarr's [folder] once it's approved; its server, profile and seasons stay as they were. */
+    suspend fun placeIn(id: Int, folder: String) {
+        val r = obj("/api/v1/request/$id")
+        val tv = r.optString("type") == "tv"
+        val body = JSONObject().put("mediaType", if (tv) "tv" else "movie").put("rootFolder", folder)
+        // Seerr replaces these with whatever comes in, so the old ones go back
+        for (k in listOf("serverId", "profileId", "languageProfileId", "tags")) if (r.has(k) && !r.isNull(k)) body.put(k, r.get(k))
+        if (tv) body.put("seasons", JSONArray(r.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }))
+        ok("PUT", "/api/v1/request/$id", body)
+    }
     suspend fun decline(id: Int) { ok("POST", "/api/v1/request/$id/decline") }
 
     private fun lang(l: String?) = l?.takeIf { it.isNotBlank() }?.let { "&language=${enc(it)}" }.orEmpty()
