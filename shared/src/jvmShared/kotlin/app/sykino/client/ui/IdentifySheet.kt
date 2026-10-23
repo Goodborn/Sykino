@@ -43,6 +43,9 @@ import app.sykino.client.data.Identify
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 
 /**
@@ -172,7 +175,7 @@ private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
             busy -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
             pictures == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
             pictures!!.isEmpty() -> Text("The databases have no other posters for this one.", color = Jb.textDim, fontSize = 14.sp)
-            else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> { val scroll = rememberScrollState(); Row(Modifier.wheelScroll(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pictures!!.forEach { p ->
                     Column(Modifier.width(100.dp).clickableQuiet { set { identify.usePicture(item, p.url) } }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AsyncImage(p.thumb, null, Modifier.width(100.dp).height(150.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
@@ -181,9 +184,31 @@ private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
                             fontSize = 11.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
+            } }
         }
     }
+}
+
+/** A row that scrolls sideways with the mouse wheel, as a PC has no sideways wheel. */
+private fun Modifier.wheelScroll(state: androidx.compose.foundation.ScrollState): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    this
+        .pointerInput(state) {
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent()
+                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
+                        val d = e.changes.first().scrollDelta
+                        val by = if (d.x != 0f) d.x else d.y
+                        // sideways only while there's room to go that way, so the sheet can still scroll up and down at the ends
+                        if (by > 0 && state.value < state.maxValue || by < 0 && state.value > 0) {
+                            scope.launch { state.scrollBy(by * 80f) }
+                            e.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+        }
 }
 
 @Composable
