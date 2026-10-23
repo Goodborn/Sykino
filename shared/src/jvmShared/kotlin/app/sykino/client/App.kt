@@ -160,11 +160,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     // The server got a new address? Find it again by its id; then look for app updates.
     DisposableEffect(Unit) {
-        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api) } }
+        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { runCatching { api.learnHomeAddress() }; api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api) } }
         onDispose { platform.onForeground = null }
     }
     LaunchedEffect(Unit) {
-        if (session.serverUrl.isNotEmpty() && test == null) api.refindServer(platform::multicastLock)
+        if (session.serverUrl.isNotEmpty() && test == null) { runCatching { api.learnHomeAddress() }; api.refindServer(platform::multicastLock) }
         if (session.serverUrl.isNotEmpty()) launch { api.learnTailscale() }
         if (session.signedIn) api.refreshAdmin()
         // watch progress from downloaded films, made while offline

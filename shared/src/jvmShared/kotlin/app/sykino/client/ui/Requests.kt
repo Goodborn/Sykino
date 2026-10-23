@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +116,10 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
 internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var allSeasons by remember { mutableStateOf(false) }
+    // the seasons to ask for (first one to start with), listed once Seerr says how many there are
+    var seasons by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var picked by remember { mutableStateOf(setOf(1)) }
+    LaunchedEffect(f.tmdbId) { if (f.tv) seasons = requests.seerr()?.seasonNumbers(f.tmdbId).orEmpty() }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
     val can = f.wanted == Wanted.None
@@ -129,7 +135,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             busy = true
             scope.launch {
                 val seerr = requests.seerr()
-                val state = if (seerr == null) null else runCatching { seerr.request(f.tmdbId, f.tv, if (f.tv && !allSeasons) listOf(1) else emptyList()) }
+                val state = if (seerr == null) null else runCatching { seerr.request(f.tmdbId, f.tv, if (f.tv && !allSeasons) picked.sorted().ifEmpty { listOf(1) } else emptyList()) }
                 busy = false
                 said = when {
                     state == null -> "Can't reach the requests server right now."
@@ -142,9 +148,15 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
         },
         extra = {
             f.wanted.label()?.let { (text, color) -> StatusChip(text, color) }
-            if (f.tv && can && said == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                RailPill("Season 1", !allSeasons) { allSeasons = false }
-                RailPill("Every season", allSeasons) { allSeasons = true }
+            if (f.tv && can && said == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RailPill("Every season", allSeasons) { allSeasons = !allSeasons }
+                // a season each, any number of them
+                (seasons.ifEmpty { listOf(1) }).forEach { n ->
+                    RailPill("Season $n", !allSeasons && n in picked) {
+                        allSeasons = false
+                        picked = if (n in picked && picked.size > 1) picked - n else picked + n
+                    }
+                }
             }
             said?.let { Text(it, fontSize = 14.sp, color = Jb.text, modifier = Modifier.padding(top = 4.dp)) }
         },

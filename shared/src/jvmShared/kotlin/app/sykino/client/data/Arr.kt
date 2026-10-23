@@ -81,9 +81,12 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
                 val s = r.optJSONObject("series"); val e = r.optJSONObject("episode")
                 (s?.optString("title") ?: r.optString("title")) to e?.let { episodeLabel(it) }
             }
+            // what's being fetched: "Bluray-1080p" (Radarr/Sonarr's own name for the release's quality)
+            val quality = r.optJSONObject("quality")?.optJSONObject("quality")?.optString("name")?.takeIf { it.isNotBlank() && it != "Unknown" }
+            val shown = listOfNotNull(detail, quality).joinToString(" · ").ifEmpty { null }
             val problem = r.optJSONArray("statusMessages").objects().flatMap { it.optJSONArray("messages").strings() }.firstOrNull()
                 ?: r.optString("errorMessage").ifBlank { null }
-            QueueEntry(r.optInt("id"), service, title, detail, r.optLong("size"), r.optLong("sizeleft"),
+            QueueEntry(r.optInt("id"), service, title, shown, r.optLong("size"), r.optLong("sizeleft"),
                 r.optString("trackedDownloadState").ifBlank { r.optString("status") },
                 problem?.takeIf { r.optString("trackedDownloadStatus") != "ok" },
                 r.optString("estimatedCompletionTime").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },

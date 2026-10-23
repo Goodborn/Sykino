@@ -42,7 +42,10 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
+import app.sykino.client.data.autofill
+import app.sykino.client.data.keyHint
 import app.sykino.client.data.keyPage
+import app.sykino.client.data.openPage
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.Board
 import app.sykino.client.data.Features
@@ -52,6 +55,7 @@ import app.sykino.client.data.Indexer
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Missing
 import app.sykino.client.data.Service
+import app.sykino.client.data.Wiring
 import app.sykino.client.data.ServiceHealth
 import app.sykino.client.data.ServiceLink
 import app.sykino.client.data.TransferState
@@ -120,11 +124,17 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
             runCatching { api.saveAutomationKeys(saved) }.onFailure { tell("Couldn't save the connections: ${it.message}", true); onClose(false); return@launch }
             // requests start off for children's profiles
             runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
-            tell("Connected", false)
+            // Radarr and Sonarr get the download program, Prowlarr gets Radarr and Sonarr
+            val problems = runCatching { linkServices(saved) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
+            if (problems.isEmpty()) tell("Connected", false) else tell("Saved, but not everything connected: ${problems.first()}", true)
             onClose(true)
         }
     }
 }
+
+/** Connects what [keys] holds to each other (see [Wiring.link]); the problems in words, empty when all went well. */
+internal suspend fun linkServices(keys: AutomationKeys): List<String> =
+    Wiring(keys, keys.links.associate { it.service to it.url }, "" to "", "", "", "", "").link()
 
 /** Profiles with an age limit: the Kids profile and any other child. */
 internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Users").objects()
@@ -168,6 +178,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    var seerrProblem by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
@@ -176,11 +187,14 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         while (true) {
             app.sykino.client.AppVisibility.awaitVisible()
             board.seerr?.let { s ->
-                waiting = runCatching { s.named(s.requests("pending"), known) }.getOrNull() ?: waiting
+                runCatching { s.named(s.requests("pending"), known) }
+                    .onSuccess { waiting = it; seerrProblem = null }
+                    .onFailure { seerrProblem = it.message ?: "Seerr didn't answer" }
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
             }
             count(waiting?.size)
             health = board.health()
+            if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             delay(60_000)
         }
     }
@@ -209,13 +223,19 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell) { refresh++ }
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit) { refresh++ }
             Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, onAddSource)
             Tab.Health -> {
-                HealthTab(health, onEdit)
+                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onLink = {
+                    scope.launch {
+                        val problems = runCatching { linkServices(keys) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
+                        if (problems.isEmpty()) tell("Connected to each other", false) else tell(problems.first(), true)
+                        refresh++
+                    }
+                })
                 if (keys.installed) Upkeep(api, tell, onChanged = { refresh++ }, onRemoved = onRemoved)
             }
         }
@@ -229,8 +249,13 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 // --- Requests --------------------------------------------------------------------------------------
 
 @Composable
-private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, changed: () -> Unit) {
+private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
+    if (problem != null && waiting == null) {
+        NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
+        GlassButton("Change connections", JbIcons.gear, onEdit)
+        return
+    }
     if (board.seerr == null) { NothingHere(JbIcons.plus, "Seerr isn't connected", "Connect Seerr on the Health tab to see what your family asks for."); return }
     if (waiting == null) { Waiting(); return }
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
@@ -432,8 +457,21 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
 }
 
 @Composable
-private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
+private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources: List<Indexer>?, onEdit: () -> Unit, onSources: () -> Unit, onLink: () -> Unit) {
     if (list == null) { Waiting(); return }
+    // what Radarr and Sonarr can't do without, in plain steps
+    val needs = buildList {
+        if (keys[Service.Prowlarr] == null) add("Prowlarr isn't connected. It keeps the sources Radarr and Sonarr search. Start it, then tap \"Change connections\" to add it. Sykino links it to Radarr and Sonarr for you.")
+        else if (sources != null && sources.isEmpty()) add("Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.")
+        if (keys.downloader == null && keys.usenet == null) add("No download program is connected, so nothing can be downloaded. Connect qBittorrent (or another) with \"Change connections\".")
+    }
+    if (needs.isNotEmpty()) GroupCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("To finish setting up", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            needs.forEach { Text("• $it", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp) }
+            if (keys[Service.Prowlarr] != null && sources?.isEmpty() == true) GlassButton("Add a source", JbIcons.plus, onSources, small = true)
+        }
+    }
     GroupCard {
         list.forEachIndexed { i, h ->
             if (i > 0) RowLine()
@@ -452,7 +490,10 @@ private fun HealthTab(list: List<ServiceHealth>?, onEdit: () -> Unit) {
             }
         }
     }
-    GlassButton("Change connections", JbIcons.gear, onEdit)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassButton("Change connections", JbIcons.gear, onEdit)
+        if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
+    }
 }
 
 /**
@@ -765,6 +806,17 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     var finding by remember { mutableStateOf<Service?>(null) }
     var notFound by remember { mutableStateOf(setOf<Service>()) }
     var problems by remember { mutableStateOf<List<String>>(emptyList()) }
+    // what anyone on the network can read (Bazarr's key, a download program's factory sign-in) is filled in as soon as an address is there
+    var filled by remember { mutableStateOf(setOf<Service>()) }
+    val tried = remember { mutableSetOf<Pair<Service, String>>() }
+    LaunchedEffect(links.map { it.service to it.url }, looking) {
+        if (looking) return@LaunchedEffect
+        for (l in links.toList()) {
+            if (l.url.isBlank() || !tried.add(l.service to l.url)) continue
+            val got = autofill(l)
+            if (got != l) { val i = links.indexOfFirst { it.service == l.service && it.url == l.url }; if (i >= 0) { links[i] = got; filled += l.service } }
+        }
+    }
     LaunchedEffect(Unit) {
         if (!looking) return@LaunchedEffect
         for (f in findServices(api.session.serverUrl, alsoHere = platform.isPc)) if (links.none { it.service == f.service }) {
@@ -773,8 +825,10 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
         }
         // on the PC that runs them, their keys are read from their own settings, so nothing needs pasting
         platform.automationInstaller?.let { inst ->
-            val filled = runCatching { inst.findKeys(links.toList()) }.getOrDefault(links.toList())
-            links.clear(); links.addAll(filled)
+            val before = links.toList()
+            val found = runCatching { inst.findKeys(before) }.getOrDefault(before)
+            filled += found.filter { it !in before }.map { it.service }
+            links.clear(); links.addAll(found)
         }
         looking = false
     }
@@ -782,7 +836,7 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     fun set(l: ServiceLink) { val i = links.indexOfFirst { it.service == l.service }; if (i >= 0) links[i] = l else links += l }
     Overlay(onDismiss) {
         Text("Connect your services", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(if (looking) "Looking next to your server…" else "No address? Tap \"Find it for me\". Then \"Open its key page\", copy the API key and paste it here. Leave out what you don't have.",
+        Text(if (looking) "Looking next to your server…" else "Sykino fills in what it can. For the rest, tap \"Find it for me\", then \"Open its key page\", copy the key and paste it here. Leave out what you don't have.",
             fontSize = 13.sp, color = Jb.textDim)
         for (s in shown + program) {
             val l = get(s)
@@ -804,10 +858,14 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
                             finding = null
                         }
                     }, small = true)
-                    if (l.url.isNotBlank() && !platform.isTv) keyPage(s, l.url)?.let { page ->
-                        GlassButton("Open its key page", null, { platform.openUrl(page) }, small = true)
+                    if (l.url.isNotBlank() && !platform.isTv) openPage(s, l.url)?.let { page ->
+                        GlassButton(if (keyPage(s, l.url) != null) "Open its key page" else "Open it", null, { platform.openUrl(page) }, small = true)
                     }
                     if (l.url.isBlank() && s in notFound) Text("Not found on this network. Is it running?", fontSize = 12.5.sp, color = Jb.textFaint)
+                }
+                if (s in filled) Text("Filled in for you", fontSize = 12.5.sp, color = Color(0xFF8FD2B0))
+                else if (l.url.isNotBlank() && (if (s.sign == Service.Sign.Key) l.key.isBlank() else l.password.isBlank())) keyHint(s)?.let {
+                    Text("Find it in: $it", fontSize = 12.5.sp, color = Jb.textFaint)
                 }
                 if (s.sign == Service.Sign.Key) JbField(l.key, { set(l.copy(key = it.trim())) }, "API key", Modifier.fillMaxWidth())
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

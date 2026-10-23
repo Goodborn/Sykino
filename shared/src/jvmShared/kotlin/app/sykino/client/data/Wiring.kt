@@ -30,6 +30,7 @@ class Wiring(
     private val say: (String) -> Unit = {},
     private val pc: AutoFolders? = null,
 ) {
+    private var keepExisting = false
     private fun link(s: Service) = keys[s]
     private fun insideUrl(s: Service) = inside[s] ?: link(s)?.url ?: error("No address for ${s.label}")
     private fun host(url: String) = java.net.URI(url).host
@@ -57,6 +58,29 @@ class Wiring(
         return problems
     }
 
+    /**
+     * For services that were already there and only got connected to Sykino: Radarr and Sonarr get the download
+     * program, and Prowlarr gets Radarr and Sonarr, so sources added in Prowlarr reach both. Folders, naming and
+     * quality are left as the person set them. Returns the problems in words (empty = all connected).
+     */
+    suspend fun link(): List<String> {
+        // addresses typed into Sykino (127.0.0.1, the PC's name) aren't how the services see each other (Docker names):
+        // what's already set up between them is left alone
+        keepExisting = true
+        val problems = mutableListOf<String>()
+        suspend fun step(what: String, block: suspend () -> Unit) {
+            say(what)
+            try { block() } catch (e: Exception) { problems += "$what: ${e.message ?: e::class.simpleName}" }
+        }
+        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films") } }
+        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows") } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
+        for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
+            runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
+        }
+        return problems
+    }
+
     // --- qBittorrent ------------------------------------------------------------------------------
 
     /** Seeds until a ratio of 1 or 7 days, then stops (Radarr/Sonarr then tidy it away); downloads under /data/downloads. */
@@ -73,11 +97,9 @@ class Wiring(
 
     // --- Radarr / Sonarr --------------------------------------------------------------------------
 
-    private suspend fun arr(a: ArrClient, folder: String, category: String) {
+    /** The download program (and SABnzbd, when there is one) as a download client of [a]; what's already there is kept. */
+    private suspend fun downloadClients(a: ArrClient, category: String) {
         val v = a.api
-        // where the films go
-        if (a.rootFolders().none { same(it.path, folder) }) a.ok("POST", "$v/rootfolder", JSONObject().put("path", folder))
-        // the download program
         keys.downloader?.let { d -> addOnce(a, "downloadclient", d.service.implementation(), d.service.label, mapOf(
             "host" to host(insideUrl(d.service)), "port" to port(insideUrl(d.service), d.service), "useSsl" to false,
             "username" to d.user, "password" to d.password,
@@ -87,6 +109,13 @@ class Wiring(
             "host" to host(insideUrl(Service.Sabnzbd)), "port" to port(insideUrl(Service.Sabnzbd), Service.Sabnzbd),
             "apiKey" to u.key, (if (a.service == Service.Radarr) "movieCategory" else "tvCategory") to category,
         ), extra = { it.put("enable", true) }) }
+    }
+
+    private suspend fun arr(a: ArrClient, folder: String, category: String) {
+        val v = a.api
+        // where the films go
+        if (a.rootFolders().none { same(it.path, folder) }) a.ok("POST", "$v/rootfolder", JSONObject().put("path", folder))
+        downloadClients(a, category)
         // Jellyfin hears about every new film at once
         addOnce(a, "notification", "MediaBrowser", "Jellyfin", mapOf(
             "host" to host(jellyfin.first), "port" to jellyfinPort(),
@@ -256,6 +285,7 @@ class Wiring(
                                 extra: (JSONObject) -> Unit = {}) {
         val v = a.api
         a.arr("$v/$kind").objects().firstOrNull { it.optString("implementation").equals(implementation, true) }?.let { have ->
+            if (keepExisting) return
             var changed = false
             for (f in have.optJSONArray("fields").objects()) {
                 val want = values[f.optString("name")] ?: continue

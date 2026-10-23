@@ -445,6 +445,24 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         return null
     }
 
+    /**
+     * The server's home-network address changed (the router gave it a new one) while a Tailscale address still
+     * answers: without this, Sykino sits on Tailscale and never looks at home again. When no home address in the
+     * list answers, the server is looked for on this network (and on this PC's own network), and what's found
+     * is added, so [pickAddress] can choose it.
+     */
+    suspend fun learnHomeAddress() {
+        val id = session.serverId.ifEmpty { return }
+        val known = (listOf(session.serverUrl) + session.addresses(id)).filter(::isHomeNetwork).distinct()
+        if (known.map { a -> kotlinx.coroutines.coroutineScope { async { quickProbe(a)?.id == id } } }.awaitAll().any { it }) return
+        val port = runCatching { java.net.URI(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val here = if (quickProbe("http://127.0.0.1:$port")?.id == id)
+            withContext(Dispatchers.IO) { Discovery.homeAddresses() }.map { "http://${it.ip}:$port" } else emptyList()
+        val found = (here + Discovery.search({ null }, 1500).filter { it.id == id }.map { it.address })
+            .filter { isHomeNetwork(it) && it !in known }.firstOrNull { quickProbe(it)?.id == id } ?: return
+        session.addAddress(id, found)
+    }
+
     /** The saved address stopped answering: find the same server (by id) on the network. True if it moved. */
     suspend fun refindServer(multicastLock: () -> AutoCloseable?): Boolean {
         if (pickAddress()) return true

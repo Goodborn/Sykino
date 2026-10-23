@@ -110,6 +110,11 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
     }.getOrNull()
 
+    /** The numbers of a show's seasons (specials, season 0, left out), as Seerr knows them; empty when it can't say. */
+    suspend fun seasonNumbers(tmdbId: Int): List<Int> = runCatching {
+        obj("/api/v1/tv/$tmdbId").optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }.filter { it > 0 }.sorted()
+    }.getOrDefault(emptyList())
+
     /** How far the download behind [tmdbId] is, when one is running. */
     suspend fun progress(tmdbId: Int, tv: Boolean): Progress? {
         val d = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
