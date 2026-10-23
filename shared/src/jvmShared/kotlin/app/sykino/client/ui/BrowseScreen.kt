@@ -557,7 +557,7 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     val years: @Composable () -> Unit = { Box { Chip("Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
     val quality: @Composable () -> Unit = { Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
     val age: @Composable () -> Unit = { Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
-    val randomChip: @Composable () -> Unit = { if (random) Chip("Random", true, arrow = false) { onOpen("random") } }
+    val randomChip: @Composable () -> Unit = { if (random) Chip("🎲", true, arrow = false) { onOpen("random") } }
     // always there, so the chips don't shift when a filter is picked; faded and inert while nothing is filtered
     val rest: @Composable () -> Unit = {
         val any = filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty())
