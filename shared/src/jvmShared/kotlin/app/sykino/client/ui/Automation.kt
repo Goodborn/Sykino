@@ -52,7 +52,7 @@ import app.sykino.client.data.keyPage
 import app.sykino.client.data.openPage
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.Board
-import app.sykino.client.data.RootFolder
+import app.sykino.client.data.Place
 import app.sykino.client.data.Features
 import app.sykino.client.data.Fetching
 import app.sykino.client.data.FilmRequest
@@ -199,8 +199,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
-    // a yes waiting for the owner to pick which folder (disk) it goes in
-    var placing by remember { mutableStateOf<Pair<FilmRequest, List<RootFolder>>?>(null) }
+    // a yes waiting for the owner to pick which of Jellyfin's folders it goes in
+    var placing by remember { mutableStateOf<Pair<FilmRequest, List<Place>>?>(null) }
     var seerrProblem by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
@@ -248,8 +248,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         when (tab) {
             Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, onYes = { r ->
                 scope.launch {
-                    val folders = board.folders(r.tv)
-                    if (folders.size > 1) placing = r to folders else approve(board, r, null, tell) { refresh++ }
+                    val places = board.places(api, r.tv)
+                    if (places.size > 1) placing = r to places else approve(board, r, places.firstOrNull(), tell) { refresh++ }
                 }
             }) { refresh++ }
             Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
@@ -268,9 +268,9 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
     }
-    Leaving(placing) { (r, folders) ->
-        ChoiceSheet("Where should ${r.title} go?", folders.map(::folderLabel), selected = -1,
-            onPick = { i -> placing = null; scope.launch { approve(board, r, folders[i].path, tell) { refresh++ } } },
+    Leaving(placing) { (r, places) ->
+        ChoiceSheet("Where should ${r.title} go?", places.map { placeLabel(it, places) }, selected = -1,
+            onPick = { i -> placing = null; scope.launch { approve(board, r, places[i], tell) { refresh++ } } },
             onDismiss = { placing = null })
     }
     Leaving(ask) { (question, action) ->
@@ -323,21 +323,21 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     }
 }
 
-/** Says yes to [r], first putting it in [folder] when one was picked. */
-private suspend fun approve(board: Board, r: FilmRequest, folder: String?, tell: (String, Boolean) -> Unit, changed: () -> Unit) {
+/** Says yes to [r], first sending it to [place] (one of Jellyfin's folders) when there is one. */
+private suspend fun approve(board: Board, r: FilmRequest, place: Place?, tell: (String, Boolean) -> Unit, changed: () -> Unit) {
     val seerr = board.seerr ?: return
-    runCatching { folder?.let { seerr.placeIn(r.id, it) }; seerr.approve(r.id) }
+    runCatching {
+        place?.let { board.keep(it, r.tv); seerr.placeIn(r.id, it.arrPath) }
+        seerr.approve(r.id)
+    }
         .onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
     changed()
 }
 
-/** A folder as the owner reads it: "/moviesssd" is "Movies (SSD) · 271.8 GB free". */
-internal fun folderLabel(f: RootFolder): String {
-    val name = f.path.trimEnd('/').substringAfterLast('/').ifBlank { f.path }
-    val disk = Regex("(?i)[ _-]?(ssd|hdd|nvme|m2)$").find(name)
-    val base = (if (disk != null && disk.range.first > 0) name.substring(0, disk.range.first) else name).replaceFirstChar { it.uppercase() }
-    val label = if (disk != null && disk.range.first > 0) "$base (${disk.groupValues[1].uppercase()})" else base
-    return if (f.free > 0) "$label · ${bytes(f.free)} free" else label
+/** A folder as the owner added it in Jellyfin, its library when films are in more than one, and the room left. */
+internal fun placeLabel(p: Place, all: List<Place>): String {
+    val library = if (all.map { it.library }.distinct().size > 1) " (${p.library})" else ""
+    return p.folder + library + (p.free?.takeIf { it > 0 }?.let { " \u00b7 ${bytes(it)} free" } ?: "")
 }
 
 @Composable

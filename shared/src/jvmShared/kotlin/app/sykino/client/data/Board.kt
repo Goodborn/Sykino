@@ -95,9 +95,12 @@ class Board(val keys: AutomationKeys) {
         listOfNotNull(radarr, sonarr).map { async { runCatching { it.missing() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
     }
 
-    /** The folders a film (Radarr) or show (Sonarr) can go in, the ones it can reach; more than one means asking where. */
-    suspend fun folders(tv: Boolean): List<RootFolder> =
-        (if (tv) sonarr else radarr)?.let { runCatching { it.rootFolders() }.getOrNull() }.orEmpty().filter { it.reachable }
+    /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */
+    suspend fun places(api: Jellyfin, tv: Boolean): List<Place> =
+        (if (tv) sonarr else radarr)?.let { runCatching { app.sykino.client.data.places(api, it, tv) }.getOrNull() }.orEmpty()
+
+    /** Makes [place] one of Radarr's (Sonarr's) folders when it isn't yet. */
+    suspend fun keep(place: Place, tv: Boolean) { (if (tv) sonarr else radarr)?.keep(place) }
 
     suspend fun indexers(): List<Indexer>? = prowlarr?.let { runCatching { it.indexers() }.getOrNull() }
 

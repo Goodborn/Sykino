@@ -163,26 +163,31 @@ class AutomationStackTest {
         }
     }
 
-    /** Two folders in Radarr (an HDD and an SSD): the owner's yes puts the film in the one picked. */
-    @Test fun yesGoesInThePickedFolder() = runBlocking {
+    /** A second folder added to Jellyfin's films library: offered on a yes, made Radarr's own, and the film goes there. */
+    @Test fun yesGoesInThePickedJellyfinFolder() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()
         Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
         val radarr = ArrClient(keys()[Service.Radarr]!!)
-        // a second folder that's there in any container; taken away again at the end
-        val second = org.json.JSONObject(radarr.ok("POST", "${radarr.api}/rootfolder", org.json.JSONObject().put("path", "/tmp")))
+        // a folder both containers have; taken away again at the end
+        val library = api.getArr("/Library/VirtualFolders").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            .first { it.optString("CollectionType") == "movies" }.optString("Name")
+        api.post("/Library/VirtualFolders/Paths?refreshLibrary=false", org.json.JSONObject().put("Name", library).put("PathInfo", org.json.JSONObject().put("Path", "/tmp")))
         val owner = SeerrClient(keys()[Service.Seerr]!!)
         var movieId: Int? = null
         try {
             val board = app.sykino.client.data.Board(keys())
-            assertEquals(listOf("/data/films", "/tmp"), board.folders(tv = false).map { it.path }.sorted())
+            val places = board.places(api, tv = false)
+            println("places: $places")
+            val tmp = places.first { it.folder == "/tmp" }
+            assertEquals(false, tmp.inArr)
             val mia = SeerrClient(keys()[Service.Seerr]!!.copy(key = ""))
             assertNull(mia.signIn("mia", "mia-pass"))
             val film = mia.search("Elephants Dream").first { !it.tv }
             runCatching { mia.request(film.tmdbId, false) }
             val r = owner.requests("pending").first { it.tmdbId == film.tmdbId }
-            owner.placeIn(r.id, "/tmp")
-            assertEquals("/tmp", owner.obj("/api/v1/request/${r.id}").optString("rootFolder"))
+            board.keep(tmp, tv = false)
+            owner.placeIn(r.id, tmp.arrPath)
             owner.approve(r.id)
             var path = ""
             repeat(30) {
@@ -195,10 +200,12 @@ class AutomationStackTest {
             }
             println("Radarr put it in $path")
             assertTrue(path.startsWith("/tmp/"), path)
+            assertTrue(board.places(api, tv = false).first { it.folder == "/tmp" }.inArr)
             owner.ok("DELETE", "/api/v1/request/${r.id}")
         } finally {
             movieId?.let { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") }
-            radarr.ok("DELETE", "${radarr.api}/rootfolder/${second.optInt("id")}")
+            radarr.rootFolders().filter { it.path.trimEnd('/') == "/tmp" }.forEach { radarr.ok("DELETE", "${radarr.api}/rootfolder/${it.id}") }
+            api.delete("/Library/VirtualFolders/Paths?name=${java.net.URLEncoder.encode(library, "UTF-8")}&path=%2Ftmp&refreshLibrary=false")
         }
     }
 
