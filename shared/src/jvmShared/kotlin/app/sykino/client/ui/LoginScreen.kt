@@ -127,11 +127,11 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
 
     LaunchedEffect(Unit) {
         // Kids profile last, like Netflix
-        users = api.publicUsers().sortedBy { it.name.equals("Kids", ignoreCase = true) }
+        users = api.publicUsers().sortedBy { GenericAvatars.isKids(it.name, it.id) }
         if (users.isNullOrEmpty()) manual = true
     }
 
-    val slots = remember(users) { GenericAvatars.assign(users.orEmpty().filterNot { it.name.equals("Kids", true) }.map { it.id }) }
+    val slots = remember(users) { GenericAvatars.assign(users.orEmpty().filterNot { GenericAvatars.isKids(it.name, it.id) }.map { it.id }) }
     LaunchedEffect(users) { users?.let { u -> GenericAvatars.learn(u.map { it.id to it.name }) } }
 
     fun signIn(user: String, pw: String) {
@@ -489,7 +489,7 @@ private fun Avatar(api: Jellyfin, u: PublicUser?, size: Dp, modifier: Modifier =
         contentAlignment = Alignment.Center,
     ) {
         if (u == null) Text("?", fontSize = (size.value * 0.4f).sp, color = Color.White)
-        else GenericAvatars.Face(LocalAvatarSlots.current[u.id] ?: 0, u.name.equals("Kids", true), Modifier.fillMaxSize())
+        else GenericAvatars.Face(LocalAvatarSlots.current[u.id] ?: 0, GenericAvatars.isKids(u.name, u.id), Modifier.fillMaxSize())
         u?.let { api.userImage(it, 400) }?.let {
             AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(250).build(), null,
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

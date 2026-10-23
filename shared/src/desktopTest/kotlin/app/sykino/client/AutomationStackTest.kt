@@ -231,6 +231,26 @@ class AutomationStackTest {
         assertTrue(base.startsWith("http://radarr:") || base.startsWith("http://sonarr:"), base)
     }
 
+    /** A child's profile is known by its age limit, whatever it's called, on every device before signing in. */
+    @Test fun childrensProfilesByTheirAgeLimit() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        assertNull(api.addProfile("Emma", "", kids = true))
+        val emma = api.publicUsers().first { it.name == "Emma" }
+        try {
+            // another device, not signed in, reads it from the server
+            app.sykino.client.data.KidProfiles.ids = emptySet()
+            val other = Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test")
+            other.publicUsers()
+            assertTrue(app.sykino.client.data.KidProfiles.isKid(emma.id, emma.name))
+            val mia = api.getArr("/Users").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.optString("Name") == "mia" }.optString("Id")
+            assertTrue(!app.sykino.client.data.KidProfiles.isKid(mia, "mia"))
+        } finally {
+            api.delete("/Users/${emma.id}")
+            api.shareKids()
+        }
+    }
+
     @Test fun keysOnlyForAdmins() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()

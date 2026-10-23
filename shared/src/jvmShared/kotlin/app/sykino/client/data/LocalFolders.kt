@@ -32,8 +32,24 @@ class LocalFolders(
     private val windows: Boolean = File.separatorChar == '\\',
 ) : FolderSource {
 
+    /**
+     * The person's own Videos, Downloads or Desktop folder ([key] "VIDEOS", "DOWNLOAD", "DESKTOP"): on Linux where
+     * ~/.config/user-dirs.dirs puts it (its name is in the PC's language: "Vidéos", "Schreibtisch"), else the usual one.
+     */
+    internal fun userDir(key: String, usual: String): File {
+        if (!windows) runCatching {
+            // XDG_CONFIG_HOME is the signed-in person's: only for their own home (tests use another)
+            val config = System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null }?.takeIf { home.path == System.getProperty("user.home") }?.let(::File)
+                ?: File(home, ".config")
+            File(config, "user-dirs.dirs").readLines().firstNotNullOfOrNull { line ->
+                Regex("""^XDG_${key}_DIR="(.*)"$""").find(line.trim())?.groupValues?.get(1)
+            }?.replace("\$HOME", home.path)?.let(::File)?.takeIf { it.isDirectory && it != home }?.let { return it }
+        }
+        return File(home, usual)
+    }
+
     override suspend fun places(): List<ServerFolder> = withContext(Dispatchers.IO) {
-        val mine = listOf("Home" to home, "Videos" to File(home, "Videos"), "Downloads" to File(home, "Downloads"), "Desktop" to File(home, "Desktop"))
+        val mine = listOf("Home" to home, "Videos" to userDir("VIDEOS", "Videos"), "Downloads" to userDir("DOWNLOAD", "Downloads"), "Desktop" to userDir("DESKTOP", "Desktop"))
             .filter { it.second.isDirectory }.map { ServerFolder(it.first, it.second.path) }
         mine + drives().map { ServerFolder(driveName(it), it.path, drive = true) }
     }
@@ -62,7 +78,7 @@ class LocalFolders(
     suspend fun suggested(budgetMs: Long = 4000): List<Pair<File, FolderLook>> = withContext(Dispatchers.IO) {
         val until = System.currentTimeMillis() + budgetMs
         val candidates = mutableListOf<File>()
-        val videos = File(home, "Videos")
+        val videos = userDir("VIDEOS", "Videos")
         candidates += children(videos)
         candidates += videos
         candidates += listOf("Movies", "Films", "TV Shows", "TV", "Shows", "Series", "Anime").map { File(home, it) }.filter { it.isDirectory }
@@ -89,8 +105,9 @@ class LocalFolders(
         private val episode = Regex("(?i)(\\bS\\d{1,2}\\s?E\\d{1,3}\\b|\\b\\d{1,2}x\\d{2}\\b|\\bEpisode\\s?\\d+)")
         private val season = Regex("(?i)^(season|series|staffel|saison|temporada|stagione|seizoen|sezon)\\s*\\d+$|^S\\d{1,2}$")
         // "TV Shows", "tv-shows" and "tvshows" (one word) too
-        private val showsName = Regex("(?i)tv[-_. ]?shows?|\\b(tv|shows?|series|serie[sn]?|anime|cartoons?)\\b")
-        private val media = Regex("(?i)(movie|film|show|series|serie|tv|anime|kino|media|video|cartoon|docu)")
+        private val showsName = Regex("(?iu)tv[-_. ]?shows?|\\b(tv|shows?|series|s[ée]rie[sn]?|seriale|dizi(ler)?|anime|cartoons?)\\b|сериал")
+        // in a few languages: Filme, Películas, Vidéos, Séries, фильмы, сериалы…
+        private val media = Regex("(?iu)(movie|film|show|series|s[ée]rie|tv|anime|kino|media|m[ée]dia|vid[ée]o|cartoon|docu|pel[ií]cula|dizi|фильм|сериал|кино|видео)")
 
         fun isVideo(f: File) = isVideoName(f.name)
         fun isVideoName(name: String) = name.substringAfterLast('.', "").lowercase() in videoTypes

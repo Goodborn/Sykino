@@ -165,7 +165,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     LaunchedEffect(Unit) {
         if (session.serverUrl.isNotEmpty() && test == null) { runCatching { api.learnHomeAddress() }; api.refindServer(platform::multicastLock) }
-        if (session.serverUrl.isNotEmpty()) launch { api.learnTailscale() }
+        if (session.serverUrl.isNotEmpty()) launch { api.learnTailscale(); runCatching { api.shareKids() } }
         if (session.signedIn) api.refreshAdmin()
         // watch progress from downloaded films, made while offline
         if (session.signedIn) platform.downloads?.sync(api)

@@ -56,6 +56,23 @@ class LocalFoldersTest {
         root.deleteRecursively()
     }
 
+    /** A French PC: Videos is "Vidéos" (from user-dirs.dirs), and films in "Films" and shows in "Séries" are found. */
+    @Test
+    fun theVideosFolderInThePcsLanguage(): Unit = runBlocking {
+        val root = kotlin.io.path.createTempDirectory("sykino-fr").toFile()
+        val home = File(root, "home/zoe")
+        File(home, ".config").mkdirs()
+        File(home, ".config/user-dirs.dirs").writeText("XDG_DESKTOP_DIR=\"\$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"\$HOME/Vidéos\"\n")
+        File(home, "Vidéos/Films/Amélie (2001).mkv").apply { parentFile.mkdirs(); writeText("x") }
+        File(home, "Séries/Lupin/S01E01.mkv").apply { parentFile.mkdirs(); writeText("x") }
+        val folders = LocalFolders(home, "zoe", emptyList())
+        assertEquals(File(home, "Vidéos").path, folders.places().first { it.name == "Videos" }.path)
+        val found = folders.suggested().map { it.first.path.removePrefix(home.path) }.toSet()
+        assertTrue("/Vidéos/Films" in found, "$found")
+        assertTrue(LocalFolders.mediaName("Séries") && LocalFolders.mediaName("Películas") && LocalFolders.mediaName("Фильмы"))
+        root.deleteRecursively()
+    }
+
     @Test
     fun namesAndKinds() {
         val home = File("/home/mia")

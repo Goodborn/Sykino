@@ -287,10 +287,40 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * Changes [userId]'s policy (admins only: the server refuses anyone else), read and saved whole. One
      * change at a time, so two made together (two switches flipped quickly) never save over each other.
      */
-    internal suspend fun changePolicy(userId: String, change: (JSONObject) -> Unit) = policyLock.withLock {
-        val policy = getObj("/Users/$userId").getJSONObject("Policy")
-        change(policy)
-        post("/Users/$userId/Policy", policy)
+    internal suspend fun changePolicy(userId: String, change: (JSONObject) -> Unit) {
+        policyLock.withLock {
+            val policy = getObj("/Users/$userId").getJSONObject("Policy")
+            change(policy)
+            post("/Users/$userId/Policy", policy)
+        }
+        // an age limit may have come or gone
+        runCatching { shareKids() }
+    }
+
+    /** Children's profiles as shared on the server ([shareKids]); readable before signing in. Null when it couldn't be read. */
+    internal suspend fun sharedKids(): Set<String>? = runCatching {
+        KIDS_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
+            ?.split(' ')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+    }.getOrNull()
+
+    /**
+     * An admin's Sykino shares which profiles are children's (those with an age limit, Jellyfin's own rule, not a
+     * name), so every device gives them the children's face and puts them last, before anyone signs in. Kept in
+     * Jellyfin's custom CSS as a comment, like [shareTailscale].
+     */
+    suspend fun shareKids() {
+        if (!session.signedIn || !session.isAdmin) return
+        val ids = getArr("/Users").objects()
+            .filter { u -> u.optJSONObject("Policy")?.let { it.has("MaxParentalRating") && !it.isNull("MaxParentalRating") } == true }
+            .map { it.optString("Id") }.sorted()
+        KidProfiles.ids = ids.toSet()
+        val config = getObj("/System/Configuration/branding")
+        val css = config.optString("CustomCss")
+        if (KIDS_MARK.find(css)?.groupValues?.get(1)?.split(' ')?.filter { it.isNotBlank() }?.sorted() == ids) return
+        if (ids.isEmpty() && KIDS_MARK.find(css) == null) return
+        val rest = css.replace(KIDS_MARK, "").trim()
+        config.put("CustomCss", listOfNotNull(rest.ifEmpty { null }, ids.takeIf { it.isNotEmpty() }?.let { "/* sykino-kids: ${it.joinToString(" ")} */" }).joinToString("\n"))
+        post("/System/Configuration/branding", config)
     }
     internal suspend fun delete(path: String) = call("DELETE", session.serverUrl + path)
     internal suspend fun getArr(path: String) = JSONArray(call("GET", session.serverUrl + path))
@@ -502,6 +532,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     }
 
     suspend fun publicUsers(): List<PublicUser> = try {
+        // which of them are children's, as an admin's Sykino shared it ([shareKids])
+        sharedKids()?.let { KidProfiles.ids = it }
         getArr("/Users/Public").objects().map {
             PublicUser(it.getString("Id"), it.optString("Name"), it.optBoolean("HasPassword"), it.str("PrimaryImageTag"))
         }.onEach { session.markListed(it.name) }
@@ -535,7 +567,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     /** Same face as in "Who's watching?": profiles by id, Kids aside, each gets its own slot. */
     private suspend fun rememberFace(userId: String) {
         val users = publicUsers()
-        val slot = users.filterNot { it.name.equals("Kids", true) }.map { it.id }.sorted().indexOf(userId).coerceAtLeast(0)
+        val slot = users.filterNot { KidProfiles.isKid(it.id, it.name) }.map { it.id }.sorted().indexOf(userId).coerceAtLeast(0)
         session.saveAvatar(slot, users.firstOrNull { it.id == userId }?.imageTag)
     }
 
@@ -569,6 +601,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         if (kids) policy.put("MaxParentalRating", 10).put("BlockUnratedItems", JSONArray(listOf("Movie", "Series", "Trailer")))
         return try {
             post("/Users/$id/Policy", policy)
+            if (kids) runCatching { shareKids() }
             null
         } catch (_: Exception) {
             // never leave a profile behind without its safety settings
@@ -1308,6 +1341,14 @@ fun isHomeNetwork(url: String): Boolean {
 }
 
 /** Where a server keeps its Tailscale addresses: a comment in Jellyfin's custom CSS (see Jellyfin.shareTailscale). */
+internal val KIDS_MARK = Regex("""/\* sykino-kids: ([^*]*?) ?\*/""")
+
+/** Which profiles are children's: an age limit on the server (shared by an admin's Sykino), or simply named Kids. */
+object KidProfiles {
+    @Volatile var ids: Set<String> = emptySet()
+    fun isKid(id: String?, name: String) = (id != null && id in ids) || name.equals("Kids", true)
+}
+
 internal val TAILSCALE_MARK = Regex("""/\* sykino-tailscale: ([^*]*?) ?\*/""")
 
 /** Tailscale hands out 100.64.0.0/10 addresses (and *.ts.net names). */

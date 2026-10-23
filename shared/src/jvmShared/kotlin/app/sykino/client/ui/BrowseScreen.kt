@@ -254,7 +254,7 @@ fun ProfileFace(size: Dp, modifier: Modifier = Modifier) {
     val api = LocalApi.current ?: return
     val s = api.session
     Box(modifier.size(size).clip(CircleShape).background(Jb.surfaceHi)) {
-        GenericAvatars.Face(s.avatarSlot, s.userName.equals("Kids", true), Modifier.fillMaxSize())
+        GenericAvatars.Face(s.avatarSlot, GenericAvatars.isKids(s.userName, s.userId), Modifier.fillMaxSize())
         s.avatarTag?.let { tag ->
             AsyncImage("${s.serverUrl}/Users/${s.userId}/Images/Primary?maxWidth=200&tag=$tag", null,
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

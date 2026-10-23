@@ -40,11 +40,11 @@ object GenericAvatars {
 
     /** Takes in the server's profiles (id to name); a new profile gets the next face along. */
     fun learn(profiles: List<Pair<String, String>>) {
-        val slots = assign(profiles.filterNot { isKids(it.second) }.map { it.first })
+        val slots = assign(profiles.filterNot { isKids(it.second, it.first) }.map { it.first })
         known = slots + profiles.mapNotNull { (id, name) -> slots[id]?.let { name.lowercase() to it } }
     }
 
-    fun isKids(name: String) = name.equals("Kids", true)
+    fun isKids(name: String, id: String? = null) = app.sykino.client.data.KidProfiles.isKid(id, name)
 
     /** The face for a profile; one not seen yet (a hidden one) still gets a steady face of its own. */
     fun slotFor(id: String?, name: String): Int =
