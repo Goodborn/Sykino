@@ -196,6 +196,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.align(Alignment.CenterStart))
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            RequestsButton(s)
             Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
         }
@@ -207,6 +208,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(14.dp))
         }
+        RequestsButton(s)
         // the big PC face hangs past the bar's line of words rather than making it taller
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
             .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
@@ -311,6 +313,30 @@ private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> 
             Image(JbIcons.search, "Search", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || current == Section.Search) Jb.text else Jb.text.copy(alpha = 0.85f))))
         }
     }
+}
+
+/** Admins: a bell left of the face with how many requests wait for a yes; it opens them. Nothing when none wait. */
+@Composable
+private fun RequestsButton(s: BarSizes) {
+    val waiting = rememberWaitingRequests()
+    val open = LocalOpenAdmin.current
+    if (waiting <= 0) return
+    BarItem({ AdminStart.tab = 5; open() }, hint = if (waiting == 1) "1 request waiting" else "$waiting requests waiting") { lit ->
+        Box(Modifier.size(s.icon + 18.dp)) {
+            Box(Modifier.matchParentSize().clip(CircleShape)
+                .background(if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
+                .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
+                contentAlignment = Alignment.Center) {
+                Image(JbIcons.bell, "Requests", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit) Jb.text else Jb.text.copy(alpha = 0.85f))))
+            }
+            // the count, in a small gold dot on the bell's corner
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(18.dp).clip(CircleShape).background(Color(0xFFE8C27E)),
+                contentAlignment = Alignment.Center) {
+                Text(if (waiting > 9) "9+" else "$waiting", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16120A))
+            }
+        }
+    }
+    Spacer(Modifier.width(14.dp))
 }
 
 /** What goes around the profile face. */

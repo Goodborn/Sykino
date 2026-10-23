@@ -218,16 +218,12 @@ private fun PasswordOnce(requests: Requests) {
 /** Which Server admin page opens next (once), for links that go straight to one (the requests pill). */
 internal object AdminStart { var tab: Int? = null }
 
-/**
- * For admins on Home: "2 requests waiting", while some wait for a yes. Looked at once a minute while the app
- * shows; a tap opens Server admin on Automation.
- */
+/** Admins: how many requests wait for their yes (0 for everyone else), looked at once a minute while the app is on screen. */
 @Composable
-internal fun RequestsPill(modifier: Modifier = Modifier) {
-    val api = LocalApi.current ?: return
-    if (!api.session.isAdmin) return
-    val requests = LocalRequests.current ?: return
-    val open = LocalOpenAdmin.current
+internal fun rememberWaitingRequests(): Int {
+    val api = LocalApi.current ?: return 0
+    val requests = LocalRequests.current
+    if (!api.session.isAdmin || requests == null) return 0
     var waiting by remember { mutableStateOf(0) }
     LaunchedEffect(requests) {
         while (true) {
@@ -237,17 +233,5 @@ internal fun RequestsPill(modifier: Modifier = Modifier) {
             delay(60_000)
         }
     }
-    androidx.compose.animation.AnimatedVisibility(waiting > 0, modifier,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(500)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400))) {
-        Hit({ AdminStart.tab = 5; open() }, RoundedCornerShape(50),
-            Modifier.background(Color(0xCC0E0E11), RoundedCornerShape(50))) { lit ->
-            Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(Color(0xFFE8C27E), RoundedCornerShape(50)))
-                Spacer(Modifier.width(10.dp))
-                Text(if (waiting == 1) "1 request waiting" else "$waiting requests waiting", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (lit) Jb.text else Jb.textDim)
-            }
-        }
-    }
+    return waiting
 }
