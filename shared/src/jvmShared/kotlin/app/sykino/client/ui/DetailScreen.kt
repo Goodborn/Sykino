@@ -356,7 +356,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             // the film series a film or show is part of wait under the first screen: scroll down to them
             if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
-                    IncludedInRow(api, includedIn, g, compact, 86.dp * 1.5f, onFranchise)
+                    IncludedInRow(api, includedIn, g, compact, (if (compact) 86.dp else 128.dp) * 1.5f, onFranchise)
                 } }
             }
         }
@@ -636,9 +636,9 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             modifier = Modifier.padding(start = start, bottom = 12.dp))
         val state = rememberLazyListState()
         val first = remember { FocusRequester() }
-        // upright posters when Settings → Home posters says so, as tall as the wide ones would be
-        val tall = LocalSettings.current?.tallPosters == true
-        val tile = if (tall) tileHeight / 1.5f else tileHeight * 1.6f
+        // the same upright size as a cast member's picture, so Cast & Crew and Included in line up
+        val tall = true
+        val tile = tileHeight / 1.5f
         LazyRow(
             state = state,
             modifier = Modifier.mouseDrag(state).enterFirst(first),
