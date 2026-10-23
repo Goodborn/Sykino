@@ -398,8 +398,16 @@ fun BrowseScreen(
                 FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
-                        "genre" -> DropMenu(listOf("All genres") + genreNames, filter.genre?.let { genreNames.indexOf(it) + 1 } ?: 0,
-                            { i -> filter = filter.copy(genre = if (i == 0) null else genreNames[i - 1]); menu = null }, { menu = null })
+                        "genre" -> {
+                            val names = genreNames.mainGenresOnly()
+                            val picked = listOfNotNull(filter.genre) + filter.also
+                            DropMenu(names, -1, { i ->
+                                val g = names[i]
+                                val on = picked.any { it.equals(g, ignoreCase = true) }
+                                val next = if (on) picked.filterNot { it.equals(g, ignoreCase = true) } else picked + g
+                                filter = filter.copy(genre = next.firstOrNull(), also = next.drop(1))
+                            }, { menu = null }, marked = names.indices.filter { i -> picked.any { it.equals(names[i], ignoreCase = true) } }.toSet())
+                        }
                         "watched" -> DropMenu(Filter.Watched.entries.map { it.label }, filter.watched.ordinal,
                             { i -> filter = filter.copy(watched = Filter.Watched.entries[i]); menu = null }, { menu = null })
                         "decade" -> DropMenu(decades.map { decadeLabel(it) }, decades.indexOf(filter.decade),
@@ -534,6 +542,10 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
             }
         }
     }
+    val genreLabel = when (picked.size) { 0 -> "Genres"; 1 -> picked[0]; else -> "${picked[0]} +${picked.size - 1}" }
+    val genresChip: @Composable () -> Unit = {
+        if (genreChip && genres.isNotEmpty()) Box { Chip(genreLabel, picked.isNotEmpty()) { onOpen("genre") }; if (open == "genre") drop("genre") }
+    }
     val years: @Composable () -> Unit = { Box { Chip(filter.decade?.let { decadeLabel(it) } ?: "Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
     val quality: @Composable () -> Unit = { Box { Chip(if (filter.quality == Filter.Quality.Any) "Quality" else filter.quality.label, filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
     val age: @Composable () -> Unit = { Box { Chip(if (filter.rating == Filter.Rating.Any) "Age" else filter.rating.label, filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
@@ -545,21 +557,11 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
         if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { segmented() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
+            item { segmented() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { Row { rest() } }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             segmented()
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { years(); quality(); age(); rest() }
-        }
-        // the genres: press as many as you like (Drama + Comedy); press a lit one again to let it go
-        if (genreChip && genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(genres, key = { it }) { g ->
-                val on = picked.any { it.equals(g, ignoreCase = true) }
-                Chip(if (on) "$g  ✕" else g, on, arrow = false) {
-                    val next = if (on) picked.filterNot { it.equals(g, ignoreCase = true) } else picked + g
-                    onFilter(filter.copy(genre = next.firstOrNull(), also = next.drop(1)))
-                }
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { genresChip(); years(); quality(); age(); rest() }
         }
     }
 }
@@ -572,7 +574,7 @@ internal fun List<String>.mainGenresOnly() = filter { g -> mainGenres.any { it.e
 
 /** A list that drops down right under the chip that was pressed. */
 @Composable
-private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, marked: Set<Int> = emptySet()) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     val position = remember(gap) { object : androidx.compose.ui.window.PopupPositionProvider {
         override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
@@ -596,15 +598,15 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
                 val source = remember { MutableInteractionSource() }
                 val focused by source.collectIsHighlightedAsState()
                 Row(
-                    (if (i == maxOf(selected, 0)) Modifier.startFocus(first) else Modifier).fillMaxWidth()
+                    (if (i == (marked.minOrNull() ?: maxOf(selected, 0))) Modifier.startFocus(first) else Modifier).fillMaxWidth()
                         .background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
                         .hoverable(source).clickable(interactionSource = source, indication = null) { onPick(i) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(o, fontSize = 14.sp, color = if (i == selected || focused) Jb.text else Jb.textDim,
-                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
-                    if (i == selected) Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
+                    Text(o, fontSize = 14.sp, color = if (i == selected || i in marked || focused) Jb.text else Jb.textDim,
+                        fontWeight = if (i == selected || i in marked) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (i == selected || i in marked) Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
                 }
             }
         }
