@@ -209,6 +209,12 @@ fun HomeScreen(
     val refresh: suspend () -> Unit = {
         runCatching { api.pickAddress() }
         runCatching { syncPlay?.refreshRooms() }
+        // the server only notices films deleted or added on its disk when it looks (its "scan"): an admin's pull
+        // asks it to look now, which is quick when nothing changed, and gives it a moment before the rows load
+        if (api.session.isAdmin) {
+            runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+            kotlinx.coroutines.delay(6000)
+        }
         runCatching { state.genres = api.genreRows() }
         runCatching { load() }
         runCatching { api.refreshWallPosters() }
