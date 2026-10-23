@@ -48,3 +48,51 @@ class WindowsInstallTest {
         assertTrue("} catch {" in s && "exit 1" in s)
     }
 }
+
+class WindowsAutomationTest {
+    private fun f(films: String, shows: String, dl: String) = app.sykino.client.data.AutoFolders(films, shows, dl)
+
+    @Test
+    fun foldersWithAParentShareOneData() {
+        val (shares, seen) = WindowsDocker.layout(f("C:\\Users\\Mia\\Videos\\Films", "C:\\Users\\Mia\\Videos\\Shows", "C:\\Users\\Mia\\Videos\\Sykino downloads"))
+        kotlin.test.assertEquals(listOf("C:\\Users\\Mia\\Videos" to "/data"), shares)
+        kotlin.test.assertEquals(f("/data/Films", "/data/Shows", "/data/Sykino downloads"), seen)
+    }
+
+    @Test
+    fun foldersOnDifferentDrivesAreSharedApart() {
+        val (shares, seen) = WindowsDocker.layout(f("D:\\Films", "E:\\Series", "D:\\Sykino downloads"))
+        kotlin.test.assertEquals(3, shares.size)
+        kotlin.test.assertEquals("E:\\Series" to "/data/shows", shares[1])
+        kotlin.test.assertEquals(f("/data/films", "/data/shows", "/data/downloads"), seen)
+    }
+
+    @Test
+    fun aDrivesTopIsNeverSharedWhole() {
+        val (shares, _) = WindowsDocker.layout(f("D:\\Films", "D:\\Shows", "D:\\Sykino downloads"))
+        kotlin.test.assertTrue(shares.none { it.first.trimEnd('\\').length <= 2 })
+    }
+
+    @Test
+    fun containersRunOnTheSykinoNetworkWithAPublishedPort() {
+        val run = app.sykino.client.data.AutomationStack.dockerRun(app.sykino.client.data.Service.Radarr, "", emptyList(), 1000, 1000, "Europe/Amsterdam", 7878,
+            desktop = app.sykino.client.data.DesktopDocker(listOf("C:\\My Films" to "/data")))
+        val text = run.joinToString(" ")
+        kotlin.test.assertTrue("--network sykino" in text && "-p 7878:7878" in text && "-v sykino-radarr:/config" in text && "-v C:\\My Films:/data" in text, text)
+        kotlin.test.assertTrue("host" !in run.zipWithNext().filter { it.first == "--network" }.map { it.second })
+    }
+
+    @Test
+    fun theScriptInstallsDockerDesktopAndAllowsTheUser() {
+        val script = WindowsDocker.setupScript(true, "PC\\mia", WindowsDocker.jellyfinEntry())
+        kotlin.test.assertTrue("VirtualMachinePlatform" in script && "docker-users" in script && "install','--quiet','--accept-license" in script)
+        kotlin.test.assertTrue("-Program" in script && "172.16.0.0/12" in script)
+    }
+
+    @Test
+    fun virtualizationOffIsSaidInWords() {
+        kotlin.test.assertTrue(WindowsDocker.canRunLinux("hypervisor=True\nfirmware=False\nbuild=26100"))
+        kotlin.test.assertTrue(!WindowsDocker.canRunLinux("hypervisor=False\nfirmware=False\nbuild=26100"))
+        kotlin.test.assertTrue(!WindowsDocker.canRunLinux("hypervisor=True\nfirmware=True\nbuild=18363"))
+    }
+}

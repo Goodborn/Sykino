@@ -73,6 +73,8 @@ data class AutoCheck(
     val missing: String? = null,
     /** Commands that let the family's devices reach Seerr past this PC's firewall (empty: no firewall on). */
     val firewall: List<String> = emptyList(),
+    /** What this PC asks for when [password] is true, said after "A few minutes ·". */
+    val asks: String = "this PC asks for its password once",
 )
 
 /** Puts the automation services on this PC (the PC app on Linux only) and takes them off again. */
@@ -110,6 +112,31 @@ interface AutomationInstaller {
     suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
     /** Direct downloads on (Downarr + JDownloader) or off with null: how to reach Downarr, or the problem in words. */
     suspend fun setDownarr(d: DownarrSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
+    /** How the services reach each other: as Sykino does here (the PC's own network), or by their containers' names. */
+    fun inside(keys: AutomationKeys): Map<Service, String> = keys.links.associate { it.service to it.url }
+    /** Jellyfin, on this PC at [port], as the services reach it. */
+    fun jellyfinInside(port: Int): String = "http://127.0.0.1:$port"
+    /** [folders] as the services see them in their containers (the same paths, unless they're shared elsewhere inside). */
+    fun seen(folders: AutoFolders): AutoFolders = folders
+}
+
+/**
+ * Docker Desktop's way (Windows): every container on Sykino's own network "sykino" (they find each other by name) with
+ * its port published, its settings in a Docker volume of its own name (databases don't like Windows folders), and
+ * the PC's folders shared at [shares] (on the PC to inside, "/data/films"…).
+ */
+class DesktopDocker(val shares: List<Pair<String, String>>) {
+    companion object {
+        const val NETWORK = "sykino"
+        /** Where the films, shows and downloads folders are inside the containers. */
+        const val FILMS = "/data/films"
+        const val SHOWS = "/data/shows"
+        const val DOWNLOADS = "/data/downloads"
+        /** Jellyfin, a Windows service on the PC itself, as the containers reach it. */
+        const val HOST = "host.docker.internal"
+        /** The user and group the services run as (Windows folders don't mind which). */
+        const val ID = 1000
+    }
 }
 
 /**
@@ -245,17 +272,28 @@ object AutomationStack {
     fun dockerRun(s: Service, config: String, folders: List<String>, uid: Int, gid: Int, timeZone: String, port: Int,
                   prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(s),
                   /** "host", or "container:<the VPN's>" for qBittorrent behind it. */
-                  network: String = "host"): List<String> = buildList {
-        val q = JellyfinInstall::quote
-        addAll(listOf("docker", "run", "-d", "--name", container(s, prefix), "--label", "$label=yes", "--restart", "unless-stopped", "--network", network))
+                  network: String = "host",
+                  /** Docker Desktop's way instead: [folders] and [config] are then unused (see [DesktopDocker]). */
+                  desktop: DesktopDocker? = null): List<String> = buildList {
+        val q: (String) -> String = if (desktop != null) { w -> w } else JellyfinInstall::quote
+        val name = container(s, prefix)
+        val shared = network.startsWith("container:")
+        addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped",
+            "--network", if (desktop != null && !shared) DesktopDocker.NETWORK else network))
+        if (desktop != null && !shared) addAll(listOf("-p", "$port:$port"))
         addAll(listOf("-e", "PUID=$uid", "-e", "PGID=$gid", "-e", q("TZ=$timeZone")))
+        val inside = if (s == Service.Seerr) "/app/config" else "/config"
+        // Seerr runs as its own user and keeps its settings in /app/config; its port comes from PORT
         when (s) {
-            // Seerr runs as its own user and keeps its settings in /app/config; its port comes from PORT
-            Service.Seerr -> { addAll(listOf("-e", "PORT=$port", "-e", "LOG_LEVEL=info", "--user", "$uid:$gid")); addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)))) }
-            Service.QBittorrent -> { addAll(listOf("-e", "WEBUI_PORT=$port")); addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)))) }
-            else -> addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false))))
+            Service.Seerr -> addAll(listOf("-e", "PORT=$port", "-e", "LOG_LEVEL=info", "--user", "$uid:$gid"))
+            Service.QBittorrent -> addAll(listOf("-e", "WEBUI_PORT=$port"))
+            else -> {}
         }
-        if (s != Service.Seerr && s != Service.Prowlarr) for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
+        if (desktop != null) addAll(listOf("-v", "$name:$inside")) else addAll(listOf("--mount", q(JellyfinInstall.mount(config, inside, false))))
+        if (s != Service.Seerr && s != Service.Prowlarr) {
+            if (desktop != null) for ((pc, there) in desktop.shares) addAll(listOf("-v", "$pc:$there"))
+            else for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
+        }
         add(image)
     }
 
@@ -265,9 +303,12 @@ object AutomationStack {
      * reachable for qBittorrent (the home network isn't sent through the VPN).
      */
     fun vpnRun(vpn: VpnSettings, qbitPort: Int, controlPort: Int, key: String, homeNetworks: List<String>, timeZone: String,
-               prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(Service.Vpn)): List<String> = buildList {
-        val q = JellyfinInstall::quote
+               prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(Service.Vpn),
+               /** Docker Desktop's way: on Sykino's network, where it answers for qBittorrent by qBittorrent's name. */
+               desktop: Boolean = false): List<String> = buildList {
+        val q: (String) -> String = if (desktop) { w -> w } else JellyfinInstall::quote
         addAll(listOf("docker", "run", "-d", "--name", container(Service.Vpn, prefix), "--label", "$label=yes", "--restart", "unless-stopped"))
+        if (desktop) addAll(listOf("--network", DesktopDocker.NETWORK, "--network-alias", container(Service.QBittorrent, prefix)))
         addAll(listOf("--cap-add", "NET_ADMIN", "--device", "/dev/net/tun"))
         addAll(listOf("-p", "127.0.0.1:$qbitPort:$qbitPort", "-p", "127.0.0.1:$controlPort:8000"))
         val env = vpn.env() + listOf("FIREWALL_INPUT_PORTS" to "$qbitPort", "HTTP_CONTROL_SERVER_ADDRESS" to ":8000",
@@ -283,13 +324,19 @@ object AutomationStack {
      */
     fun downarrRun(d: DownarrSettings, config: String, port: Int, key: String, radarr: ServiceLink?, sonarr: ServiceLink?, direct: String,
                    uid: Int, gid: Int, timeZone: String, prefix: String = NAME_PREFIX, label: String = LABEL,
-                   image: String = images.getValue(Service.Downarr)): List<String> = buildList {
-        val q = JellyfinInstall::quote
-        addAll(listOf("docker", "run", "-d", "--name", container(Service.Downarr, prefix), "--label", "$label=yes", "--restart", "unless-stopped",
-            "--network", "host", "--user", "$uid:$gid"))
-        addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)), "--mount", q(JellyfinInstall.mount("$config/logs", "/app/logs", false))))
+                   image: String = images.getValue(Service.Downarr),
+                   /** Docker Desktop's way: Sykino's network, its port published, its settings and log in its volume. */
+                   desktop: Boolean = false): List<String> = buildList {
+        val q: (String) -> String = if (desktop) { w -> w } else JellyfinInstall::quote
+        val name = container(Service.Downarr, prefix)
+        addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped",
+            "--network", if (desktop) DesktopDocker.NETWORK else "host"))
+        // (Docker Desktop's volume takes the image's own owner, which is who the image runs as)
+        if (!desktop) addAll(listOf("--user", "$uid:$gid"))
+        if (desktop) addAll(listOf("-p", "$port:$port", "-v", "$name:/app/config"))
+        else addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)), "--mount", q(JellyfinInstall.mount("$config/logs", "/app/logs", false))))
         val env = listOf("TZ" to timeZone, "HOME" to "/app/config", "WEB_PORT" to "$port", "API_KEY" to key,
-            "DB_PATH" to "/app/config/downarr.db", "LOG_FILE" to "/app/logs/downarr.log",
+            "DB_PATH" to "/app/config/downarr.db", "LOG_FILE" to if (desktop) "/app/config/downarr.log" else "/app/logs/downarr.log",
             "RADARR_URL" to (radarr?.url ?: ""), "RADARR_API_KEY" to (radarr?.key ?: ""),
             "SONARR_URL" to (sonarr?.url ?: ""), "SONARR_API_KEY" to (sonarr?.key ?: ""),
             "DEBRID_PROVIDER" to d.debrid, (if (d.debrid == "realdebrid") "REAL_DEBRID_API_KEY" else "ALLDEBRID_API_KEY") to d.debridKey,
@@ -301,10 +348,14 @@ object AutomationStack {
 
     /** JDownloader, signed in to the person's MyJDownloader, saving into [direct] (seen as /output inside). No ports open. */
     fun jdownloaderRun(d: DownarrSettings, config: String, direct: String, uid: Int, gid: Int, timeZone: String, prefix: String = NAME_PREFIX,
-                       label: String = LABEL, image: String = images.getValue(Service.JDownloader)): List<String> = buildList {
-        val q = JellyfinInstall::quote
-        addAll(listOf("docker", "run", "-d", "--name", container(Service.JDownloader, prefix), "--label", "$label=yes", "--restart", "unless-stopped"))
-        addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)), "--mount", q(JellyfinInstall.mount(direct, "/output", false))))
+                       label: String = LABEL, image: String = images.getValue(Service.JDownloader),
+                       /** Docker Desktop's way: Sykino's network, its settings in its volume ([direct] is the folder on the PC). */
+                       desktop: Boolean = false): List<String> = buildList {
+        val q: (String) -> String = if (desktop) { w -> w } else JellyfinInstall::quote
+        val name = container(Service.JDownloader, prefix)
+        addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped"))
+        if (desktop) addAll(listOf("--network", DesktopDocker.NETWORK, "-v", "$name:/config", "-v", "$direct:/output"))
+        else addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)), "--mount", q(JellyfinInstall.mount(direct, "/output", false))))
         for ((k, v) in listOf("USER_ID" to "$uid", "GROUP_ID" to "$gid", "TZ" to timeZone, "MYJDOWNLOADER_EMAIL" to d.myjdEmail,
                 "MYJDOWNLOADER_PASSWORD" to d.myjdPassword, "MYJDOWNLOADER_DEVICE_NAME" to DownarrSettings.DEVICE)) addAll(listOf("-e", q("$k=$v")))
         add(image)

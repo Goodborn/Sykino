@@ -23,10 +23,10 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         val libs = runCatching { api.getArr("/Library/VirtualFolders").objects() }.getOrDefault(emptyList())
         fun first(kind: String) = libs.filter { it.optString("CollectionType") == kind }
             .flatMap { it.optJSONArray("Locations").strings() }.firstOrNull()
-        val films = first("movies") ?: "$home/Videos/Films"
+        val films = first("movies") ?: File(home, "Videos/Films").path
         val beside = File(films).absoluteFile.parentFile?.path ?: home
-        val shows = first("tvshows") ?: "$beside/Shows"
-        return AutoFolders(films, shows, "$beside/$DOWNLOADS")
+        val shows = first("tvshows") ?: File(beside, "Shows").path
+        return AutoFolders(films, shows, File(beside, DOWNLOADS).path)
     }
 
     /**
@@ -43,11 +43,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         server?.share(listOf(folders.films, folders.shows))?.let { progress.log(it) }
         runCatching { libraries(folders) }.onFailure { progress.log("Libraries: ${it.message}") }
         val jellyfinKey = runCatching { serviceKey() }.getOrElse { return "Jellyfin didn't make a key for the automation apps." }
-        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
-        // the services run on the PC's own network, so they reach each other and Jellyfin as Sykino does here
-        val inside = keys.links.associate { it.service to it.url }
-        val problems = Wiring(keys, inside, "http://127.0.0.1:$port" to jellyfinKey, folders.films, folders.shows, owner, password,
-            say = progress::log).all()
+        val problems = wiring(keys, folders, jellyfinKey, owner, password, progress).all()
         problems.forEach(progress::log)
         runCatching { api.saveAutomationKeys(keys) }.onFailure { return "Installed, but the keys couldn't be saved on the server." }
         runCatching { kidsOff() }
@@ -64,9 +60,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         val (link, problem) = installer.addUsenet(provider, where, progress)
         if (link == null) return problem ?: "SABnzbd couldn't be installed."
         val all = keys.with(link)
-        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
-        val problems = Wiring(all, all.links.associate { it.service to it.url }, "http://127.0.0.1:$port" to runCatching { serviceKey() }.getOrDefault(""),
-            where.films, where.shows, api.session.userName, "", say = progress::log).all()
+        val problems = wiring(all, where, runCatching { serviceKey() }.getOrDefault(""), api.session.userName, "", progress).all()
         api.saveAutomationKeys(all)
         return problems.firstOrNull()
     }
@@ -87,6 +81,17 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         if (problem != null) return problem
         api.saveAutomationKeys(if (link != null) keys.with(link) else keys.without(Service.Downarr))
         return null
+    }
+
+    /**
+     * The services connected as they reach each other and Jellyfin (on Linux the PC's own network, so as Sykino does
+     * here; on Windows by their containers' names), with [folders] as they see them.
+     */
+    private fun wiring(keys: AutomationKeys, folders: AutoFolders, jellyfinKey: String, owner: String, password: String, progress: SetupProgress): Wiring {
+        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val seen = installer.seen(folders)
+        return Wiring(keys, installer.inside(keys), installer.jellyfinInside(port) to jellyfinKey, seen.films, seen.shows, owner, password,
+            say = progress::log, pc = folders.takeIf { it != seen })
     }
 
     /** A library for each new folder Jellyfin doesn't have yet. */

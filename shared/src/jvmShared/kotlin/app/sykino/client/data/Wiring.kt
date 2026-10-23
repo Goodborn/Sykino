@@ -14,7 +14,9 @@ import org.json.JSONObject
  * [keys]: how Sykino reaches each service. [inside]: how the services reach each other (on Sykino's Docker
  * network that's "http://radarr:7878", not Sykino's "http://127.0.0.1:7878"). [jellyfin]: Jellyfin as the
  * services reach it, with an API key Sykino made for them. [films]/[shows]: the folders new ones go into, as
- * Radarr and Sonarr see them. [owner]/[ownerPassword]: the Jellyfin owner, who becomes Seerr's admin.
+ * Radarr and Sonarr see them, and [pc] the same folders on the PC when that's another path (Docker Desktop: Jellyfin
+ * is told where a new film is on the PC, not in Radarr's container). [owner]/[ownerPassword]: the Jellyfin owner,
+ * who becomes Seerr's admin.
  */
 class Wiring(
     private val keys: AutomationKeys,
@@ -26,6 +28,7 @@ class Wiring(
     private val ownerPassword: String,
     private val language: String = java.util.Locale.getDefault().language.ifBlank { "en" },
     private val say: (String) -> Unit = {},
+    private val pc: AutoFolders? = null,
 ) {
     private fun link(s: Service) = keys[s]
     private fun insideUrl(s: Service) = inside[s] ?: link(s)?.url ?: error("No address for ${s.label}")
@@ -88,7 +91,7 @@ class Wiring(
         addOnce(a, "notification", "MediaBrowser", "Jellyfin", mapOf(
             "host" to host(jellyfin.first), "port" to jellyfinPort(),
             "useSsl" to false, "apiKey" to jellyfin.second, "notify" to false, "updateLibrary" to true,
-        ), extra = { n ->
+        ) + (pc?.let { p -> mapOf("mapFrom" to folder, "mapTo" to if (a.service == Service.Radarr) p.films else p.shows) } ?: emptyMap()), extra = { n ->
             for (k in listOf("onDownload", "onUpgrade", "onRename", "onMovieDelete", "onMovieFileDelete", "onSeriesDelete", "onEpisodeFileDelete", "onImportComplete"))
                 if (n.has(k)) n.put(k, true)
         })

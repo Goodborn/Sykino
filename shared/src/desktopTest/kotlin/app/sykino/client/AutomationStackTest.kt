@@ -68,7 +68,7 @@ class AutomationStackTest {
     @Test fun wiresTwiceWithoutDoubling() = runBlocking {
         if (!on) return@runBlocking
         val api = owner()
-        val w = Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass") { println("wiring: $it") }
+        val w = Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = { println("wiring: $it") })
         assertEquals(emptyList(), w.all())
         assertEquals(emptyList(), w.all())
         for (s in listOf(Service.Radarr, Service.Sonarr)) {

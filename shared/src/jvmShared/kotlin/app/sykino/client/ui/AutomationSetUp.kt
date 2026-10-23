@@ -124,7 +124,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                                     GoButton("Set it all up", password.isNotEmpty()) {
                                         if (c.firewall.isNotEmpty()) phase = AutoPhase.Firewall else { openFirewall = false; start() }
                                     }
-                                    Text(if (c.password) "A few minutes · this PC asks for its password once" else "A few minutes",
+                                    Text(if (c.password) "A few minutes · ${c.asks}" else "A few minutes",
                                         fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 10.dp))
                                 }
                             }

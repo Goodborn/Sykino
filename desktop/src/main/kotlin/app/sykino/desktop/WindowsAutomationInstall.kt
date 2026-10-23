@@ -1,0 +1,631 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.desktop
+
+import app.sykino.client.data.ArrClient
+import app.sykino.client.data.AutoCheck
+import app.sykino.client.data.AutoFolders
+import app.sykino.client.data.AutomationInstaller
+import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.AutomationStack
+import app.sykino.client.data.DesktopDocker
+import app.sykino.client.data.DownarrSettings
+import app.sykino.client.data.JellyfinInstall
+import app.sykino.client.data.QBittorrent
+import app.sykino.client.data.SeerrClient
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceException
+import app.sykino.client.data.ServiceHttp
+import app.sykino.client.data.ServiceLink
+import app.sykino.client.data.SetupProgress
+import app.sykino.client.data.SetupStep
+import app.sykino.client.data.UsenetProvider
+import app.sykino.client.data.VpnSettings
+import app.sykino.client.data.findServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent on this Windows PC, in Docker Desktop (installed first, behind
+ * Windows' one Yes, when it's missing). Docker Desktop has no host networking, so every service sits on Sykino's own
+ * Docker network "sykino" with its port published: the services reach each other by container name, Sykino reaches
+ * them on 127.0.0.1, and Jellyfin (a Windows service) is reached at host.docker.internal. Each service's settings live
+ * in a Docker volume of its own (databases and Windows folders don't mix); the films, shows and downloads folders are
+ * shared at /data/… inside (see [WindowsDocker.layout]). [server] lends its Yes window and ways of running things.
+ * The other parameters are for tests, which install into a corner of their own.
+ */
+class WindowsAutomationInstaller(
+    private val server: WindowsServerInstaller,
+    private val root: File = File(System.getenv("LOCALAPPDATA") ?: (System.getProperty("user.home") + "\\AppData\\Local"), "Sykino\\automation"),
+    private val prefix: String = AutomationStack.NAME_PREFIX,
+    private val label: String = AutomationStack.LABEL,
+    private val network: String = DesktopDocker.NETWORK,
+    private val portOffset: Int = 0,
+    private val lookAtFirewall: Boolean = true,
+    private val jellyfin: String = "http://127.0.0.1:8096",
+    private val images: Map<Service, String> = AutomationStack.images,
+    private val waitTries: Int = 90,
+    private val minFreeGb: Long = 50,
+) : AutomationInstaller {
+
+    private val record = File(root, "keys.json")
+    private val kept = File(root, "keys.kept.json")
+    private val made = File(root, "setup.json")
+
+    override fun installed() = record.exists()
+
+    private fun recorded() = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+    private fun volume(s: Service) = AutomationStack.container(s, prefix)
+
+    // --- Docker ---------------------------------------------------------------------------------------
+
+    private val docker get() = WindowsDocker.cli()
+
+    /** Docker answering: its engine is running and this person may use it. */
+    private fun dockerUp(seconds: Long = 15) = server.run(listOf(docker, "info", "--format", "{{.ServerVersion}}"), seconds, quiet = true) == 0
+
+    private fun docker(vararg args: String, seconds: Long = 120, log: ((String) -> Unit)? = null) =
+        server.run(listOf(docker) + args, seconds, quiet = false, log = log)
+
+    private fun dockerOut(vararg args: String, seconds: Long = 30): String? = server.output(listOf(docker) + args, seconds)
+
+    // --- check ----------------------------------------------------------------------------------------
+
+    override suspend fun check(folders: AutoFolders): AutoCheck = withContext(Dispatchers.IO) {
+        val installedDocker = WindowsDocker.installed()
+        val up = installedDocker && dockerUp()
+        val free = existing(File(folders.films))?.usableSpace?.div(1_000_000_000)
+        val facts = if (installedDocker) "" else server.output(WindowsInstall.powershell(WindowsDocker.FACTS), 30).orEmpty()
+        val missing = when {
+            !installedDocker && !WindowsDocker.canRunLinux(facts) ->
+                "This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again."
+            free != null && free < minFreeGb -> "It needs at least $minFreeGb GB free on your films' drive ($free GB now)."
+            else -> null
+        }
+        val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
+        val ports = ports()
+        // the Yes: for Docker Desktop, and for the one firewall entry that lets the apps reach Jellyfin
+        val needsYes = !up || lookAtFirewall && !firewallEntryThere()
+        AutoCheck(up, needsYes, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
+            firewall = if (lookAtFirewall && firewallOn()) WindowsDocker.firewallCommands(ports.values.toList(), Discovery_hasTailscale()) else emptyList(),
+            asks = "Windows asks you to allow it")
+    }
+
+    private fun Discovery_hasTailscale() = runCatching { app.sykino.client.data.Discovery.hasTailscale() }.getOrDefault(false)
+
+    private fun firewallOn() = server.output(WindowsInstall.powershell(
+        "if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { \$_.Enabled -eq 'True' }) { 'on' }"))?.trim() == "on"
+
+    private fun firewallEntryThere() = server.output(WindowsInstall.powershell(
+        "if (Get-NetFirewallRule -Group ${WindowsInstall.quote(WindowsDocker.GROUP)} -ErrorAction SilentlyContinue) { 'yes' }"))?.trim() == "yes"
+
+    // --- install --------------------------------------------------------------------------------------
+
+    override suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?> = withContext(Dispatchers.IO) {
+        server.recent.clear()
+        for (dir in listOf(folders.films, folders.shows, folders.downloads)) {
+            if (!File(dir).isDirectory && !File(dir).mkdirs()) return@withContext null to "Sykino couldn't make the folder $dir."
+        }
+        ensureDocker(openFirewall, progress)?.let { return@withContext null to it }
+        progress.step(SetupStep.Automation)
+        progress.fraction(null)
+        if (dockerOut("network", "inspect", network) == null && docker("network", "create", "--label", "$label=yes", network) != 0)
+            return@withContext null to explain("Docker couldn't make its network for the apps.")
+        val before = recorded().takeIf { it.links.isNotEmpty() } ?: AutomationKeys.fromJson(runCatching { kept.readText() }.getOrNull())
+        val taken = ports()
+        val ports = AutomationStack.services.associateWith { s -> before[s]?.url?.let { portOf(it) } ?: taken.getValue(s) }
+        val keys = AutomationStack.services.associateWith { s -> before[s]?.key?.ifBlank { null } ?: AutomationStack.newKey() }
+        val qbitUser = before[Service.QBittorrent]?.user?.ifBlank { null } ?: "sykino"
+        val qbitPassword = before[Service.QBittorrent]?.password?.ifBlank { null } ?: AutomationStack.newPassword()
+        val (shares, seen) = WindowsDocker.layout(folders)
+        // settings before their first start (in a volume of the service's own; one with settings but no key of ours is made again)
+        for (s in AutomationStack.services) {
+            val files = seedFiles(s, ports.getValue(s), keys.getValue(s), qbitUser, qbitPassword, seen) ?: continue
+            if (before[s] == null) { docker("rm", "-f", AutomationStack.container(s, prefix), seconds = 60); docker("volume", "rm", volume(s)) }
+            if (dockerOut("volume", "inspect", volume(s)) == null) seed(s, files)?.let { return@withContext null to it }
+        }
+        val tz = java.util.TimeZone.getDefault().id
+        val id = DesktopDocker.ID
+        // everything is pulled first, then started
+        for (s in AutomationStack.services) {
+            progress.log("Downloading ${s.label}…")
+            if (docker("pull", images.getValue(s), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("${s.label} couldn't be downloaded.")
+        }
+        progress.step(SetupStep.Connect)
+        for (s in AutomationStack.services) {
+            val run = AutomationStack.dockerRun(s, "", emptyList(), id, id, tz, ports.getValue(s), prefix, label, images.getValue(s),
+                desktop = DesktopDocker(shares))
+            replaceAndRun(s, run)?.let { return@withContext null to it }
+        }
+        val links = mutableListOf<ServiceLink>()
+        for (s in AutomationStack.services) {
+            progress.log("Waiting for ${s.label}…")
+            links += waitFor(s, "http://127.0.0.1:${ports.getValue(s)}", keys.getValue(s), qbitUser, qbitPassword)
+                ?: return@withContext null to "${s.label} was installed but didn't start. Restarting the computer usually sorts it out."
+        }
+        val result = AutomationKeys(links, installed = true)
+        root.mkdirs()
+        record.writeText(result.toJson())
+        kept.delete()
+        made.writeText(JSONObject().put("shares", JSONArray(shares.map { "${it.first}|${it.second}" })).put("tz", tz)
+            .put("films", folders.films).put("shows", folders.shows).put("downloads", folders.downloads)
+            .put("seenFilms", seen.films).put("seenShows", seen.shows).put("seenDownloads", seen.downloads)
+            .put("images", JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
+        result to null
+    }
+
+    /**
+     * Docker Desktop running, this person allowed to use it, and Jellyfin reachable from the containers. Docker Desktop
+     * and the firewall entry go in behind one Yes; null once Docker answers, else the problem in words.
+     */
+    private suspend fun ensureDocker(openFirewall: Boolean, progress: SetupProgress): String? {
+        val installedDocker = WindowsDocker.installed()
+        var restart = false
+        val firewall = (if (lookAtFirewall) WindowsDocker.jellyfinEntry() else emptyList()) +
+            (if (openFirewall) WindowsDocker.firewallCommands(ports().values.toList(), Discovery_hasTailscale()) else emptyList())
+        if (!installedDocker || openFirewall && lookAtFirewall || lookAtFirewall && !firewallEntryThere()) {
+            val user = (System.getenv("USERDOMAIN")?.let { "$it\\" } ?: "") + System.getProperty("user.name")
+            val watch = object : SetupProgress by progress {
+                override fun log(line: String) { if (line.trim() == WindowsDocker.RESTART) restart = true else progress.log(line) }
+            }
+            if (installedDocker) progress.log("Letting the apps reach Jellyfin…")
+            server.asAdmin(WindowsDocker.setupScript(!installedDocker, user, firewall), watch, "Getting Docker Desktop ready stopped with an error.")
+                ?.let { return it }
+        }
+        if (dockerUp()) return null
+        progress.step(SetupStep.Automation)
+        progress.log("Starting Docker Desktop…")
+        runCatching { ProcessBuilder(WindowsDocker.app).start() }
+        repeat(100) { if (dockerUp(10)) return null; delay(3000) }
+        return if (restart || !installedDocker) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
+        else "Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again."
+    }
+
+    /** The files [s] needs before its first start, as (path inside its volume, text); null for those that need none. */
+    private fun seedFiles(s: Service, port: Int, key: String, user: String, password: String, seen: AutoFolders): Map<String, String>? = when (s) {
+        Service.Radarr, Service.Sonarr, Service.Prowlarr -> mapOf("config.xml" to AutomationStack.servarrConfig(s, port, key))
+        Service.QBittorrent -> mapOf("qBittorrent/qBittorrent.conf" to AutomationStack.qbitConfig(port, user, password, seen.downloads))
+        Service.Bazarr -> mapOf("config/config.yaml" to AutomationStack.bazarrConfig(port))
+        else -> null
+    }
+
+    /** A volume for [s] holding [files], put there through a container that never starts. */
+    private fun seed(s: Service, files: Map<String, String>): String? {
+        val dir = File(System.getenv("TEMP") ?: root.path, "sykino-seed-${s.name.lowercase()}").apply { deleteRecursively(); mkdirs() }
+        val temp = "$prefix-seed-${s.name.lowercase()}"
+        try {
+            for ((path, text) in files) File(dir, path).apply { parentFile.mkdirs() }.writeText(text)
+            if (docker("volume", "create", "--label", "$label=yes", volume(s)) != 0) return explain("Docker couldn't make a place for ${s.label}'s settings.")
+            docker("rm", "-f", temp, seconds = 60)
+            if (docker("create", "--name", temp, "-v", "${volume(s)}:/config", images.getValue(s)) != 0) return explain("Docker couldn't make a place for ${s.label}'s settings.")
+            val copied = docker("cp", dir.path + "\\.", "$temp:/config/")
+            docker("rm", "-f", temp, seconds = 60)
+            return if (copied != 0) explain("${s.label}'s settings couldn't be put in place.") else null
+        } finally { dir.deleteRecursively() }
+    }
+
+    /** Starts [run] (a `docker run` for [s]); a container of that name is replaced only when Sykino made it. */
+    private fun replaceAndRun(s: Service, run: List<String>): String? {
+        val name = AutomationStack.container(s, prefix)
+        val mine = dockerOut("inspect", "-f", "{{index .Config.Labels \"$label\"}}", name)?.trim()
+        if (mine != null) {
+            if (mine != "yes") return "Another container is already called $name."
+            docker("rm", "-f", name, seconds = 60)
+        }
+        // the run's words after "docker" are Docker's own
+        return if (server.run(listOf(docker) + run.drop(1), 300) != 0) explain("${s.label} couldn't be started in Docker.") else null
+    }
+
+    // --- remove -----------------------------------------------------------------------------------------
+
+    override suspend fun remove(settings: Boolean): String? = withContext(Dispatchers.IO) {
+        if (!WindowsDocker.installed() || !dockerUp()) {
+            // nothing of ours can be running when Docker isn't
+            if (!dockerUp()) { if (settings) root.deleteRecursively() else record.delete(); return@withContext null }
+        }
+        val names = dockerOut("ps", "-aq", "--filter", "label=$label=yes")?.lines()?.filter { it.isNotBlank() }.orEmpty()
+        for (n in names) docker("rm", "-f", n, seconds = 60)
+        if (settings) {
+            dockerOut("volume", "ls", "-q", "--filter", "label=$label=yes")?.lines()?.filter { it.isNotBlank() }?.forEach { docker("volume", "rm", "-f", it) }
+            docker("network", "rm", network)
+            root.deleteRecursively()
+        } else {
+            // the settings stay, so their keys do too
+            if (record.exists()) { kept.writeText(record.readText()); record.delete() }
+        }
+        null
+    }
+
+    // --- keys -----------------------------------------------------------------------------------------
+
+    override suspend fun findKeys(links: List<ServiceLink>): List<ServiceLink> = withContext(Dispatchers.IO) {
+        if (!WindowsDocker.installed() || !dockerUp()) return@withContext links
+        val running = dockerOut("ps", "--format", "{{.Names}}\t{{.Ports}}")?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 } }.orEmpty()
+        links.map { l ->
+            if (l.key.isNotBlank() || l.service.sign != Service.Sign.Key) return@map l
+            val port = portOf(l.url) ?: return@map l
+            val name = running.firstOrNull { (_, ports) -> Regex("""[:\s]$port->""").containsMatchIn(" $ports") }?.get(0) ?: return@map l
+            val key = when (l.service) {
+                Service.Radarr, Service.Sonarr, Service.Prowlarr -> dockerOut("exec", name, "cat", "/config/config.xml")
+                    ?.let { Regex("<ApiKey>([^<]+)</ApiKey>").find(it)?.groupValues?.get(1) }
+                Service.Bazarr -> dockerOut("exec", name, "cat", "/config/config/config.yaml")?.let(WindowsDocker::bazarrKey)
+                Service.Seerr -> dockerOut("exec", name, "cat", "/app/config/settings.json")?.let(WindowsDocker::seerrKey)
+                else -> null
+            }
+            if (key.isNullOrBlank()) l else l.copy(key = key.trim())
+        }
+    }
+
+    // --- updates ----------------------------------------------------------------------------------------
+
+    override suspend fun outdated(): List<Service> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext emptyList()
+        val have = runCatching { JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
+        have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
+    }
+
+    override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
+        val setup = runCatching { JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
+        val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))
+        val todo = outdated().ifEmpty { return@withContext null }.let { t ->
+            if (Service.Vpn in t && vpn != null) (t - Service.QBittorrent).sortedBy { it != Service.Vpn } + Service.QBittorrent else t
+        }
+        val keys = recorded()
+        if (!dockerUp()) return@withContext "Docker Desktop isn't running. Open it, then try again."
+        server.recent.clear()
+        progress.step(SetupStep.Automation)
+        // every new version first (a failed download changes nothing), then each swapped, the old one kept aside
+        for (s in todo) {
+            progress.log("Downloading ${s.label}…")
+            if (docker("pull", images.getValue(s), seconds = 3600) { server.remember(it) } != 0) return@withContext "The update couldn't download ${s.label}: " + explain("no connection")
+        }
+        for (s in todo) {
+            val name = AutomationStack.container(s, prefix)
+            val run = runFor(s, setup, keys, vpn)
+            docker("rm", "-f", "$name-old", seconds = 60)
+            if (docker("rename", name, "$name-old") != 0) return@withContext "The update couldn't start: ${s.label}'s old version couldn't be set aside."
+            docker("stop", "$name-old", seconds = 120)
+            if (server.run(listOf(docker) + run.drop(1), 300) != 0) { server.remember("start failed") }
+        }
+        progress.step(SetupStep.Connect)
+        val back = mutableListOf<Service>()
+        for (s in todo) {
+            val l = keys[s] ?: continue
+            progress.log("Waiting for ${s.label}…")
+            if (waitFor(s, l.url, l.key, l.user, l.password) == null) back += s
+        }
+        for (s in todo) {
+            val name = AutomationStack.container(s, prefix)
+            if (s in back) { docker("rm", "-f", name, seconds = 60); docker("rename", "$name-old", name); docker("start", name) }
+            else docker("rm", "-f", "$name-old", seconds = 60)
+        }
+        val dead = back.filter { s -> keys[s]?.let { l -> waitFor(s, l.url, l.key, l.user, l.password) } == null }
+        if (dead.isNotEmpty()) return@withContext "${dead.joinToString(" and ") { it.label }} didn't start after updating, and the old version didn't come back either. Restarting the computer usually sorts it out."
+        val im = setup.getJSONObject("images")
+        for (s in todo - back.toSet()) im.put(s.name, images.getValue(s))
+        made.writeText(setup.toString())
+        if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
+    }
+
+    override fun folders(): AutoFolders? = runCatching { JSONObject(made.readText()) }.getOrNull()?.let {
+        AutoFolders(it.optString("films").ifBlank { return@let null }, it.optString("shows"), it.optString("downloads"))
+    }
+
+    override fun inside(keys: AutomationKeys): Map<Service, String> =
+        keys.links.associate { it.service to "http://${AutomationStack.container(it.service, prefix)}:${portOf(it.url) ?: it.service.port}" }
+
+    override fun jellyfinInside(port: Int) = "http://${DesktopDocker.HOST}:$port"
+
+    override fun seen(folders: AutoFolders): AutoFolders = WindowsDocker.layout(folders).second
+
+    // --- the extras -------------------------------------------------------------------------------------
+
+    private fun setupRecord(folders: AutoFolders): JSONObject = runCatching { JSONObject(made.readText()) }.getOrNull() ?: run {
+        val (shares, seen) = WindowsDocker.layout(folders)
+        JSONObject().put("shares", JSONArray(shares.map { "${it.first}|${it.second}" })).put("tz", java.util.TimeZone.getDefault().id)
+            .put("films", folders.films).put("shows", folders.shows).put("downloads", folders.downloads)
+            .put("seenFilms", seen.films).put("seenShows", seen.shows).put("seenDownloads", seen.downloads)
+            .put("images", JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
+            .also { root.mkdirs(); made.writeText(it.toString()) }
+    }
+
+    private fun shares(setup: JSONObject) = setup.optJSONArray("shares")?.let { a ->
+        (0 until a.length()).map { a.getString(it).substringBeforeLast('|') to a.getString(it).substringAfterLast('|') }
+    }.orEmpty()
+
+    /** [s]'s container as it's made now (qBittorrent inside the VPN's network when there is one). */
+    private fun runFor(s: Service, setup: JSONObject, keys: AutomationKeys, vpn: VpnSettings?): List<String> {
+        val tz = setup.optString("tz"); val id = DesktopDocker.ID
+        val downarr = DownarrSettings.fromJson(setup.optJSONObject("downarr"))
+        val direct = setup.optString("downloads") + "\\direct"
+        val seenDirect = setup.optString("seenDownloads") + "/direct"
+        fun inside(x: Service) = keys[x]?.let { it.copy(url = "http://${AutomationStack.container(x, prefix)}:${portOf(it.url) ?: x.port}") }
+        if (s == Service.Downarr && downarr != null) {
+            val l = keys[Service.Downarr] ?: error("no Downarr record")
+            return AutomationStack.downarrRun(downarr, "", portOf(l.url) ?: AutomationStack.DOWNARR_PORT, l.key, inside(Service.Radarr), inside(Service.Sonarr),
+                seenDirect, id, id, tz, prefix, label, images.getValue(s), desktop = true)
+        }
+        if (s == Service.JDownloader && downarr != null) return AutomationStack.jdownloaderRun(downarr, "", direct, id, id, tz, prefix, label, images.getValue(s), desktop = true)
+        val qbitPort = portOf(keys[Service.QBittorrent]?.url ?: "") ?: Service.QBittorrent.port
+        if (s == Service.Vpn && vpn != null) {
+            val ctl = keys[Service.Vpn] ?: error("no VPN record")
+            val subnet = dockerOut("network", "inspect", network, "-f", "{{(index .IPAM.Config 0).Subnet}}")?.trim()
+            return AutomationStack.vpnRun(vpn, qbitPort, portOf(ctl.url) ?: (Service.Vpn.port + portOffset), ctl.key, listOfNotNull(subnet),
+                tz, prefix, label, images.getValue(s), desktop = true)
+        }
+        val port = portOf(keys[s]?.url ?: "") ?: (if (s == Service.Sabnzbd) AutomationStack.SABNZBD_PORT else s.port)
+        return AutomationStack.dockerRun(s, "", emptyList(), id, id, tz, port, prefix, label, images.getValue(s),
+            network = if (s == Service.QBittorrent && vpn != null) "container:" + AutomationStack.container(Service.Vpn, prefix) else network,
+            desktop = DesktopDocker(shares(setup)))
+    }
+
+    override suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        val setup = setupRecord(folders)
+        val keys = recorded()
+        val s = Service.Sabnzbd
+        val port = keys[s]?.url?.let { portOf(it) } ?: (AutomationStack.SABNZBD_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
+        val key = keys[s]?.key?.ifBlank { null } ?: AutomationStack.newKey()
+        // the provider's details are SABnzbd's own settings, made fresh each time (a new provider replaces the old)
+        docker("rm", "-f", AutomationStack.container(s, prefix), seconds = 60)
+        docker("volume", "rm", "-f", volume(s))
+        seed(s, mapOf("sabnzbd.ini" to AutomationStack.sabConfig(port, key, AutomationStack.newKey(), setup.optString("seenDownloads"), provider)))?.let { return@withContext null to it }
+        progress.step(SetupStep.Automation)
+        replaceAndRun(s, runFor(s, setup, keys.with(ServiceLink(s, "http://127.0.0.1:$port", key)), null))?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "SABnzbd was installed but didn't start."
+        record.writeText(keys.with(link).toJson())
+        setup.getJSONObject("images").put(s.name, images.getValue(s))
+        made.writeText(setup.toString())
+        link to null
+    }
+
+    override suspend fun setDownarr(d: DownarrSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        val setup = setupRecord(folders)
+        var keys = recorded()
+        for (x in listOf(Service.Downarr, Service.JDownloader)) docker("rm", "-f", AutomationStack.container(x, prefix), seconds = 60)
+        if (d == null) {
+            keys = keys.without(Service.Downarr)
+            setup.remove("downarr")
+            setup.getJSONObject("images").apply { remove(Service.Downarr.name); remove(Service.JDownloader.name) }
+            record.writeText(keys.toJson()); made.writeText(setup.toString())
+            return@withContext null to null
+        }
+        val port = keys[Service.Downarr]?.url?.let { portOf(it) } ?: (AutomationStack.DOWNARR_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
+        val link = ServiceLink(Service.Downarr, "http://127.0.0.1:$port", keys[Service.Downarr]?.key?.ifBlank { null } ?: AutomationStack.newKey())
+        keys = keys.with(link)
+        setup.put("downarr", d.toJson())
+        setup.getJSONObject("images").put(Service.Downarr.name, images.getValue(Service.Downarr)).put(Service.JDownloader.name, images.getValue(Service.JDownloader))
+        for (sub in listOf("films", "shows")) File(setup.optString("downloads") + "\\direct\\" + sub).mkdirs()
+        progress.step(SetupStep.Automation)
+        for (x in listOf(Service.JDownloader, Service.Downarr)) {
+            if (docker("pull", images.getValue(x), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("${x.label} couldn't be downloaded.")
+        }
+        for (x in listOf(Service.JDownloader, Service.Downarr)) replaceAndRun(x, runFor(x, setup, keys, null))?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        waitFor(Service.Downarr, link.url, link.key, "", "") ?: return@withContext null to "Downarr was installed but didn't start."
+        record.writeText(keys.toJson()); made.writeText(setup.toString())
+        link to null
+    }
+
+    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        val setup = setupRecord(folders)
+        var keys = recorded()
+        val qbit = keys[Service.QBittorrent] ?: return@withContext null to "qBittorrent isn't Sykino's own here."
+        if (vpn != null) {
+            val port = keys[Service.Vpn]?.url?.let { portOf(it) } ?: (Service.Vpn.port + portOffset).let { want -> (want until want + 50).first { free(it) } }
+            keys = keys.with(ServiceLink(Service.Vpn, "http://127.0.0.1:$port", keys[Service.Vpn]?.key?.ifBlank { null } ?: AutomationStack.newKey()))
+            setup.put("vpn", vpn.toJson())
+            setup.getJSONObject("images").put(Service.Vpn.name, images.getValue(Service.Vpn))
+        } else {
+            keys = keys.without(Service.Vpn)
+            setup.remove("vpn")
+            setup.getJSONObject("images").remove(Service.Vpn.name)
+        }
+        progress.step(SetupStep.Automation)
+        if (vpn != null && docker("pull", images.getValue(Service.Vpn), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("The VPN couldn't be downloaded.")
+        // the old qBittorrent goes first: the VPN's container takes over its page's port
+        for (x in listOf(Service.QBittorrent, Service.Vpn)) docker("rm", "-f", AutomationStack.container(x, prefix), seconds = 60)
+        if (vpn != null) replaceAndRun(Service.Vpn, runFor(Service.Vpn, setup, keys, vpn))?.let { return@withContext null to it }
+        replaceAndRun(Service.QBittorrent, runFor(Service.QBittorrent, setup, keys, vpn))?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext null to "qBittorrent didn't start again."
+        record.writeText(keys.toJson()); made.writeText(setup.toString())
+        keys[Service.Vpn] to null
+    }
+
+    // --- shared -----------------------------------------------------------------------------------------
+
+    /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */
+    private fun ports(): Map<Service, Int> {
+        val taken = mutableSetOf<Int>()
+        return AutomationStack.services.associateWith { s ->
+            val want = s.port + portOffset
+            val p = (want until want + 50).firstOrNull { it !in taken && free(it) } ?: want
+            taken += p
+            p
+        }
+    }
+
+    /**
+     * Nothing answers on [port]. Asked by connecting, not by listening on it: Windows Firewall asks "Allow Sykino?"
+     * the moment a program listens.
+     */
+    private fun free(port: Int) = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 400) } }.isFailure
+
+    private fun portOf(url: String) = runCatching { java.net.URI(url).port }.getOrNull()?.takeIf { it > 0 }
+
+    private fun existing(f: File): File? = generateSequence(f) { it.parentFile }.firstOrNull { it.exists() }
+
+    /** What went wrong, in words, from the last lines seen; [otherwise] when they don't say. */
+    private fun explain(otherwise: String): String {
+        val text = server.recent.joinToString("\n").lowercase()
+        return when {
+            listOf("no such host", "i/o timeout", "tls handshake", "connection refused", "dial tcp", "temporary failure").any { it in text } ->
+                "Docker couldn't download the apps. Is the internet on?"
+            "no space left" in text || "disk is full" in text -> "Docker Desktop's disk is full."
+            "port is already allocated" in text || "address already in use" in text -> "Another program uses a port the apps need. Restarting the computer usually sorts it out."
+            "access is denied" in text || "permission denied" in text || "docker-users" in text ->
+                "Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again."
+            else -> otherwise
+        }
+    }
+
+    /** Waits for [s] to answer with its key, and returns how to reach it (Seerr and Bazarr make their own keys, read once they're there). */
+    private suspend fun waitFor(s: Service, url: String, key: String, user: String, password: String): ServiceLink? {
+        repeat(waitTries) {
+            val link = when (s) {
+                Service.Seerr -> dockerOut("exec", AutomationStack.container(s, prefix), "cat", "/app/config/settings.json")?.let(WindowsDocker::seerrKey)?.let { ServiceLink(s, url, it) }
+                Service.Bazarr -> dockerOut("exec", AutomationStack.container(s, prefix), "cat", "/config/config/config.yaml")?.let(WindowsDocker::bazarrKey)?.let { ServiceLink(s, url, it) }
+                Service.QBittorrent -> ServiceLink(s, url, user = user, password = password)
+                else -> ServiceLink(s, url, key)
+            }
+            if (link != null && answers(link)) return link
+            delay(2000)
+        }
+        return null
+    }
+
+    private suspend fun answers(l: ServiceLink): Boolean = try {
+        when (l.service) {
+            Service.Radarr, Service.Sonarr, Service.Prowlarr -> ArrClient(l).status().version.isNotEmpty()
+            Service.Seerr -> SeerrClient(l).version().isNotEmpty()
+            Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
+            Service.Sabnzbd -> app.sykino.client.data.Sabnzbd(l).version().isNotEmpty()
+            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+                .obj("/api/v1/status").has("version")
+            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
+                .obj("/api/system/status").has("data")
+            else -> false
+        }
+    } catch (e: ServiceException) { false } catch (e: Exception) { false }
+}
+
+/**
+ * What the Windows automation setup needs that can be checked without Windows: where Docker Desktop is, how the
+ * Windows folders show up inside the containers, and the PowerShell behind its one Yes.
+ */
+object WindowsDocker {
+    private val programFiles get() = System.getenv("ProgramFiles") ?: "C:\\Program Files"
+    val app: String get() = "$programFiles\\Docker\\Docker\\Docker Desktop.exe"
+    private val cliPath: String get() = "$programFiles\\Docker\\Docker\\resources\\bin\\docker.exe"
+    /** Docker Desktop's own installer (always the current one). */
+    const val DOWNLOAD = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe"
+    /** The firewall group of the entry that lets the containers reach Jellyfin. */
+    const val GROUP = "Sykino automation"
+    /** A line the setup script prints when Windows needs a restart before Docker can work. */
+    const val RESTART = "RESTART"
+    /** Where the containers come from, as Jellyfin sees them: Docker Desktop's own address ranges. */
+    const val DOCKER_RANGES = "172.16.0.0/12,192.168.0.0/16,10.0.0.0/8"
+
+    fun installed() = File(cliPath).isFile || File(app).isFile
+    /** Docker's command: its full path (this program started before Docker was there, so its PATH has no Docker). */
+    fun cli() = if (File(cliPath).isFile) cliPath else "docker"
+
+    /** What it asks Windows about virtualization. */
+    const val FACTS = "\$c = Get-CimInstance Win32_ComputerSystem; \$p = Get-CimInstance Win32_Processor | Select-Object -First 1; " +
+        "'hypervisor=' + \$c.HypervisorPresent; 'firmware=' + \$p.VirtualizationFirmwareEnabled; 'build=' + [Environment]::OSVersion.Version.Build"
+
+    /** Whether [facts] (the answers to [FACTS]) say Windows can run a Linux VM (WSL 2): Windows 10 2004 or later, virtualization on. */
+    fun canRunLinux(facts: String): Boolean {
+        if (facts.isBlank()) return true   // couldn't ask: Docker Desktop's own installer will say
+        val m = facts.lines().mapNotNull { l -> l.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
+        val build = m["build"]?.toIntOrNull() ?: 99999
+        val on = m["hypervisor"].equals("True", true) || m["firmware"].equals("True", true) || m["firmware"].isNullOrBlank()
+        return build >= 19041 && on
+    }
+
+    /**
+     * Where the services see the PC's folders: [folders]' common parent as one "/data" when they share a folder
+     * (a finished download then moves into the library as a hard link, instantly), else each at its own
+     * /data/films, /data/shows, /data/downloads. Pairs of (folder on the PC, where it shows up inside), and the
+     * folders as the services name them.
+     */
+    fun layout(folders: AutoFolders): Pair<List<Pair<String, String>>, AutoFolders> {
+        fun parts(p: String) = p.replace('\\', '/').trim('/').split('/').filter { it.isNotEmpty() }
+        val all = listOf(folders.films, folders.shows, folders.downloads).map(::parts)
+        var common = all.map { it.dropLast(1) }.reduce { a, b -> a.zip(b).takeWhile { (x, y) -> x.equals(y, true) }.map { it.first } }
+        if (common.size >= 2) {
+            val pc = folders.films.replace('/', '\\').trimEnd('\\').let { f -> f.split('\\').take(common.size).joinToString("\\") }
+            fun inside(p: List<String>) = "/data/" + p.drop(common.size).joinToString("/")
+            return listOf(pc to "/data") to AutoFolders(inside(all[0]), inside(all[1]), inside(all[2]))
+        }
+        return listOf(folders.films to DesktopDocker.FILMS, folders.shows to DesktopDocker.SHOWS, folders.downloads to DesktopDocker.DOWNLOADS) to
+            AutoFolders(DesktopDocker.FILMS, DesktopDocker.SHOWS, DesktopDocker.DOWNLOADS)
+    }
+
+    fun seerrKey(text: String): String? = runCatching { JSONObject(text).getJSONObject("main").optString("apiKey").ifBlank { null } }.getOrNull()
+
+    fun bazarrKey(text: String): String? = runCatching {
+        val lines = text.lines()
+        val auth = lines.indexOfFirst { it.trimEnd() == "auth:" }.takeIf { it >= 0 } ?: return@runCatching null
+        lines.drop(auth + 1).takeWhile { it.startsWith(" ") }.firstOrNull { it.trim().startsWith("apikey:") }
+            ?.substringAfter("apikey:")?.trim()?.trim('\'', '"')?.ifBlank { null }
+    }.getOrNull()
+
+    /** The firewall entry that lets the containers (Docker's own address ranges) reach Jellyfin and nothing else of Jellyfin's. */
+    fun jellyfinEntry(): List<String> = listOf(
+        "Remove-NetFirewallRule -Group ${WindowsInstall.quote(GROUP)} -ErrorAction SilentlyContinue",
+        "New-NetFirewallRule -DisplayName ${WindowsInstall.quote("Jellyfin (for Sykino's automation apps)")} -Group ${WindowsInstall.quote(GROUP)} " +
+            "-Direction Inbound -Action Allow -Program ${WindowsInstall.quote(WindowsInstall.program)} -Protocol TCP -RemoteAddress $DOCKER_RANGES -Profile Any | Out-Null",
+    )
+
+    /** The apps' own pages and Seerr for the family's devices, from the home network (and Tailscale) only, through Docker's program. */
+    fun firewallCommands(ports: List<Int>, tailscale: Boolean): List<String> {
+        val from = "LocalSubnet" + if (tailscale) "," + JellyfinInstall.TAILSCALE else ""
+        return listOf(
+            "Remove-NetFirewallRule -DisplayName 'Sykino automation (home network)' -ErrorAction SilentlyContinue",
+            "New-NetFirewallRule -DisplayName 'Sykino automation (home network)' -Group ${WindowsInstall.quote("$GROUP (home)")} -Direction Inbound -Action Allow " +
+                "-Protocol TCP -LocalPort ${ports.distinct().sorted().joinToString(",")} -RemoteAddress $from -Profile Any | Out-Null",
+        )
+    }
+
+    /**
+     * The administrator part, one script: the Windows features Docker Desktop's Linux engine needs, Docker Desktop itself
+     * downloaded and installed silently ([docker]), [user] allowed to use it, and the firewall lines. Prints [RESTART]
+     * when Windows says it must restart first.
+     */
+    fun setupScript(docker: Boolean, user: String, firewall: List<String>): String = buildString {
+        val q = WindowsInstall::quote
+        appendLine("Say ${q(JellyfinInstall.MARK + "Prepare")}")
+        firewall.forEach(::appendLine)
+        if (!docker) return@buildString
+        appendLine("\$restart = \$false")
+        for (f in listOf("Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform")) {
+            appendLine("\$r = Enable-WindowsOptionalFeature -Online -FeatureName ${q(f)} -NoRestart -All -WarningAction SilentlyContinue")
+            appendLine("if (\$r.RestartNeeded) { \$restart = \$true }")
+        }
+        appendLine("Say ${q(JellyfinInstall.MARK + "Automation")}")
+        appendLine("\$dir = Join-Path \$env:ProgramData ('Sykino-setup-' + [guid]::NewGuid())")
+        appendLine("New-Item -ItemType Directory -Path \$dir | Out-Null")
+        appendLine("\$exe = Join-Path \$dir 'docker-desktop-installer.exe'")
+        appendLine("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12")
+        appendLine("\$res = [Net.WebRequest]::Create(${q(DOWNLOAD)}).GetResponse()")
+        appendLine("\$total = \$res.ContentLength; \$in = \$res.GetResponseStream(); \$out = [IO.File]::Create(\$exe)")
+        appendLine("\$buf = New-Object byte[] 1048576; \$done = 0; \$shown = -1")
+        appendLine("while ((\$n = \$in.Read(\$buf, 0, \$buf.Length)) -gt 0) {")
+        appendLine("  \$out.Write(\$buf, 0, \$n); \$done += \$n")
+        appendLine("  if (\$total -gt 0) { \$pct = [int](100 * \$done / \$total); if (\$pct -ne \$shown) { \$shown = \$pct; Say ('${WindowsInstall.PERCENT}' + \$pct) } }")
+        appendLine("}")
+        appendLine("\$out.Close(); \$in.Close(); \$res.Close()")
+        appendLine("\$sig = Get-AuthenticodeSignature -LiteralPath \$exe")
+        appendLine("Say ('Installer signature: ' + \$sig.Status + ' ' + \$sig.SignerCertificate.Subject)")
+        appendLine("Say 'Installing Docker Desktop (a few minutes)…'")
+        appendLine("\$p = Start-Process -FilePath \$exe -ArgumentList 'install','--quiet','--accept-license','--backend=wsl-2','--always-run-service' -Wait -PassThru")
+        appendLine("Remove-Item -LiteralPath \$dir -Recurse -Force -ErrorAction SilentlyContinue")
+        appendLine("if (\$p.ExitCode -ne 0) { Say ('The Docker Desktop installer stopped (' + \$p.ExitCode + ').'); exit 4 }")
+        // the person may use it (the group is read when they next sign in, which a restart does anyway)
+        appendLine("cmd.exe /c ${q("net localgroup docker-users \"$user\" /add >nul 2>&1")} | Out-Null")
+        appendLine("if (\$restart) { Say ${q(RESTART)} }")
+    }
+}

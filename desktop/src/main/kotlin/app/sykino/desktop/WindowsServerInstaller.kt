@@ -88,8 +88,8 @@ class WindowsServerInstaller(
     // --- the administrator part ----------------------------------------------------------------------
 
     /** The lines most recently seen, to say why something stopped. */
-    private val recent = ArrayDeque<String>()
-    private fun remember(line: String) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
+    internal val recent = ArrayDeque<String>()
+    internal fun remember(line: String) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
     private var step: SetupStep? = null
 
     /** A line from the script: "@@ Step" moves the checklist on, "@@% 45" its bar. */
@@ -111,7 +111,7 @@ class WindowsServerInstaller(
      * Runs [script] as administrator behind Windows' Yes, following its log as it goes. Null once it
      * finished well, else the problem in words.
      */
-    private suspend fun asAdmin(script: String, progress: SetupProgress): String? {
+    internal suspend fun asAdmin(script: String, progress: SetupProgress, otherwise: String = "Getting this PC ready stopped with an error."): String? {
         step = null
         progress.step(SetupStep.Prepare)
         progress.log("Asking Windows for permission…")
@@ -127,7 +127,7 @@ class WindowsServerInstaller(
             code == 0 -> null
             code == null -> "Windows wasn't allowed to make the change, so nothing was changed."
             step == null -> "Windows couldn't start the setup."
-            else -> explain("Getting this PC ready stopped with an error.")
+            else -> explain(otherwise)
         }
     }
 
@@ -244,13 +244,13 @@ class WindowsServerInstaller(
     }.isFailure
 
     /** What [cmd] prints, or null when it fails. */
-    private fun output(cmd: List<String>, seconds: Long = 10): String? {
+    internal fun output(cmd: List<String>, seconds: Long = 10): String? {
         val out = StringBuilder()
         return if (run(cmd, seconds = seconds, quiet = true) { out.appendLine(it) } == 0) out.toString() else null
     }
 
     /** Runs [cmd], nothing to type into, each output line to [log]. Its exit code; -1 when it couldn't start or ran too long. */
-    private fun run(cmd: List<String>, seconds: Long = 60, quiet: Boolean = false, log: ((String) -> Unit)? = null): Int = runCatching {
+    internal fun run(cmd: List<String>, seconds: Long = 60, quiet: Boolean = false, log: ((String) -> Unit)? = null): Int = runCatching {
         val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("NUL"))).start()
         val reader = Thread {
             p.inputStream.bufferedReader().forEachLine { line ->
