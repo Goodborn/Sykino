@@ -307,7 +307,7 @@ fun HomeScreen(
                             // (just after the focus scroll, which only nudges it into view)
                             if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
                         })
-                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 4.dp))
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = 2.dp))
                     // on wider screens the panel stands in the banner's foot and must stay clear of the profile face above
                     RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
@@ -539,19 +539,20 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
 private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
     val pool = state.bannerPool
     if (pool.size < 2) return
-    val group = state.bannerAt / 8
-    val from = group * 8
+    val from = state.bannerAt / 8 * 8
     val isTv = LocalIsTv.current
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // a dark pill behind them so they show on any picture; every dot has a wide, tall place to press
+    Row(modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (i in from until minOf(pool.size, from + 8)) {
             val on = i == state.bannerAt
-            val width by androidx.compose.animation.core.animateDpAsState(if (on) 22.dp else 6.dp, tween(300), label = "dot")
+            val width by androidx.compose.animation.core.animateDpAsState(if (on) 26.dp else 8.dp, tween(300), label = "dot")
             Box(
-                Modifier.then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                Modifier.height(44.dp).then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     state.bannerJumped = System.currentTimeMillis(); state.bannerAt = i; state.featured = pool[i]
-                }).padding(vertical = 10.dp, horizontal = 1.dp),
+                }).padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(width).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.4f)))
+                Box(Modifier.width(width).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else 0.5f)))
             }
         }
     }
@@ -560,9 +561,7 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
 /** Which of Settings → Home rows a row is. */
 internal fun HomeRow.kind(): Settings.HomeRowKind = when {
     key == "resume" -> Settings.HomeRowKind.Resume
-    key == "nextup" -> Settings.HomeRowKind.NextUp
     key == "top-new" -> Settings.HomeRowKind.TopNew
-    key == "top-rated" -> Settings.HomeRowKind.TopRated
     key.startsWith("recent-") -> Settings.HomeRowKind.Recent
     key.startsWith("genre-") -> Settings.HomeRowKind.Genres
     else -> Settings.HomeRowKind.Shows

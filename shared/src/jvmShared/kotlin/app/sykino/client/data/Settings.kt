@@ -68,7 +68,7 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     /** Home's rows, in the order picked under Settings → Home rows. */
     enum class HomeRowKind(val label: String) {
-        Resume("Continue watching"), TopNew("Top new releases"), TopRated("Top rated"), NextUp("Next up"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
+        Resume("Continue watching"), TopNew("Top new releases"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
     }
 
     private val _tallPosters = mutableStateOf(prefs.getBoolean("tallPosters", false))

@@ -18,16 +18,16 @@ class HomeOrderTest {
     @Test
     fun savedOrderKeepsEveryKindOnce() {
         assertEquals(HomeRowKind.entries, readHomeOrder(null))
-        assertEquals(listOf(HomeRowKind.Recent, HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.TopRated, HomeRowKind.NextUp, HomeRowKind.Genres, HomeRowKind.Shows),
+        assertEquals(listOf(HomeRowKind.Recent, HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.Genres, HomeRowKind.Shows),
             readHomeOrder("Recent,Resume,Recent,Nonsense"))
     }
 
     @Test
     fun rowsFollowTheOrder() {
-        val rows = listOf(row("resume"), row("nextup"), row("recent-a"), row("latest-b"))
+        val rows = listOf(row("resume"), row("recent-a"), row("latest-b"))
         val genres = listOf(row("genre-Comedy"), row("genre-Drama"))
-        val order = listOf(HomeRowKind.Genres, HomeRowKind.Recent, HomeRowKind.Shows, HomeRowKind.NextUp, HomeRowKind.Resume)
-        assertEquals(listOf("genre-Comedy", "genre-Drama", "recent-a", "latest-b", "nextup", "resume"), arrange(rows, genres, order).map { it.key })
+        val order = listOf(HomeRowKind.Genres, HomeRowKind.Recent, HomeRowKind.Shows, HomeRowKind.Resume)
+        assertEquals(listOf("genre-Comedy", "genre-Drama", "recent-a", "latest-b", "resume"), arrange(rows, genres, order).map { it.key })
     }
 
     @Test
