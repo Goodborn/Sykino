@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
+import app.sykino.client.data.keyPage
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.Board
 import app.sykino.client.data.Features
@@ -761,10 +762,12 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     var program by remember { mutableStateOf(start.downloader?.service ?: Service.QBittorrent) }
     var looking by remember { mutableStateOf(start.empty) }
     var trying by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf<Service?>(null) }
+    var notFound by remember { mutableStateOf(setOf<Service>()) }
     var problems by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(Unit) {
         if (!looking) return@LaunchedEffect
-        for (f in findServices(api.session.serverUrl)) if (links.none { it.service == f.service }) {
+        for (f in findServices(api.session.serverUrl, alsoHere = platform.isPc)) if (links.none { it.service == f.service }) {
             links += f
             if (f.service.downloads) program = f.service
         }
@@ -779,7 +782,7 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     fun set(l: ServiceLink) { val i = links.indexOfFirst { it.service == l.service }; if (i >= 0) links[i] = l else links += l }
     Overlay(onDismiss) {
         Text("Connect your services", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(if (looking) "Looking next to your server…" else "Paste each one's API key (in its Settings → General). Leave out what you don't have.",
+        Text(if (looking) "Looking next to your server…" else "No address? Tap \"Find it for me\". Then \"Open its key page\", copy the API key and paste it here. Leave out what you don't have.",
             fontSize = 13.sp, color = Jb.textDim)
         for (s in shown + program) {
             val l = get(s)
@@ -791,6 +794,21 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
                     } }
                 }
                 JbField(l.url, { set(l.copy(url = it.trim())) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
+                if (!looking) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (l.url.isBlank()) GlassButton(if (finding == s) "Looking…" else "Find it for me", null, {
+                        if (finding != null) return@GlassButton
+                        finding = s
+                        scope.launch {
+                            val f = findServices(api.session.serverUrl, alsoHere = platform.isPc).firstOrNull { it.service == s }
+                            if (f != null) set(get(s).copy(url = f.url)) else notFound += s
+                            finding = null
+                        }
+                    }, small = true)
+                    if (l.url.isNotBlank() && !platform.isTv) keyPage(s, l.url)?.let { page ->
+                        GlassButton("Open its key page", null, { platform.openUrl(page) }, small = true)
+                    }
+                    if (l.url.isBlank() && s in notFound) Text("Not found on this network. Is it running?", fontSize = 12.5.sp, color = Jb.textFaint)
+                }
                 if (s.sign == Service.Sign.Key) JbField(l.key, { set(l.copy(key = it.trim())) }, "API key", Modifier.fillMaxWidth())
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s != Service.Deluge) JbField(l.user, { set(l.copy(user = it)) }, "Name", Modifier.weight(1f))

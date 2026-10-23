@@ -206,12 +206,25 @@ internal suspend fun Jellyfin.sharedSeerr(): String? = runCatching {
     SEERR_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
 }.getOrNull()
 
+/** The page of [s] that shows its API key, at [base]; null when it has no key to copy. */
+fun keyPage(s: Service, base: String): String? = when (s) {
+    Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr -> "${base.trimEnd('/')}/settings/general"
+    Service.Seerr -> "${base.trimEnd('/')}/settings"
+    else -> null
+}
+
 /**
  * Looks for automation services on the computer at [serverUrl]'s address, on their usual ports, without any key:
  * each one answers its own way (a 401 from Radarr still says it's there). Several at once, a couple of seconds.
  */
-suspend fun findServices(serverUrl: String): List<ServiceLink> = kotlinx.coroutines.coroutineScope {
-    val host = runCatching { java.net.URI(serverUrl).host }.getOrNull() ?: return@coroutineScope emptyList()
+suspend fun findServices(serverUrl: String, alsoHere: Boolean = false): List<ServiceLink> = kotlinx.coroutines.coroutineScope {
+    val first = runCatching { java.net.URI(serverUrl).host }.getOrNull() ?: return@coroutineScope emptyList()
+    // programs that only listen on their own computer ("127.0.0.1:7878") never answer on the home-network address
+    val hosts = if (alsoHere) listOf(first, "127.0.0.1").distinct() else listOf(first)
+    hosts.map { h -> async { findServicesAt(h) } }.awaitAll().flatten().distinctBy { it.service }
+}
+
+private suspend fun findServicesAt(host: String): List<ServiceLink> = kotlinx.coroutines.coroutineScope {
     val quick = ServiceHttp.client.newBuilder().connectTimeout(1500, TimeUnit.MILLISECONDS).readTimeout(2500, TimeUnit.MILLISECONDS).build()
     suspend fun answers(s: Service, path: String, ok: (ServiceHttp.Response) -> Boolean): ServiceLink? {
         val link = ServiceLink(s, "http://$host:${s.port}")
