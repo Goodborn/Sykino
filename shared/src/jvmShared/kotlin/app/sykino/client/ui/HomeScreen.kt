@@ -274,6 +274,8 @@ fun HomeScreen(
         val firstTile = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
         val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile + (if (LocalShowTitles.current) 30.dp else 0.dp)
         val lift = if (isTv || compact) 0.dp else (maxHeight - 14.dp - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * 0.16f)
+        // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
+        val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
         // How far the page has scrolled, in px (items above the first visible one are estimated
         // from the hero's and the first visible row's heights).
         val scrolled by remember {
@@ -283,7 +285,7 @@ fun HomeScreen(
                 val first = info.visibleItemsInfo.firstOrNull()
                 if (ls.firstVisibleItemIndex == 0 || first == null) ls.firstVisibleItemScrollOffset.toFloat()
                 else {
-                    val hero = with(density) { (heroHeight + lift).toPx() }
+                    val hero = with(density) { (heroHeight + liftSpace).toPx() }
                     val rowPx = (first.size + info.mainAxisItemSpacing).toFloat()
                     hero + info.mainAxisItemSpacing + (ls.firstVisibleItemIndex - 1) * rowPx + ls.firstVisibleItemScrollOffset
                 }
@@ -337,7 +339,7 @@ fun HomeScreen(
             item(key = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, lift, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
+                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
