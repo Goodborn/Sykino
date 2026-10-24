@@ -48,6 +48,8 @@ class Wiring(
             try { block() } catch (e: Exception) { problems += "$what: ${e.message ?: e::class.simpleName}" }
         }
         keys.downloader?.takeIf { it.service == Service.QBittorrent }?.let { q -> step("Setting up qBittorrent") { qbittorrent(q) } }
+        // the apps' own pages: the same name and password as qBittorrent's, so there's one to remember
+        keys.downloader?.takeIf { it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> step("One sign-in for the apps") { oneSignIn(q.user, q.password) } }
         link(Service.Radarr)?.let { r -> step("Connecting Radarr") { arr(ArrClient(r), films, "films") } }
         link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { arr(ArrClient(s), shows, "shows") } }
         link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
@@ -98,6 +100,32 @@ class Wiring(
             // 0: stop the torrent (Radarr and Sonarr remove it once it's imported and stopped)
             .put("max_ratio_act", 0)
         q.setPreferences(prefs)
+    }
+
+    // --- the apps' own pages ---------------------------------------------------------------------------
+
+    /**
+     * Radarr, Sonarr, Prowlarr and Bazarr ask for [user] and [password] on their pages, like qBittorrent's, at home too
+     * (Radarr 6 only lets the home in without one given a list of the exact names it's reached by, which a wrong guess
+     * would lock out); Sykino and the apps reach each other by their keys, so nothing else changes. An app that already
+     * has a sign-in keeps it: one changed by its owner is never written over. Seerr signs in with Jellyfin's names.
+     */
+    private suspend fun oneSignIn(user: String, password: String) {
+        for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
+            val a = ArrClient(l)
+            val host = a.obj("${a.api}/config/host")
+            if (host.optString("username").isNotBlank()) return@let
+            host.put("authenticationMethod", "forms").put("authenticationRequired", "enabled")
+                .put("username", user).put("password", password).put("passwordConfirmation", password)
+            a.ok("PUT", "${a.api}/config/host/${host.optInt("id")}", host)
+        }
+        link(Service.Bazarr)?.let { b ->
+            val http = BazarrHttp(b)
+            val auth = JSONObject(http.ok("GET", "/api/system/settings")).optJSONObject("auth")
+            if (auth != null && auth.optString("type").let { it.isNotBlank() && it != "None" && it != "null" }) return@let
+            // (Bazarr keeps only a hash of what it's sent)
+            http.ok("POST", "/api/system/settings", form = mapOf("settings-auth-type" to "form", "settings-auth-username" to user, "settings-auth-password" to password))
+        }
     }
 
     // --- Radarr / Sonarr --------------------------------------------------------------------------
