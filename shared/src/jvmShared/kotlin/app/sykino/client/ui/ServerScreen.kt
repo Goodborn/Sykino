@@ -4,6 +4,14 @@
 package app.sykino.client.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -272,53 +280,89 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
     }
     Box(Modifier.fillMaxSize().jbPage().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
-                Spacer(Modifier.size(10.dp))
-                Text("Servers", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                JbButton("Help", onHelp, icon = JbIcons.info, description = "Connection help and firewall commands")
+            Entrance(0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Servers", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("Where your films and shows come from", fontSize = 13.sp, color = Jb.textDim)
+                    }
+                    JbButton("Help", onHelp, icon = JbIcons.info, description = "Connection help and firewall commands")
+                }
             }
-            PinnedServers(api, pins, onPinsChanged = { pins = session.pinned },
-                onConnected = { new -> if (new) onSwitched() else list = session.recentServers }, onError = { problem = it })
-            Text("Saved on this device", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+            Entrance(1) {
+                PinnedServers(api, pins, onPinsChanged = { pins = session.pinned },
+                    onConnected = { new -> if (new) onSwitched() else list = session.recentServers }, onError = { problem = it })
+            }
+            Entrance(2) { SectionLabel("Saved on this device", Modifier.padding(top = 8.dp), trailing = list.size.toString()) }
             if (list.isEmpty()) Text("No servers saved on this device.", color = Jb.textDim, fontSize = 14.sp)
             list.forEachIndexed { i, s ->
                 val current = s.address == session.serverUrl
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill)
-                        .border(if (current) 1.5.dp else 1.dp, if (current) Jb.logoGradient else Jb.cardBorder, RoundedCornerShape(14.dp)),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            // the connected one opens its profiles; another one switches to it first
-                            .clickable { if (!current) session.setServer(s.address, s.name, s.id); onSwitched() }
-                            .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                val kind = serverKind(s.address)
+                val source = remember { MutableInteractionSource() }
+                val pressed by source.collectIsPressedAsState()
+                val focused by source.collectIsFocusedAsState()
+                val hovered by source.collectIsHoveredAsState()
+                val lit = focused || hovered
+                val scale by animateFloatAsState(if (pressed) 0.985f else if (lit) 1.01f else 1f, motion(tween(160)), label = "saved-scale")
+                val shape = RoundedCornerShape(20.dp)
+                androidx.compose.runtime.key(s.address) { Entrance(i + 3) {
+                    Column(
+                        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).background(Jb.cardFill)
+                            .border(if (lit) 2.dp else if (current) 1.5.dp else 1.dp,
+                                if (lit) SolidColor(Jb.focus) else if (current) Jb.logoGradient else Jb.cardBorder, shape),
                     ) {
-                        StatusDot(if (current) up[s.address] ?: true else up[s.address], 10.dp)
-                        Spacer(Modifier.size(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(serverName(s, list), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
-                                // servers with an id list their addresses below
-                                if (s.id.isEmpty()) Text(shortAddress(s.address), color = Jb.textDim, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                                KindPill(serverKind(s.address), Modifier.padding(start = if (s.id.isEmpty()) 8.dp else 0.dp))
+                        Row(
+                            Modifier.fillMaxWidth()
+                                // the connected one opens its profiles; another one switches to it first
+                                .clickable(interactionSource = source, indication = LocalIndication.current) {
+                                    if (!current) session.setServer(s.address, s.name, s.id); onSwitched()
+                                }
+                                .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(52.dp)) {
+                                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(kind.color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                    Image(kind.icon, null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(kind.color))
+                                }
+                                Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(Jb.bg).padding(3.dp)) {
+                                    StatusDot(if (current) up[s.address] ?: true else up[s.address], 10.dp)
+                                }
                             }
-                            Text(
-                                when { current -> "Connected · tap for profiles"; up[s.address] == true -> "Online · tap to switch"; up[s.address] == false -> "Offline"; else -> "Checking…" },
-                                color = if (current) Jb.accent else Jb.textFaint, fontSize = 13.sp,
-                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(serverName(s, list), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                                    // servers with an id list their addresses below
+                                    if (s.id.isEmpty()) Text(shortAddress(s.address), color = Jb.textDim, fontSize = 14.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    KindPill(kind, Modifier.padding(start = if (s.id.isEmpty()) 8.dp else 0.dp))
+                                }
+                                Text(
+                                    when { current -> "Connected · tap for profiles"; up[s.address] == true -> "Online · tap to switch"; up[s.address] == false -> "Offline"; else -> "Checking…" },
+                                    color = if (current) Jb.accent else if (up[s.address] == true) Color(0xFF3DDC84) else Jb.textFaint, fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            Row(
+                                Modifier.clip(RoundedCornerShape(50)).border(1.dp, Jb.line, RoundedCornerShape(50)).clickable { forgetting = s }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Image(JbIcons.trash, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.textDim))
+                                Text("Forget", fontSize = 13.sp, color = Jb.textDim, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                            }
                         }
-                        JbButton("Forget", { forgetting = s })
+                        if (s.id.isNotEmpty()) Addresses(api, s, current, pins.map { it.address }.toSet(), canPin = pins.size < 4,
+                            onPin = { a -> session.pin(ServerInfo(s.id, s.name, a)); pins = session.pinned }) { list = session.recentServers }
                     }
-                    if (s.id.isNotEmpty()) Addresses(api, s, current, pins.map { it.address }.toSet(), canPin = pins.size < 4,
-                        onPin = { a -> session.pin(ServerInfo(s.id, s.name, a)); pins = session.pinned }) { list = session.recentServers }
-                }
+                } }
             }
-            JbButton("Find another server", onFindMore, primary = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Entrance(list.size + 3) { JbButton("Find another server", onFindMore, primary = true, icon = JbIcons.search, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
         }
         Leaving(forgetting) { s ->
             ConfirmDialog(
@@ -349,31 +393,46 @@ private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinne
     var typed by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("ADDRESSES", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Jb.textFaint,
+            modifier = Modifier.padding(top = 2.dp, start = 4.dp))
         addrs.forEach { a ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val inUse = current && a == session.serverUrl
-                // say which way each address goes and which one is used right now; home wins when both work
-                val route = when (app.sykino.client.data.Discovery.whereIs(a)) {
-                    "Tailscale" -> "Tailscale"; "Internet" -> "Internet"; else -> "Home network"
-                }
+            val inUse = current && a == session.serverUrl
+            // say which way each address goes and which one is used right now; home wins when both work
+            val route = when (app.sykino.client.data.Discovery.whereIs(a)) {
+                "Tailscale" -> "Tailscale"; "Internet" -> "Internet"; else -> "Home network"
+            }
+            val rowShape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier.fillMaxWidth().clip(rowShape).background(if (inUse) Jb.accent.copy(alpha = 0.08f) else Color(0x0AFFFFFF))
+                    .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (inUse) Jb.accent else Jb.textFaint.copy(alpha = 0.5f)))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(shortAddress(a), fontSize = 12.sp, color = if (inUse) Jb.text else Jb.textFaint, maxLines = 1)
+                    Text(shortAddress(a), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (inUse) Jb.text else Jb.textDim, maxLines = 1)
                     Text(if (inUse) "$route · in use" else if (route == "Tailscale") "Tailscale · used when you're away" else route,
-                        fontSize = 11.sp, color = if (inUse) Jb.accent else Jb.textFaint, maxLines = 1)
+                        fontSize = 12.sp, color = if (inUse) Jb.accent else Jb.textFaint, maxLines = 1)
                 }
-                if (a !in pinned && canPin) Text("Pin", fontSize = 12.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onPin(a) }.padding(horizontal = 8.dp, vertical = 4.dp))
-                if (addrs.size > 1) Text("×", fontSize = 18.sp, color = Jb.textFaint,
-                    modifier = Modifier.clip(CircleShape).clickable {
+                val isPinned = a in pinned
+                if (isPinned) PinButton(true, null) else if (canPin) PinButton(false, { onPin(a) })
+                if (addrs.size > 1) Image(JbIcons.close, "Remove address", Modifier.padding(start = 4.dp).size(34.dp).clip(CircleShape)
+                    .clickable {
                         session.removeAddress(server.id, a)
                         addrs = session.addresses(server.id)
                         onChanged()
-                    }.padding(horizontal = 8.dp))
+                    }.padding(10.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
             }
         }
-        if (!adding) Text("+ Add address (e.g. Tailscale for when you're away)", fontSize = 13.sp, color = Jb.accent,
-            modifier = Modifier.clickable { adding = true }.padding(vertical = 4.dp))
+        if (!adding) Row(
+            Modifier.clip(RoundedCornerShape(50)).clickable { adding = true }.padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(JbIcons.plus, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.accent))
+            Text("Add address (e.g. Tailscale for when you're away)", fontSize = 13.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp))
+        }
         else {
             JbField(typed, { typed = it; error = null }, placeholder = "e.g. 100.101.102.103", keyboardType = KeyboardType.Uri,
                 onDone = {}, modifier = Modifier.fillMaxWidth())

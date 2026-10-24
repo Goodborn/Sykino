@@ -204,3 +204,17 @@ internal fun SearchStatus(searching: Boolean, count: Int, onAgain: () -> Unit, m
         }
     }
 }
+
+/** A round pin button: outline to pin, filled (and lit) when it's pinned. [onClick] null = just shows it's pinned. */
+@Composable
+internal fun PinButton(pinned: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val round = androidx.compose.foundation.shape.CircleShape
+    Box(
+        modifier.size(38.dp).clip(round).background(if (pinned) Jb.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.dp, Jb.accent.copy(alpha = if (pinned) 0.2f else 0.45f), round)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(if (pinned) JbIcons.pinFilled else JbIcons.pin, if (pinned) "Unpin" else "Pin", Modifier.size(18.dp), colorFilter = ColorFilter.tint(Jb.accent))
+    }
+}

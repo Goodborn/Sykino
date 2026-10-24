@@ -134,8 +134,14 @@ fun PinnedServers(
             ) } }
         }
         if (pins.size < 4) {
-            if (!adding) Text("+ Pin a server", fontSize = 14.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { adding = true }.padding(vertical = 6.dp))
+            if (!adding) Row(
+                Modifier.clip(RoundedCornerShape(50)).border(1.dp, Jb.accent.copy(alpha = 0.4f), RoundedCornerShape(50))
+                    .clickable { adding = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(JbIcons.pin, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                Text("Pin a server", fontSize = 14.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
             else {
                 JbField(typed, { typed = it; addError = null }, placeholder = "Address, e.g. 192.168.1.20 or 100.101.102.103",
                     keyboardType = KeyboardType.Uri, onDone = {}, modifier = Modifier.fillMaxWidth())
@@ -210,11 +216,8 @@ internal fun PinCard(p: ServerInfo, all: List<ServerInfo>, up: Boolean?, current
         }
         when {
             busy -> Spinner(20.dp, Modifier.padding(end = 14.dp))
-            onUnpin != null -> Text("×", fontSize = 20.sp, color = Jb.textFaint,
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onUnpin).padding(horizontal = 14.dp, vertical = 8.dp))
-            onPin != null -> Text("Pin", fontSize = 13.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50)).border(1.dp, Jb.accent.copy(alpha = 0.4f), RoundedCornerShape(50))
-                    .clickable(onClick = onPin).padding(horizontal = 14.dp, vertical = 7.dp))
+            onUnpin != null -> PinButton(true, onUnpin, Modifier.padding(end = 8.dp))
+            onPin != null -> PinButton(false, onPin, Modifier.padding(end = 8.dp))
             else -> Image(JbIcons.chevron, null, Modifier.padding(end = 10.dp).size(20.dp).graphicsLayer { translationX = nudge.dp.toPx() },
                 colorFilter = ColorFilter.tint(Jb.textFaint))
         }

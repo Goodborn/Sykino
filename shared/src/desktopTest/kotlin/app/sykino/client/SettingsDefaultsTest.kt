@@ -33,7 +33,7 @@ class SettingsDefaultsTest {
         assertEquals(false, s.showTitles)
         assertEquals(false, s.tallPosters)
         assertEquals(Settings.FilmDetails.Tags, s.filmDetails)
-        assertEquals(listOf(Resume, Recent, TopNew, Genres, Shows), s.homeOrder)
+        assertEquals(listOf(Resume, TopNew, Recent, Genres, Shows), s.homeOrder)
         assertEquals(true, s.performance, "animations off on a TV")
     }
 

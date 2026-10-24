@@ -81,7 +81,7 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     /** Home's rows, in the order picked under Settings → Home rows. */
     enum class HomeRowKind(val label: String) {
-        Resume("Continue watching"), Recent("Recently added"), TopNew("Top new releases"), Genres("Genres"), Shows("New episodes")
+        Resume("Continue watching"), TopNew("Top new releases"), Recent("Recently added"), Genres("Genres"), Shows("New episodes")
     }
 
     private val _tallPosters = mutableStateOf(prefs.getBoolean("tallPosters", false))
@@ -93,7 +93,8 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
     private val _homeOrder = mutableStateOf(readHomeOrder(prefs.getString("homeOrder", null)).let { saved ->
         // once: Recently added moves up to just under Continue watching, for orders saved before that was the way
-        if (prefs.getBoolean("recentUpDone", false)) saved else {
+        // (a fresh install has nothing saved to move: it starts on the default order)
+        if (prefs.getBoolean("recentUpDone", false) || prefs.getString("homeOrder", null) == null) saved else {
             prefs.putBoolean("recentUpDone", true)
             val up = saved.toMutableList().apply { remove(HomeRowKind.Recent); add(indexOf(HomeRowKind.Resume) + 1, HomeRowKind.Recent) }
             prefs.putString("homeOrder", up.joinToString(",") { it.name })

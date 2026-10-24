@@ -90,6 +90,8 @@ object JbIcons {
     val message = icon("message", "M4 5h16v11H9l-5 4z" to false)
     val stop = icon("stop", "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" to false)
     val close = icon("close", "M6 6l12 12M18 6L6 18" to false)
+    val pin = icon("pin", "M9 4h6l-1 5.5 3 3V14H7v-1.5l3-3z" to false, "M12 14v6" to false)
+    val pinFilled = icon("pinFilled", "M9 4h6l-1 5.5 3 3V14H7v-1.5l3-3z" to true, "M12 14v6" to false)
     val chevron = icon("chevron", "M9 5l7 7-7 7" to false)
     val plus = icon("plus", "M12 5v14M5 12h14" to false)
     val minus = icon("minus", "M5 12h14" to false)

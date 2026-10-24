@@ -48,4 +48,26 @@ class ServerPickerRenderTest {
             runCatching { scene.close() }
         }
     }
+
+    @Test
+    fun paintServersPage() {
+        val dir = System.getenv("JB_RENDER_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        val session = app.sykino.client.data.Session(ScreensTest.MemoryPrefs())
+        val api = app.sykino.client.data.Jellyfin(session, "Test")
+        session.setServer("http://172.18.0.11:8096", "Home server", "gid")
+        session.addAddress("gid", "http://192.168.1.50:8096")
+        session.addAddress("gid", "http://100.64.12.34:8096")
+        session.pin(ServerInfo("gid", "Home server", "http://192.168.1.50:8096"))
+        session.setServer("http://172.17.0.3:8096", "Dev-Server", "did")
+        session.setServer("http://172.18.0.11:8096", "Home server", "gid")
+        val scene = ImageComposeScene(560, 900, Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) { SykinoTheme {
+                app.sykino.client.ui.ManageServersScreen(api, {}, {}, {})
+            } }
+        }
+        for (t in 0..40) scene.render(t * 50_000_000L)
+        scene.render().encodeToData()?.bytes?.let { File(dir, "servers-page.png").writeBytes(it) }
+        runCatching { scene.close() }
+    }
 }
