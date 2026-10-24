@@ -102,6 +102,21 @@ class Board(val keys: AutomationKeys) {
     /** Makes [place] one of Radarr's (Sonarr's) folders when it isn't yet. */
     suspend fun keep(place: Place, tv: Boolean) { (if (tv) sonarr else radarr)?.keep(place) }
 
+    /**
+     * How new requests download: the [Quality] Seerr's default Radarr profile is, or the name of the owner's own
+     * profile when it's none of Sykino's ([Pair.second]); null when Seerr can't say.
+     */
+    suspend fun quality(): Pair<Quality?, String>? = seerr?.let { s ->
+        runCatching { s.defaultProfile(tv = false) }.getOrNull()?.let { Quality.ofProfile(it) to it }
+    }
+
+    /** New requests (films and shows) download in [q] from now on; what's already there is left as it is. */
+    suspend fun setQuality(q: Quality) {
+        val s = seerr ?: return
+        radarr?.let { s.useProfile(tv = false, Wiring.qualityProfile(it, q), q.profile) }
+        sonarr?.let { a -> runCatching { s.useProfile(tv = true, Wiring.qualityProfile(a, q), q.profile) } }
+    }
+
     suspend fun indexers(): List<Indexer>? = prowlarr?.let { runCatching { it.indexers() }.getOrNull() }
 
     suspend fun searchNow(m: Missing) { (if (m.service == Service.Radarr) radarr else sonarr)?.searchNow(listOf(m.id)) }

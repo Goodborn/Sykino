@@ -59,6 +59,7 @@ import app.sykino.client.data.FilmRequest
 import app.sykino.client.data.Indexer
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Missing
+import app.sykino.client.data.Quality
 import app.sykino.client.data.Service
 import app.sykino.client.data.Wiring
 import app.sykino.client.data.ServiceHealth
@@ -218,6 +219,9 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     // a yes waiting for the owner to pick which of Jellyfin's folders it goes in
     var placing by remember { mutableStateOf<Pair<FilmRequest, List<Place>>?>(null) }
     var seerrProblem by remember { mutableStateOf<String?>(null) }
+    // how new requests download (Seerr's default profile), and the sheet to change it
+    var quality by remember { mutableStateOf<Pair<Quality?, String>?>(null) }
+    var choosingQuality by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
@@ -232,6 +236,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
             }
             count(waiting?.size)
+            board.quality()?.let { quality = it }
             health = board.health()
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             delay(60_000)
@@ -263,7 +268,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, onYes = { r ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onQuality = { choosingQuality = true }, onYes = { r ->
                 scope.launch {
                     val places = board.places(api, r.tv)
                     if (places.size > 1) placing = r to places else approve(board, r, places.firstOrNull(), tell) { refresh++ }
@@ -285,6 +290,21 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
     }
+    Leaving(choosingQuality) {
+        val now = quality?.first
+        ChoiceSheet("Download quality", Quality.entries.map { q -> "${q.label} \u00b7 ${q.size}" + if (q == Quality.DEFAULT) " (recommended)" else "" },
+            selected = now?.let { Quality.entries.indexOf(it) } ?: -1,
+            onPick = { i ->
+                choosingQuality = false
+                val q = Quality.entries[i]
+                scope.launch {
+                    runCatching { board.setQuality(q) }
+                        .onSuccess { quality = q to q.profile; tell("New requests download in ${q.label}", false) }
+                        .onFailure { tell("Couldn't change it: ${it.message}", true) }
+                }
+            },
+            onDismiss = { choosingQuality = false })
+    }
     Leaving(placing) { (r, places) ->
         ChoiceSheet("Where should ${r.title} go?", places.map { placeLabel(it, places) }, selected = -1,
             onPick = { i -> placing = null; scope.launch { approve(board, r, places[i], tell) { refresh++ } } },
@@ -300,7 +320,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 
 @Composable
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
-                        onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
+                        quality: Pair<Quality?, String>?, onQuality: () -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
@@ -309,6 +329,19 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     }
     if (board.seerr == null) { NothingHere(JbIcons.plus, "Seerr isn't connected", "Connect Seerr on the Health tab to see what your family asks for."); return }
     if (waiting == null) { Waiting(); return }
+    // what a yes downloads: Sykino's pick, or the owner's own Radarr profile
+    if (quality != null) GroupCard {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(JbIcons.download, Jb.accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Download quality: ${quality.first?.label ?: quality.second}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(quality.first?.size?.replaceFirstChar { it.uppercase() } ?: "Your own profile in Radarr", fontSize = 12.5.sp, color = Jb.textFaint)
+            }
+            Spacer(Modifier.width(10.dp))
+            GlassButton("Change", JbIcons.gear, onQuality, small = true)
+        }
+    }
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
     else GroupCard {
         waiting.forEachIndexed { i, r ->

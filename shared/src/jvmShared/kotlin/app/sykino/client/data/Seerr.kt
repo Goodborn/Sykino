@@ -212,5 +212,21 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
     suspend fun decline(id: Int) { ok("POST", "/api/v1/request/$id/decline") }
 
+    /** The Radarr (Sonarr when [tv]) profile new requests download with: Seerr's default server's; null when it has none. */
+    suspend fun defaultProfile(tv: Boolean): String? =
+        JSONArray(ok("GET", "/api/v1/settings/${if (tv) "sonarr" else "radarr"}")).objects()
+            .firstOrNull { it.optBoolean("isDefault") && !it.optBoolean("is4k") }?.optString("activeProfileName")?.ifBlank { null }
+
+    /** Makes profile [id] ([name]) the one new requests download with, on Seerr's default Radarr (Sonarr when [tv]). */
+    suspend fun useProfile(tv: Boolean, id: Int, name: String) {
+        val path = "/api/v1/settings/${if (tv) "sonarr" else "radarr"}"
+        val s = JSONArray(ok("GET", path)).objects().firstOrNull { it.optBoolean("isDefault") && !it.optBoolean("is4k") } ?: return
+        // (Seerr refuses its read-only id being sent back)
+        s.remove("id")
+        s.put("activeProfileId", id).put("activeProfileName", name)
+        if (tv) s.put("activeAnimeProfileId", id).put("activeAnimeProfileName", name)
+        ok("PUT", "$path/${s.optInt("id")}", s)
+    }
+
     private fun lang(l: String?) = l?.takeIf { it.isNotBlank() }?.let { "&language=${enc(it)}" }.orEmpty()
 }

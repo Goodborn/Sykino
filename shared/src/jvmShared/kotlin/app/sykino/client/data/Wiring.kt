@@ -152,38 +152,7 @@ class Wiring(
         qualityProfile(a)
     }
 
-    /**
-     * "Sykino 1080p": 1080p wanted, 720p taken when that's all there is, no remuxes or 4K; sizes capped
-     * (about 15 GB a film, 3 GB an episode) through the 720p/1080p quality sizes.
-     */
-    suspend fun qualityProfile(a: ArrClient): Int {
-        val v = a.api
-        a.arr("$v/qualityprofile").objects().firstOrNull { it.optString("name") == PROFILE }?.let { return it.optInt("id") }
-        val p = a.obj("$v/qualityprofile/schema")
-        fun allowed(q: JSONObject): Boolean {
-            val res = q.optInt("resolution"); val src = q.optString("source").lowercase(); val name = q.optString("name").lowercase()
-            return res in setOf(720, 1080) && "remux" !in name && "raw" !in src && "remux" !in src
-        }
-        var cutoff: Int? = null
-        for (item in p.optJSONArray("items").objects()) {
-            val inner = item.optJSONArray("items").objects()
-            val qs = if (inner.isEmpty()) listOfNotNull(item.optJSONObject("quality")) else inner.mapNotNull { it.optJSONObject("quality") }
-            val ok = qs.isNotEmpty() && qs.all(::allowed)
-            item.put("allowed", ok)
-            inner.forEach { it.put("allowed", ok) }
-            if (ok && qs.any { it.optInt("resolution") == 1080 } && cutoff == null) cutoff = if (inner.isEmpty()) qs.first().optInt("id") else item.optInt("id")
-        }
-        p.put("name", PROFILE).put("upgradeAllowed", true).put("cutoff", cutoff ?: 0)
-        val id = JSONObject(a.ok("POST", "$v/qualityprofile", p)).optInt("id")
-        // size caps, MB a minute: films ~15 GB for two hours, episodes ~3 GB for 45 minutes
-        val cap = if (a.service == Service.Radarr) 125.0 else 65.0
-        val defs = a.arr("$v/qualitydefinition")
-        for (d in defs.objects()) if (d.optJSONObject("quality")?.optInt("resolution") in setOf(720, 1080)) {
-            d.put("maxSize", cap); d.put("preferredSize", cap * 0.6)
-        }
-        a.ok("PUT", "$v/qualitydefinition/update", defs)
-        return id
-    }
+    suspend fun qualityProfile(a: ArrClient): Int = Wiring.qualityProfile(a, Quality.DEFAULT)
 
     // --- Prowlarr ---------------------------------------------------------------------------------
 
@@ -268,7 +237,7 @@ class Wiring(
             val profileId = qualityProfile(arr)
             val u = insideUrl(svc)
             val o = JSONObject().put("name", svc.label).put("hostname", host(u)).put("port", port(u, svc)).put("apiKey", l.key)
-                .put("useSsl", false).put("baseUrl", "").put("activeProfileId", profileId).put("activeProfileName", PROFILE)
+                .put("useSsl", false).put("baseUrl", "").put("activeProfileId", profileId).put("activeProfileName", Quality.DEFAULT.profile)
                 .put("activeDirectory", folder).put("is4k", false).put("isDefault", true).put("syncEnabled", true)
                 .put("preventSearch", false).put("externalUrl", "").put("tags", JSONArray())
             if (svc == Service.Radarr) o.put("minimumAvailability", "released")
@@ -345,6 +314,78 @@ class Wiring(
     }
 
     companion object {
-        const val PROFILE = "Sykino 1080p"
+        /** The profile a fresh setup downloads with. */
+        val PROFILE = Quality.DEFAULT.profile
+
+        /**
+         * [q]'s profile in Radarr or Sonarr, made the first time: its resolutions wanted, the next one down taken when
+         * that's all there is, never remuxes or raw discs; HEVC preferred when [q] asks for it (a smaller file at the
+         * same picture). Sizes capped through the 720p/1080p quality sizes (about 15 GB a film, 3 GB an episode).
+         * Returns its id.
+         */
+        suspend fun qualityProfile(a: ArrClient, q: Quality): Int {
+            val v = a.api
+            a.arr("$v/qualityprofile").objects().firstOrNull { it.optString("name") == q.profile }?.let { return it.optInt("id") }
+            val p = a.obj("$v/qualityprofile/schema")
+            fun allowed(x: JSONObject): Boolean {
+                val res = x.optInt("resolution"); val src = x.optString("source").lowercase(); val name = x.optString("name").lowercase()
+                return res in q.resolutions && "remux" !in name && "raw" !in src && "remux" !in src
+            }
+            var cutoff: Int? = null
+            for (item in p.optJSONArray("items").objects()) {
+                val inner = item.optJSONArray("items").objects()
+                val qs = if (inner.isEmpty()) listOfNotNull(item.optJSONObject("quality")) else inner.mapNotNull { it.optJSONObject("quality") }
+                val ok = qs.isNotEmpty() && qs.all(::allowed)
+                item.put("allowed", ok)
+                inner.forEach { it.put("allowed", ok) }
+                if (ok && qs.any { it.optInt("resolution") == q.resolutions.max() } && cutoff == null) cutoff = if (inner.isEmpty()) qs.first().optInt("id") else item.optInt("id")
+            }
+            p.put("name", q.profile).put("upgradeAllowed", true).put("cutoff", cutoff ?: 0)
+            // HEVC first: a release with it in its name scores higher, others are still taken when there's nothing better
+            if (q.hevc) runCatching { hevcFormat(a) }.getOrNull()?.let { cf ->
+                val items = p.optJSONArray("formatItems") ?: JSONArray().also { p.put("formatItems", it) }
+                val have = items.objects().firstOrNull { it.optInt("format") == cf }
+                if (have != null) have.put("score", 100) else items.put(JSONObject().put("format", cf).put("name", HEVC).put("score", 100))
+                p.put("minFormatScore", 0).put("cutoffFormatScore", 100)
+            }
+            val id = JSONObject(a.ok("POST", "$v/qualityprofile", p)).optInt("id")
+            // size caps, MB a minute: films ~15 GB for two hours, episodes ~3 GB for 45 minutes
+            val cap = if (a.service == Service.Radarr) 125.0 else 65.0
+            val defs = a.arr("$v/qualitydefinition")
+            for (d in defs.objects()) if (d.optJSONObject("quality")?.optInt("resolution") in setOf(720, 1080)) {
+                d.put("maxSize", cap); d.put("preferredSize", cap * 0.6)
+            }
+            a.ok("PUT", "$v/qualitydefinition/update", defs)
+            return id
+        }
+
+        private const val HEVC = "Sykino HEVC"
+
+        /** The "Sykino HEVC" custom format (x265, H.265 or HEVC in the release's name), made once; its id. */
+        private suspend fun hevcFormat(a: ArrClient): Int {
+            val v = a.api
+            a.arr("$v/customformat").objects().firstOrNull { it.optString("name") == HEVC }?.let { return it.optInt("id") }
+            val spec = JSONObject().put("name", "x265 / HEVC").put("implementation", "ReleaseTitleSpecification")
+                .put("negate", false).put("required", true)
+                .put("fields", JSONArray().put(JSONObject().put("name", "value").put("value", "\\b(x265|h\\.?265|hevc)\\b")))
+            val cf = JSONObject().put("name", HEVC).put("includeCustomFormatWhenRenaming", false).put("specifications", JSONArray().put(spec))
+            return JSONObject(a.ok("POST", "$v/customformat", cf)).optInt("id")
+        }
+    }
+}
+
+/**
+ * How films and episodes are downloaded, as the owner picks it on the Requests tab: each is a Radarr/Sonarr
+ * profile Sykino makes ([profile]), and Seerr's default for new requests. [size] is roughly what a two-hour film takes.
+ */
+enum class Quality(val profile: String, val label: String, val size: String, val resolutions: Set<Int>, val hevc: Boolean) {
+    Hevc1080("Sykino 1080p HEVC", "1080p HEVC", "about 2 to 5 GB a film. Sharp on any TV", setOf(720, 1080), true),
+    Full1080("Sykino 1080p", "1080p", "about 5 to 15 GB a film", setOf(720, 1080), false),
+    Small720("Sykino 720p", "720p", "about 1 to 4 GB a film. Smallest, fine on phones", setOf(720), false),
+    Uhd4k("Sykino 4K", "4K", "about 20 to 60 GB a film. Needs far more disk space and a 4K TV", setOf(1080, 2160), false);
+
+    companion object {
+        val DEFAULT = Hevc1080
+        fun ofProfile(name: String?) = entries.firstOrNull { it.profile == name }
     }
 }
