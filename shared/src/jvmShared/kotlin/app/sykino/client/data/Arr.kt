@@ -16,6 +16,8 @@ data class QueueEntry(
     val state: String, val problem: String?, val eta: Instant?, val client: String?, val downloadId: String?,
     /** The film's or show's poster, as Radarr or Sonarr know it. */
     val poster: String? = null,
+    /** Radarr's film id, or Sonarr's show and episode ids, and the film's or show's TMDB id (what Seerr knows it by). */
+    val movieId: Int? = null, val seriesId: Int? = null, val episodeId: Int? = null, val tmdbId: Int? = null,
 ) {
     val fraction get() = if (size <= 0) 0f else ((size - left).toFloat() / size).coerceIn(0f, 1f)
 }
@@ -94,16 +96,41 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
                 r.optString("trackedDownloadState").ifBlank { r.optString("status") },
                 problem?.takeIf { r.optString("trackedDownloadStatus") != "ok" },
                 r.optString("estimatedCompletionTime").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null }, art)
+                r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null }, art,
+                r.optInt("movieId").takeIf { it > 0 }, r.optInt("seriesId").takeIf { it > 0 }, r.optInt("episodeId").takeIf { it > 0 },
+                (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optInt("tmdbId")?.takeIf { it > 0 })
         }
     }
 
     /**
-     * Takes [id] out of the queue and the download program; with [findAnother] the release is blocklisted, so
-     * the service looks for a different one.
+     * Takes [id] out of the queue and the download program, its release blocklisted (never taken again); with
+     * [findAnother] the service looks for a different one at once.
      */
     suspend fun removeFromQueue(id: Int, findAnother: Boolean) {
-        ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=$findAnother&skipRedownload=${!findAnother}")
+        ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=true&skipRedownload=${!findAnother}")
+    }
+
+    /**
+     * No longer wanted (its download was removed or deleted): the film, or [q]'s episode, is unmonitored, so Radarr
+     * or Sonarr don't fetch it again by themselves. A later request in Seerr monitors it again. Returns the TMDB id
+     * when nothing of the film or show is on the disk, so Seerr can forget it too and offer it as a request again.
+     */
+    suspend fun stopWanting(q: QueueEntry): Int? {
+        if (films) {
+            val id = q.movieId ?: return null
+            ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(listOf(id))).put("monitored", false))
+            val m = obj("$api/movie/$id")
+            return if (m.optBoolean("hasFile")) null else m.optInt("tmdbId").takeIf { it > 0 } ?: q.tmdbId
+        }
+        q.episodeId?.let { ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(listOf(it))).put("monitored", false)) }
+        val s = obj("$api/series/${q.seriesId ?: return null}")
+        return if ((s.optJSONObject("statistics")?.optInt("episodeFileCount") ?: 1) == 0) s.optInt("tmdbId").takeIf { it > 0 } ?: q.tmdbId else null
+    }
+
+    /** Unmonitors the film with this TMDB id (gone from the disk), so Radarr doesn't fetch it again by itself. */
+    suspend fun stopWantingFilm(tmdbId: Int) {
+        val ids = arr("$api/movie?tmdbId=$tmdbId").objects().map { it.optInt("id") }.filter { it > 0 }
+        if (ids.isNotEmpty()) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(ids)).put("monitored", false))
     }
 
     /** Films coming out, or episodes airing, from [from] for [days] days. */

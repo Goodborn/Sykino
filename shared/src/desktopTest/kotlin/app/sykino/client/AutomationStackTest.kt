@@ -11,6 +11,7 @@ import app.sykino.client.data.SeerrClient
 import app.sykino.client.data.Service
 import app.sykino.client.data.ServiceLink
 import app.sykino.client.data.Session
+import app.sykino.client.data.Quality
 import app.sykino.client.data.Wiring
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.saveAutomationKeys
@@ -206,6 +207,73 @@ class AutomationStackTest {
             movieId?.let { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") }
             radarr.rootFolders().filter { it.path.trimEnd('/') == "/tmp" }.forEach { radarr.ok("DELETE", "${radarr.api}/rootfolder/${it.id}") }
             api.delete("/Library/VirtualFolders/Paths?name=${java.net.URLEncoder.encode(library, "UTF-8")}&path=%2Ftmp&refreshLibrary=false")
+        }
+    }
+
+    @Test fun qualityPickedIsWhatNewRequestsDownloadIn() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        val board = app.sykino.client.data.Board(keys())
+        val seerr = SeerrClient(keys()[Service.Seerr]!!)
+        val radarr = ArrClient(keys()[Service.Radarr]!!)
+        try {
+            assertEquals(Quality.DEFAULT, board.quality()?.first, "a fresh setup downloads in 1080p HEVC")
+            // HEVC releases score higher in its profile
+            val hevc = radarr.arr("${radarr.api}/customformat").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.optString("name") == "Sykino HEVC" }
+            val profile = radarr.arr("${radarr.api}/qualityprofile").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.optString("name") == Quality.Hevc1080.profile }
+            val items = profile.getJSONArray("formatItems").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            assertEquals(100, items.first { it.optInt("format") == hevc.optInt("id") }.optInt("score"))
+            board.setQuality(Quality.Uhd4k)
+            assertEquals(Quality.Uhd4k.profile, seerr.defaultProfile(tv = false))
+            assertEquals(Quality.Uhd4k.profile, seerr.defaultProfile(tv = true))
+            assertEquals(Quality.Uhd4k, board.quality()?.first)
+            board.setQuality(Quality.Uhd4k)
+            assertEquals(1, radarr.qualityProfiles().count { it.name == Quality.Uhd4k.profile }, "picked twice, made once")
+        } finally {
+            board.setQuality(Quality.DEFAULT)
+        }
+    }
+
+    /** A download removed on the Downloads tab: Radarr stops wanting the film and its poster offers a request again. */
+    @Test fun removedDownloadCanBeRequestedAgain() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        val board = app.sykino.client.data.Board(keys())
+        val owner = SeerrClient(keys()[Service.Seerr]!!)
+        val radarr = ArrClient(keys()[Service.Radarr]!!)
+        val film = owner.search("Big Buck Bunny").first { !it.tv && it.year == "2008" }
+        var movieId: Int? = null
+        try {
+            owner.request(film.tmdbId, false)
+            repeat(30) { if (movieId == null) {
+                movieId = radarr.arr("${radarr.api}/movie?tmdbId=${film.tmdbId}").optJSONObject(0)?.optInt("id")
+                if (movieId == null) kotlinx.coroutines.delay(1000)
+            } }
+            assertNotNull(movieId, "Seerr never sent it to Radarr")
+            // a release handed to Radarr as a magnet nobody shares: qBittorrent keeps it waiting in the queue
+            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+                .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
+                .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
+                .put("magnetUrl", "magnet:?xt=urn:btih:${"5" + "a".repeat(39)}&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
+            var d: app.sykino.client.data.Fetching? = null
+            repeat(30) { if (d == null) {
+                d = board.downloads().firstOrNull { it.queue?.tmdbId == film.tmdbId }
+                if (d == null) kotlinx.coroutines.delay(1000)
+            } }
+            val got = assertNotNull(d, "Big Buck Bunny never reached the queue")
+            assertEquals(app.sykino.client.data.Wanted.Coming, owner.details(film.tmdbId, false)?.wanted)
+            board.remove(got)
+            assertTrue(board.downloads().none { it.queue?.tmdbId == film.tmdbId })
+            val m = radarr.obj("${radarr.api}/movie/${got.queue!!.movieId}")
+            assertEquals(false, m.optBoolean("monitored"), "Radarr would fetch it again")
+            assertEquals(app.sykino.client.data.Wanted.None, owner.details(film.tmdbId, false)?.wanted, "the poster should offer a request again")
+        } finally {
+            movieId?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
+            owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
+            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", org.json.JSONObject().put("ids", JSONArray(
+                radarr.obj("${radarr.api}/blocklist?pageSize=100").getJSONArray("records").let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") } }))) }
         }
     }
 

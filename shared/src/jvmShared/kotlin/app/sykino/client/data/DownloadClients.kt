@@ -18,6 +18,8 @@ enum class TransferState { Downloading, Waiting, Paused, Seeding, Done, Checking
 data class Transfer(
     val id: String, val service: Service, val name: String, val fraction: Float, val speed: Long,
     val etaSeconds: Long?, val state: TransferState, val size: Long, val problem: String? = null,
+    /** Its files were deleted from the folder while it was still downloading. */
+    val gone: Boolean = false,
 )
 
 /**
@@ -95,7 +97,8 @@ class QBittorrent(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : 
     override suspend fun transfers(): List<Transfer> = signed {
         JSONArray(ok("GET", "/api/v2/torrents/info")).objects().map { t ->
             Transfer(t.optString("hash"), service, t.optString("name"), t.optDouble("progress", 0.0).toFloat(), t.optLong("dlspeed"),
-                t.optLong("eta").takeIf { it in 1 until 8_640_000 }, state(t.optString("state")), t.optLong("size"))
+                t.optLong("eta").takeIf { it in 1 until 8_640_000 }, state(t.optString("state")), t.optLong("size"),
+                gone = t.optString("state") == "missingFiles")
         }
     }
 

@@ -451,8 +451,8 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
                         .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
                         icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
                     JbButton(null, {
-                        ask(if (d.queue != null) "Remove ${d.title} and look for another copy?" else "Remove ${d.title}?") {
-                            board.remove(d, findAnother = d.queue != null)
+                        ask(if (d.queue != null) "Stop downloading ${d.title}? It can be requested again later." else "Remove ${d.title}?") {
+                            board.remove(d)
                         }
                     }, icon = JbIcons.trash, round = true, description = "Remove")
                 }

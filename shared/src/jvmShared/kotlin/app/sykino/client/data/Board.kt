@@ -80,11 +80,18 @@ class Board(val keys: AutomationKeys) {
         return h.obj("/api/system/status").optJSONObject("data")?.optString("bazarr_version").orEmpty()
     }
 
-    /** Radarr's and Sonarr's queues joined with what the download programs say, the busiest first. */
+    /**
+     * Radarr's and Sonarr's queues joined with what the download programs say, the busiest first. One whose files
+     * were deleted from the folder is removed as if the owner had removed it here ([remove]), so it doesn't hang on
+     * as an error and its film can be asked for again.
+     */
     suspend fun downloads(): List<Fetching> = coroutineScope {
         val queued = listOfNotNull(radarr, sonarr).map { async { runCatching { it.queue() }.getOrDefault(emptyList()) } }
         val moving = downloaders.map { async { runCatching { it.transfers() }.getOrDefault(emptyList()) } }
-        merge(queued.awaitAll().flatten(), moving.awaitAll().flatten())
+        val all = merge(queued.awaitAll().flatten(), moving.awaitAll().flatten())
+        val gone = all.filter { it.transfer?.gone == true && it.queue != null }
+        gone.forEach { runCatching { remove(it) } }
+        all - gone.toSet()
     }
 
     suspend fun upcoming(from: LocalDate = LocalDate.now()): List<Upcoming> = coroutineScope {
@@ -126,11 +133,17 @@ class Board(val keys: AutomationKeys) {
     suspend fun pause(d: Fetching) { d.transfer?.let { program(it)?.pause(it.id) } }
     suspend fun resume(d: Fetching) { d.transfer?.let { program(it)?.resume(it.id) } }
 
-    /** Gone from the queue and the program; [findAnother]: Radarr/Sonarr blocklist it and look for a different one. */
-    suspend fun remove(d: Fetching, findAnother: Boolean) {
-        val q = d.queue
-        if (q != null) (if (q.service == Service.Radarr) radarr else sonarr)?.removeFromQueue(q.id, findAnother)
-        else d.transfer?.let { program(it)?.remove(it.id, files = true) }
+    /**
+     * Gone from the queue and the program, and no longer wanted: Radarr or Sonarr don't fetch it again by themselves
+     * (that release is blocklisted, the film or episode unmonitored), and when nothing of it is on the disk Seerr
+     * forgets it, so its poster offers a request again.
+     */
+    suspend fun remove(d: Fetching) {
+        val q = d.queue ?: run { d.transfer?.let { program(it)?.remove(it.id, files = true) }; return }
+        val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: return
+        arr.removeFromQueue(q.id, findAnother = false)
+        val tmdbId = runCatching { arr.stopWanting(q) }.getOrNull() ?: return
+        seerr?.let { s -> s.details(tmdbId, q.service == Service.Sonarr)?.mediaId?.let { s.forget(it) } }
     }
 
     companion object {

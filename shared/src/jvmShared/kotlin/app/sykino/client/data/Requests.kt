@@ -60,18 +60,25 @@ class Requests(private val api: Jellyfin) {
 
     /**
      * Films deleted from the disk that Seerr still calls "on your server" (it only notices on its own slow scans):
-     * every Seerr entry whose Jellyfin item is gone is cleared, so it can be asked for again. Owners only, on a
-     * pull-down. Returns how many were cleared.
+     * every Seerr entry whose Jellyfin item is gone is cleared, so it can be asked for again, and Radarr stops
+     * wanting the film, so it doesn't download it again by itself. Downloads whose files were deleted from the
+     * folder are tidied away the same way ([Board.downloads]). Owners only, on a pull-down. Returns how many were cleared.
      */
     suspend fun clearDeleted(): Int {
         val seerr = seerr() ?: return 0
         if (!approves) return 0
+        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)
+        keys?.let { runCatching { Board(it).downloads() } }
+        val radarr = keys?.get(Service.Radarr)?.let(::ArrClient)
         val listed = runCatching { seerr.onServer() }.getOrNull() ?: return 0
         if (listed.isEmpty()) return 0
-        val there = api.stillThere(listed.map { it.second }) ?: return 0
+        val there = api.stillThere(listed.map { it.jellyfinId }) ?: return 0
         // the server answered with none at all: something is wrong with it, not with every film
         if (there.isEmpty()) return 0
-        return listed.filter { it.second !in there }.count { seerr.forget(it.first) }
+        return listed.filter { it.jellyfinId !in there }.count { m ->
+            if (!m.tv && m.tmdbId > 0) radarr?.let { runCatching { it.stopWantingFilm(m.tmdbId) } }
+            seerr.forget(m.mediaId)
+        }
     }
 
     /** Signs in to Seerr with this person's Jellyfin password (once, when the kept session has run out). */
