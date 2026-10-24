@@ -191,7 +191,6 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }
         val bars = WindowInsets.safeDrawing.asPaddingValues()
-        PageBack(onBack, inset = bars.calculateStartPadding(LayoutDirection.Ltr), Modifier.safeDrawingPadding())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding()) {
             Spacer(Modifier.height(pageHeight * (if (compact) 0.42f else 0.4f)))
             Scaled(tvScale) {
@@ -252,6 +251,8 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
             }
             }
         }
+        // Back and Home over the scrolling page, or it takes their taps
+        PageBack(onBack, inset = bars.calculateStartPadding(LayoutDirection.Ltr), Modifier.safeDrawingPadding())
         Leaving(about) {
             AboutPanel(compact, onDismiss = { about = false }, title = if (f.tv) "About this show" else "About this film") {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
