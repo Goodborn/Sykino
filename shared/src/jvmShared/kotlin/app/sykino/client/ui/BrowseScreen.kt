@@ -321,19 +321,23 @@ fun BrowseScreen(
         var count: Int
         val page = mutableListOf<Item>()
         while (true) {
-            val got = api.library(typesNow(), if (split) memory.fetched else items.size, filter, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+            // anime is always tagged Anime or Animation, so the server only sends those (any other genre picked is
+            // checked here instead), not the whole library to pick the few anime out of
+            val ask = if (section == Section.Anime && filter.genre == null) filter.copy(genre = "Anime|Animation") else filter
+            val got = api.library(typesNow(), if (split) memory.fetched else items.size, ask, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
             var found = got.first; count = got.second
             // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
             // results in, and a film there twice crashed the grid)
             if (gen != memory.generation) return
-            memory.fetched += page.size
+            // counted from what the server sent, not what was kept: the next page starts after it
+            memory.fetched += got.first.size
             if (split && section in setOf(Section.Movies, Section.Shows, Section.Anime)) found = found.filter { it.isAnime == (section == Section.Anime) }
             // the server's genre filter means "any of"; a film must have every picked genre, so the rest is checked here
             if (filter.also.isNotEmpty()) found = found.filter { p -> filter.also.all { a -> p.genres.any { it.equals(a, ignoreCase = true) } } }
             page += found
             // a page with only a few of ours (anime among every film and show) isn't enough to fill the screen, which
             // would also never ask for more: go on until there are a screenful or the list runs out
-            if (!split || page.size >= 30 || memory.fetched >= count) break
+            if (!split || page.size >= 30 || memory.fetched >= count || got.first.isEmpty()) break
         }
         val seen = items.map { it.id }.toHashSet()
         items += page.filter { seen.add(it.id) }
