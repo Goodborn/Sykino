@@ -319,7 +319,8 @@ fun BrowseScreen(
         // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
         val split = section == Section.Movies || section == Section.Shows || section == Section.Anime || filter.also.isNotEmpty()
         var count: Int
-        val page = mutableListOf<Item>()
+        val seen = items.map { it.id }.toHashSet()
+        var added = 0
         while (true) {
             // anime is always tagged Anime or Animation, so the server only sends those (any other genre picked is
             // checked here instead), not the whole library to pick the few anime out of
@@ -334,13 +335,14 @@ fun BrowseScreen(
             if (split && section in setOf(Section.Movies, Section.Shows, Section.Anime)) found = found.filter { it.isAnime == (section == Section.Anime) }
             // the server's genre filter means "any of"; a film must have every picked genre, so the rest is checked here
             if (filter.also.isNotEmpty()) found = found.filter { p -> filter.also.all { a -> p.genres.any { it.equals(a, ignoreCase = true) } } }
-            page += found
+            // shown as each page comes, so the first posters don't wait for the pages after them
+            val fresh = found.filter { seen.add(it.id) }
+            items += fresh
+            added += fresh.size
             // a page with only a few of ours (anime among every film and show) isn't enough to fill the screen, which
             // would also never ask for more: go on until there are a screenful or the list runs out
-            if (!split || page.size >= 30 || memory.fetched >= count || got.first.isEmpty()) break
+            if (!split || added >= 30 || memory.fetched >= count || got.first.isEmpty()) break
         }
-        val seen = items.map { it.id }.toHashSet()
-        items += page.filter { seen.add(it.id) }
         // the other half isn't counted, so more is asked for until the list runs out
         total = if (split && memory.fetched < count) items.size + 1 else if (split) items.size else count
         // after the name matches: films whose story, cast or crew mention the words (admin can switch it off)
