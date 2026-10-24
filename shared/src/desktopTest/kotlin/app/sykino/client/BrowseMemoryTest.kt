@@ -68,4 +68,34 @@ class BrowseMemoryTest {
         runCatching { scene.close() }
         Unit
     }
+
+    /** Each page carries on after the last one the server sent. It used to count only what was kept, so the
+     *  Anime tab (a few kept from every film and show) asked for nearly the same page over and over, and it now
+     *  only asks for animated films and shows. */
+    @Test
+    fun pagesFollowOnFromWhatTheServerSent(): Unit = runBlocking {
+        val server = System.getenv("JB_TEST_SERVER") ?: return@runBlocking
+        val api = Jellyfin(Session(ScreensTestPrefs()).apply { setServer(server, "test") }, "test")
+        api.login(System.getenv("JB_TEST_ADMIN"), System.getenv("JB_TEST_ADMIN_PASS"))
+        val settings = Settings(ScreensTestPrefs())
+        val animated = api.library("Movie,Series", 0, Filter(genre = "Anime|Animation"), limit = 120).second
+        val memory = BrowseMemory(Filter())
+        val scene = ImageComposeScene(420, 520, Density(1f)) {
+            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
+                SykinoTheme {
+                    CompositionLocalProvider(LocalApi provides api, LocalSettings provides settings) {
+                        BrowseScreen(api, settings, Section.Anime, null, {}, {}, {}, {}, {}, memory = memory)
+                    }
+                }
+            }
+        }
+        var t = 0L
+        repeat(30) { scene.render(t); t += 100_000_000L; Thread.sleep(100) }
+        assertTrue(animated > 0, "the test server has animated films")
+        // only the animated ones are asked for, and each page starts after the last (none are anime here, which used
+        // to ask for the first page again forever)
+        assertEquals(minOf(animated, 120), memory.fetched, "the next page starts after the ones already sent")
+        runCatching { scene.close() }
+        Unit
+    }
 }
