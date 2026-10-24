@@ -163,11 +163,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
-                    listOf("Wide", "Upright"), yes(settings.tallPosters), { i, m ->
-                        Row(m.background(Jb.surface), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                            repeat(4) { Box(Modifier.width(if (i == 1) 30.dp else 54.dp).aspectRatio(if (i == 1) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.18f))) }
-                        }
-                    }) { settings.tallPosters = it == 1 },
+                    listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
             )),
             Group("Film pages", JbIcons.film, listOf(
                 Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
@@ -184,16 +180,8 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             Group("Everywhere", JbIcons.spark, listOfNotNull(
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
-                Setting("Ready alerts", "A message when a film you asked for is ready to watch. On phones also a notification, even when Sykino is closed", JbIcons.bell,
-                    listOf("Off", "On"), yes(settings.readyAlerts), { i, m ->
-                        Box(m.background(Jb.surface), contentAlignment = Alignment.Center) {
-                            Row(Modifier.graphicsLayer { alpha = if (i == 1) 1f else 0.3f }.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Image(JbIcons.bell, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Jb.accent))
-                                Column { Text("Dune is ready to watch", fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text("Open Sykino to start", fontSize = 11.sp, color = Jb.textDim) }
-                            }
-                        }
-                    }, switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
+                Setting("Ready alerts", "Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed", JbIcons.bell,
+                    listOf("Off", "On"), yes(settings.readyAlerts), pic(Look.ReadyAlerts), switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
                 // the phone holds Sykino back while it's closed: its notifications come late or not at all
                 if (settings.readyAlerts && (platform.backgroundLimited || platform.autostartOff)) Setting("Notifications may come late",
                     if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"

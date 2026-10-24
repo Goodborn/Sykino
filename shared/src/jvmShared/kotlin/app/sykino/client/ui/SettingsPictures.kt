@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -51,7 +52,7 @@ import app.sykino.client.res.preview_film
 import app.sykino.client.res.preview_home
 
 /** Which setting a picture shows. */
-internal enum class Look { FilmInfo, FilmFacts, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround }
+internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, FilmFacts, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround }
 
 /**
  * What the pictures are painted over: [picture] (an address), or with none Big Buck Bunny, which ships with the app.
@@ -187,53 +188,21 @@ private fun Grid.Subtitle(scale: Float, box: Boolean, modifier: Modifier) = Text
 @Composable
 private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fillMaxSize()) {
     when (look) {
+        Look.HomePosters -> HomePage(option, scene)
+        Look.ReadyAlerts -> ReadyPicture(option == 1, scene)
         Look.FilmInfo -> {
-            val bottom = when (option) { 0 -> 34; 3 -> 14; else -> 58 }
-            Box(Modifier.align(Alignment.BottomStart)) { FilmTitle(scene, bottom) }
-            when (option) {
-                0 -> Row(Modifier.align(Alignment.BottomStart).padding(start = d(14), bottom = d(16)), horizontalArrangement = Arrangement.spacedBy(d(3))) {
-                    listOf("4K", "Dolby Vision", "Atmos", "English").forEach { Tag(it) }
-                }
-                1, 2 -> Column(
-                    Modifier.align(Alignment.BottomStart).padding(start = d(14), bottom = d(8)).width(d(170))
-                        .then(if (option == 2) Modifier.clip(RoundedCornerShape(d(6))).background(Color(0x9905070C)).padding(horizontal = d(8), vertical = d(3)) else Modifier),
-                ) {
-                    listOf("Picture" to "4K · Dolby Vision", "Sound" to "English · Atmos", "Subtitles" to "English").forEachIndexed { i, (k, v) ->
-                        if (i > 0 && option == 1) Box(Modifier.fillMaxWidth().height(d(0.6f)).background(Color.White.copy(alpha = 0.22f)))
-                        Row(Modifier.padding(vertical = d(3))) {
-                            Label(k, 7, Modifier.width(d(40)), weight = FontWeight.Normal, color = Jb.textFaint)
-                            Label(v, 7, weight = FontWeight.Normal)
-                        }
-                    }
-                }
-                else -> Column(Modifier.align(Alignment.TopEnd).padding(d(10)), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(d(3))) {
-                    listOf("4K ULTRA HD", "DOLBY VISION", "DOLBY ATMOS").forEach {
-                        Label(it, 6.5f, Modifier.clip(RoundedCornerShape(d(4))).background(Color(0xB8080809)).padding(horizontal = d(5), vertical = d(2.5f)), weight = FontWeight.Bold)
-                    }
-                }
-            }
+            FilmPageBase(scene)
+            FactsVariant(0, false)
+            androidx.compose.animation.Crossfade(option, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(200), label = "quality") { QualityVariant(it, scene, true) }
+            ChangesNote()
         }
         Look.FilmFacts -> {
-            Box(Modifier.align(Alignment.BottomStart)) { FilmTitle(scene, 34) }
-            if (option == 0) Label("More info  ▾", 9, Modifier.align(Alignment.BottomStart).padding(start = d(14), bottom = d(14)), weight = FontWeight.Bold, color = Jb.accent)
-            else Row(
-                Modifier.align(Alignment.BottomStart).padding(start = d(14), bottom = d(11)).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
-                    .padding(horizontal = d(8), vertical = d(4)), verticalAlignment = Alignment.CenterVertically,
-            ) { Icon(JbIcons.info, 9); Label("About this film", 8, Modifier.padding(start = d(4))) }
+            FilmPageBase(scene)
+            QualityVariant(0, scene, false)
+            androidx.compose.animation.Crossfade(option, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(200), label = "facts") { FactsVariant(it, true) }
+            ChangesNote()
         }
-        Look.Names -> {
-            Box(Modifier.fillMaxSize().background(Color(0x99070910)))
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(d(9))) {
-                repeat(4) { i ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        FilmBit(scene, i, Modifier.size(d(52), d(78)).clip(RoundedCornerShape(d(5))).background(
-                            Brush.linearGradient(listOf(listOf(Jb.lens, Jb.gold, Color(0xFF3D8BFF), Color(0xFF18B981))[i].copy(alpha = 0.7f), Color(0xFF1A2238)))))
-                        val names = when { scene.names.size >= 4 -> scene.names; scene.picture == null -> listOf(scene.film, "Frank", "The meadow", "Rinky"); else -> listOf(scene.film, "Heat", "Up", "Alien") }
-                        if (option == 1) Label(names[i], 7, Modifier.padding(top = d(4)).width(d(52)), weight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
+        Look.Names -> HomePage(1, scene, names = option == 1)
         Look.Motion -> MotionPicture(option == 1, scene)
         Look.Controls -> {
             Box(Modifier.fillMaxSize().background(Color(0x59070910)))
@@ -414,5 +383,224 @@ private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMax
         Label(if (on) "Sykino at its prettiest" else "Plain, calm and light", 9)
         Label(if (on) "Starry skies, glows, rising posters, a banner every 10 s" else "Plain backdrops, still posters, a banner every 30 s",
             6.5f, Modifier.padding(top = d(2)), weight = FontWeight.Medium, color = Jb.textDim)
+    }
+}
+
+
+private val champagne = Color(0xFFE8C27E)
+
+/** Puts [content] at ([x], [y]) on the grid. */
+@Composable
+private fun Grid.At(x: Number, y: Number, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Box(modifier.offset(d(x), d(y))) { content() }
+
+/** A softly pulsing champagne outline round the part of the picture that the setting changes. */
+@Composable
+private fun Grid.Changes(on: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val a = endless(0.4f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
+        still = 0.9f, label = "changes")
+    val line = d(1.1f); val corner = d(5)
+    Box(modifier.then(if (on) Modifier.androidxDrawOutline(a, line, corner) else Modifier).padding(d(3))) { content() }
+}
+
+private fun Modifier.androidxDrawOutline(a: androidx.compose.runtime.State<Float>, line: Dp, corner: Dp) = this.drawBehind {
+    drawRoundRect(champagne.copy(alpha = a.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx()), style = Stroke(line.toPx()))
+}
+
+/** What the outline means, under every film page picture. */
+@Composable
+private fun Grid.ChangesNote() = Row(Modifier.fillMaxSize().padding(end = d(10), bottom = d(5)), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+    Box(Modifier.size(d(7)).border(d(1), champagne, RoundedCornerShape(d(2))))
+    Label("The outlined part changes", 6, Modifier.padding(start = d(4)), weight = FontWeight.Medium, color = champagne)
+}
+
+/**
+ * A whole film page, small: the film's picture fading into the page, its name, play and list buttons and a few
+ * lines about it. What a setting changes is drawn on top of this, outlined.
+ */
+@Composable
+private fun Grid.FilmPageBase(scene: Scene) = Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0x66070910), 0.62f to Color(0xF2070910), 1f to Color(0xFF070910))))
+    Box(Modifier.offset(d(10), d(9)).size(d(16)).clip(CircleShape).background(Color(0x66000000)), contentAlignment = Alignment.Center) { Icon(JbIcons.back, 9) }
+    At(14, 58) {
+        Column {
+            Label(scene.film, 15, weight = FontWeight.Bold)
+            Label(if (scene.picture == null) "2008 · 10 min · Animation" else scene.meta.ifEmpty { "2h 18m · 12" }, 6.5f, Modifier.padding(top = d(2)), color = Jb.textDim)
+        }
+    }
+    // Play, and add to list
+    At(14, 106) {
+        Row(horizontalArrangement = Arrangement.spacedBy(d(6)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(CircleShape).background(Jb.text).padding(horizontal = d(11), vertical = d(4.5f)), verticalAlignment = Alignment.CenterVertically) {
+                Icon(JbIcons.play, 8, tint = Jb.bg); Label("Play", 8, Modifier.padding(start = d(3)), color = Jb.bg, weight = FontWeight.Bold)
+            }
+            Box(Modifier.size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(JbIcons.plus, 8) }
+            Box(Modifier.size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(JbIcons.heart, 8) }
+        }
+    }
+    // the story, as lines of text
+    At(14, 128) {
+        Column(verticalArrangement = Arrangement.spacedBy(d(4))) {
+            listOf(0.92f, 0.86f, 0.55f).forEach { Box(Modifier.width(d(272 * it)).height(d(3f)).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))) }
+        }
+    }
+}
+
+/** How the page shows 4K, Dolby and the languages: option 0 Labels, 1 List, 2 Glass, 3 Badges. */
+@Composable
+private fun Grid.QualityVariant(option: Int, scene: Scene, on: Boolean) = Box(Modifier.fillMaxSize()) {
+    when (option) {
+        0 -> At(11, 85) { Changes(on) { Row(horizontalArrangement = Arrangement.spacedBy(d(3))) { listOf("4K", "Dolby Vision", "Atmos", "English").forEach { Tag(it) } } } }
+        1, 2 -> At(168, 56) {
+            Changes(on) {
+                Column(
+                    Modifier.width(d(112)).then(if (option == 2) Modifier.clip(RoundedCornerShape(d(6))).background(Color(0x9905070C)).padding(horizontal = d(8), vertical = d(3)) else Modifier),
+                ) {
+                    listOf("Picture" to "4K · Dolby Vision", "Sound" to "English · Atmos", "Subtitles" to "English").forEachIndexed { i, (k, v) ->
+                        if (i > 0 && option == 1) Box(Modifier.fillMaxWidth().height(d(0.6f)).background(Color.White.copy(alpha = 0.22f)))
+                        Row(Modifier.padding(vertical = d(3))) {
+                            Label(k, 6.5f, Modifier.width(d(36)), weight = FontWeight.Normal, color = Jb.textFaint)
+                            Label(v, 6.5f, weight = FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+        }
+        else -> At(196, 8) {
+            Changes(on) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(d(3))) {
+                    listOf("4K ULTRA HD", "DOLBY VISION", "DOLBY ATMOS").forEach {
+                        Label(it, 6.5f, Modifier.clip(RoundedCornerShape(d(4))).background(Color(0xB8080809)).padding(horizontal = d(5), vertical = d(2.5f)), weight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Where the director and writers are: option 0 a More info link under the story, 1 an About button by Play. */
+@Composable
+private fun Grid.FactsVariant(option: Int, on: Boolean) = Box(Modifier.fillMaxSize()) {
+    if (option == 0) At(11, 149) { Changes(on) { Label("More info  ▾", 8, weight = FontWeight.Bold, color = champagne) } }
+    else At(100, 103) {
+        Changes(on) {
+            Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = d(8), vertical = d(4)), verticalAlignment = Alignment.CenterVertically) {
+                Icon(JbIcons.info, 8); Label("About this film", 7.5f, Modifier.padding(start = d(4)))
+            }
+        }
+    }
+}
+
+/**
+ * Home with two rows of films, drawn for Settings → Home posters: option 0 wide pictures, 1 upright posters.
+ * Switching glides the tiles from one shape to the other.
+ */
+@Composable
+private fun Grid.HomePage(option: Int, scene: Scene, names: Boolean = false) = Box(Modifier.fillMaxSize()) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (names) 1f else 0f, motion(androidx.compose.animation.core.tween(300)), label = "names")
+    val titles = when { scene.names.size >= 7 -> scene.names; scene.picture == null -> listOf(scene.film, "Frank", "The meadow", "Rinky", "Gimera", "The bird", "Night"); else -> listOf(scene.film, "Heat", "Up", "Alien", "Dune", "Arrival", "Jaws") }
+    val up by androidx.compose.animation.core.animateFloatAsState(option.toFloat(), motion(androidx.compose.animation.core.tween(460,
+        easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))), label = "posters")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33070910), 0.34f to Color(0xCC070910), 0.58f to Color(0xF2070910), 1f to Color(0xFF070910))))
+    TopTabs()
+    // the banner
+    At(12, 22) {
+        Column {
+            Label(scene.film, 12, weight = FontWeight.Bold)
+            Label(if (scene.picture == null) "2008 · 10 min · Animation" else scene.meta.ifEmpty { "2h 18m · 12" }, 6.5f, Modifier.padding(top = d(1)), color = Jb.textDim)
+            Row(Modifier.padding(top = d(4)).clip(CircleShape).background(Jb.text).padding(horizontal = d(9), vertical = d(3)), verticalAlignment = Alignment.CenterVertically) {
+                Icon(JbIcons.play, 7, tint = Jb.bg); Label("Play", 7, Modifier.padding(start = d(3)), color = Jb.bg, weight = FontWeight.Bold)
+            }
+        }
+    }
+    // the rows run off the bottom, like Home does
+    At(12, 72) {
+        Column(verticalArrangement = Arrangement.spacedBy(d(7))) {
+            listOf("Continue watching", "Top new releases").forEachIndexed { r, title ->
+                Column {
+                    Label(title, 7.5f, color = Jb.text)
+                    Row(Modifier.padding(top = d(3)), horizontalArrangement = Arrangement.spacedBy(d(6))) {
+                        repeat(7) { n ->
+                          Column(Modifier.width(d(androidx.compose.ui.util.lerp(62f, 40f, up)))) {
+                            Box(Modifier.size(d(androidx.compose.ui.util.lerp(62f, 40f, up)), d(androidx.compose.ui.util.lerp(35f, 60f, up))).clip(RoundedCornerShape(d(4))).background(Jb.surfaceHi)) {
+                                FilmBit(scene, n + r * 3, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - up }, wide = true)
+                                FilmBit(scene, n + r * 3, Modifier.fillMaxSize().graphicsLayer { alpha = up })
+                                // what you were in the middle of shows how far you got
+                                if (r == 0 && n < 3) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.35f + 0.2f * n).height(d(2)).background(champagne))
+                            }
+                            if (shown > 0.01f) Box(Modifier.fillMaxWidth().height(d(9 * shown)).graphicsLayer { alpha = shown; clip = true }) {
+                                Label(titles[(n + r * 3) % titles.size], 6, Modifier.padding(top = d(2.5f)), weight = FontWeight.Medium)
+                            }
+                          }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ready alerts: the story in one picture. A film is asked for, it downloads, and (On) a message pops up
+ * when it's ready, with a notification on phones too; Off: nothing comes, you'd look in Requests yourself.
+ */
+@Composable
+private fun Grid.ReadyPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Color(0xB8070910)))
+    val green = Color(0xFF3DDC84)
+    // the three steps, the last one lit when you're told
+    Row(Modifier.align(Alignment.TopCenter).padding(top = d(12)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d(5))) {
+        listOf("You ask for a film", "It downloads", "Ready to watch").forEachIndexed { i, t ->
+            if (i > 0) Icon(JbIcons.chevron, 7, tint = Jb.textFaint)
+            val last = i == 2
+            Row(
+                Modifier.clip(CircleShape).background(if (last && on) green.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                    .then(if (last && on) Modifier.border(d(0.8f), green.copy(alpha = 0.7f), CircleShape) else Modifier)
+                    .padding(horizontal = d(7), vertical = d(3.5f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label("${i + 1}", 6.5f, Modifier.padding(end = d(4)), color = if (last && on) green else Jb.textFaint, weight = FontWeight.Bold)
+                Label(t, 6.5f, color = if (last && !on) Jb.textFaint else Jb.text)
+            }
+        }
+    }
+    // the message: it drops in from the top, the bell rings
+    val clock = endless(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4200, easing = androidx.compose.animation.core.LinearEasing)),
+        still = 0.6f, label = "alert")
+    Box(Modifier.align(Alignment.Center).padding(top = d(4)).graphicsLayer {
+        val t = clock.value
+        val k = if (!on) 0.22f else androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f).transform((t / 0.16f).coerceIn(0f, 1f)) *
+            (1f - ((t - 0.9f) / 0.1f).coerceIn(0f, 1f))
+        alpha = if (on) k else 0.22f
+        translationY = if (on) (1f - k) * -16f * u * density else 0f
+    }) {
+        Row(
+            Modifier.width(d(230)).clip(RoundedCornerShape(d(10))).background(Color(0xF0161820)).border(d(0.8f), champagne.copy(alpha = 0.5f), RoundedCornerShape(d(10))).padding(d(8)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilmBit(scene, 0, Modifier.size(d(30), d(45)).clip(RoundedCornerShape(d(4))).background(Jb.surfaceHi))
+            Column(Modifier.weight(1f).padding(start = d(8))) {
+                Label("READY TO WATCH", 5.5f, Modifier.clip(CircleShape).background(green.copy(alpha = 0.18f)).padding(horizontal = d(4), vertical = d(1.5f)), color = green, weight = FontWeight.Bold)
+                Label(scene.film, 10, Modifier.padding(top = d(3)), weight = FontWeight.Bold)
+                Label("is ready for you", 6.5f, color = Jb.textDim)
+                Row(Modifier.padding(top = d(4)).clip(CircleShape).background(champagne).padding(horizontal = d(8), vertical = d(2.5f)), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(JbIcons.play, 6.5f, tint = Jb.onAccent); Label("Watch now", 6.5f, Modifier.padding(start = d(3)), color = Jb.onAccent, weight = FontWeight.Bold)
+                }
+            }
+            Box(Modifier.size(d(26)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(d(24)).clip(CircleShape).background(champagne.copy(alpha = 0.16f)))
+                Icon(JbIcons.bell, 12, Modifier.graphicsLayer { rotationZ = if (on) kotlin.math.sin(clock.value * 60f) * 12f * (1f - clock.value) else 0f }, tint = champagne)
+            }
+        }
+    }
+    if (!on) Label("Nothing pops up. You'd look in Requests yourself.", 8, Modifier.align(Alignment.Center).padding(top = d(78)), color = Jb.textDim)
+    // where it reaches you
+    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = d(10)), horizontalArrangement = Arrangement.spacedBy(d(7))) {
+        listOf(JbIcons.message to "In Sykino: a message pops up", JbIcons.bell to "On phones: also a notification").forEach { (ic, t) ->
+            Row(
+                Modifier.graphicsLayer { alpha = if (on) 1f else 0.3f }.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = d(7), vertical = d(3.5f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Icon(ic, 7.5f, tint = champagne); Label(t, 6.2f, Modifier.padding(start = d(4))) }
+        }
     }
 }
