@@ -5,6 +5,16 @@ package app.sykino.client.ui
 
 import androidx.compose.ui.draw.drawBehind
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -99,12 +110,9 @@ fun PinnedServers(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Pinned", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${pins.size} of 4", fontSize = 13.sp, color = Jb.textFaint)
-        }
+        SectionLabel("Pinned", trailing = "${pins.size} of 4")
         pins.forEachIndexed { i, p ->
-            PinCard(
+            androidx.compose.runtime.key(p.address) { Entrance(i) { PinCard(
                 p, pins, status[p.address], current = p.address == session.serverUrl, busy = connecting == p.address,
                 onClick = {
                     if (p.address == session.serverUrl) { onConnected(true); return@PinCard }
@@ -115,7 +123,7 @@ fun PinnedServers(
                         when (r) {
                             Jellyfin.Connect.Unreachable -> {
                                 status[p.address] = false
-                                onError("Can't reach ${serverTitle(p, pins)}\n${hintFor(p.address)}")
+                                onError("Can't reach ${serverName(p, pins)}\n${hintFor(p.address)}")
                             }
                             Jellyfin.Connect.SameServer -> onConnected(false)
                             Jellyfin.Connect.NewServer -> onConnected(true)
@@ -123,7 +131,7 @@ fun PinnedServers(
                     }
                 },
                 onUnpin = { session.unpin(p.address); onPinsChanged() },
-            )
+            ) } }
         }
         if (pins.size < 4) {
             if (!adding) Text("+ Pin a server", fontSize = 14.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
@@ -155,45 +163,60 @@ fun PinnedServers(
     }
 }
 
-/** One server with its online line; used for pins and for servers found on the network. */
+/** One server: its name big, its address under it with how it's run beside it, and a live online line. Pins and found servers. */
 @Composable
 internal fun PinCard(p: ServerInfo, all: List<ServerInfo>, up: Boolean?, current: Boolean, busy: Boolean, onClick: () -> Unit,
                      onUnpin: (() -> Unit)? = null, onPin: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    val kind = serverKind(p.address)
     val lineColor = when (up) { true -> online; false -> Jb.danger; null -> Jb.textFaint }
     // read only while drawing (the card isn't built again on every frame of the pulse)
     val glow = endless(0.45f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), still = 1f, label = "pulse")
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val lit = focused || hovered
+    val scale by animateFloatAsState(if (pressed) 0.975f else if (lit) 1.015f else 1f, motion(tween(160)), label = "card-scale")
+    val nudge by animateFloatAsState(if (lit) 4f else 0f, motion(tween(200)), label = "card-nudge")
+    val shape = RoundedCornerShape(20.dp)
     Row(
-        modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(14.dp)).background(Jb.cardFill)
-            .border(if (current) 1.5.dp else 1.dp, if (current) Jb.logoGradient else Jb.cardBorder, RoundedCornerShape(14.dp))
-            .clickable(enabled = !busy, onClick = onClick),
+        modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).background(Jb.cardFill)
+            .border(
+                if (lit) 2.dp else if (current) 1.5.dp else 1.dp, if (lit) SolidColor(Jb.focus) else if (current) Jb.logoGradient else Jb.cardBorder, shape,
+            )
+            .clickable(interactionSource = source, indication = LocalIndication.current, enabled = !busy, onClick = onClick)
+            .padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // the status line down the left edge: green = online
-        Box(Modifier.width(4.dp).fillMaxHeight().drawBehind { drawRect(lineColor.copy(alpha = if (up == true) glow.value else 0.8f)) })
+        // the kind's icon, with the online light on its corner: green = answering
+        Box(Modifier.size(52.dp)) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(kind.color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Image(kind.icon, null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(kind.color))
+            }
+            Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(Jb.bg).padding(3.dp)
+                .graphicsLayer { alpha = if (up == true) glow.value else 1f }.clip(CircleShape).background(lineColor))
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(serverTitle(p, all), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                NameChip(p)
-            }
+            Text(serverName(p, all), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
-                Box(Modifier.size(7.dp).graphicsLayer { alpha = if (up == true) glow.value else 1f }.clip(CircleShape).background(lineColor))
-                Text(
-                    when { busy -> "Connecting…"; current -> "Connected · tap for profiles"; up == true -> "Online · tap to connect"; up == false -> "Offline"; else -> "Checking…" },
-                    fontSize = 12.sp, color = if (current) Jb.accent else Jb.textFaint, modifier = Modifier.padding(start = 6.dp),
-                )
-                // the address tells apart servers with the same name
-                Text("  ·  " + shortAddress(p.address), fontSize = 12.sp, color = Jb.textFaint, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(shortAddress(p.address), fontSize = 14.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                KindPill(kind, Modifier.padding(start = 8.dp))
             }
+            Text(
+                when { busy -> "Connecting…"; current -> "Connected · tap for profiles"; up == true -> "Online · tap to connect"; up == false -> "Offline"; else -> "Checking…" },
+                fontSize = 12.sp, color = if (current) Jb.accent else if (up == true) online else Jb.textFaint, modifier = Modifier.padding(top = 4.dp),
+            )
         }
         when {
-            busy -> Spinner(18.dp, Modifier.padding(end = 16.dp))
+            busy -> Spinner(20.dp, Modifier.padding(end = 14.dp))
             onUnpin != null -> Text("×", fontSize = 20.sp, color = Jb.textFaint,
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onUnpin).padding(horizontal = 16.dp, vertical = 8.dp))
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onUnpin).padding(horizontal = 14.dp, vertical = 8.dp))
             onPin != null -> Text("Pin", fontSize = 13.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onPin).padding(horizontal = 16.dp, vertical = 8.dp))
-            else -> Spacer(Modifier.width(16.dp))
+                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50)).border(1.dp, Jb.accent.copy(alpha = 0.4f), RoundedCornerShape(50))
+                    .clickable(onClick = onPin).padding(horizontal = 14.dp, vertical = 7.dp))
+            else -> Image(JbIcons.chevron, null, Modifier.padding(end = 10.dp).size(20.dp).graphicsLayer { translationX = nudge.dp.toPx() },
+                colorFilter = ColorFilter.tint(Jb.textFaint))
         }
     }
 }

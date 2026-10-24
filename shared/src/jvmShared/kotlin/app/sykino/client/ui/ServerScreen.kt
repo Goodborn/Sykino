@@ -111,88 +111,91 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
 
     Box(Modifier.fillMaxSize().jbPage().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Logo(44.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                "Choose your Jellyfin server",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
-            )
-            if (pins.isNotEmpty()) PinnedServers(api, pins, onPinsChanged = { pins = api.session.pinned },
-                onConnected = { onConnected() }, onError = { problem = it })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when {
-                        searching -> "Looking on your network…"
-                        servers.isNotEmpty() -> "Found on your network"
-                        else -> "No server found automatically"
-                    },
-                    color = Jb.textDim, fontSize = 14.sp,
-                )
-                Spacer(Modifier.size(10.dp))
-                if (searching) Spinner(16.dp)
-                else Text(
-                    "Search again", color = Jb.accent, fontSize = 14.sp,
-                    modifier = Modifier.clickable { searchRound++ }.padding(4.dp),
-                )
-            }
-            // found = answering right now, so they get the green line like online pins
-            servers.forEachIndexed { i, s ->
-                val pinned = pins.any { it.address == s.address }
-                PinCard(s, servers, up = true, current = false, busy = busy && connectingTo == s.address,
-                    onClick = { connectingTo = s.address; connect(s.address) },
-                    onPin = if (!pinned && pins.size < 4) ({ api.session.pin(s); pins = api.session.pinned }) else null,
-                    modifier = if (i == 0) Modifier.startFocus(firstServer) else Modifier)
-            }
-            // typing an address is for the few who need it; hidden until asked for
-            if (!manual) JbButton("Enter an address yourself", { manual = true },
-                primary = !searching && servers.isEmpty() && pins.isEmpty() && platform.serverInstaller == null,
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-            else {
-                JbField(
-                    address, { address = it },
-                    placeholder = "e.g. 192.168.1.20 or 100.101.102.103",
-                    keyboardType = KeyboardType.Uri,
-                    onDone = { if (address.isNotBlank()) connect(address) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // for people who've never looked up an address
-                Text(
-                    "It's the address of the computer or NAS that runs Jellyfin, usually something like " +
-                        "192.168.1.20 or 192.168.0.20. Jellyfin shows it under Dashboard → Networking. " +
-                        "Port 8096 is added for you.",
-                    color = Jb.textFaint, fontSize = 13.sp, lineHeight = 18.sp,
-                )
-                // phones can't find Tailscale servers by searching, so say so where the address is typed
-                TailscaleNote()
-                error?.let { Text(it, color = Jb.danger, fontSize = 14.sp) }
-                JbButton(
-                    "Connect", { connect(address) },
-                    primary = true, busy = busy, enabled = address.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            notSetUp?.let { info ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.accent.copy(alpha = 0.1f)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("This server isn't set up yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.",
-                        color = Jb.textDim, fontSize = 13.sp, lineHeight = 18.sp)
-                    JbButton("Set it up", { onSetUp(info) }, primary = true)
+            Entrance(0) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Logo(44.dp)
+                    Text(
+                        "Pick your Jellyfin server",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp),
+                    )
+                    Text(
+                        "That's the computer where your films and shows are kept. Tap the one to watch from.",
+                        color = Jb.textDim, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp),
+                    )
                 }
             }
-            JbButton("Can't find your server?", onHelp, icon = JbIcons.info, modifier = Modifier.fillMaxWidth())
-            // the PC app can put Jellyfin on this PC any time; phones and TVs explain, when nothing's found
-            val nothing = !searching && servers.isEmpty() && pins.isEmpty()
-            if (platform.serverInstaller != null)
-                JbButton("Set up Jellyfin on this PC", onGetJellyfin, icon = JbIcons.download, primary = nothing && !manual, modifier = Modifier.fillMaxWidth())
-            else if (nothing) JbButton("Don't have Jellyfin yet?", onGetJellyfin, icon = JbIcons.download, modifier = Modifier.fillMaxWidth())
+            if (pins.isNotEmpty()) PinnedServers(api, pins, onPinsChanged = { pins = api.session.pinned },
+                onConnected = { onConnected() }, onError = { problem = it })
+            Entrance(1) { SearchStatus(searching, servers.size, onAgain = { searchRound++ }) }
+            // found = answering right now, so they get the green light like online pins
+            servers.forEachIndexed { i, s ->
+                val pinned = pins.any { it.address == s.address }
+                androidx.compose.runtime.key(s.address) {
+                    Entrance(i + 2) {
+                        PinCard(s, servers, up = true, current = false, busy = busy && connectingTo == s.address,
+                            onClick = { connectingTo = s.address; connect(s.address) },
+                            onPin = if (!pinned && pins.size < 4) ({ api.session.pin(s); pins = api.session.pinned }) else null,
+                            modifier = if (i == 0) Modifier.startFocus(firstServer) else Modifier)
+                    }
+                }
+            }
+            if (servers.isNotEmpty()) Entrance(servers.size + 2) { KindLegend(servers.map { it.address }, Modifier.padding(horizontal = 4.dp)) }
+            // typing an address is for the few who need it; hidden until asked for
+            Entrance(servers.size + 3) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!manual) JbButton("Enter an address yourself", { manual = true },
+                        primary = !searching && servers.isEmpty() && pins.isEmpty() && platform.serverInstaller == null,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    else {
+                        JbField(
+                            address, { address = it },
+                            placeholder = "e.g. 192.168.1.20 or 100.101.102.103",
+                            keyboardType = KeyboardType.Uri,
+                            onDone = { if (address.isNotBlank()) connect(address) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        // for people who've never looked up an address
+                        Text(
+                            "It's the address of the computer or NAS that runs Jellyfin, usually something like " +
+                                "192.168.1.20 or 192.168.0.20. Jellyfin shows it under Dashboard → Networking. " +
+                                "Port 8096 is added for you.",
+                            color = Jb.textFaint, fontSize = 13.sp, lineHeight = 18.sp,
+                        )
+                        // phones can't find Tailscale servers by searching, so say so where the address is typed
+                        TailscaleNote()
+                        error?.let { Text(it, color = Jb.danger, fontSize = 14.sp) }
+                        JbButton(
+                            "Connect", { connect(address) },
+                            primary = true, busy = busy, enabled = address.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    notSetUp?.let { info ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.accent.copy(alpha = 0.1f)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("This server isn't set up yet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.",
+                                color = Jb.textDim, fontSize = 13.sp, lineHeight = 18.sp)
+                            JbButton("Set it up", { onSetUp(info) }, primary = true)
+                        }
+                    }
+                    JbButton("Can't find your server?", onHelp, icon = JbIcons.info, modifier = Modifier.fillMaxWidth())
+                    // the PC app can put Jellyfin on this PC any time; phones and TVs explain, when nothing's found
+                    val nothing = !searching && servers.isEmpty() && pins.isEmpty()
+                    if (platform.serverInstaller != null)
+                        JbButton("Set up Jellyfin on this PC", onGetJellyfin, icon = JbIcons.download, primary = nothing && !manual, modifier = Modifier.fillMaxWidth())
+                    else if (nothing) JbButton("Don't have Jellyfin yet?", onGetJellyfin, icon = JbIcons.download, modifier = Modifier.fillMaxWidth())
+                }
+            }
         }
         SleekError(problem, { problem = null }, Modifier.align(Alignment.BottomCenter))
     }
@@ -234,15 +237,6 @@ internal fun serverTitle(s: ServerInfo, all: List<ServerInfo>): String {
 
 /** The server's own name from Jellyfin, when it has a real one: shown beside the title. */
 internal fun jellyfinName(s: ServerInfo): String? = s.name.takeIf { !unnamed(it) }
-
-/** A small pill with the server's own Jellyfin name. */
-@Composable
-internal fun NameChip(s: ServerInfo) {
-    jellyfinName(s)?.let {
-        Text(it, fontSize = 11.sp, color = Jb.textDim, maxLines = 1,
-            modifier = Modifier.padding(start = 8.dp).border(1.dp, Jb.line, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp))
-    }
-}
 
 /** The server search, started early (behind the splash) so the list is ready when the screen shows. */
 class ServerFinder(private val api: Jellyfin) {
@@ -307,16 +301,16 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
                         StatusDot(if (current) up[s.address] ?: true else up[s.address], 10.dp)
                         Spacer(Modifier.size(16.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(serverTitle(s, list), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                NameChip(s)
+                            Text(serverName(s, list), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
+                                // servers with an id list their addresses below
+                                if (s.id.isEmpty()) Text(shortAddress(s.address), color = Jb.textDim, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                KindPill(serverKind(s.address), Modifier.padding(start = if (s.id.isEmpty()) 8.dp else 0.dp))
                             }
                             Text(
                                 when { current -> "Connected · tap for profiles"; up[s.address] == true -> "Online · tap to switch"; up[s.address] == false -> "Offline"; else -> "Checking…" },
                                 color = if (current) Jb.accent else Jb.textFaint, fontSize = 13.sp,
                             )
-                            // servers with an id list their addresses below
-                            if (s.id.isEmpty()) Text(shortAddress(s.address), color = Jb.textFaint, fontSize = 12.sp, maxLines = 1)
                         }
                         JbButton("Forget", { forgetting = s })
                     }
@@ -328,7 +322,7 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
         }
         Leaving(forgetting) { s ->
             ConfirmDialog(
-                "Forget “${serverTitle(s, list)}”?", "Forget",
+                "Forget “${serverName(s, list)}”?", "Forget",
                 detail = "It's removed from this device. You can find it again any time.",
                 onConfirm = {
                     val wasCurrent = s.address == session.serverUrl

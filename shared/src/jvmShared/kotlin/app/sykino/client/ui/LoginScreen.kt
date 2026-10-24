@@ -408,7 +408,7 @@ private fun SettingsGear(api: Jellyfin, onChangeServer: () -> Unit, modifier: Mo
                 .border(1.dp, Jb.cardBorder, RoundedCornerShape(18.dp)).padding(vertical = 8.dp),
         ) {
             Text("Connected to", color = Jb.textFaint, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp))
-            Text(serverTitle(ServerInfo(api.session.serverId, api.session.serverName, api.session.serverUrl), api.session.recentServers), color = Jb.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(serverName(ServerInfo(api.session.serverId, api.session.serverName, api.session.serverUrl), api.session.recentServers), color = Jb.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Jb.line))
             MenuItem("Manage servers", onChangeServer)

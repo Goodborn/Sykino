@@ -144,8 +144,11 @@ private fun FoundCard(s: ServerInfo, connecting: Boolean) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF3DDC84)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(s.name.ifBlank { "Jellyfin" }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(s.address.removePrefix("http://").removePrefix("https://"), fontSize = 13.sp, color = Jb.textDim, maxLines = 1)
+            Text(serverName(s, listOf(s)), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                Text(shortAddress(s.address), fontSize = 14.sp, color = Jb.textDim, maxLines = 1)
+                KindPill(serverKind(s.address), Modifier.padding(start = 8.dp))
+            }
         }
         if (connecting) { Spacer(Modifier.width(12.dp)); Spinner(18.dp) }
     }
