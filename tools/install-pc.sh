@@ -15,7 +15,11 @@ if command -v pacman >/dev/null 2>&1; then
   f=$(printf '%s' "$v" | grep -o 'sykino-[^"]*\.pkg\.tar\.zst' | head -n1)
   echo "Downloading $f from $h"
   curl -fL --progress-bar -o "/tmp/$f" "http://$h/$f"
-  sudo pacman -U --needed --noconfirm "/tmp/$f"
+  # sudo, or the desktop's password prompt (pkexec), or su on a bare system without either
+  if command -v sudo >/dev/null 2>&1; then sudo pacman -U --needed --noconfirm "/tmp/$f"
+  elif command -v pkexec >/dev/null 2>&1; then pkexec pacman -U --needed --noconfirm "/tmp/$f"
+  else su -c "pacman -U --needed --noconfirm '/tmp/$f'"
+  fi
   rm -f "/tmp/$f"
   echo "Done. Open Sykino from the app menu."
 else

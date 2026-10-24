@@ -9,7 +9,12 @@ pkgdesc="Jellyfin client: your films and shows, with the Sykino look"
 arch=('x86_64')
 url="https://github.com/Goodborn/Sykino"
 license=('GPL-3.0-or-later')
-depends=('mpv' 'libglvnd' 'polkit' 'hicolor-icon-theme' 'openssl' 'libarchive')
+# everything a bare Arch install may lack: libmpv and the EGL/GL/X11 bits the player loads, what the bundled
+# Java and Skia link against, xdg-open for links, and the update helper's tools (openssl, bsdtar, vercmp)
+depends=('mpv' 'libglvnd' 'libx11' 'libxext' 'libxi' 'libxrender' 'libxtst' 'fontconfig' 'alsa-lib' 'gcc-libs'
+         'xdg-utils' 'polkit' 'hicolor-icon-theme' 'openssl' 'libarchive' 'pacman')
+# the window is an X11 one: on a Wayland desktop it runs through XWayland
+optdepends=('xorg-xwayland: on Wayland desktops (Plasma, GNOME and most others already have it)')
 options=('!strip' '!debug')
 
 package() {
