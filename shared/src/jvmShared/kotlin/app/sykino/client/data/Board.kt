@@ -152,29 +152,41 @@ class Board(val keys: AutomationKeys) {
      * and Seerr's record, so its poster offers a request again and nothing fetches it by itself. [tmdbId] finds it in
      * Radarr and Seerr, [jellyfinId] in Jellyfin. Null when it's gone; otherwise what went wrong, in words.
      */
-    suspend fun deleteFilm(api: Jellyfin, tmdbId: Int?, jellyfinId: String?): String? {
-        var gone = false
+    suspend fun deleteFilm(api: Jellyfin, tmdbIdGiven: Int?, jellyfinId: String?): String? {
+        // a film opened from a list may not have its TMDB id yet: Jellyfin has it
+        val tmdbId = tmdbIdGiven ?: jellyfinId?.let { runCatching { api.item(it)?.tmdbId }.getOrNull() }
+        // every step is tried whatever the one before said, and judged by what's left after it: Radarr can answer with
+        // an error and still have deleted the film (it trips over a subtitle file once the folder is gone)
+        val problems = mutableListOf<String>()
+        var found = false
         val radarr = radarr
         val id = if (radarr != null && tmdbId != null) runCatching { radarr.filmId(tmdbId) }.getOrNull() else null
         if (radarr != null && id != null) {
+            found = true
             val grabs = runCatching { radarr.downloadIds(id) }.getOrDefault(emptySet())
-            runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$id?deleteFiles=true&addImportExclusion=false") }
-                .onFailure { return "Radarr couldn't delete it: ${it.message}" }
-            gone = true
+            val error = runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$id?deleteFiles=true&addImportExclusion=false") }.exceptionOrNull()
+            if (error != null && runCatching { radarr.filmId(tmdbId!!) }.getOrNull() != null) problems += "Radarr couldn't delete it: ${error.message}"
             for (p in downloaders) runCatching { p.transfers().filter { it.id.lowercase() in grabs }.forEach { p.remove(it.id, files = true) } }
         }
         // Jellyfin deletes it itself when Radarr doesn't have it, else only lets go of what Radarr already deleted
         // (found by TMDB id: the id Seerr kept may be an old one)
         val item = tmdbId?.let { api.filmByTmdb(it) } ?: jellyfinId
-        if (item != null) runCatching { api.delete("/Items/$item") }
-            .onSuccess { gone = true }
-            .onFailure { if (!gone) return "Jellyfin couldn't delete it: ${it.message}" }
-        if (tmdbId != null) seerr?.let { s -> s.details(tmdbId, false)?.mediaId?.let { if (s.forget(it)) gone = true } }
-        if (!gone) return "It isn't in Radarr, Jellyfin or Seerr"
+        if (item != null) {
+            found = true
+            val error = runCatching { api.delete("/Items/$item") }.exceptionOrNull()
+            if (error != null && api.stillThere(listOf(item))?.contains(item) != false) problems += "Jellyfin couldn't delete it: ${error.message}"
+        }
+        if (tmdbId != null) seerr?.let { s ->
+            runCatching { s.details(tmdbId, false)?.mediaId }.getOrNull()?.let { media ->
+                found = true
+                if (!s.forget(media)) problems += "Seerr couldn't forget it"
+            }
+        }
+        if (!found) return "It isn't in Radarr, Jellyfin or Seerr"
         // Jellyfin looks at its folders now, and this device's lists load again without it
         runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
         LibraryChanged.bump()
-        return null
+        return problems.firstOrNull()
     }
 
     companion object {
