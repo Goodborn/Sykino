@@ -55,8 +55,11 @@ data class More(
     val size: Long, val quality: String?,
 )
 
-/** A download behind a request ("43% · 12 minutes left"). */
-data class Progress(val fraction: Float, val eta: Instant?)
+/** A download behind a request ("43% · 12 minutes left"); [size] and [left] in bytes. */
+data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, val left: Long = 0)
+
+/** Where a film or show stands right now: how far its download is ([progress], null when none runs) and, once it's here, its Jellyfin item. */
+data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?)
 
 /**
  * Seerr: requests, search and Discover. The owner's devices sign in with its API key ([key] in the link, and
@@ -175,13 +178,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         obj("/api/v1/tv/$tmdbId").optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }.filter { it > 0 }.sorted()
     }.getOrDefault(emptyList())
 
-    /** How far the download behind [tmdbId] is, when one is running. */
-    suspend fun progress(tmdbId: Int, tv: Boolean): Progress? {
-        val d = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
-        if (d.isEmpty()) return null
-        val size = d.sumOf { it.optLong("size") }; val left = d.sumOf { it.optLong("sizeLeft") }
-        val eta = d.mapNotNull { it.optString("estimatedCompletionTime").ifBlank { null }?.let { s -> runCatching { Instant.parse(s) }.getOrNull() } }.maxOrNull()
-        return Progress(if (size > 0) ((size - left).toFloat() / size).coerceIn(0f, 1f) else 0f, eta)
+    /** Where [tmdbId] stands: asked for, on its way (and how far its download is) or here. */
+    suspend fun standing(tmdbId: Int, tv: Boolean): Standing {
+        val info = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").optJSONObject("mediaInfo") ?: return Standing(Wanted.None, null, null)
+        val d = info.optJSONArray("downloadStatus").objects()
+        val progress = if (d.isEmpty()) null else {
+            val size = d.sumOf { it.optLong("size") }; val left = d.sumOf { it.optLong("sizeLeft") }
+            val eta = d.mapNotNull { it.optString("estimatedCompletionTime").ifBlank { null }?.let { s -> runCatching { Instant.parse(s) }.getOrNull() } }.maxOrNull()
+            Progress(if (size > 0) ((size - left).toFloat() / size).coerceIn(0f, 1f) else 0f, eta, size, left)
+        }
+        return Standing(Wanted.of(info.optInt("status")), progress, info.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" })
     }
 
     /**

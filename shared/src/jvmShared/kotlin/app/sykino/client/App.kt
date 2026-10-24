@@ -86,6 +86,8 @@ internal sealed interface Screen {
     data object Home : Screen
     data class Browse(val section: Section, val genre: String? = null) : Screen
     data class Details(val item: Item) : Screen
+    /** A film or show that isn't on the server yet: its page, to ask for it. */
+    data class Wanted(val find: app.sykino.client.data.Findable) : Screen
     data class People(val person: Person) : Screen
     data class FranchiseOpen(val franchise: Franchise) : Screen
     data object Profile : Screen
@@ -444,6 +446,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
+        app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
     // Going deeper slides in from the right, going back from the left; both with a soft fade.
     // Every move starts a moment after it's asked for: building the new page takes a frame or two
@@ -570,6 +573,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                         syncPlay.startRoom(if (share) "$name's room · ${film.title}" else "$name's room", film, from)
                     }
                 })
+            // once it's here, its real page takes this one's place
+            is Screen.Wanted -> app.sykino.client.ui.WantedScreen(s.find, onOpen = { stack[stack.lastIndex] = Screen.Details(it) }, onBack = ::back)
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back)

@@ -157,6 +157,7 @@ fun HomeScreen(
     val requests = LocalRequests.current
     val canAsk = app.sykino.client.LocalFeatures.current.requests
     var asking by remember { mutableStateOf<app.sykino.client.data.Findable?>(null) }
+    val openWanted = LocalOpenWanted.current
     // Top new releases: Seerr's Movies tab; the ones on the server open, the rest can be asked for
     suspend fun topNewRow(): HomeRow? {
         if (!canAsk || requests == null) return null
@@ -396,11 +397,13 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
-                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }) { i, e ->
+                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }) { i, top ->
+                                // what the film's own page learned since (asked for, on its way)
+                                val e = top.copy(find = AskedFor.latest(top.find))
                                 val wide = !tall
                                 TopTile(api, e, if (tall) tileWidth * 0.58f else tileWidth, tall,
                                     modifier = Modifier.rowEdges(i, row.top.size),
-                                    onClick = { e.item?.let(onOpen) ?: run { asking = e.find } })
+                                    onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
                             itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
                                 val target = state.lastFocus

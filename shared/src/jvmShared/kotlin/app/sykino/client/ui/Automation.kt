@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
@@ -518,7 +519,7 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
                         }
                     }, icon = JbIcons.trash, round = true, description = "Remove")
                 }
-                Bar(d.fraction, d.problem != null, d.state == TransferState.Downloading)
+                DownloadBar(d.fraction, d.problem != null, d.state == TransferState.Downloading)
                 // speed, time left and size as little tags, the state when it isn't simply downloading
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (d.state == TransferState.Downloading) {
@@ -545,17 +546,17 @@ private fun stateWords(d: Fetching): String = when (d.state) {
 
 private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(java.util.Locale.ROOT, bytes / 1e6) else "${bytes / 1000} kB/s"
 private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".format(java.util.Locale.ROOT, b / 1e9) else if (b >= 1_000_000) "%.0f MB".format(java.util.Locale.ROOT, b / 1e6) else "${b / 1000} kB"
-private fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
+internal fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
 
 /** The progress, easing from one reading to the next; a soft light runs along it while it's downloading. */
 @Composable
-private fun Bar(fraction: Float, bad: Boolean, moving: Boolean) {
+internal fun DownloadBar(fraction: Float, bad: Boolean, moving: Boolean, height: Dp = 8.dp) {
     val shown by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900), label = "fetch")
     val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)), label = "sweepAt")
     val color = if (bad) app.sykino.client.ui.bad else Jb.accent
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
-        Box(Modifier.fillMaxWidth(shown).height(8.dp).clip(RoundedCornerShape(50))
+    Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+        Box(Modifier.fillMaxWidth(shown).height(height).clip(RoundedCornerShape(50))
             .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color)))
             .drawWithContent {
                 drawContent()

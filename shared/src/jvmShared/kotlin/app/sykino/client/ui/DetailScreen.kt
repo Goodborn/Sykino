@@ -738,7 +738,7 @@ internal fun Scaled(scale: Float, content: @Composable () -> Unit) {
 
 /** A few lines, then "… more"; tapping shows the whole text (and folds it again). */
 @Composable
-private fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit,
+internal fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit,
                            color: Color = Color(0xFFE6E9F0)) {
     var expanded by remember(text) { mutableStateOf(false) }
     var cut by remember(text) { mutableStateOf<Int?>(null) }   // where the short version ends, once it's known to overflow

@@ -71,6 +71,7 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
     if (!app.sykino.client.LocalFeatures.current.requests) return
     var found by remember { mutableStateOf<List<Findable>>(emptyList()) }
     var open by remember { mutableStateOf<Findable?>(null) }
+    val openWanted = LocalOpenWanted.current
     LaunchedEffect(query) {
         found = emptyList()
         if (query.isBlank()) return@LaunchedEffect
@@ -94,7 +95,8 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
         Text("Not on your server yet", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp), modifier = Modifier.tvRow()) {
             itemsIndexed(found, key = { _, f -> "${f.tv}/${f.tmdbId}" }) { i, f ->
-                Box(Modifier.width(cell).rowEdges(i, found.size)) { AskTile(f, cell) { open = f } }
+                val shown = AskedFor.latest(f)
+                Box(Modifier.width(cell).rowEdges(i, found.size)) { AskTile(shown, cell) { openWanted?.invoke(shown) ?: run { open = shown } } }
             }
         }
     }
