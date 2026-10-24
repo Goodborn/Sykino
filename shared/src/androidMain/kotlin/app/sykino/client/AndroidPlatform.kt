@@ -70,6 +70,29 @@ class AndroidPlatform(
 
     override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
 
+    override val backgroundLimited: Boolean
+        get() = !isTv && Build.VERSION.SDK_INT >= 28 &&
+            context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted == true
+
+    // Xiaomi keeps Autostart as its own app op (10008), which only its hidden check can read
+    override val autostartOff: Boolean
+        get() = !isTv && Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) && runCatching {
+            val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+            val check = android.app.AppOpsManager::class.java.getMethod("checkOpNoThrow", Int::class.java, Int::class.java, String::class.java)
+            check.invoke(ops, 10008, android.os.Process.myUid(), context.packageName) != android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+
+    override fun openBackgroundSettings() {
+        if (autostartOff && runCatching {
+            context.startActivity(android.content.Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess) return
+        runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     /** Android asks once per app before it may install updates ("Install unknown apps"). */
     override fun canInstallUpdates() = context.packageManager.canRequestPackageInstalls()
 

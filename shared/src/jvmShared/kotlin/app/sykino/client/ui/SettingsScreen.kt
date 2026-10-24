@@ -181,7 +181,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Setting("Player buttons", "How the buttons around the film look. Play, pause and skip stay the same", JbIcons.palette,
                     Settings.PlayerButtons.entries.map { it.short }, settings.playerButtons.ordinal, pic(Look.Buttons)) { settings.playerButtons = Settings.PlayerButtons.entries[it] },
             )),
-            Group("Everywhere", JbIcons.spark, listOf(
+            Group("Everywhere", JbIcons.spark, listOfNotNull(
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
                 Setting("Ready alerts", "A message when a film you asked for is ready to watch. On phones also a notification, even when Sykino is closed", JbIcons.bell,
@@ -194,6 +194,12 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                             }
                         }
                     }, switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
+                // the phone holds Sykino back while it's closed: its notifications come late or not at all
+                if (settings.readyAlerts && (platform.backgroundLimited || platform.autostartOff)) Setting("Notifications may come late",
+                    if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"
+                    else "Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)",
+                    JbIcons.bell, emptyList(), 0, { _, m -> Box(m.background(Jb.surface)) },
+                    answering = { GlassButton("Open phone settings", JbIcons.gear, { platform.openBackgroundSettings() }) }) {} else null,
             )),
             // the order of Home's rows, last of all (set once and left alone)
             Group("Home layout", JbIcons.rows, listOf(

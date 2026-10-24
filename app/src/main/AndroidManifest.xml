@@ -45,6 +45,7 @@
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
 
         <service android:name=".ReadyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".ReadyAlarm" android:exported="false" />
 
         <!-- hands a downloaded update to Android's installer (only the updates folder is shared) -->
         <provider

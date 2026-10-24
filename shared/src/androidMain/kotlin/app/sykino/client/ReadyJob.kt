@@ -26,17 +26,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Tells a phone's owner that a film they asked for was approved or is ready to watch, even with Sykino closed. Android runs the
- * look about every 15 minutes (its shortest repeat); after they leave the app it also looks every few minutes
- * for an hour while something of theirs is still on its way. While the app is open it does the telling itself.
+ * Tells a phone's owner that a film they asked for was approved or is ready to watch, even with Sykino closed and the
+ * phone locked. It's low priority and kind to the battery: it comes while they're doing something else, not the
+ * minute it happens. While something of theirs is on its way, an alarm Android lets through even when the phone
+ * sleeps (Doze holds jobs back for hours) looks half an hour after they leave the app, then hourly, for at most half a
+ * day, and stops as soon as nothing is on its way ([ReadyAlarm]). Away from the internet nothing wakes the phone: the
+ * next look waits for the network (a job), and goes on from there. A job every few hours is the backstop ([ReadyJob]).
+ * While the app is open it does the telling itself.
  */
 object ReadyAlerts {
     private const val EVERY = 7101
-    private const val SOON_A = 7102
-    private const val SOON_B = 7103
+    private const val EVERY_MS = 4 * 60 * 60_000L
+    private const val FIRST_MS = 30 * 60_000L
+    private const val LATER_MS = 60 * 60_000L
+    // how long after leaving the app the alarm keeps looking; the job every few hours does the rest
+    private const val FOR_MS = 12 * 60 * 60_000L
     private const val CHANNEL = "ready"
-    private const val SOON_MS = 3 * 60_000L
-    private const val WATCH_MS = 60 * 60_000L
     private const val ACCENT = 0xFFE8C27E.toInt()
 
     /** Sykino is on screen (set by the activity); a look then leaves the telling to the app. */
@@ -55,34 +60,52 @@ object ReadyAlerts {
     /** Starts or stops the repeating look to match the setting. Cheap to call; it keeps the timer it has. */
     fun sync(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        if (!enabled(ctx)) { js.cancel(EVERY); js.cancel(SOON_A); js.cancel(SOON_B); return }
-        if (js.getPendingJob(EVERY) == null) js.schedule(
+        // (7102 and 7103 were the quick looks of older versions)
+        if (!enabled(ctx)) { js.cancel(EVERY); js.cancel(7102); js.cancel(7103); js.cancel(ONLINE); alarm(ctx, null); return }
+        // (older versions looked every 15 minutes: that one is replaced)
+        if (js.getPendingJob(EVERY)?.intervalMillis != EVERY_MS) js.schedule(
             JobInfo.Builder(EVERY, ComponentName(ctx, ReadyJob::class.java))
-                .setPeriodic(15 * 60_000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
+                .setPeriodic(EVERY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
     }
 
-    /** The app was just left: for the next hour look every few minutes while something is still on its way. */
+    /** The app was just left: look in half an hour, and on from there while something is still on its way. */
     fun leftApp(ctx: Context) {
         if (!enabled(ctx)) return
-        platform(ctx).prefs("ready").putString("watchUntil", (System.currentTimeMillis() + WATCH_MS).toString())
-        soon(ctx, SOON_A)
+        platform(ctx).prefs("ready").putString("phone-left", System.currentTimeMillis().toString())
+        ctx.getSystemService(JobScheduler::class.java)?.cancel(ONLINE)
+        alarm(ctx, FIRST_MS)
     }
 
-    private fun soon(ctx: Context, id: Int) {
-        val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        js.schedule(JobInfo.Builder(id, ComponentName(ctx, ReadyJob::class.java))
-            .setMinimumLatency(SOON_MS).setOverrideDeadline(SOON_MS * 3).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+    /**
+     * The next look in [inMs] (null: none), by an alarm Android lets through while the phone sleeps (at most one every
+     * nine minutes or so, and it needs no special permission). One alarm at a time: a new one replaces the last.
+     */
+    internal fun alarm(ctx: Context, inMs: Long?) {
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ReadyAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if (inMs == null) { am.cancel(pi); return }
+        am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + inMs, pi)
     }
 
-    /** After a look that found more still on its way: the next quick look, while the hour since leaving lasts. */
-    internal fun again(ctx: Context, jobId: Int, waiting: Boolean) {
-        if (!waiting || jobId == EVERY) return
-        val until = platform(ctx).prefs("ready").getString("watchUntil", null)?.toLongOrNull() ?: return
-        if (System.currentTimeMillis() < until && !shown) soon(ctx, if (jobId == SOON_A) SOON_B else SOON_A)
+    /**
+     * After an alarm's look: the next one in an hour while something is on its way ([waiting]), none once nothing is or
+     * half a day has passed since they left the app. [waiting] null: the server couldn't be reached (no internet, away
+     * from home), so no alarm; the next look waits until the phone is online again.
+     */
+    internal fun next(ctx: Context, waiting: Boolean?) {
+        val left = platform(ctx).prefs("ready").getString("phone-left", null)?.toLongOrNull() ?: 0L
+        if (waiting == false || shown || !enabled(ctx) || System.currentTimeMillis() - left > FOR_MS) { alarm(ctx, null); return }
+        if (waiting == true) { alarm(ctx, LATER_MS); return }
+        alarm(ctx, null)
+        ctx.getSystemService(JobScheduler::class.java)?.schedule(JobInfo.Builder(ONLINE, ComponentName(ctx, ReadyJob::class.java))
+            .setMinimumLatency(FIRST_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
     }
 
-    /** One look: posts a notification for each film that became ready. True while something of theirs is still on its way. */
-    internal suspend fun check(ctx: Context): Boolean {
+    /**
+     * One look: posts a notification for each film that became ready. True while something of theirs is still on its
+     * way, false once nothing is, null when the server couldn't be reached.
+     */
+    internal suspend fun check(ctx: Context): Boolean? {
         if (shown || !enabled(ctx)) return false
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         // without permission nothing is marked as told, so the app still says it when it is opened
@@ -91,7 +114,7 @@ object ReadyAlerts {
         val session = Session(p.prefs("session"))
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val requests = Requests(Jellyfin(session, p.deviceName))
-        val look = check.look(requests.seerr(), requests.known) ?: return false
+        val look = check.look(requests.seerr(), requests.known) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
         if (look.fresh.isNotEmpty() || approved.isNotEmpty()) post(ctx, nm, look.fresh, approved)
@@ -138,6 +161,26 @@ object ReadyAlerts {
     const val OPEN_ITEM = "openItem"
 }
 
+/**
+ * One look for [ReadyAlerts] when its alarm goes off, then the next alarm. Android gives a woken app about ten seconds
+ * (with the network) here; a look that takes longer, or finds no server, is left to a job once the phone is online.
+ */
+class ReadyAlarm : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ctx = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val waiting = kotlinx.coroutines.withTimeoutOrNull(9_000) { runCatching { ReadyAlerts.check(ctx) }.getOrNull() }
+                ReadyAlerts.next(ctx, waiting)
+            } finally { pending.finish() }
+        }
+    }
+}
+
+/** The job that looks once the phone is online again, after an alarm's look couldn't reach the server. */
+private const val ONLINE = 7104
+
 /** Runs one look for [ReadyAlerts]. */
 class ReadyJob : JobService() {
     private var work: Job? = null
@@ -145,8 +188,8 @@ class ReadyJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val ctx = applicationContext
         work = CoroutineScope(Dispatchers.IO).launch {
-            val waiting = runCatching { ReadyAlerts.check(ctx) }.getOrDefault(false)
-            ReadyAlerts.again(ctx, params.jobId, waiting)
+            val waiting = runCatching { ReadyAlerts.check(ctx) }.getOrNull()
+            if (params.jobId == ONLINE) ReadyAlerts.next(ctx, waiting)
             jobFinished(params, false)
         }
         return true

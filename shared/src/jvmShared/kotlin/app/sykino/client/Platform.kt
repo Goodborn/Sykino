@@ -63,6 +63,15 @@ interface Platform {
     /** Phones: the "ready" alerts were switched on or off, so the background check starts or stops (and Android is asked to allow notifications). */
     fun readyAlertsChanged(on: Boolean) {}
 
+    /** The phone holds Sykino back while it's closed (battery settings), so its notifications may come late or not at all. */
+    val backgroundLimited: Boolean get() = false
+
+    /** A Xiaomi phone with Sykino's Autostart off: swiping it away from recent apps also drops its background looks. */
+    val autostartOff: Boolean get() = false
+
+    /** Sykino's page in the phone's settings, where its battery use can be let be (on a Xiaomi with [autostartOff], its Autostart). */
+    fun openBackgroundSettings() {}
+
     /** Phones: a system notification that these films are ready, also while the app is open. */
     fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) {}
 
