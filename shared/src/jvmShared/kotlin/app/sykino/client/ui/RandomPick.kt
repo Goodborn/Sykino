@@ -116,9 +116,10 @@ fun RandomPick(
                     Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         ReelView(api, cellW, gap, if (r == null) 0f else spin.value, if (r == null) { i -> list[Math.floorMod(i, list.size)] } else { i -> r[i.coerceIn(0, r.size - 1)] },
                             winnerIndex = if (r == null) -1 else winnerIndex, landed = landed, pop = pop, bound = r?.size)
-                        // a fixed champagne frame in the middle while the reel runs; it gives way to the winner's own glow
-                        Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.85f * (1f - pop); scaleX = 1.1f; scaleY = 1.1f }
-                            .border(1.5.dp, Jb.accent, RoundedCornerShape(12.dp)))
+                        // a fixed champagne frame in the middle, exactly on the edge of the poster that stands there
+                        // (same size and corners, growing with the winner's pop), brightening a little when it lands
+                        Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.85f + 0.15f * pop; scaleX = 1.08f + 0.1f * pop; scaleY = scaleX }
+                            .border(2.dp, Jb.accent, RoundedCornerShape(10.dp)))
                     }
                     if (!started) Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         // eye: only films not seen yet; crossed eye: anything
@@ -186,7 +187,6 @@ private fun ReelView(api: Jellyfin, cellW: androidx.compose.ui.unit.Dp, gap: and
         if (abs(d) >= 2.6f) continue
         val item = itemAt(i)
         val near = (1f - abs(d).coerceAtMost(1f))
-        val winner = landed && i == winnerIndex
         androidx.compose.runtime.key(i) {
             Box(Modifier.width(cellW).height(cellW * 1.5f)
                 .graphicsLayer {
@@ -196,7 +196,7 @@ private fun ReelView(api: Jellyfin, cellW: androidx.compose.ui.unit.Dp, gap: and
                     alpha = 0.45f + 0.55f * near
                 }
                 .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
-                .then(if (winner) Modifier.border(2.dp, Jb.accent, RoundedCornerShape(10.dp)) else Modifier)) {
+                ) {
                 item.imageTags["Primary"]?.let { tag ->
                     api.image(item.id, "Primary", with(density) { (cellW * 1.2f).roundToPx() }, tag)?.let {
                         AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).build(), null,
