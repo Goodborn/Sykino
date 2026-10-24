@@ -214,8 +214,9 @@ fun HomeScreen(
         if (api.session.isAdmin) {
             runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
             kotlinx.coroutines.delay(6000)
-            // and Seerr forgets films that are gone, so they can be asked for again
-            runCatching { requests?.clearDeleted() }
+            // and Seerr is put straight (films gone or no longer coming), in the background: Radarr's look at the
+            // disk can take a minute, and the rows shouldn't wait for it
+            requests?.let { r -> app.sykino.client.data.Requests.background.launch { runCatching { r.clearDeleted() } } }
         }
         runCatching { state.genres = api.genreRows() }
         runCatching { load() }

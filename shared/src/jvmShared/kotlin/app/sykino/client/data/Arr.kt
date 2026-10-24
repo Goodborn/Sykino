@@ -127,10 +127,71 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         return if ((s.optJSONObject("statistics")?.optInt("episodeFileCount") ?: 1) == 0) s.optInt("tmdbId").takeIf { it > 0 } ?: q.tmdbId else null
     }
 
-    /** Unmonitors the film with this TMDB id (gone from the disk), so Radarr doesn't fetch it again by itself. */
-    suspend fun stopWantingFilm(tmdbId: Int) {
-        val ids = arr("$api/movie?tmdbId=$tmdbId").objects().map { it.optInt("id") }.filter { it > 0 }
-        if (ids.isNotEmpty()) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(ids)).put("monitored", false))
+    /** One of Radarr's films: its [id], TMDB id, and whether it has the file (as of its last look at the disk). */
+    data class Film(val id: Int, val tmdbId: Int, val hasFile: Boolean)
+
+    suspend fun films(): List<Film> = arr("$api/movie").objects().map { Film(it.optInt("id"), it.optInt("tmdbId"), it.optBoolean("hasFile")) }
+
+    /** Radarr's id for the film with this TMDB id; null when Radarr doesn't have it. */
+    suspend fun filmId(tmdbId: Int): Int? = arr("$api/movie?tmdbId=$tmdbId").objects().firstOrNull()?.optInt("id")?.takeIf { it > 0 }
+
+    /** Whether Radarr has film [id]'s file (as of its last look at the disk, see [lookAgain]). */
+    suspend fun hasFile(id: Int): Boolean = obj("$api/movie/$id").optBoolean("hasFile")
+
+    /**
+     * Radarr looks at these films' folders on the disk again (it otherwise only notices a deleted folder on its own
+     * slow schedule) and waits until it's done, at most [seconds].
+     */
+    suspend fun lookAgain(ids: List<Int>, seconds: Int = 60) {
+        if (ids.isEmpty()) return
+        val c = JSONObject(ok("POST", "$api/command", JSONObject().put("name", "RescanMovie").put("movieIds", JSONArray(ids)))).optInt("id")
+        repeat(seconds) {
+            val s = runCatching { obj("$api/command/$c").optString("status") }.getOrDefault("")
+            if (s in setOf("completed", "failed", "aborted", "cancelled", "orphaned")) return
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    /**
+     * Nobody is fetching film [id] any more, though it isn't on the disk: Radarr doesn't want it, or its last download
+     * was removed by hand, or it went from the download program (deleted there) [quietMinutes] or more ago without
+     * arriving. A film Radarr is still looking for, or whose download failed by itself (Radarr then looks again), is not.
+     */
+    suspend fun abandoned(id: Int, queued: Set<Int>, quietMinutes: Long = 30): Boolean {
+        if (id in queued) return false
+        val m = obj("$api/movie/$id")
+        if (m.optBoolean("hasFile")) return false
+        if (!m.optBoolean("monitored")) return true
+        val last = arr("$api/history/movie?movieId=$id").objects()
+            .filter { it.optString("eventType") in setOf("grabbed", "downloadFailed", "downloadIgnored", "downloadFolderImported", "movieFileDeleted") }
+            .maxByOrNull { it.optString("date") } ?: return false
+        val at = runCatching { Instant.parse(last.optString("date")) }.getOrNull() ?: return false
+        return when (last.optString("eventType")) {
+            "downloadIgnored" -> true
+            "downloadFailed" -> "manually" in last.optJSONObject("data")?.optString("message").orEmpty().lowercase()
+            "grabbed" -> at.isBefore(Instant.now().minusSeconds(quietMinutes * 60))
+            else -> false
+        }
+    }
+
+    /** The films in the queue right now, by Radarr's id. */
+    suspend fun queuedFilms(): Set<Int> =
+        obj("$api/queue?page=1&pageSize=500").optJSONArray("records").objects().map { it.optInt("movieId") }.filter { it > 0 }.toSet()
+
+    /**
+     * Film [id] is gone and no longer wanted: unmonitored, so Radarr doesn't fetch it again by itself, and a copy of it
+     * still seeding in [programs] (one Radarr already brought into the library, which takes the same room on the disk)
+     * removed with its files. A download that never reached the library is left alone: it may be the only copy.
+     */
+    suspend fun letGo(id: Int, programs: List<Downloader>) {
+        ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(listOf(id))).put("monitored", false))
+        val imported = arr("$api/history/movie?movieId=$id").objects().filter { it.optString("eventType") == "downloadFolderImported" }
+            .mapNotNull { it.optString("downloadId").ifBlank { null }?.lowercase() }.toSet()
+        if (imported.isEmpty()) return
+        for (p in programs) runCatching {
+            p.transfers().filter { it.id.lowercase() in imported && it.state in setOf(TransferState.Seeding, TransferState.Done) }
+                .forEach { p.remove(it.id, files = true) }
+        }
     }
 
     /** Films coming out, or episodes airing, from [from] for [days] days. */

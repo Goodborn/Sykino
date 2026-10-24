@@ -1037,6 +1037,19 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         true
     } catch (_: Exception) { false }
 
+    /**
+     * The TMDB ids of every film ([Pair.first], films in a collection too) and show ([Pair.second]) on the server; null
+     * when it couldn't be asked, so nobody acts on a guess. (Seerr's own links to Jellyfin go stale whenever Jellyfin
+     * renumbers an item, so films are matched by TMDB id.)
+     */
+    suspend fun tmdbIds(): Pair<Set<Int>, Set<Int>>? = try {
+        val items = getObj("/Items?IncludeItemTypes=Movie,Series&Recursive=true&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false")
+            .optJSONArray("Items").objects()
+        fun of(type: String) = items.filter { it.optString("Type") == type }
+            .mapNotNull { it.optJSONObject("ProviderIds")?.optString("Tmdb")?.toIntOrNull() }.toSet()
+        of("Movie") to of("Series")
+    } catch (_: Exception) { null }
+
     /** Which of these item [ids] the server still has; null when it couldn't be asked, so nobody acts on a guess. */
     suspend fun stillThere(ids: List<String>): Set<String>? = try {
         ids.chunked(100).flatMap { part ->

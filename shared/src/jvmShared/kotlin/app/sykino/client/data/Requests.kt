@@ -59,10 +59,17 @@ class Requests(private val api: Jellyfin) {
     }
 
     /**
-     * Films deleted from the disk that Seerr still calls "on your server" (it only notices on its own slow scans):
-     * every Seerr entry whose Jellyfin item is gone is cleared, so it can be asked for again, and Radarr stops
-     * wanting the film, so it doesn't download it again by itself. Downloads whose files were deleted from the
-     * folder are tidied away the same way ([Board.downloads]). Owners only, on a pull-down. Returns how many were cleared.
+     * Puts Seerr and Radarr straight with what's really there, so a poster never says a film is on the server or on
+     * its way when it isn't, and a deleted film isn't brought back by itself. Owners only (it needs the automation
+     * keys), and only when asked: Home's pull-down on a phone, Home pressed on Home on a PC or TV. Films are matched
+     * to Jellyfin by TMDB id ([Jellyfin.tmdbIds]). Returns how many films were cleared in Seerr.
+     *
+     * - Radarr has a film's file, or Seerr says it's on the server, but Jellyfin doesn't have it: Radarr looks at the
+     *   disk again. Only when the file really is gone is the film let go: Radarr stops wanting it, a copy still seeding
+     *   is removed, and Seerr forgets it so its poster offers a request. A file still there (Jellyfin hasn't taken it
+     *   in yet) is left alone. Shows, and films Radarr doesn't have, are only forgotten in Seerr.
+     * - Seerr says a requested film is on its way but nobody is fetching it ([ArrClient.abandoned]): let go the same way.
+     * - Downloads whose files were deleted from the folder are tidied away ([Board.downloads]).
      */
     suspend fun clearDeleted(): Int {
         val seerr = seerr() ?: return 0
@@ -70,15 +77,48 @@ class Requests(private val api: Jellyfin) {
         val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)
         keys?.let { runCatching { Board(it).downloads() } }
         val radarr = keys?.get(Service.Radarr)?.let(::ArrClient)
-        val listed = runCatching { seerr.onServer() }.getOrNull() ?: return 0
-        if (listed.isEmpty()) return 0
-        val there = api.stillThere(listed.map { it.jellyfinId }) ?: return 0
-        // the server answered with none at all: something is wrong with it, not with every film
-        if (there.isEmpty()) return 0
-        return listed.filter { it.jellyfinId !in there }.count { m ->
-            if (!m.tv && m.tmdbId > 0) radarr?.let { runCatching { it.stopWantingFilm(m.tmdbId) } }
-            seerr.forget(m.mediaId)
+        val programs = keys?.links.orEmpty().filter { it.service.downloads }.map { Downloader.of(it) }
+        var cleared = 0
+        val inRadarr = radarr?.let { r -> runCatching { r.films() }.getOrNull() }.orEmpty().associateBy { it.tmdbId }
+        // what Jellyfin has; none at all means something is wrong with the server, not that every film is gone
+        api.tmdbIds()?.takeIf { it.first.isNotEmpty() || it.second.isNotEmpty() }?.let { (films, shows) ->
+            val listed = runCatching { seerr.onServer() }.getOrNull().orEmpty()
+            // (a show Jellyfin knows only by its TVDB id counts as there while Seerr's own link to it still works)
+            val unmatched = listed.filter { it.tv && it.tmdbId !in shows }
+            val linked = if (unmatched.isEmpty()) emptySet() else api.stillThere(unmatched.map { it.jellyfinId }) ?: return@let
+            val missing = listed.filter { it.tmdbId > 0 && if (it.tv) it.tmdbId !in shows && it.jellyfinId !in linked else it.tmdbId !in films }
+
+            // Radarr looks again at every film Jellyfin lacks that Radarr thinks it has, or that Seerr calls on the server
+            val doubtful = inRadarr.values.filter { it.tmdbId !in films && (it.hasFile || missing.any { m -> !m.tv && m.tmdbId == it.tmdbId }) }
+            radarr?.let { r -> runCatching { r.lookAgain(doubtful.map { it.id }) } }
+            val goneFromDisk = doubtful.filter { f -> runCatching { !radarr!!.hasFile(f.id) }.getOrDefault(false) }
+            for (f in goneFromDisk) runCatching { radarr!!.letGo(f.id, programs) }
+            val goneIds = goneFromDisk.map { it.tmdbId }.toSet()
+
+            for (m in missing) {
+                val f = if (m.tv) null else inRadarr[m.tmdbId]
+                // still on the disk (Jellyfin just hasn't taken it in): Seerr is right to call it there
+                if (f != null && m.tmdbId !in goneIds) continue
+                if (seerr.forget(m.mediaId)) cleared++
+            }
+            // let go in Radarr but not listed as on the server (Seerr may have forgotten it already, and would take it
+            // back from Radarr): anything Seerr still has of it goes too
+            for (t in goneIds - missing.map { it.tmdbId }.toSet()) seerr.details(t, false)?.mediaId?.let { if (seerr.forget(it)) cleared++ }
         }
+
+        // on its way, says Seerr; nobody is fetching it, says Radarr (only films someone asked for)
+        if (radarr != null) {
+            val queued = runCatching { radarr.queuedFilms() }.getOrNull()
+            if (queued != null) for ((mediaId, tmdbId) in runCatching { seerr.comingFilms() }.getOrDefault(emptyList())) {
+                if (!seerr.requested(tmdbId)) continue
+                val id = inRadarr[tmdbId]?.id ?: continue
+                if (runCatching { radarr.abandoned(id, queued) }.getOrDefault(false)) {
+                    runCatching { radarr.letGo(id, programs) }
+                    if (seerr.forget(mediaId)) cleared++
+                }
+            }
+        }
+        return cleared
     }
 
     /** Signs in to Seerr with this person's Jellyfin password (once, when the kept session has run out). */

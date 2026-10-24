@@ -78,6 +78,9 @@ class AutomationStackTest {
             assertEquals(1, a.arr("${a.api}/notification").length(), "${s.label} notifications")
             assertEquals(1, a.rootFolders().size)
             assertEquals(1, a.qualityProfiles().count { it.name == Wiring.PROFILE })
+            // a deleted film or episode is never fetched again by itself
+            val mm = a.obj("${a.api}/config/mediamanagement")
+            assertTrue(mm.optBoolean("autoUnmonitorPreviouslyDownloadedMovies") || mm.optBoolean("autoUnmonitorPreviouslyDownloadedEpisodes"), "${s.label} unmonitors deleted files")
         }
         val p = ArrClient(keys()[Service.Prowlarr]!!)
         assertEquals(2, p.arr("${p.api}/applications").length())
@@ -269,6 +272,52 @@ class AutomationStackTest {
             val m = radarr.obj("${radarr.api}/movie/${got.queue!!.movieId}")
             assertEquals(false, m.optBoolean("monitored"), "Radarr would fetch it again")
             assertEquals(app.sykino.client.data.Wanted.None, owner.details(film.tmdbId, false)?.wanted, "the poster should offer a request again")
+        } finally {
+            movieId?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
+            owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
+            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", org.json.JSONObject().put("ids", JSONArray(
+                radarr.obj("${radarr.api}/blocklist?pageSize=100").getJSONArray("records").let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") } }))) }
+        }
+    }
+
+    /**
+     * A download removed by hand the old way (marked failed, Radarr told to look again, nothing found): Seerr still
+     * says it's on its way. Home's refresh puts that straight: Radarr stops wanting it and the poster offers a request.
+     */
+    @Test fun abandonedRequestIsClearedOnRefresh() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        api.saveAutomationKeys(keys())
+        val owner = SeerrClient(keys()[Service.Seerr]!!)
+        val radarr = ArrClient(keys()[Service.Radarr]!!)
+        val film = owner.search("Big Buck Bunny").first { !it.tv && it.year == "2008" }
+        var movieId: Int? = null
+        try {
+            owner.request(film.tmdbId, false)
+            repeat(30) { if (movieId == null) {
+                movieId = radarr.filmId(film.tmdbId)
+                if (movieId == null) kotlinx.coroutines.delay(1000)
+            } }
+            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+                .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
+                .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
+                .put("magnetUrl", "magnet:?xt=urn:btih:${"6" + "b".repeat(39)}&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
+            var q: Int? = null
+            repeat(30) { if (q == null) {
+                q = radarr.queue().firstOrNull { it.movieId == movieId }?.id
+                if (q == null) kotlinx.coroutines.delay(1000)
+            } }
+            // the old Remove: blocklisted and looked for again
+            radarr.removeFromQueue(assertNotNull(q), findAnother = true)
+            kotlinx.coroutines.delay(3000)
+            assertEquals(app.sykino.client.data.Wanted.Coming, owner.details(film.tmdbId, false)?.wanted)
+            val requests = app.sykino.client.data.Requests(api)
+            assertTrue(requests.clearDeleted() >= 1)
+            assertEquals(false, radarr.obj("${radarr.api}/movie/$movieId").optBoolean("monitored"))
+            assertEquals(app.sykino.client.data.Wanted.None, owner.details(film.tmdbId, false)?.wanted)
+            // a film Radarr is still busy with is left alone
+            assertEquals(0, requests.clearDeleted())
         } finally {
             movieId?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
             owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }

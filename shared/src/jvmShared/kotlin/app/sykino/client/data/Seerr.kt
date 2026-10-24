@@ -135,6 +135,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         obj("/api/v1/media?take=2000&skip=0&filter=allavailable").optJSONArray("results").objects()
             .mapNotNull { o -> o.optString("jellyfinMediaId").ifBlank { null }?.let { OnServer(o.optInt("id"), it, o.optInt("tmdbId"), o.optString("mediaType") == "tv") } }
 
+    /** Whether someone asked for the film with this TMDB id (Seerr also lists films Radarr wants by itself). */
+    suspend fun requested(tmdbId: Int): Boolean = runCatching {
+        obj("/api/v1/movie/$tmdbId").optJSONObject("mediaInfo")?.optJSONArray("requests").objects().isNotEmpty()
+    }.getOrDefault(false)
+
+    /** Films Seerr calls on their way: (its media id, TMDB id). */
+    suspend fun comingFilms(): List<Pair<Int, Int>> =
+        obj("/api/v1/media?take=2000&skip=0&filter=processing").optJSONArray("results").objects()
+            .filter { it.optString("mediaType") == "movie" }.map { it.optInt("id") to it.optInt("tmdbId") }.filter { it.second > 0 }
+
     suspend fun more(tmdbId: Int, tv: Boolean): More? = runCatching {
         val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")
         val d = o.optJSONObject("mediaInfo")?.optJSONArray("downloadStatus").objects()
