@@ -443,18 +443,13 @@ private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinne
                 JbButton("Cancel", { adding = false; typed = ""; error = null })
                 JbButton("Add", {
                     busy = true
-                    scope.launch {
-                        val info = api.probe(typed)
-                        busy = false
-                        when {
-                            info == null -> error = "No Jellyfin answered there. Is Tailscale on?"
-                            info.id != server.id -> error = "That's a different server."
-                            else -> {
-                                session.addAddress(server.id, info.address)
-                                addrs = session.addresses(server.id); typed = ""; adding = false
-                            }
-                        }
+                    // saved as typed, not tested: away from Tailscale (on Wi-Fi at home, say) it wouldn't answer anyway
+                    val url = api.normalize(typed)
+                    if (url.isNotEmpty()) {
+                        session.addAddress(server.id, url)
+                        addrs = session.addresses(server.id); typed = ""; adding = false
                     }
+                    busy = false
                 }, primary = true, busy = busy, enabled = typed.isNotBlank())
             }
         }

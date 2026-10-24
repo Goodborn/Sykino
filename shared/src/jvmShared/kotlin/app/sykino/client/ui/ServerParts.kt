@@ -60,27 +60,28 @@ import kotlinx.coroutines.delay
 
 private val found = Color(0xFF3DDC84)
 
-/** How a server is run, so people can tell a Docker container from a program installed on a computer. */
+/** How a server is reached or run: Docker and Tailscale are named; anything else has no label (a LAN address can't say what it runs on). */
 internal class ServerKind(val label: String, val hint: String, val color: Color, val icon: ImageVector)
 
 internal fun serverKind(address: String): ServerKind {
     val host = runCatching { java.net.URI(address).host }.getOrNull().orEmpty()
-    if (host == "localhost" || host.startsWith("127.")) return ServerKind("This PC", "Running on this computer", Jb.gold, JbIcons.devices)
+    if (host == "localhost" || host.startsWith("127.")) return ServerKind("", "", Jb.gold, JbIcons.devices)
     return when (Discovery.whereIs(address)) {
         "Docker" -> ServerKind("Docker", "Runs in a Docker container", Color(0xFF4DA3FF), JbIcons.box)
-        "Virtual machine" -> ServerKind("Virtual machine", "Runs inside a virtual machine", Color(0xFFB48CFF), JbIcons.devices)
+        "Virtual machine" -> ServerKind("", "", Color(0xFFB48CFF), JbIcons.devices)
         "Tailscale" -> ServerKind("Tailscale", "Reached through Tailscale, from anywhere", Color(0xFF9FA8FF), JbIcons.shield)
-        "Internet" -> ServerKind("Internet", "Reached over the internet", Color(0xFF5ED6E8), JbIcons.server)
-        else -> ServerKind("Native", "Installed directly on a computer or NAS", Jb.gold, JbIcons.server)
+        "Internet" -> ServerKind("", "", Color(0xFF5ED6E8), JbIcons.server)
+        else -> ServerKind("", "", Jb.gold, JbIcons.server)
     }
 }
 
 /** What to call a server: its own Jellyfin name, or how it's reached when it has none ("Docker Home Server 2"). */
 internal fun serverName(s: ServerInfo, all: List<ServerInfo>): String = jellyfinName(s) ?: serverTitle(s, all)
 
-/** A small coloured tag: "Docker", "Native"… */
+/** A small coloured tag: "Docker" or "Tailscale"; nothing for a server that is neither. */
 @Composable
 internal fun KindPill(kind: ServerKind, modifier: Modifier = Modifier) {
+    if (kind.label.isEmpty()) return
     Text(
         kind.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = kind.color, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(50)).background(kind.color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
@@ -90,7 +91,7 @@ internal fun KindPill(kind: ServerKind, modifier: Modifier = Modifier) {
 /** What each kind in view means, for people who've never heard of Docker. */
 @Composable
 internal fun KindLegend(addresses: List<String>, modifier: Modifier = Modifier) {
-    val kinds = addresses.map(::serverKind).distinctBy { it.label }
+    val kinds = addresses.map(::serverKind).filter { it.label.isNotEmpty() }.distinctBy { it.label }
     if (kinds.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         kinds.forEach { k ->
