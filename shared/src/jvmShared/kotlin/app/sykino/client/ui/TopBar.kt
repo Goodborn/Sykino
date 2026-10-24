@@ -280,9 +280,10 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
     }
 }
 
-/** The logo, just the logo. */
+/** The logo, just the logo, as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
 @Composable
-private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier) = Logo(s.logo, showName = false, modifier)
+private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier) =
+    Logo(with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp, showName = false, modifier)
 
 /** The open tab's glowing gold line, hanging just under it without taking room. */
 private fun Modifier.goldLine(on: Boolean) = if (!on) this else drawBehind {
