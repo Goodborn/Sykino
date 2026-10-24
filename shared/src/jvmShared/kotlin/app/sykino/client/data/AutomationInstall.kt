@@ -242,14 +242,14 @@ object AutomationStack {
         download_dir = $downloads/.usenet-incomplete
         complete_dir = $downloads
         [servers]
-        [[${p.host}]]
-        name = ${p.host}
-        displayname = ${p.host}
-        host = ${p.host}
+        [[${sabHost(p.host)}]]
+        name = ${sabValue(sabHost(p.host))}
+        displayname = ${sabValue(sabHost(p.host))}
+        host = ${sabValue(sabHost(p.host))}
         port = ${p.port}
         ssl = ${if (p.ssl) 1 else 0}
-        username = ${p.user}
-        password = ${p.password}
+        username = ${sabValue(p.user)}
+        password = ${sabValue(p.password)}
         connections = ${p.connections}
         enable = 1
         [categories]
@@ -260,6 +260,23 @@ object AutomationStack {
         name = shows
         dir = shows
     """.trimIndent() + "\n"
+
+    /** A provider's address as a section name: one line, no brackets. */
+    internal fun sabHost(host: String) = host.filter { it !in "[]\r\n" }.trim()
+
+    /**
+     * What the person typed, as SABnzbd's ini reads it back: a bare "," makes a list and "#" a comment, so such a
+     * value is put in triple quotes (all on one line).
+     */
+    internal fun sabValue(s: String): String {
+        val t = s.filter { it != '\r' && it != '\n' }
+        val tq = "\"\"\""
+        return when {
+            t.none { it in ",#\"'[]" } && t == t.trim() -> t
+            tq !in t && !t.endsWith("\"") -> tq + t + tq
+            else -> "'''$t'''"
+        }
+    }
 
     /** Bazarr's port before its first start (it fills in everything else, its key too, by itself). */
     fun bazarrConfig(port: Int) = "general:\n  port: $port\n"
