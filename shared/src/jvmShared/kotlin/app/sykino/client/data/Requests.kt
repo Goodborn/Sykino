@@ -70,6 +70,7 @@ class Requests(private val api: Jellyfin) {
      *   in yet) is left alone. Shows, and films Radarr doesn't have, are only forgotten in Seerr.
      * - Seerr says a requested film is on its way but nobody is fetching it ([ArrClient.abandoned]): let go the same way.
      * - Downloads whose files were deleted from the folder are tidied away ([Board.downloads]).
+     * - Radarr and Sonarr are set never to download a deleted film or episode again ([ArrClient.keepDeletedGone]).
      */
     suspend fun clearDeleted(): Int {
         val seerr = seerr() ?: return 0
@@ -77,6 +78,8 @@ class Requests(private val api: Jellyfin) {
         val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)
         keys?.let { runCatching { Board(it).downloads() } }
         val radarr = keys?.get(Service.Radarr)?.let(::ArrClient)
+        // (set up before Sykino had this rule: deleted films and episodes are never fetched again by themselves)
+        for (s in listOf(Service.Radarr, Service.Sonarr)) keys?.get(s)?.let { l -> runCatching { ArrClient(l).keepDeletedGone() } }
         val programs = keys?.links.orEmpty().filter { it.service.downloads }.map { Downloader.of(it) }
         var cleared = 0
         val inRadarr = radarr?.let { r -> runCatching { r.films() }.getOrNull() }.orEmpty().associateBy { it.tmdbId }

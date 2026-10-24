@@ -77,8 +77,8 @@ class Wiring(
             say(what)
             try { block() } catch (e: Exception) { problems += "$what: ${e.message ?: e::class.simpleName}" }
         }
-        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); keepDeletedGone(ArrClient(r)) } }
-        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); keepDeletedGone(ArrClient(s)) } }
+        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); ArrClient(r).keepDeletedGone() } }
+        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); ArrClient(s).keepDeletedGone() } }
         link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
         for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
             runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
@@ -149,22 +149,11 @@ class Wiring(
         val mm = a.obj("$v/config/mediamanagement")
         mm.put("copyUsingHardlinks", true).put("minimumFreeSpaceWhenImporting", 20 * 1024).put("deleteEmptyFolders", true)
         a.ok("PUT", "$v/config/mediamanagement", mm)
-        keepDeletedGone(a)
+        a.keepDeletedGone()
         qualityProfile(a)
     }
 
     suspend fun qualityProfile(a: ArrClient): Int = Wiring.qualityProfile(a, Quality.DEFAULT)
-
-    /**
-     * A film or episode deleted from the disk is never downloaded again by itself: Radarr or Sonarr unmonitor it once
-     * they notice. Whoever wants it back asks for it again. Set on services Sykino only connected to as well.
-     */
-    private suspend fun keepDeletedGone(a: ArrClient) {
-        val mm = a.obj("${a.api}/config/mediamanagement")
-        val k = if (a.service == Service.Radarr) "autoUnmonitorPreviouslyDownloadedMovies" else "autoUnmonitorPreviouslyDownloadedEpisodes"
-        if (mm.optBoolean(k)) return
-        a.ok("PUT", "${a.api}/config/mediamanagement", mm.put(k, true))
-    }
 
     // --- Prowlarr ---------------------------------------------------------------------------------
 

@@ -127,6 +127,17 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         return if ((s.optJSONObject("statistics")?.optInt("episodeFileCount") ?: 1) == 0) s.optInt("tmdbId").takeIf { it > 0 } ?: q.tmdbId else null
     }
 
+    /**
+     * A film or episode deleted from the disk is never downloaded again by itself: Radarr or Sonarr unmonitor it once
+     * they notice. Whoever wants it back asks for it again. Set on services Sykino only connected to as well.
+     */
+    suspend fun keepDeletedGone() {
+        val mm = obj("$api/config/mediamanagement")
+        val k = if (films) "autoUnmonitorPreviouslyDownloadedMovies" else "autoUnmonitorPreviouslyDownloadedEpisodes"
+        if (mm.optBoolean(k)) return
+        ok("PUT", "$api/config/mediamanagement", mm.put(k, true))
+    }
+
     /** One of Radarr's films: its [id], TMDB id, and whether it has the file (as of its last look at the disk). */
     data class Film(val id: Int, val tmdbId: Int, val hasFile: Boolean)
 
