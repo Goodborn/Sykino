@@ -20,4 +20,13 @@ class SettingsPicturesRenderTest {
         for ((name, at) in listOf("names" to 0, "posters" to 1, "quality" to 2, "facts" to 3, "alerts" to 7))
             ScreensTest.paintScene(dir, "pic_${name}_pc", 1600, 900, 1f, false) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}, startSetting = at) }
     }
+
+    /** A narrow PC window keeps the PC's layout (only with JB_RENDER_DIR). */
+    @Test
+    fun narrowPcWindow() {
+        val dir = System.getenv("JB_RENDER_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
+        ScreensTest.paintScene(dir, "pic_narrow_pc", 560, 900, 1f, false) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}, startSetting = 1) }
+    }
 }

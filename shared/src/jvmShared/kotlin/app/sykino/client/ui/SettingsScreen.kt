@@ -153,6 +153,8 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         ownScene = owner to own
         scene = own
     }
+    // the phone's layout is for phones: a PC or TV keeps its own, however narrow its window is
+    val phoneLayout = !platform.isPc && !platform.isTv
     BoxWithConstraints(Modifier.fillMaxSize().background(railBg)) {
         BackHandler(onBack = onBack)
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
@@ -197,7 +199,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                         homeLit = to
                     }
                     // short names on a phone, where the rows stand in a column next to the settings
-                    val short = maxWidth < 600.dp
+                    val short = phoneLayout && maxWidth < 600.dp
                     val labels = order.map { if (!short) it.label else when (it) {
                         Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; Settings.HomeRowKind.Shows -> "Episodes"; else -> it.label } }
                     Setting("Home rows",
@@ -214,7 +216,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         }
         val page = Page(groups, shown, { shown = it },
             api.session.userName.ifEmpty { "You" }, onBack,
-            compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = maxWidth < 600.dp)
+            compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = phoneLayout && maxWidth < 600.dp)
         CompositionLocalProvider(LocalApi provides api) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 RailLayout(page)
