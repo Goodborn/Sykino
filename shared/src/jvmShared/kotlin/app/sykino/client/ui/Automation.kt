@@ -96,7 +96,7 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
     Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on."),
     Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now."),
     Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes due in the next two weeks."),
-    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Wanted but not found yet. Search again from here."),
+    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Wanted but not found yet. Search again from here, or ignore what you don't want."),
     Health("Health", emptyList(), "Whether each app is working, and what it does.");
 
     /** The ones of [apps] this server has, by name ("Radarr · Sonarr", "qBittorrent"); null when it has none. */
@@ -597,6 +597,8 @@ private fun ComingTab(list: List<Upcoming>?) {
 private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     if (list == null) { Waiting(); return }
+    var ignored by remember { mutableStateOf(emptySet<Pair<Service, Int>>()) }
+    val list = list.filter { (it.service to it.id) !in ignored }
     if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Everything you follow that's out is on your server."); return }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("${list.size} out but not here yet", fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.weight(1f))
@@ -612,6 +614,10 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
                     Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
                 }
+                GlassButton("Ignore", null, { scope.launch {
+                    runCatching { board.ignore(m) }.onSuccess { ignored = ignored + (m.service to m.id); tell("Ignoring ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                } }, small = true)
+                Spacer(Modifier.width(8.dp))
                 GlassButton("Look now", null, { scope.launch {
                     runCatching { board.searchNow(m) }.onSuccess { tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                 } }, small = true)

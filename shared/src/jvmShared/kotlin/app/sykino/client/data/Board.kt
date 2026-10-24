@@ -127,6 +127,7 @@ class Board(val keys: AutomationKeys) {
     suspend fun indexers(): List<Indexer>? = prowlarr?.let { runCatching { it.indexers() }.getOrNull() }
 
     suspend fun searchNow(m: Missing) { (if (m.service == Service.Radarr) radarr else sonarr)?.searchNow(listOf(m.id)) }
+    suspend fun ignore(m: Missing) { (if (m.service == Service.Radarr) radarr else sonarr)?.ignore(listOf(m.id)) }
     suspend fun searchAllMissing() { radarr?.searchNow(); sonarr?.searchNow() }
 
     private fun program(t: Transfer) = downloaders.firstOrNull { it.service == t.service }

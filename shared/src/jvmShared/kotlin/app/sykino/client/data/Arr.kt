@@ -237,6 +237,12 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         }
     }
 
+    /** Stops wanting these [ids] (films for Radarr, episodes for Sonarr): they leave Missing and nothing looks for them. */
+    suspend fun ignore(ids: List<Int>) {
+        if (films) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(ids)).put("monitored", false))
+        else ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(ids)).put("monitored", false))
+    }
+
     /** Looks for these [ids] now (films for Radarr, episodes for Sonarr); all missing ones when empty. */
     suspend fun searchNow(ids: List<Int> = emptyList()) {
         val body = when {
