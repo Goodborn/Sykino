@@ -843,6 +843,19 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         } catch (_: Exception) { emptyList() }
     }
 
+    /**
+     * The person on this server who is [name] on TMDB ([tmdbId]): the one whose TMDB id matches, or else the only one by
+     * that exact name. Null when the server knows no one by it (none of their films are here); throws when it can't be asked.
+     */
+    suspend fun findPerson(name: String, tmdbId: Int): Person? {
+        val found = getObj("/Persons?userId=${session.userId}&searchTerm=${java.net.URLEncoder.encode(name, "UTF-8")}&Fields=ProviderIds&Limit=20")
+            .optJSONArray("Items").objects()
+        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+        val pick = found.firstOrNull { it.optJSONObject("ProviderIds")?.optString("Tmdb") == tmdbId.toString() }
+            ?: found.filter { plain(it.optString("Name")) == plain(name) }.singleOrNull()
+        return pick?.let { Person(it.optString("Id"), it.optString("Name"), null, "Actor", it.optJSONObject("ImageTags")?.optString("Primary")?.ifBlank { null }) }
+    }
+
     /** Films and shows on this server that a person appears in. */
     suspend fun filmography(personId: String): List<Item> =
         itemsOf("/Items?userId=${session.userId}&PersonIds=$personId&Recursive=true&IncludeItemTypes=Movie,Series" +

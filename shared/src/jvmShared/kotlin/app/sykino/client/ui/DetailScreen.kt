@@ -539,7 +539,7 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
 }
 
 @Composable
-private fun FactRow(label: String, value: String) {
+internal fun FactRow(label: String, value: String) {
     Row {
         Text(label, color = Jb.textFaint, fontSize = 14.sp, modifier = Modifier.width(88.dp))
         Text(value, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -570,7 +570,12 @@ private fun FactRows(item: Item, onGenre: (String) -> Unit) {
 
 /** "About this film": the details in a panel, from the bottom on a phone, in the middle on bigger screens. */
 @Composable
-private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, onDismiss: () -> Unit) {
+private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, onDismiss: () -> Unit) =
+    AboutPanel(compact, onDismiss) { FactRows(item, onGenre) }
+
+/** The "About this film" panel around [content]: from the bottom on a phone, in the middle on bigger screens. */
+@Composable
+internal fun AboutPanel(compact: Boolean, onDismiss: () -> Unit, title: String = "About this film", content: @Composable () -> Unit) {
     BackHandler(onBack = onDismiss)
     val close = rememberStartFocus()
     val appear by rememberAppear()
@@ -591,10 +596,10 @@ private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("About this film", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 JbButton("Close", onDismiss, modifier = Modifier.startFocus(close))
             }
-            FactRows(item, onGenre)
+            content()
         }
     }
 }
@@ -609,7 +614,8 @@ private fun GenreLink(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false) {
+internal fun CastRow(api: Jellyfin?, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false,
+                     photo: (Person) -> String? = { null }) {
     Column(Modifier.padding(top = 2.dp)) {
         Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = gutter, bottom = 12.dp))
@@ -622,7 +628,7 @@ private fun CastRow(api: Jellyfin, cast: List<Person>, gutter: Dp, compact: Bool
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp) { onPerson(p) } } }
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp, photo(p)) { onPerson(p) } } }
         }
     }
 }
@@ -688,7 +694,7 @@ private fun HeroOver(heroHeight: Dp, page: Dp?, onOver: (Float) -> Unit, hero: @
 }
 
 @Composable
-fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
+fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(350), label = "s")
@@ -702,7 +708,7 @@ fun PersonCard(api: Jellyfin, p: Person, width: Dp, onClick: () -> Unit) {
         ) {
             Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
                 color = Jb.textFaint, fontSize = 22.sp)
-            api.personImage(p, with(density) { (width * 1.3f).roundToPx() })?.let {
+            (photo ?: api?.personImage(p, with(density) { (width * 1.3f).roundToPx() }))?.let {
                 AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
                     Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

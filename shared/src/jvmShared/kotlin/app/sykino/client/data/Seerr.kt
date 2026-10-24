@@ -53,7 +53,29 @@ data class FilmRequest(
 data class More(
     val runtime: Int?, val rating: Double?, val genres: List<String>, val seasons: List<Pair<Int, Int>>,
     val size: Long, val quality: String?,
+    /** Actors first, then who made it (as a film's own page lists them); [released] as Seerr writes it, 2008-05-30. */
+    val credits: List<Credit> = emptyList(), val released: String? = null, val studios: List<String> = emptyList(),
 )
+
+/** Someone in a film or show from TMDB: [type] is Jellyfin's word for it (Actor, Director, Writer, Producer, Creator). */
+data class Credit(val tmdbId: Int, val name: String, val role: String?, val type: String, val photo: String?) {
+    companion object {
+        /** The first 20 actors, then the show's creators or the film's directors, a few writers and producers; each person and part once. */
+        internal fun credits(o: JSONObject, tv: Boolean): List<Credit> {
+            val c = o.optJSONObject("credits") ?: return emptyList()
+            fun photo(x: JSONObject) = x.optString("profilePath").ifBlank { null }?.takeIf { it != "null" }?.let { Findable.IMAGES + "w185" + it }
+            val cast = c.optJSONArray("cast").objects().sortedBy { it.optInt("order") }.take(20)
+                .map { Credit(it.optInt("id"), it.optString("name"), it.optString("character").ifBlank { null }, "Actor", photo(it)) }
+            val crew = c.optJSONArray("crew").objects()
+            fun crewOf(jobs: Set<String>, type: String, n: Int) = crew.filter { it.optString("job") in jobs }.distinctBy { it.optInt("id") }.take(n)
+                .map { Credit(it.optInt("id"), it.optString("name"), null, type, photo(it)) }
+            val makers = if (tv) o.optJSONArray("createdBy").objects().map { Credit(it.optInt("id"), it.optString("name"), null, "Creator", photo(it)) }
+                else crewOf(setOf("Director"), "Director", 3)
+            return (cast + makers + crewOf(setOf("Screenplay", "Writer"), "Writer", 3) + crewOf(setOf("Producer"), "Producer", 2))
+                .filter { it.tmdbId > 0 && it.name.isNotBlank() }.distinctBy { "${it.tmdbId}/${it.type}" }
+        }
+    }
+}
 
 /** A download behind a request ("43% · 12 minutes left"); [size] and [left] in bytes. */
 data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, val left: Long = 0)
@@ -170,6 +192,8 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             o.optJSONArray("genres").objects().map { it.optString("name") }.filter { it.isNotBlank() },
             o.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") > 0 }.map { it.optInt("seasonNumber") to it.optInt("episodeCount") }.sortedBy { it.first },
             d.sumOf { it.optLong("size") }, quality,
+            Credit.credits(o, tv), o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null },
+            o.optJSONArray("productionCompanies").objects().map { it.optString("name") }.filter { it.isNotBlank() }.take(3),
         )
     }.getOrNull()
 

@@ -88,7 +88,8 @@ internal sealed interface Screen {
     data class Details(val item: Item) : Screen
     /** A film or show that isn't on the server yet: its page, to ask for it. */
     data class Wanted(val find: app.sykino.client.data.Findable) : Screen
-    data class People(val person: Person) : Screen
+    /** [photo]: their picture from TMDB, for someone from a film not on the server yet. */
+    data class People(val person: Person, val photo: String? = null) : Screen
     data class FranchiseOpen(val franchise: Franchise) : Screen
     data object Profile : Screen
     data object About : Screen
@@ -574,10 +575,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     }
                 })
             // once it's here, its real page takes this one's place
-            is Screen.Wanted -> app.sykino.client.ui.WantedScreen(s.find, onOpen = { stack[stack.lastIndex] = Screen.Details(it) }, onBack = ::back)
+            is Screen.Wanted -> app.sykino.client.ui.WantedScreen(s.find, onOpen = { stack[stack.lastIndex] = Screen.Details(it) }, onBack = ::back,
+                onPerson = { p, photo -> go(Screen.People(p, photo)) })
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
-            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
+            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo)
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)

@@ -50,8 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Credit
 import app.sykino.client.data.Findable
 import app.sykino.client.data.Item
+import app.sykino.client.data.Person
 import app.sykino.client.data.More
 import app.sykino.client.data.Progress
 import app.sykino.client.data.Wanted
@@ -79,6 +81,8 @@ internal object AskedFor {
  */
 @Composable
 fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
+                 /** Someone in it, as the server knows them (a blank id when it doesn't), and their TMDB picture. */
+                 onPerson: (Person, String?) -> Unit = { _, _ -> },
                  /** Where it stood when last looked at (tests paint each state from it, without a server). */
                  seen: app.sykino.client.data.Standing? = null, seenMore: More? = null) {
     BackHandler(onBack = onBack)
@@ -97,6 +101,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
     var picked by remember { mutableStateOf(setOf(1)) }
     var allSeasons by remember { mutableStateOf(false) }
     var asks by remember { mutableStateOf(0) }
+    var about by remember { mutableStateOf(false) }
+    // the person being looked for on the server (one at a time, so a double tap opens one page)
+    var finding by remember { mutableStateOf<Int?>(null) }
 
     fun moved(w: Wanted) { if (w != f.wanted) { f = f.copy(wanted = w); AskedFor.note(f) } }
 
@@ -150,6 +157,21 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         }
     }
 
+    // an actor or director opens their page with only what of theirs is on the server: the server's own person when it
+    // knows them (by TMDB id, or else by the exact name), otherwise a page that says nothing of theirs is here yet
+    fun openPerson(c: Credit) {
+        if (finding != null) return
+        val stand = Person("", c.name, c.role, c.type, null)
+        if (api == null) { onPerson(stand, c.photo); return }
+        finding = c.tmdbId
+        scope.launch {
+            val found = runCatching { api.findPerson(c.name, c.tmdbId) }
+            finding = null
+            found.onSuccess { p -> onPerson(p?.copy(role = c.role, type = c.type) ?: stand, c.photo) }
+                .onFailure { said = "Can't reach your server right now. Try again in a moment." }
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         val compact = maxWidth < 600.dp
         val short = maxHeight < 600.dp
@@ -192,7 +214,10 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                     }
                 }
                 val focus = rememberStartFocus(true, f.wanted)
+                val facts = aboutRows(f, more)
+                var main = false
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    main = f.wanted == Wanted.None || ((f.wanted == Wanted.Here || f.wanted == Wanted.Some) && jellyfinId != null && api != null)
                     when {
                         // the one button: ask for it
                         f.wanted == Wanted.None -> JbButton(if (busy) "Asking…" else "Request", ::ask, icon = JbIcons.plus, primary = true,
@@ -204,6 +229,10 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                             }, icon = JbIcons.play, primary = true, modifier = Modifier.startFocus(focus))
                         else -> {}
                     }
+                    // director, writers and the rest, in a panel, as on a film's own page
+                    if (facts.isNotEmpty() || more?.genres.orEmpty().isNotEmpty())
+                        JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp,
+                            description = if (f.tv) "About this show" else "About this film", modifier = if (main) Modifier else Modifier.startFocus(focus))
                 }
                 val note = said ?: when (f.wanted) {
                     Wanted.Asked -> "Waiting for the server's owner to say yes."
@@ -213,9 +242,38 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 }
                 note?.let { Text(it, fontSize = 14.sp, color = Jb.text, lineHeight = 20.sp) }
             }
+            val credits = more?.credits.orEmpty()
+            if (credits.isNotEmpty()) {
+                val byId = remember(credits) { credits.associateBy { "tmdb:${it.tmdbId}/${it.type}" } }
+                val people = remember(credits) { credits.map { Person("tmdb:${it.tmdbId}/${it.type}", it.name, it.role, it.type, null) } }
+                CastRow(api, people, g, compact || short, onPerson = { p -> byId[p.id]?.let(::openPerson) }, small = isTv && short,
+                    photo = { byId[it.id]?.photo })
+                Spacer(Modifier.height(28.dp))
+            }
+            }
+        }
+        Leaving(about) {
+            AboutPanel(compact, onDismiss = { about = false }, title = if (f.tv) "About this show" else "About this film") {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    aboutRows(f, more).forEach { (k, v) -> FactRow(k, v) }
+                    more?.genres?.takeIf { it.isNotEmpty() }?.let { FactRow("Genres", it.joinToString()) }
+                }
             }
         }
     }
+}
+
+/** What "About this film" lists for a film not on the server yet: released, who made it, the studios. */
+private fun aboutRows(f: Findable, m: More?): List<Pair<String, String>> = buildList {
+    m ?: return@buildList
+    m.released?.let { d -> add((if (f.tv) "First aired" else "Released") to (runCatching {
+        java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy"))
+    }.getOrNull() ?: d)) }
+    fun names(type: String) = m.credits.filter { it.type == type }.joinToString { it.name }.ifBlank { null }
+    names("Creator")?.let { add("Created by" to it) }
+    names("Director")?.let { add("Director" to it) }
+    names("Writer")?.let { add("Writers" to it) }
+    m.studios.takeIf { it.isNotEmpty() }?.let { add("Studios" to it.joinToString()) }
 }
 
 /** Year, how long, the rating and the first genres, on one line under the title. */

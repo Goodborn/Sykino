@@ -56,7 +56,9 @@ import coil3.request.crossfade
 
 /** An actor (or director, writer): photo, born, biography, and what of theirs is on the server. */
 @Composable
-fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (Item) -> Unit, onBack: () -> Unit) {
+fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (Item) -> Unit, onBack: () -> Unit,
+                 /** Their picture from elsewhere (TMDB), for someone the server doesn't know: none of their films are here. */
+                 photo: String? = null) {
     BackHandler(onBack = onBack)
     var info by remember(person.id) { mutableStateOf<Item?>(null) }
     var films by remember(person.id) { mutableStateOf<List<Item>?>(null) }
@@ -64,6 +66,8 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
     // Down from More goes to the first film, not whichever poster happens to sit under it
     val firstFilm = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(person.id) {
+        // no one on the server by that name: nothing to look up, nothing of theirs here
+        if (person.id.isBlank()) { films = emptyList(); return@LaunchedEffect }
         info = api.item(person.id)
         films = api.filmography(person.id)
     }
@@ -89,7 +93,7 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
                             Modifier.width(if (compact) 120.dp else 180.dp).aspectRatio(2f / 3f)
                                 .clip(RoundedCornerShape(10.dp)).background(Jb.surface),
                         ) {
-                            api.personImage(person, 500)?.let {
+                            (api.personImage(person, 500) ?: photo)?.let {
                                 AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
                                     Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             }
