@@ -203,7 +203,11 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     }
 
     private fun relaunch() {
-        val start = "sleep 1; exec sykino"
+        // this edition's own launcher: a portable install's (~/.local/bin is often not on the desktop's PATH), else
+        // the package's; libmpv needs C number formatting, as the launcher scripts set
+        val launcher = Os.portableRoot?.let { File(it, "current/bin/${Os.id}").path }
+            ?: File("/usr/bin/${Os.id}").takeIf { it.canExecute() }?.path ?: Os.id
+        val start = "sleep 1; LC_NUMERIC=C exec ${app.sykino.client.data.JellyfinInstall.quote(launcher)}"
         val systemd = runCatching {
             ProcessBuilder("systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit=sykino-${System.currentTimeMillis()}", "sh", "-c", start)
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()

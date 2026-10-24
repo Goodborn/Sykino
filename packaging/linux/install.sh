@@ -43,7 +43,8 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 
 echo "Sykino $version is installed. Open it from your app menu."
 # films play through mpv's library, which comes from the system
-if ! ldconfig -p 2>/dev/null | grep -q 'libmpv\.so'; then
+# (ldconfig lives in sbin, which isn't on a normal user's PATH on Debian and others)
+if ! { ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p; } 2>/dev/null | grep -q 'libmpv\.so'; then
   echo
   echo "One more thing: Sykino plays films with mpv. Install it from your software store, or:"
   if command -v apt-get >/dev/null 2>&1; then echo "  sudo apt install libmpv2      (older systems: libmpv1)"
