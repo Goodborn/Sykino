@@ -138,6 +138,27 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         ok("PUT", "$api/config/mediamanagement", mm.put(k, true))
     }
 
+    /**
+     * Sequels and the rest of a franchise are never wanted by themselves: Radarr's collections stop being monitored (it
+     * otherwise adds every film of a collection that owns one), and a film that only came in with a collection, that
+     * nobody [requested] and that isn't downloading, is unmonitored. Sonarr's new seasons aren't monitored by themselves.
+     */
+    suspend fun askedOnly(requested: suspend (Int) -> Boolean) {
+        if (films) {
+            for (c in arr("$api/collection").objects().filter { it.optBoolean("monitored") }) runCatching {
+                ok("PUT", "$api/collection/${c.optInt("id")}", c.put("monitored", false))
+            }
+            val queued = queuedFilms()
+            val stray = arr("$api/movie").objects().filter {
+                it.optBoolean("monitored") && !it.optBoolean("hasFile") && it.has("collection") && it.optInt("id") !in queued
+            }.filter { !requested(it.optInt("tmdbId")) }.map { it.optInt("id") }
+            if (stray.isNotEmpty()) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(stray)).put("monitored", false))
+        } else {
+            val some = arr("$api/series").objects().filter { it.optString("monitorNewItems") == "all" }.map { it.optInt("id") }
+            if (some.isNotEmpty()) ok("PUT", "$api/series/editor", JSONObject().put("seriesIds", JSONArray(some)).put("monitorNewItems", "none"))
+        }
+    }
+
     /** One of Radarr's films: its [id], TMDB id, and whether it has the file (as of its last look at the disk). */
     data class Film(val id: Int, val tmdbId: Int, val hasFile: Boolean)
 

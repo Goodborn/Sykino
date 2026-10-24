@@ -99,6 +99,8 @@ class Board(val keys: AutomationKeys) {
     }
 
     suspend fun missing(): List<Missing> = coroutineScope {
+        // nothing is wanted that nobody asked for (sequels, the rest of a collection)
+        listOfNotNull(radarr, sonarr).forEach { a -> runCatching { a.askedOnly { t -> seerr?.requested(t) ?: false } } }
         listOfNotNull(radarr, sonarr).map { async { runCatching { it.missing() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
     }
 
