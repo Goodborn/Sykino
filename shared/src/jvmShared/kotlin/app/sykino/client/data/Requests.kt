@@ -21,8 +21,11 @@ import java.net.URI
  * by itself: where the keys say, or next to Jellyfin on its usual port.
  */
 class Requests(private val api: Jellyfin) {
-    /** Where this person stands: still looking, no Seerr here, needs their password once, or ready. */
-    enum class State { Looking, None, NeedsPassword, Ready }
+    /**
+     * Where this person stands: still looking, no Seerr here, needs their password once, a profile with no password
+     * whose own Seerr sign-in the owner's Sykino hasn't made yet ([giveSeerrSignIns]), or ready.
+     */
+    enum class State { Looking, None, NeedsPassword, WaitsForOwner, Ready }
 
     var state by mutableStateOf(State.Looking)
         private set
@@ -50,8 +53,13 @@ class Requests(private val api: Jellyfin) {
         }
         val url = link?.url ?: findSeerr(api) ?: run { state = State.None; return null }
         val c = SeerrClient(ServiceLink(Service.Seerr, url), cookie = api.session.seerrCookie)
-        val me = if (c.cookie != null) runCatching { c.me() }.getOrNull() else null
-        if (me == null) { state = State.NeedsPassword; return null }
+        var me = if (c.cookie != null) runCatching { c.me() }.getOrNull() else null
+        // signed in with the Seerr sign-in the owner's Sykino gave this profile
+        if (me == null) api.seerrSignIn()?.let { (email, password) ->
+            if (c.signInLocal(email, password)) { api.session.seerrCookie = c.cookie; me = runCatching { c.me() }.getOrNull() }
+        }
+        // a profile that signs in here with one tap has no password to type: it waits for the owner's Sykino instead
+        if (me == null) { state = if (api.session.needsPassword(api.session.userName)) State.NeedsPassword else State.WaitsForOwner; return null }
         approves = me.approves; autoApproved = me.autoApproved
         state = State.Ready
         client = c
@@ -78,6 +86,8 @@ class Requests(private val api: Jellyfin) {
         val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)
         keys?.let { runCatching { Board(it).downloads() } }
         val radarr = keys?.get(Service.Radarr)?.let(::ArrClient)
+        // profiles with no password get their own Seerr sign-in
+        runCatching { giveSignIns() }
         // (set up before Sykino had this rule: deleted films and episodes are never fetched again by themselves)
         for (s in listOf(Service.Radarr, Service.Sonarr)) keys?.get(s)?.let { l -> runCatching { ArrClient(l).keepDeletedGone() } }
         val programs = keys?.links.orEmpty().filter { it.service.downloads }.map { Downloader.of(it) }
@@ -123,6 +133,19 @@ class Requests(private val api: Jellyfin) {
         }
         return cleared
     }
+
+    /**
+     * Owners only: profiles that may ask for films get their own Seerr sign-in ([giveSeerrSignIns]). Quiet; returns how many
+     * were given. [once]: only the first time in this run of the app (when it starts), not on every look.
+     */
+    suspend fun giveSignIns(once: Boolean = false): Int {
+        if (once && gaveThisRun) return 0
+        gaveThisRun = true
+        val seerr = seerr() ?: return 0
+        if (!approves || seerr.link.key.isEmpty()) return 0
+        return runCatching { giveSeerrSignIns(api, seerr) }.getOrDefault(0)
+    }
+    private var gaveThisRun = false
 
     /** Signs in to Seerr with this person's Jellyfin password (once, when the kept session has run out). */
     suspend fun signIn(password: String): String? {

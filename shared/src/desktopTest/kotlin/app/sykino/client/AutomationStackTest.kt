@@ -292,6 +292,42 @@ class AutomationStackTest {
         }
     }
 
+    /**
+     * A profile with no password (the TV): it can't give Seerr a password, so the owner's Sykino gives it its own Seerr
+     * sign-in, and the TV asks for films without anyone typing anything; its request waits for the owner's yes.
+     */
+    @Test fun profileWithoutPasswordAsksForFilms() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        api.saveAutomationKeys(keys())
+        // the TV profile, no password (made again each run)
+        api.getArr("/Users").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.filter { it.optString("Name") == "tv" }
+            .forEach { api.delete("/Users/${it.optString("Id")}") }
+        assertNull(api.addProfile("tv", "", kids = false))
+        val tv = runBlocking {
+            Jellyfin(Session(MemoryPrefs()).apply { setServer(env("SY_TEST_JELLYFIN"), "test") }, "test").also { assertNull(it.login("tv", "")) }
+        }
+        val before = app.sykino.client.data.Requests(tv)
+        assertNull(before.seerr())
+        assertEquals(app.sykino.client.data.Requests.State.WaitsForOwner, before.state)
+
+        assertTrue(app.sykino.client.data.Requests(api).giveSignIns() >= 1)
+        val requests = app.sykino.client.data.Requests(tv)
+        val seerr = assertNotNull(requests.seerr(), "the TV profile couldn't sign in to Seerr")
+        assertEquals(app.sykino.client.data.Requests.State.Ready, requests.state)
+        val film = seerr.search("Elephants Dream").first { !it.tv }
+        val owner = SeerrClient(keys()[Service.Seerr]!!)
+        try {
+            assertEquals(1, seerr.request(film.tmdbId, false), "the TV's request should wait for the owner")
+            // a sign-in that works is left alone
+            assertEquals(0, app.sykino.client.data.Requests(api).giveSignIns())
+        } finally {
+            owner.requests("all").filter { it.tmdbId == film.tmdbId }.forEach { runCatching { owner.ok("DELETE", "/api/v1/request/${it.id}") } }
+            owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
+        }
+    }
+
     /** Delete from the server: gone from Radarr (folder and all), the download program and Seerr, so it shows Request. */
     @Test fun deletedFilmLeavesNoTrace() = runBlocking {
         if (!on) return@runBlocking

@@ -80,6 +80,15 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
             .filter { it.wanted != Wanted.Here }.take(20)
     }
     if (requests.state == Requests.State.NeedsPassword && query.isNotBlank()) { PasswordOnce(requests); return }
+    if (requests.state == Requests.State.WaitsForOwner && query.isNotBlank()) {
+        GroupCard(Modifier.padding(top = 6.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Ask for films that aren't here yet", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Almost ready for this profile. It works once the server's owner opens Sykino.", fontSize = 13.sp, color = Jb.textDim)
+            }
+        }
+        return
+    }
     if (found.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
         Text("Not on your server yet", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)

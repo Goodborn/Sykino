@@ -93,6 +93,17 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         return null
     }
 
+    /**
+     * Signs in with a Seerr sign-in of its own (email and password, see [giveSeerrSignIns]) and keeps the session in
+     * [cookie]; true when it worked.
+     */
+    suspend fun signInLocal(email: String, password: String): Boolean {
+        val r = runCatching { send("POST", "/api/v1/auth/local", JSONObject().put("email", email).put("password", password)) }.getOrNull() ?: return false
+        if (r.code !in 200..299) return false
+        cookie = r.cookies.map { it.substringBefore(';') }.firstOrNull { it.startsWith("connect.sid=") } ?: return false
+        return true
+    }
+
     /** The signed-in person's Seerr id and whether they may request without asking; null when the session has ended. */
     suspend fun me(): Me? {
         val r = send("GET", "/api/v1/auth/me")

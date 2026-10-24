@@ -399,6 +399,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         }
     }
     val currentFeatures = app.sykino.client.LocalFeatures.current
+    val requests = LocalRequests.current
     Leaving(adding) { kids ->
         var name by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
@@ -414,6 +415,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                     problem = api.addProfile(n, if (kids) "" else password, kids)
                     busy = false
                     if (problem == null) {
+                        // a new adult gets their own sign-in for asking for films straight away
+                        if (!kids) requests?.let { r -> app.sykino.client.data.Requests.background.launch { r.giveSignIns() } }
                         // the new profile gets the current feature switches
                         val features = currentFeatures
                         runCatching { admin.people().firstOrNull { it.name.equals(n, true) } }.getOrNull()?.let { p ->

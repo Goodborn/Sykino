@@ -205,6 +205,8 @@ fun HomeScreen(
         }
     }
     LaunchedEffect(api.session.serverUrl) { load() }
+    // the owner's Sykino, once when it starts: profiles get their own sign-in for asking for films
+    LaunchedEffect(requests) { if (api.session.isAdmin) requests?.let { r -> app.sykino.client.data.Requests.background.launch { r.giveSignIns(once = true) } } }
     // a film deleted on this device: the rows load again without it
     val libraryVersion = app.sykino.client.data.LibraryChanged.version
     LaunchedEffect(libraryVersion) {
