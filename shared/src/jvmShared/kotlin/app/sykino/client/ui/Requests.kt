@@ -34,6 +34,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.reachFrom
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,7 +129,10 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     var story by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
-    val wanted = f.wanted
+    // the owner can delete a film that's coming or here for good (one never downloaded has no page of its own to do it on)
+    val api = LocalApi.current
+    var armed by remember { mutableStateOf(false) }
+    var wanted by remember { mutableStateOf(f.wanted) }
     val can = wanted == Wanted.None
     ConfirmDialog(
         text = listOfNotNull(f.title, f.year?.let { "($it)" }).joinToString(" "),
@@ -172,6 +177,18 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 Text(get?.let { "Download: $it" } ?: "Quality and size show here once the download starts", fontSize = 13.sp, color = Jb.text)
             if (f.tv && m != null && m.seasons.isNotEmpty())
                 Text(m.seasons.joinToString("  ·  ") { (n, e) -> "S$n: $e ep" }, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+            if (api != null && requests.approves && !f.tv && wanted != Wanted.None && said == null)
+                GlassButton(if (armed) "Tap again to delete for good" else "Delete from the server", JbIcons.trash, {
+                    if (!armed) { armed = true; return@GlassButton }
+                    busy = true
+                    scope.launch {
+                        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
+                        val problem = app.sykino.client.data.Board(keys).deleteFilm(api, f.tmdbId, null)
+                        busy = false; armed = false
+                        if (problem == null) { wanted = Wanted.None; said = "Deleted. It can be asked for again."; onDone(f.copy(wanted = Wanted.None)) }
+                        else said = "Couldn't delete it: $problem"
+                    }
+                }, small = true, tint = Color(0xFFE88B7E))
             if (f.overview.isNotBlank()) Text(f.overview, fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp,
                 maxLines = if (story) 12 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { story = !story }.padding(vertical = 2.dp))

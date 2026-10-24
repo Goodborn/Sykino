@@ -185,6 +185,10 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         }
     }
 
+    /** Every download Radarr ever fetched for film [id], by the download program's id for it (lowercase). */
+    suspend fun downloadIds(id: Int): Set<String> =
+        arr("$api/history/movie?movieId=$id").objects().mapNotNull { it.optString("downloadId").ifBlank { null }?.lowercase() }.toSet()
+
     /** The films in the queue right now, by Radarr's id. */
     suspend fun queuedFilms(): Set<Int> =
         obj("$api/queue?page=1&pageSize=500").optJSONArray("records").objects().map { it.optInt("movieId") }.filter { it > 0 }.toSet()

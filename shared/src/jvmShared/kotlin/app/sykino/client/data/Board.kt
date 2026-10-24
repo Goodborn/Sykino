@@ -146,6 +146,33 @@ class Board(val keys: AutomationKeys) {
         seerr?.let { s -> s.details(tmdbId, q.service == Service.Sonarr)?.mediaId?.let { s.forget(it) } }
     }
 
+    /**
+     * Deletes a film for good, as the owner asked: its folder with the film and its subtitles (through Radarr, which
+     * then forgets it, or through Jellyfin when Radarr doesn't have it), every download of it in the download program,
+     * and Seerr's record, so its poster offers a request again and nothing fetches it by itself. [tmdbId] finds it in
+     * Radarr and Seerr, [jellyfinId] in Jellyfin. Null when it's gone; otherwise what went wrong, in words.
+     */
+    suspend fun deleteFilm(api: Jellyfin, tmdbId: Int?, jellyfinId: String?): String? {
+        var gone = false
+        val radarr = radarr
+        val id = if (radarr != null && tmdbId != null) runCatching { radarr.filmId(tmdbId) }.getOrNull() else null
+        if (radarr != null && id != null) {
+            val grabs = runCatching { radarr.downloadIds(id) }.getOrDefault(emptySet())
+            runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$id?deleteFiles=true&addImportExclusion=false") }
+                .onFailure { return "Radarr couldn't delete it: ${it.message}" }
+            gone = true
+            for (p in downloaders) runCatching { p.transfers().filter { it.id.lowercase() in grabs }.forEach { p.remove(it.id, files = true) } }
+        }
+        // Jellyfin deletes it itself when Radarr doesn't have it, else only lets go of what Radarr already deleted
+        // (found by TMDB id: the id Seerr kept may be an old one)
+        val item = tmdbId?.let { api.filmByTmdb(it) } ?: jellyfinId
+        if (item != null) runCatching { api.delete("/Items/$item") }
+            .onSuccess { gone = true }
+            .onFailure { if (!gone) return "Jellyfin couldn't delete it: ${it.message}" }
+        if (tmdbId != null) seerr?.let { s -> s.details(tmdbId, false)?.mediaId?.let { if (s.forget(it)) gone = true } }
+        return if (gone) null else "It isn't in Radarr, Jellyfin or Seerr"
+    }
+
     companion object {
         /** Joins queue entries to transfers by the download's id (a torrent's hash, any case). */
         internal fun merge(queue: List<QueueEntry>, transfers: List<Transfer>): List<Fetching> {

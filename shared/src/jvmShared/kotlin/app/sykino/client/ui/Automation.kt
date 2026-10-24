@@ -269,7 +269,12 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onQuality = { q ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onDelete = { r ->
+                ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
+                    board.deleteFilm(api, r.tmdbId, r.jellyfinId)?.let { throw IllegalStateException(it) }
+                    tell("${r.title} is deleted", false)
+                }
+            }, onQuality = { q ->
                 scope.launch {
                     runCatching { board.setQuality(q) }
                         .onSuccess { quality = q to q.profile; tell("New requests download in ${q.label}", false) }
@@ -312,7 +317,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 
 @Composable
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
-                        quality: Pair<Quality?, String>?, onQuality: (Quality) -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
+                        quality: Pair<Quality?, String>?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
@@ -370,8 +375,41 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                         else -> r.wanted.label() ?: ("On its way" to Color(0xFF8FB5E6))
                     }
                     StatusChip(text, color)
+                    // a film said yes to, coming or here, can be deleted for good
+                    if (!r.tv && r.state != 3 && r.wanted != app.sykino.client.data.Wanted.None)
+                        JbButton(null, { onDelete(r) }, icon = JbIcons.trash, round = true, description = "Delete from the server")
                 }
             }
+        }
+    }
+}
+
+/**
+ * The one name and password Sykino gave the apps' own pages when it set them up (qBittorrent's, Radarr's, Sonarr's,
+ * Prowlarr's, Bazarr's), for opening them from outside the home; the password shows only when asked.
+ */
+@Composable
+private fun SignInCard(user: String, password: String) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var shown by remember { mutableStateOf(false) }
+    GroupCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Signing in to the apps", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Opening qBittorrent, Radarr, Sonarr, Prowlarr or Bazarr in a browser? They all ask for this. Seerr uses your Jellyfin name and password.",
+                fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+            @Composable fun line(label: String, value: String, extra: (@Composable () -> Unit)? = null) =
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(label, fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.width(74.dp))
+                    Text(value, fontSize = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1)
+                    extra?.invoke()
+                    GlassButton("Copy", null, { clipboard.setText(androidx.compose.ui.text.AnnotatedString(value)) }, small = true)
+                }
+            line("Name", user)
+            line("Password", if (shown) password else "\u2022".repeat(12)) {
+                GlassButton(if (shown) "Hide" else "Show", if (shown) JbIcons.eyeOff else JbIcons.eye, { shown = !shown }, small = true)
+            }
+            Text("For safety, change it in each app's settings. If you change qBittorrent's, put the new one in Change connections too.",
+                fontSize = 12.sp, color = Color(0xFFE6B36B), lineHeight = 16.sp)
         }
     }
 }
@@ -625,6 +663,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
             if (keys[Service.Prowlarr] != null && sources?.isEmpty() == true) GlassButton("Add a source", JbIcons.plus, onSources, small = true)
         }
     }
+    keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
     GroupCard {
         list.sortedBy { it.link.service.step }.forEachIndexed { i, h ->
             if (i > 0) RowLine()

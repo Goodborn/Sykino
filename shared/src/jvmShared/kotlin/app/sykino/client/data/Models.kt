@@ -128,6 +128,8 @@ data class Item(
     val sources: List<Source> = emptyList(),
     val tmdbCollection: String? = null,
     val originalTitle: String? = null,
+    /** The film's or show's TMDB id, what Seerr and Radarr know it by. */
+    val tmdbId: Int? = null,
 ) {
     val isEpisode get() = type == "Episode"
     /** Anime lives on the Anime tab only, never in Movies or Series: tagged Anime by the server (TheTVDB / Sonarr do),
@@ -212,6 +214,7 @@ data class Item(
                     Chapter(it.optString("Name"), it.optLong("StartPositionTicks") / 10_000, it.str("ImageTag"))
                 },
                 tmdbCollection = o.optJSONObject("ProviderIds")?.str("TmdbCollection"),
+                tmdbId = o.optJSONObject("ProviderIds")?.str("Tmdb")?.toIntOrNull(),
                 originalTitle = o.str("OriginalTitle"),
                 sources = o.optJSONArray("MediaSources").objects().map(Source::from),
             ).let { it.copy(sources = it.sources.map { s -> s.copy(origin = it.origin) }) }

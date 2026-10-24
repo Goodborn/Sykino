@@ -80,6 +80,8 @@ import coil3.request.crossfade
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.reachFrom
 import androidx.compose.runtime.rememberCoroutineScope
 
 /** What a film or show's page last showed, so opening it again draws it whole at once. */
@@ -125,6 +127,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var trackMenu by remember { mutableStateOf<String?>(null) }
     var about by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteProblem by remember { mutableStateOf<String?>(null) }
     // the film series this is part of, by the cast; looked for with the details, so the page is laid out once
     var includedIn by remember(start.id) { mutableStateOf(before?.includedIn ?: emptyList()) }
 
@@ -279,6 +283,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
                         if (api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
+                        // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
+                        if (api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
+                            iconSize = 22.dp, description = "Delete from the server")
                     }
                   }
                   } }
@@ -388,6 +395,23 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             ChoiceSheet("Version", list.map { it.label }, list.indexOfFirst { it.id == (version ?: list.first().id) },
                 onPick = { version = list[it].id; versionMenu = false }, onDismiss = { versionMenu = false })
         }
+        Leaving(deleting) {
+            ConfirmDialog(
+                "Delete ${item.name} from the server?", "Delete",
+                onConfirm = {
+                    deleting = false
+                    scope.launch {
+                        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
+                        val problem = app.sykino.client.data.Board(keys).deleteFilm(api, item.tmdbId, item.id)
+                        if (problem == null) onBack() else deleteProblem = problem
+                    }
+                },
+                onDismiss = { deleting = false },
+                detail = "The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.",
+                image = api.backdrop(item, 800),
+            )
+        }
+        Leaving(deleteProblem) { ConfirmDialog("Couldn't delete it: $it", "OK", onConfirm = { deleteProblem = null }, onDismiss = { deleteProblem = null }) }
         Leaving(roomFor) { film ->
             val settings = LocalSettings.current
             var share by remember { mutableStateOf(settings?.roomShare ?: true) }

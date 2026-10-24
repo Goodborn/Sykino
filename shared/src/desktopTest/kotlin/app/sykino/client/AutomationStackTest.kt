@@ -82,6 +82,18 @@ class AutomationStackTest {
             val mm = a.obj("${a.api}/config/mediamanagement")
             assertTrue(mm.optBoolean("autoUnmonitorPreviouslyDownloadedMovies") || mm.optBoolean("autoUnmonitorPreviouslyDownloadedEpisodes"), "${s.label} unmonitors deleted files")
         }
+        // one sign-in for the apps' own pages, qBittorrent's (set once, so a second run kept it)
+        for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) {
+            val a = ArrClient(keys()[s]!!)
+            val host = a.obj("${a.api}/config/host")
+            assertEquals(env("SY_TEST_QBIT_USER"), host.optString("username"), "${s.label} sign-in")
+            assertEquals("forms", host.optString("authenticationMethod"))
+        }
+        val bazarr = object : app.sykino.client.data.ServiceHttp(keys()[Service.Bazarr]!!) {
+            override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", link.key) }
+        }
+        val auth = org.json.JSONObject(bazarr.ok("GET", "/api/system/settings")).getJSONObject("auth")
+        assertEquals("form", auth.optString("type")); assertEquals(env("SY_TEST_QBIT_USER"), auth.optString("username"))
         val p = ArrClient(keys()[Service.Prowlarr]!!)
         assertEquals(2, p.arr("${p.api}/applications").length())
         val seerr = SeerrClient(keys()[Service.Seerr]!!)
@@ -277,6 +289,39 @@ class AutomationStackTest {
             owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
             runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", org.json.JSONObject().put("ids", JSONArray(
                 radarr.obj("${radarr.api}/blocklist?pageSize=100").getJSONArray("records").let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") } }))) }
+        }
+    }
+
+    /** Delete from the server: gone from Radarr (folder and all), the download program and Seerr, so it shows Request. */
+    @Test fun deletedFilmLeavesNoTrace() = runBlocking {
+        if (!on) return@runBlocking
+        val api = owner()
+        Wiring(keys(), inside, "http://jellyfin:8096" to api.serviceKey(), "/data/films", "/data/shows", "owner", "owner-pass", say = {}).all()
+        val board = app.sykino.client.data.Board(keys())
+        val owner = SeerrClient(keys()[Service.Seerr]!!)
+        val radarr = ArrClient(keys()[Service.Radarr]!!)
+        val qbit = Downloader.of(keys()[Service.QBittorrent]!!)
+        val film = owner.search("Big Buck Bunny").first { !it.tv && it.year == "2008" }
+        val hash = "7" + "c".repeat(39)
+        try {
+            owner.request(film.tmdbId, false)
+            var movieId: Int? = null
+            repeat(30) { if (movieId == null) { movieId = radarr.filmId(film.tmdbId); if (movieId == null) kotlinx.coroutines.delay(1000) } }
+            assertNotNull(movieId)
+            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+                .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
+                .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
+                .put("magnetUrl", "magnet:?xt=urn:btih:$hash&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
+            repeat(20) { if (qbit.transfers().none { it.id.equals(hash, true) }) kotlinx.coroutines.delay(1000) }
+            assertTrue(qbit.transfers().any { it.id.equals(hash, true) }, "qBittorrent got it")
+            assertNull(board.deleteFilm(api, film.tmdbId, null))
+            assertNull(radarr.filmId(film.tmdbId), "still in Radarr")
+            assertTrue(qbit.transfers().none { it.id.equals(hash, true) }, "still in qBittorrent")
+            assertEquals(app.sykino.client.data.Wanted.None, owner.details(film.tmdbId, false)?.wanted)
+        } finally {
+            radarr.filmId(film.tmdbId)?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
+            runCatching { qbit.remove(hash, files = true) }
+            owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
         }
     }
 
