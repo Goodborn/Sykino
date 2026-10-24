@@ -67,7 +67,7 @@ fun RandomPick(
     // the box is for this spin only (a Watched filter on the page still holds when it is unticked)
     var skipSeen by remember { mutableStateOf(true) }
     var started by remember { mutableStateOf(false) }
-    // the films are fetched as soon as the window opens, so posters already drift past before Spin is pressed
+    // the films are fetched as soon as the window opens, so posters already stand on the reel before Spin is pressed
     LaunchedEffect(skipSeen) {
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
@@ -81,13 +81,15 @@ fun RandomPick(
     var landed by remember { mutableStateOf(false) }
     // the winner is not the last poster: a few more films follow it, so the reel looks like it slowed down on one of many
     val after = 5
-    val reel = remember(pool, started) { if (!started) null else pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> r.take(r.size - after - 1) + p.first() + r.takeLast(after) } } }
+    // the five posters standing on the reel when Spin is pressed, so it starts from them instead of jumping
+    var lead by remember { mutableStateOf<List<Item>>(emptyList()) }
+    val reel = remember(pool, started) { if (!started) null else pool?.let { p -> if (p.isEmpty()) p else List(36) { p[it % p.size] }.let { r -> lead + r.take(r.size - after - 1) + p.first() + r.takeLast(after) } } }
     val winnerIndex = (reel?.size ?: 1) - 1 - after
     val pop by animateFloatAsState(if (landed) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "pop")
     val reveal by animateFloatAsState(if (landed) 1f else 0f, tween(420), label = "reveal")
     LaunchedEffect(reel) {
         landed = false
-        spin.snapTo(0f)
+        spin.snapTo(if (reel != null) (lead.size / 2).toFloat() else 0f)
         if (reel == null || reel.size < 2) return@LaunchedEffect
         spin.animateTo(winnerIndex.toFloat(), tween(4200, easing = CubicBezierEasing(0.1f, 0.7f, 0.1f, 1f)))
         landed = true
@@ -109,23 +111,24 @@ fun RandomPick(
                     if (skipSeen) JbButton("Include seen ones", { skipSeen = false })
                 }
                 else -> {
-                    // idle: the films drift slowly past; spinning: the reel runs and slows onto the winner
-                    val drift by androidx.compose.animation.core.rememberInfiniteTransition(label = "drift").animateFloat(0f, list.size.toFloat(),
-                        androidx.compose.animation.core.infiniteRepeatable(tween(list.size.coerceIn(6, 60) * 1800, easing = androidx.compose.animation.core.LinearEasing)), label = "driftAt")
+                    // still until Spin is pressed; then the reel runs and slows onto the winner
                     val r = reel
                     Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        ReelView(api, cellW, gap, if (r == null) drift else spin.value, if (r == null) { i -> list[Math.floorMod(i, list.size)] } else { i -> r[i.coerceIn(0, r.size - 1)] },
+                        ReelView(api, cellW, gap, if (r == null) 0f else spin.value, if (r == null) { i -> list[Math.floorMod(i, list.size)] } else { i -> r[i.coerceIn(0, r.size - 1)] },
                             winnerIndex = if (r == null) -1 else winnerIndex, landed = landed, pop = pop, bound = r?.size)
-                        // a fixed frame in the middle while the reel runs; it gives way to the winner's own glow
-                        Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.5f * (1f - pop); scaleX = 1.1f; scaleY = 1.1f }
-                            .border(1.5.dp, Color.White, RoundedCornerShape(12.dp)))
+                        // a fixed champagne frame in the middle while the reel runs; it gives way to the winner's own glow
+                        Box(Modifier.width(cellW).height(cellW * 1.5f).graphicsLayer { alpha = 0.85f * (1f - pop); scaleX = 1.1f; scaleY = 1.1f }
+                            .border(1.5.dp, Jb.accent, RoundedCornerShape(12.dp)))
                     }
                     if (!started) Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         // eye: only films not seen yet; crossed eye: anything
                         JbButton(null, { skipSeen = !skipSeen }, icon = if (skipSeen) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 22.dp,
                             tint = if (skipSeen) Color(0xFFE8C27E) else null, description = if (skipSeen) "Only films not seen yet" else "Anything, seen or not",
                             modifier = Modifier.size(48.dp))
-                        SpinButton { pool = pool?.shuffled(); started = true }
+                        SpinButton {
+                            lead = (-2..2).map { list[Math.floorMod(it, list.size)] }
+                            pool = list.shuffled(); started = true
+                        }
                         Spacer(Modifier.size(48.dp))
                     } else {
                         val win = r?.getOrNull(winnerIndex)
@@ -151,7 +154,7 @@ fun RandomPick(
 /** A big round champagne button with a ring that breathes out of it. */
 @Composable
 private fun SpinButton(onClick: () -> Unit) {
-    val champagne = Color(0xFFE8C27E)
+    val champagne = Jb.accent
     val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "spinHint").animateFloat(0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearOutSlowInEasing)), label = "ring")
     val tilt by androidx.compose.animation.core.rememberInfiniteTransition(label = "tiltHint").animateFloat(-12f, 12f,
