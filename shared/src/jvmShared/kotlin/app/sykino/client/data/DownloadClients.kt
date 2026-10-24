@@ -291,6 +291,17 @@ class Sabnzbd(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Serv
 
     override suspend fun version() = api("mode=version").optString("version")
 
+    /**
+     * Its page asks for [user] and [password] from now on, unless it already has a sign-in of its own (kept). Sykino
+     * and Radarr/Sonarr carry on through the API key, which needs no sign-in.
+     */
+    suspend fun signIn(user: String, password: String) {
+        val misc = api("mode=get_config&section=misc").optJSONObject("config")?.optJSONObject("misc") ?: return
+        if (misc.optString("username").isNotBlank()) return
+        api("mode=set_config&section=misc&keyword=username&value=${enc(user)}")
+        api("mode=set_config&section=misc&keyword=password&value=${enc(password)}")
+    }
+
     override suspend fun transfers(): List<Transfer> {
         val q = api("mode=queue").optJSONObject("queue") ?: return emptyList()
         // the whole queue's speed, in KB/s; the first download running gets it

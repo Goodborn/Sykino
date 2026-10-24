@@ -187,7 +187,10 @@ object AutomationStack {
         return (1..20).map { chars[random.nextInt(chars.length)] }.joinToString("")
     }
 
-    /** Radarr's, Sonarr's or Prowlarr's settings before their first start: its port and key, sign-in asked only from outside the home. */
+    /**
+     * Radarr's, Sonarr's or Prowlarr's settings before their first start: its port and key, and a sign-in asked from
+     * everywhere, the home network too (Sykino uses the key; the name and password come with Wiring's one sign-in).
+     */
     fun servarrConfig(s: Service, port: Int, key: String) = """
         <Config>
           <BindAddress>*</BindAddress>
@@ -195,7 +198,7 @@ object AutomationStack {
           <UrlBase></UrlBase>
           <ApiKey>$key</ApiKey>
           <AuthenticationMethod>Forms</AuthenticationMethod>
-          <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
+          <AuthenticationRequired>Enabled</AuthenticationRequired>
           <UpdateMechanism>Docker</UpdateMechanism>
           <LogLevel>info</LogLevel>
           <InstanceName>${s.label}</InstanceName>

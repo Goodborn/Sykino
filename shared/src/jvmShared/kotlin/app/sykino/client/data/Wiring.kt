@@ -126,6 +126,8 @@ class Wiring(
             // (Bazarr keeps only a hash of what it's sent)
             http.ok("POST", "/api/system/settings", form = mapOf("settings-auth-type" to "form", "settings-auth-username" to user, "settings-auth-password" to password))
         }
+        // SABnzbd's page shows its API key, so it gets the same sign-in
+        keys.usenet?.let { Sabnzbd(it).signIn(user, password) }
     }
 
     // --- Radarr / Sonarr --------------------------------------------------------------------------

@@ -396,7 +396,7 @@ private fun SignInCard(user: String, password: String) {
     GroupCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Signing in to the apps", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
-            Text("Opening qBittorrent, Radarr, Sonarr, Prowlarr or Bazarr in a browser? They all ask for this. Seerr uses your Jellyfin name and password.",
+            Text("Opening qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr or SABnzbd in a browser? They all ask for this. Seerr uses your Jellyfin name and password.",
                 fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
             @Composable fun line(label: String, value: String, extra: (@Composable () -> Unit)? = null) =
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
