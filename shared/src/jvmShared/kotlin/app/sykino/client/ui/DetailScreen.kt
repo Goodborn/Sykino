@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
@@ -855,18 +856,17 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
         val subs = if (s.subtitles.isEmpty()) null else
             (subOf(s, subPick)?.let { listOfNotNull(it.languageName, it.format).joinToString(" · ") } ?: "Off") + " · ${s.subtitles.size} available"
         if (style == app.sykino.client.data.Settings.FilmDetails.Tags) {
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(top = 2.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val res = when { s.width >= 3200 || s.height >= 1800 -> "4K"; s.height >= 1000 -> "1080p"; s.height >= 700 -> "720p"; else -> null }
-                val hdr = s.range?.takeIf { it != "SDR" && it != "Unknown" }?.let { if (it.startsWith("DOVI")) "Dolby Vision" else it }
-                listOfNotNull(res, hdr, sound?.let { listOfNotNull(it.format, it.channelLabel).joinToString(" ") },
-                    listOfNotNull(s.video?.uppercase(), mbps).joinToString(" · ").ifEmpty { null }).forEach { FormatTag(it) }
+            // one quiet line of what the file is, then the pickers as small pills: nothing boxed, nothing shouted
+            val res = when { s.width >= 3200 || s.height >= 1800 -> "4K"; s.height >= 1000 -> "1080p"; s.height >= 700 -> "720p"; else -> null }
+            val hdr = s.range?.takeIf { it != "SDR" && it != "Unknown" }?.let { if (it.startsWith("DOVI")) "Dolby Vision" else it }
+            val facts = listOfNotNull(res, hdr, s.video?.uppercase(), mbps).joinToString("  ·  ")
+            if (facts.isNotEmpty()) Text(facts, fontSize = 13.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 8.dp))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (versions) PickPill(JbIcons.stack, s.name, onVersion)
+                if (sound != null) PickPill(JbIcons.audio, short(sound), onAudio, pickable = s.audio.size > 1)
+                if (s.subtitles.isNotEmpty()) PickPill(JbIcons.subtitles, subOf(s, subPick)?.let { it.languageName ?: it.format } ?: "Off", onSubs)
             }
-            if (versions) CardRow("Version", s.name, "Change", onVersion)
-            if (sound != null) CardRow("Sound", sound.languageName ?: sound.format, if (s.audio.size > 1) "Change" else null, onAudio)
-            subs?.let { CardRow("Subtitles", it, "Change", onSubs) }
         } else {
             val rows = buildList<@Composable () -> Unit> {
                 add { CardRow("Picture", listOfNotNull(s.label, mbps).joinToString(" · "), if (versions) "Version" else null, onVersion) }
@@ -878,6 +878,20 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
                 row()
             }
         }
+    }
+}
+
+/** A picker as a small see-through pill: its icon, what's chosen now, and a faint arrow when there's something to choose. */
+@Composable
+private fun PickPill(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, onClick: () -> Unit, pickable: Boolean = true) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).then(if (pickable) Modifier.clickableQuiet(onClick) else Modifier)
+            .padding(start = 11.dp, end = if (pickable) 10.dp else 13.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        androidx.compose.foundation.Image(icon, null, Modifier.size(15.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
+        Text(value, fontSize = 13.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+        if (pickable) Text("▾", fontSize = 10.sp, color = Jb.textFaint)
     }
 }
 
