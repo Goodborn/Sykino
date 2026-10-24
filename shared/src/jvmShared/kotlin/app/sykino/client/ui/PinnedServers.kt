@@ -173,7 +173,7 @@ fun PinnedServers(
 @Composable
 internal fun PinCard(p: ServerInfo, all: List<ServerInfo>, up: Boolean?, current: Boolean, busy: Boolean, onClick: () -> Unit,
                      onUnpin: (() -> Unit)? = null, onPin: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-    val kind = serverKind(p.address)
+    val kind = serverKind(p.address, p.id)
     val lineColor = when (up) { true -> online; false -> Jb.danger; null -> Jb.textFaint }
     // read only while drawing (the card isn't built again on every frame of the pulse)
     val glow = endless(0.45f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), still = 1f, label = "pulse")

@@ -63,7 +63,7 @@ private val found = Color(0xFF3DDC84)
 /** How a server is reached or run: Docker and Tailscale are named; anything else has no label (a LAN address can't say what it runs on). */
 internal class ServerKind(val label: String, val hint: String, val color: Color, val icon: ImageVector)
 
-internal fun serverKind(address: String): ServerKind {
+internal fun serverKind(address: String, id: String = ""): ServerKind {
     val host = runCatching { java.net.URI(address).host }.getOrNull().orEmpty()
     if (host == "localhost" || host.startsWith("127.")) return ServerKind("", "", Jb.gold, JbIcons.devices)
     return when (Discovery.whereIs(address)) {
@@ -71,7 +71,9 @@ internal fun serverKind(address: String): ServerKind {
         "Virtual machine" -> ServerKind("", "", Color(0xFFB48CFF), JbIcons.devices)
         "Tailscale" -> ServerKind("Tailscale", "Reached through Tailscale, from anywhere", Color(0xFF9FA8FF), JbIcons.shield)
         "Internet" -> ServerKind("", "", Color(0xFF5ED6E8), JbIcons.server)
-        else -> ServerKind("", "", Jb.gold, JbIcons.server)
+        // a home address can't say what runs behind it: the server's admin Sykino saved that in the server
+        else -> if (app.sykino.client.data.ServerBrands.get(id) == "docker") ServerKind("Docker", "Runs in a Docker container", Color(0xFF4DA3FF), JbIcons.box)
+            else ServerKind("", "", Jb.gold, JbIcons.server)
     }
 }
 

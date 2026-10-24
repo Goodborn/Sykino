@@ -28,6 +28,8 @@ class ApiException(val status: Int, message: String) : IOException(message)
 
 /** The signed-in server and user, kept across app starts. */
 class Session(private val prefs: Prefs) {
+    init { ServerBrands.prefs = prefs }
+
 
     var serverUrl by mutableStateOf(prefs.getString("serverUrl", "")!!)
         private set
@@ -281,6 +283,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     internal suspend fun getObj(path: String) = JSONObject(call("GET", session.serverUrl + path))
 
+    /** [getObj] on a particular address (a server found but not connected to). */
+    private suspend fun getObjAt(address: String, path: String) = JSONObject(call("GET", address.trimEnd('/') + path))
+
     private val policyLock = kotlinx.coroutines.sync.Mutex()
 
     /**
@@ -424,6 +429,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun learnTailscale() {
         val id = session.serverId.ifEmpty { return }
         runCatching { shareTailscale() }
+        runCatching { learnRuns() }
         val saved = savedTailscale()
         saved.forEach { session.addAddress(id, it) }
         if (saved.isNotEmpty()) return
@@ -432,6 +438,33 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             if (url in session.addresses(id)) return
             if (quickProbe(url)?.id == id) { session.addAddress(id, url); return }
         }
+    }
+
+    /**
+     * How the server runs ("docker"), saved in the server by an admin's Sykino like the Tailscale addresses, because
+     * an address can't tell: a container and a program on the same PC answer on the same home address. Reads it
+     * into [ServerBrands] for the labels, and, signed in as an admin, works it out and saves it for the others.
+     */
+    suspend fun learnRuns(address: String = session.serverUrl, id: String = session.serverId) {
+        if (id.isEmpty()) return
+        val saved = runCatching {
+            RUNS_MARK.find(getObjAt(address, "/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
+        }.getOrNull()
+        // a server reached while it was unreachable says nothing: only an answer changes what's known
+        if (address == session.serverUrl && session.signedIn && session.isAdmin) runCatching {
+            // Jellyfin's Docker images keep everything under /config
+            val docker = getObj("/System/Info").optString("ProgramDataPath").startsWith("/config")
+            val want = if (docker) "docker" else null
+            if (want != saved) {
+                val config = getObj("/System/Configuration/branding")
+                val rest = config.optString("CustomCss").replace(RUNS_MARK, "").trim()
+                config.put("CustomCss", listOfNotNull(rest.ifEmpty { null }, want?.let { "/* sykino-runs: $it */" }).joinToString("\n"))
+                post("/System/Configuration/branding", config)
+            }
+            ServerBrands.set(id, want)
+            return
+        }
+        if (saved != null || runCatching { getObjAt(address, "/Branding/Configuration") }.isSuccess) ServerBrands.set(id, saved)
     }
 
     /** The server's saved Tailscale addresses (readable before signing in), or none. */
@@ -525,6 +558,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // one entry per server, under its quickest address; the others are kept for switching
         val found = recent.awaitAll().filterNotNull().mapIndexed { i, s -> s.copy(lastUsed = i == 0) } + broadcast.await() + scanned.await()
         val order = listOf("Docker", "Virtual machine", "Home", "Tailscale", "Internet")
+        // how each runs, as its admin's Sykino saved it, so it can be labelled
+        found.filter { it.id.isNotEmpty() }.distinctBy { it.id }.map { f -> async { runCatching { learnRuns(f.address, f.id) } } }.awaitAll()
         found.distinctBy { it.address }.groupBy { it.id.ifEmpty { it.address } }.values.map { routes ->
             routes.forEach { r -> if (r.id.isNotEmpty()) session.addAddress(r.id, r.address) }
             routes.minWith(compareBy({ order.indexOf(it.where) }, { ipOrder(it.address) })).copy(lastUsed = routes.any { it.lastUsed })
@@ -1366,6 +1401,20 @@ internal val KIDS_MARK = Regex("""/\* sykino-kids: ([^*]*?) ?\*/""")
 object KidProfiles {
     @Volatile var ids: Set<String> = emptySet()
     fun isKid(id: String?, name: String) = (id != null && id in ids) || name.equals("Kids", true)
+}
+
+internal val RUNS_MARK = Regex("""/\* sykino-runs: ([^*]*?) ?\*/""")
+
+/** What servers were said to run on ("docker"), by server id; kept on the device so labels show before any connection. */
+object ServerBrands {
+    internal var prefs: Prefs? = null
+    private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun get(id: String): String? = if (id.isEmpty()) null else known[id] ?: prefs?.getString("runs-$id", null)?.ifEmpty { null }
+    fun set(id: String, kind: String?) {
+        if (id.isEmpty()) return
+        if (kind == null) known.remove(id) else known[id] = kind
+        prefs?.putString("runs-$id", kind ?: "")
+    }
 }
 
 internal val TAILSCALE_MARK = Regex("""/\* sykino-tailscale: ([^*]*?) ?\*/""")

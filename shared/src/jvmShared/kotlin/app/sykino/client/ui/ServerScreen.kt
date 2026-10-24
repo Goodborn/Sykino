@@ -302,7 +302,7 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
             if (list.isEmpty()) Text("No servers saved on this device.", color = Jb.textDim, fontSize = 14.sp)
             list.forEachIndexed { i, s ->
                 val current = s.address == session.serverUrl
-                val kind = serverKind(s.address)
+                val kind = serverKind(s.address, s.id)
                 val source = remember { MutableInteractionSource() }
                 val pressed by source.collectIsPressedAsState()
                 val focused by source.collectIsFocusedAsState()

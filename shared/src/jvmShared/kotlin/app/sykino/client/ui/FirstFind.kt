@@ -147,7 +147,7 @@ private fun FoundCard(s: ServerInfo, connecting: Boolean) {
             Text(serverName(s, listOf(s)), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                 Text(shortAddress(s.address), fontSize = 14.sp, color = Jb.textDim, maxLines = 1)
-                KindPill(serverKind(s.address), Modifier.padding(start = 8.dp))
+                KindPill(serverKind(s.address, s.id), Modifier.padding(start = 8.dp))
             }
         }
         if (connecting) { Spacer(Modifier.width(12.dp)); Spinner(18.dp) }
