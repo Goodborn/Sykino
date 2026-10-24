@@ -4,6 +4,8 @@
 package app.sykino.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -219,9 +221,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     // a yes waiting for the owner to pick which of Jellyfin's folders it goes in
     var placing by remember { mutableStateOf<Pair<FilmRequest, List<Place>>?>(null) }
     var seerrProblem by remember { mutableStateOf<String?>(null) }
-    // how new requests download (Seerr's default profile), and the sheet to change it
+    // how new requests download (Seerr's default profile)
     var quality by remember { mutableStateOf<Pair<Quality?, String>?>(null) }
-    var choosingQuality by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
@@ -268,7 +269,13 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onQuality = { choosingQuality = true }, onYes = { r ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onQuality = { q ->
+                scope.launch {
+                    runCatching { board.setQuality(q) }
+                        .onSuccess { quality = q to q.profile; tell("New requests download in ${q.label}", false) }
+                        .onFailure { tell("Couldn't change it: ${it.message}", true) }
+                }
+            }, onYes = { r ->
                 scope.launch {
                     val places = board.places(api, r.tv)
                     if (places.size > 1) placing = r to places else approve(board, r, places.firstOrNull(), tell) { refresh++ }
@@ -290,21 +297,6 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
     }
-    Leaving(choosingQuality) {
-        val now = quality?.first
-        ChoiceSheet("Download quality", Quality.entries.map { q -> "${q.label} \u00b7 ${q.size}" + if (q == Quality.DEFAULT) " (recommended)" else "" },
-            selected = now?.let { Quality.entries.indexOf(it) } ?: -1,
-            onPick = { i ->
-                choosingQuality = false
-                val q = Quality.entries[i]
-                scope.launch {
-                    runCatching { board.setQuality(q) }
-                        .onSuccess { quality = q to q.profile; tell("New requests download in ${q.label}", false) }
-                        .onFailure { tell("Couldn't change it: ${it.message}", true) }
-                }
-            },
-            onDismiss = { choosingQuality = false })
-    }
     Leaving(placing) { (r, places) ->
         ChoiceSheet("Where should ${r.title} go?", places.map { placeLabel(it, places) }, selected = -1,
             onPick = { i -> placing = null; scope.launch { approve(board, r, places[i], tell) { refresh++ } } },
@@ -320,7 +312,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 
 @Composable
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
-                        quality: Pair<Quality?, String>?, onQuality: () -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
+                        quality: Pair<Quality?, String>?, onQuality: (Quality) -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
@@ -329,8 +321,10 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     }
     if (board.seerr == null) { NothingHere(JbIcons.plus, "Seerr isn't connected", "Connect Seerr on the Health tab to see what your family asks for."); return }
     if (waiting == null) { Waiting(); return }
-    // what a yes downloads: Sykino's pick, or the owner's own Radarr profile
+    // what a yes downloads: Sykino's pick, or the owner's own Radarr profile; Change opens the choices right under it
     if (quality != null) GroupCard {
+        // (render tests open it with -Dsykino.qualityOpen=true)
+        var open by remember { mutableStateOf(System.getProperty("sykino.qualityOpen") == "true") }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(JbIcons.download, Jb.accent)
             Spacer(Modifier.width(12.dp))
@@ -339,7 +333,16 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 Text(quality.first?.size?.replaceFirstChar { it.uppercase() } ?: "Your own profile in Radarr", fontSize = 12.5.sp, color = Jb.textFaint)
             }
             Spacer(Modifier.width(10.dp))
-            GlassButton("Change", JbIcons.gear, onQuality, small = true)
+            GlassButton(if (open) "Close" else "Change", if (open) JbIcons.close else JbIcons.gear, { open = !open }, small = true)
+        }
+        androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            Column {
+                Quality.entries.forEach { q ->
+                    RowLine()
+                    QualityOption(q, q == quality.first) { open = false; if (q != quality.first) onQuality(q) }
+                }
+            }
         }
     }
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
@@ -370,6 +373,27 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 }
             }
         }
+    }
+}
+
+/** One choice in the open Download quality list: its name, the disk space it takes, a tick when it's the one in use. */
+@Composable
+private fun QualityOption(q: Quality, on: Boolean, onPick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    Row(
+        Modifier.fillMaxWidth().background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onPick)
+            .padding(start = 62.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(q.label + if (q == Quality.DEFAULT) " (recommended)" else "", fontSize = 14.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on || focused) Jb.text else Jb.textDim)
+            Text(q.size.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = if (q == Quality.Uhd4k) Color(0xFFE6B36B) else Jb.textFaint)
+        }
+        if (on) androidx.compose.foundation.Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
     }
 }
 

@@ -75,6 +75,11 @@ class AutomationRenderTest {
             System.setProperty("sykino.automationTab", tab)
             paint(dir, "pc-$tab", false, 1600, 1000, 1.25f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
         }
+        System.setProperty("sykino.automationTab", "Requests")
+        System.setProperty("sykino.qualityOpen", "true")
+        paint(dir, "pc-Requests-quality", false, 1600, 1000, 1.25f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "phone-Requests-quality", false, 1080, 2340, 2.75f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        System.clearProperty("sykino.qualityOpen")
         System.setProperty("sykino.automationTab", "Health")
         paint(dir, "pc-Health-tall", false, 1600, 1900, 1.25f, owner) { AdminScreen(owner, onBack = {}, startTab = 5) }
         System.setProperty("sykino.automationTab", "Requests")
