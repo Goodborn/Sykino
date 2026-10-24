@@ -170,8 +170,6 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             Group("Film pages", JbIcons.film, listOf(
                 Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
                     listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
-                Setting("Director and writers", "Tucked away so the film's page stays calm. About button: just an info icon beside the other buttons", JbIcons.info,
-                    listOf("More info link", "About button"), settings.filmFacts.ordinal, pic(Look.FilmFacts)) { settings.filmFacts = Settings.FilmFacts.entries[it] },
             )),
             Group("Player", JbIcons.playLine, listOf(
                 Setting("Play buttons", "Where play, pause and skip sit in the player", JbIcons.playLine,

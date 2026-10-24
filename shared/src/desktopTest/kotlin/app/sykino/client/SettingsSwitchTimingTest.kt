@@ -30,7 +30,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class SettingsSwitchTimingTest {
     private val names = listOf("Home rows", "Film names", "Quality labels",
-        "Director and writers", "Play buttons", "Player buttons", "Beautify")
+        "Play buttons", "Player buttons", "Beautify")
 
     @Test
     fun framesWhileSwitchingSettings() = runDesktopComposeUiTest(1440, 900, testTimeout = kotlin.time.Duration.parse("5m")) {

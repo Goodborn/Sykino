@@ -265,8 +265,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                                 description = "Watch party")
                         // download for offline viewing (phones, when the admin allows it)
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
-                        // director, writers and the rest, in a panel (Settings → Director and writers: About button)
-                        if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet && (factRows(item).isNotEmpty() || item.genres.isNotEmpty()))
+                        // director, writers and the rest, in a panel
+                        if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()))
                             JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, description = "About this film")
                         JbButton(null, {
                             val was = item
@@ -316,7 +316,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     if (compact) item.overview?.let {
                         ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp)
                     }
-                    Facts(item, onGenre, onAbout = { about = true })
                   }
                   if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv,
                       onPerson, { onFranchise?.invoke(it) })
@@ -535,21 +534,6 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
         }
         item.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 14.sp) }
-    }
-}
-
-/** Released / Director / Writers / Studios / Genres, like Jellyfin's film page. */
-@Composable
-private fun Facts(item: Item, onGenre: (String) -> Unit, onAbout: () -> Unit) {
-    // folded away (Settings), so the cast sits right under the story
-    if (factRows(item).isEmpty() && item.genres.isEmpty()) return
-    // the About button is in the row of buttons by Play instead
-    if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet) return
-    var open by remember(item.id) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(if (open) "Less  ▴" else "More info  ▾", fontSize = 14.sp, color = Jb.accent,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableQuiet { open = !open }.padding(vertical = 4.dp))
-        androidx.compose.animation.AnimatedVisibility(open) { FactRows(item, onGenre) }
     }
 }
 

@@ -54,8 +54,6 @@ class SettingsKeptTest {
         waitForIdle()
         check(settings.filmDetails == Settings.FilmDetails.Glass) { "picking Glass sets it, got ${settings.filmDetails}" }
 
-        dock("Director and writers")
-        check(settings.filmFacts == Settings.FilmFacts.More) { "opening Director and writers leaves it as it was, got ${settings.filmFacts}" }
         dock("Quality labels")
         check(settings.filmDetails == Settings.FilmDetails.Glass) { "coming back to Quality labels keeps Glass, got ${settings.filmDetails}" }
 
@@ -82,11 +80,8 @@ class SettingsKeptTest {
         waitForIdle()
         for (group in listOf("HOME", "FILM PAGES", "PLAYER", "EVERYWHERE"))
             check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
-        for (name in listOf("Home rows", "Film names", "Quality labels", "Director and writers", "Play buttons", "Player buttons", "Beautify"))
+        for (name in listOf("Home rows", "Film names", "Quality labels", "Play buttons", "Player buttons", "Beautify"))
             check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
-        // what each is set to sits beside its name
-        check(onAllNodesWithText("More info link").fetchSemanticsNodes().isNotEmpty()) { "Director and writers shows its answer in the rail" }
-        check(settings.filmFacts == Settings.FilmFacts.More) { "looking changes nothing" }
     }
 
     @Test
