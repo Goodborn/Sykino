@@ -60,13 +60,14 @@ class SettingsKeptTest {
         check(settings.filmDetails == Settings.FilmDetails.Glass) { "coming back to Quality labels keeps Glass, got ${settings.filmDetails}" }
 
         // a yes / no one: opening it doesn't flip it
+        val titles = settings.showTitles
         dock("Film names")
-        check(!settings.showTitles) { "opening Film names leaves it off" }
+        check(settings.showTitles == titles) { "opening Film names leaves it as it was" }
         // clicking the one already open changes nothing: answers change only in the card beside the rail
         dock("Film names")
-        check(!settings.showTitles) { "a second click on the open one leaves it off" }
+        check(settings.showTitles == titles) { "a second click on the open one leaves it as it was" }
         dock("Film names")
-        check(!settings.showTitles) { "a third click on the open one leaves it off too" }
+        check(settings.showTitles == titles) { "a third click on the open one leaves it as it was too" }
     }
 
     @Test

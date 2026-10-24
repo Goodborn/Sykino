@@ -27,6 +27,19 @@ fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100
 /** Per-device app settings. */
 class Settings(private val prefs: Prefs, tv: Boolean = false) {
 
+    // a fresh phone or PC (nothing saved yet: every earlier version saves Home's order on its first start) starts
+    // with the chosen look: film names on, upright posters, quality as badges, Top new releases right under
+    // Continue watching. Installs already there, and TVs, keep what they have.
+    init {
+        if (!tv && prefs.getString("homeOrder", null) == null) {
+            prefs.putBoolean("showTitles", true)
+            prefs.putBoolean("tallPosters", true)
+            prefs.putString("filmInfo", FilmDetails.Badges.name)
+            prefs.putString("homeOrder", listOf(HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.Recent, HomeRowKind.Genres, HomeRowKind.Shows).joinToString(",") { it.name })
+            prefs.putBoolean("recentUpDone", true)
+        }
+    }
+
     // the old Small / Normal / Large choice carries over as its nearest percent
     private val _subPercent = mutableStateOf(prefs.getInt("subPercent",
         when (prefs.getString("subSize", null)) { "Small" -> 80; "Large" -> 130; else -> 100 }).coerceIn(SUB_MIN, SUB_MAX))
