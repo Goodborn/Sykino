@@ -192,14 +192,16 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
         Look.ReadyAlerts -> ReadyPicture(option == 1, scene)
         Look.FilmInfo -> {
             FilmPageBase(scene)
-            FactsVariant(0, false)
+            FactsVariants(0f, false)
             androidx.compose.animation.Crossfade(option, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(200), label = "quality") { QualityVariant(it, scene, true) }
             ChangesNote()
         }
         Look.FilmFacts -> {
-            FilmPageBase(scene)
+            val slide by androidx.compose.animation.core.animateFloatAsState(option.toFloat(), motion(androidx.compose.animation.core.tween(360,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))), label = "about")
+            FilmPageBase(scene, slide)
             QualityVariant(0, scene, false)
-            androidx.compose.animation.Crossfade(option, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(200), label = "facts") { FactsVariant(it, true) }
+            FactsVariants(slide, true)
             ChangesNote()
         }
         Look.Names -> HomePage(1, scene, names = option == 1)
@@ -419,7 +421,7 @@ private fun Grid.ChangesNote() = Row(Modifier.fillMaxSize().padding(end = d(10),
  * lines about it. What a setting changes is drawn on top of this, outlined.
  */
 @Composable
-private fun Grid.FilmPageBase(scene: Scene) = Box(Modifier.fillMaxSize()) {
+private fun Grid.FilmPageBase(scene: Scene, shift: Float = 0f) = Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0x66070910), 0.62f to Color(0xF2070910), 1f to Color(0xFF070910))))
     Box(Modifier.offset(d(10), d(9)).size(d(16)).clip(CircleShape).background(Color(0x66000000)), contentAlignment = Alignment.Center) { Icon(JbIcons.back, 9) }
     At(14, 58) {
@@ -428,14 +430,16 @@ private fun Grid.FilmPageBase(scene: Scene) = Box(Modifier.fillMaxSize()) {
             Label(if (scene.picture == null) "2008 · 10 min · Animation" else scene.meta.ifEmpty { "2h 18m · 12" }, 6.5f, Modifier.padding(top = d(2)), color = Jb.textDim)
         }
     }
-    // Play, and add to list
+    // Play, Watch party, Watched and Favorite; [shift] opens a gap after Watch party for the About button
     At(14, 106) {
-        Row(horizontalArrangement = Arrangement.spacedBy(d(6)), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clip(CircleShape).background(Jb.text).padding(horizontal = d(11), vertical = d(4.5f)), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(end = d(6)).clip(CircleShape).background(Jb.text).padding(horizontal = d(11), vertical = d(4.5f)), verticalAlignment = Alignment.CenterVertically) {
                 Icon(JbIcons.play, 8, tint = Jb.bg); Label("Play", 8, Modifier.padding(start = d(3)), color = Jb.bg, weight = FontWeight.Bold)
             }
-            Box(Modifier.size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(JbIcons.plus, 8) }
-            Box(Modifier.size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(JbIcons.heart, 8) }
+            listOf(JbIcons.people, null, JbIcons.check, JbIcons.heart).forEach { ic ->
+                if (ic == null) Box(Modifier.width(d(23 * shift)))
+                else Box(Modifier.padding(end = d(6)).size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(ic, 8) }
+            }
         }
     }
     // the story, as lines of text
@@ -478,16 +482,15 @@ private fun Grid.QualityVariant(option: Int, scene: Scene, on: Boolean) = Box(Mo
     }
 }
 
-/** Where the director and writers are: option 0 a More info link under the story, 1 an About button by Play. */
+/**
+ * Where the director and writers are: a More info link under the story ([slide] 0), or an About button, just the
+ * info icon, between Watch party and Watched ([slide] 1). The two trade places as [slide] moves.
+ */
 @Composable
-private fun Grid.FactsVariant(option: Int, on: Boolean) = Box(Modifier.fillMaxSize()) {
-    if (option == 0) At(11, 149) { Changes(on) { Label("More info  ▾", 8, weight = FontWeight.Bold, color = champagne) } }
-    else At(100, 103) {
-        Changes(on) {
-            Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = d(8), vertical = d(4)), verticalAlignment = Alignment.CenterVertically) {
-                Icon(JbIcons.info, 8); Label("About this film", 7.5f, Modifier.padding(start = d(4)))
-            }
-        }
+private fun Grid.FactsVariants(slide: Float, on: Boolean) = Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - slide }) { At(11, 149) { Changes(on) { Label("More info  ▾", 8, weight = FontWeight.Bold, color = champagne) } } }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = slide }) {
+        At(88, 103) { Changes(on) { Box(Modifier.size(d(17)).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(JbIcons.info, 8) } } }
     }
 }
 

@@ -265,6 +265,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                                 description = "Watch party")
                         // download for offline viewing (phones, when the admin allows it)
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
+                        // director, writers and the rest, in a panel (Settings → Director and writers: About button)
+                        if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet && (factRows(item).isNotEmpty() || item.genres.isNotEmpty()))
+                            JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, description = "About this film")
                         JbButton(null, {
                             val was = item
                             val now = !item.played
@@ -540,10 +543,8 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
 private fun Facts(item: Item, onGenre: (String) -> Unit, onAbout: () -> Unit) {
     // folded away (Settings), so the cast sits right under the story
     if (factRows(item).isEmpty() && item.genres.isEmpty()) return
-    if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet) {
-        JbButton("About this film", onAbout, icon = JbIcons.info, modifier = Modifier.padding(top = 2.dp))
-        return
-    }
+    // the About button is in the row of buttons by Play instead
+    if (LocalSettings.current?.filmFacts == app.sykino.client.data.Settings.FilmFacts.Sheet) return
     var open by remember(item.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(if (open) "Less  ▴" else "More info  ▾", fontSize = 14.sp, color = Jb.accent,

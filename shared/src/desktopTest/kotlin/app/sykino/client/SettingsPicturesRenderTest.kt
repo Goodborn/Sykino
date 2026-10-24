@@ -29,4 +29,13 @@ class SettingsPicturesRenderTest {
         val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
         ScreensTest.paintScene(dir, "pic_narrow_pc", 560, 900, 1f, false) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}, startSetting = 1) }
     }
+
+    @Test
+    fun aboutButton() {
+        val dir = System.getenv("JB_RENDER_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
+        val settings = Settings(ScreensTest.MemoryPrefs()).apply { filmFacts = Settings.FilmFacts.Sheet }
+        ScreensTest.paintScene(dir, "pic_about_pc", 1600, 900, 1f, false) { SettingsScreen(api, settings, {}, startSetting = 3) }
+    }
 }
