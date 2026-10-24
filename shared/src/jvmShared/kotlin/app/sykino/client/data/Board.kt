@@ -170,7 +170,11 @@ class Board(val keys: AutomationKeys) {
             .onSuccess { gone = true }
             .onFailure { if (!gone) return "Jellyfin couldn't delete it: ${it.message}" }
         if (tmdbId != null) seerr?.let { s -> s.details(tmdbId, false)?.mediaId?.let { if (s.forget(it)) gone = true } }
-        return if (gone) null else "It isn't in Radarr, Jellyfin or Seerr"
+        if (!gone) return "It isn't in Radarr, Jellyfin or Seerr"
+        // Jellyfin looks at its folders now, and this device's lists load again without it
+        runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+        LibraryChanged.bump()
+        return null
     }
 
     companion object {

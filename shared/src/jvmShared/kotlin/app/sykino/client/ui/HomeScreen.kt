@@ -113,6 +113,8 @@ class HomeState {
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
     var bannerAt by androidx.compose.runtime.mutableIntStateOf(0)
     var bannerJumped = 0L
+    /** the [app.sykino.client.data.LibraryChanged] version the rows were loaded after */
+    var libraryVersion = app.sykino.client.data.LibraryChanged.version
     /** when Top new releases was last asked of Seerr */
     var topNewAt = 0L
     // the remote is on the banner's buttons: it stays on this film
@@ -203,6 +205,13 @@ fun HomeScreen(
         }
     }
     LaunchedEffect(api.session.serverUrl) { load() }
+    // a film deleted on this device: the rows load again without it
+    val libraryVersion = app.sykino.client.data.LibraryChanged.version
+    LaunchedEffect(libraryVersion) {
+        if (libraryVersion == state.libraryVersion) return@LaunchedEffect
+        state.libraryVersion = libraryVersion
+        runCatching { load() }
+    }
     // pull down at the top: find the server again (it may have moved while offline), then every
     // row fresh (Continue watching, films just added) and every picture asked for again
     val syncPlay = app.sykino.client.LocalSyncPlay.current

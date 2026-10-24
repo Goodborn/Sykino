@@ -116,6 +116,8 @@ class BrowseMemory(base: Filter) {
     internal var loadedFor: Any? = null
     /** bumped on every fresh load: a page still on its way for an older one is dropped, not added */
     internal var generation = 0
+    /** the [app.sykino.client.data.LibraryChanged] version the items were loaded after */
+    internal var libraryVersion = app.sykino.client.data.LibraryChanged.version
     /** how far into the server's list the loaded pages reach (Series and Anime split one list, so items.size is not it) */
     internal var fetched = 0
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
@@ -364,6 +366,14 @@ fun BrowseScreen(
         loading = false
         runCatching { genreNames = api.genres(types) }
         refreshes++
+    }
+
+    // a film deleted on this device: the list loads again without it
+    val libraryVersion = app.sykino.client.data.LibraryChanged.version
+    LaunchedEffect(libraryVersion) {
+        if (libraryVersion == memory.libraryVersion) return@LaunchedEffect
+        memory.libraryVersion = libraryVersion
+        refresh()
     }
 
     LaunchedEffect(section) { genreNames = api.genres(types) }

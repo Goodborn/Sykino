@@ -9,6 +9,16 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 
 /**
+ * Films deleted from this device ([Board.deleteFilm]): [version] goes up each time, and Home and the film lists load
+ * again when it's past the one they last showed, so a deleted film is gone from them at once.
+ */
+object LibraryChanged {
+    var version by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    fun bump() { version++ }
+}
+
+/**
  * Jellyfin taking films in: how far its library scan is, how many films and shows are in so far,
  * and the newest ones (for their posters). Only admins can see the scan; for anyone else it's never running.
  */

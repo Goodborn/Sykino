@@ -314,7 +314,9 @@ class AutomationStackTest {
                 .put("magnetUrl", "magnet:?xt=urn:btih:$hash&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
             repeat(20) { if (qbit.transfers().none { it.id.equals(hash, true) }) kotlinx.coroutines.delay(1000) }
             assertTrue(qbit.transfers().any { it.id.equals(hash, true) }, "qBittorrent got it")
+            val before = app.sykino.client.data.LibraryChanged.version
             assertNull(board.deleteFilm(api, film.tmdbId, null))
+            assertEquals(before + 1, app.sykino.client.data.LibraryChanged.version, "the lists weren't told to load again")
             assertNull(radarr.filmId(film.tmdbId), "still in Radarr")
             assertTrue(qbit.transfers().none { it.id.equals(hash, true) }, "still in qBittorrent")
             assertEquals(app.sykino.client.data.Wanted.None, owner.details(film.tmdbId, false)?.wanted)
