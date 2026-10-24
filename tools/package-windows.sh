@@ -57,7 +57,7 @@ mkdir -p "$app" "$build"
 cp -a desktop/build/windows/lib "$app/lib"
 cp "$mpv/libmpv-2.dll" "$app/"
 cp LICENSE "$app/LICENSE.txt"; cp NOTICE "$app/NOTICE.txt"
-magick shared/src/commonMain/composeResources/drawable/logo.png -background none -define icon:auto-resize=256,64,48,40,32,24,20,16 "$app/sykino.ico"
+magick "$logo" -background none -define icon:auto-resize=256,64,48,40,32,24,20,16 "$app/sykino.ico"
 
 # the MSI's version: three numbers (at most 255.255.65535) that grow with every release
 v1=$(( code / 16777216 )) v2=$(( code / 65536 % 256 )) v3=$(( code % 65536 ))

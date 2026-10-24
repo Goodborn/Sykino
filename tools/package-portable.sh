@@ -22,7 +22,7 @@ edition packaging/linux/install.sh > "$work/$top/install.sh"; chmod 755 "$work/$
 edition packaging/linux/sykino.desktop > "$work/$top/$id.desktop"
 cp LICENSE NOTICE "$work/$top/"
 printf '%s\n' "$name" > "$work/$top/VERSION"
-magick shared/src/commonMain/composeResources/drawable/logo.png -resize 512x512 -background none -gravity center -extent 512x512 "$work/$top/$id.png"
+magick "$logo" -resize 512x512 -background none -gravity center -extent 512x512 "$work/$top/$id.png"
 mkdir -p build/linux
 out="build/linux/$top.tar.gz"
 tar -C "$work" -czf "$out" "$top"

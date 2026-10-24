@@ -25,6 +25,7 @@ import app.sykino.client.data.Session
 import app.sykino.client.data.Settings
 import app.sykino.client.res.Res
 import app.sykino.client.res.logo
+import app.sykino.client.res.logo_beta
 import app.sykino.client.ui.SykinoTheme
 import org.jetbrains.compose.resources.painterResource
 import java.util.Properties
@@ -82,7 +83,7 @@ fun main(args: Array<String>) {
         var leaving by remember { mutableStateOf(false) }
         platform.onQuit = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }
         Window(
-            onCloseRequest = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }, state = state, title = Os.appName, icon = painterResource(Res.drawable.logo),
+            onCloseRequest = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }, state = state, title = Os.appName, icon = painterResource(if (Os.beta) Res.drawable.logo_beta else Res.drawable.logo),
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) false
                 else if (platform.playerKeys?.invoke(e.key) == true) true

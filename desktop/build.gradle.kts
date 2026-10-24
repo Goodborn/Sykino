@@ -81,7 +81,7 @@ compose.desktop {
             packageName = if (beta) "sykino-beta" else "sykino"
             packageVersion = "2.0.0"
             modules("java.naming", "jdk.unsupported")
-            linux { iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/logo.png")) }
+            linux { iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/" + if (beta) "logo_beta.png" else "logo.png")) }
         }
     }
 }

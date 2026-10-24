@@ -21,7 +21,7 @@ edition packaging/linux/sykino-update > "$work/src/$id-update"
 edition packaging/linux/app.sykino.update.policy > "$work/src/app.$id.update.policy"
 cp packaging/linux/update-key.pub LICENSE NOTICE "$work/src/"
 for s in 16 22 24 32 48 64 128 256 512; do
-  magick shared/src/commonMain/composeResources/drawable/logo.png -resize "${s}x${s}" -background none -gravity center -extent "${s}x${s}" "$work/src/icon-$s.png"
+  magick "$logo" -resize "${s}x${s}" -background none -gravity center -extent "${s}x${s}" "$work/src/icon-$s.png"
 done
 # pacman version: 2026.09.26-0146 -> 2026.09.26.0146
 edition packaging/linux/PKGBUILD | sed "s/^pkgver=.*/pkgver=${name//-/.}/" > "$work/PKGBUILD"
