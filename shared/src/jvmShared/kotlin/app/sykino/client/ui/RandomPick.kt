@@ -96,6 +96,8 @@ fun RandomPick(
     }
     val density = LocalDensity.current
     val windowW = cellW * 3 + gap * 2
+    // tall enough for the winner at its biggest (zoom 1.18 and the bounce past it), or its frame is cut off top and bottom
+    val reelH = cellW * 1.5f * 1.28f + 8.dp
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.78f)).clickableQuiet(onDismiss),
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -105,7 +107,7 @@ fun RandomPick(
             }
             val list = pool
             when {
-                list == null -> Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
+                list == null -> Box(Modifier.width(windowW).height(reelH), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
                 list.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Nothing to pick from with these filters.", color = Jb.textDim)
                     if (skipSeen) JbButton("Include seen ones", { skipSeen = false })
@@ -113,7 +115,7 @@ fun RandomPick(
                 else -> {
                     // still until Spin is pressed; then the reel runs and slows onto the winner
                     val r = reel
-                    Box(Modifier.width(windowW).height(cellW * 1.5f + 28.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(windowW).height(reelH).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         ReelView(api, cellW, gap, if (r == null) 0f else spin.value, if (r == null) { i -> list[Math.floorMod(i, list.size)] } else { i -> r[i.coerceIn(0, r.size - 1)] },
                             winnerIndex = if (r == null) -1 else winnerIndex, landed = landed, pop = pop, bound = r?.size)
                         // a fixed champagne frame in the middle, exactly on the edge of the poster that stands there
