@@ -36,6 +36,8 @@ interface Platform {
     /** Which entry of the server's version.json this app updates from ("android", "linux" or "windows"). */
     val updateChannel: String
     /** The PC app (Linux or Windows): a mouse, a keyboard and a big screen. */
+    /** Sykino Beta: its own app beside the stable one, with its own settings, updated from the beta releases only. */
+    val beta: Boolean get() = false
     val isPc: Boolean get() = updateChannel == "linux" || updateChannel == "windows"
 
     /** Set by the app: runs whenever the app comes back to the front (to re-check the server address). */

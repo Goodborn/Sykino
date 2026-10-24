@@ -23,18 +23,25 @@ object Updater {
      * the home service, not instead of it (see [check]). Same signature checks either way.
      */
     const val GITHUB = "https://github.com/Goodborn/Sykino/releases/latest/download/"
+    /** Sykino Beta's: one pre-release tagged "beta" that each beta publish replaces (never "latest"). */
+    const val GITHUB_BETA = "https://github.com/Goodborn/Sykino/releases/download/beta/"
     const val GITHUB_ON = true
 
     /** The source asked before the home ones: GitHub (tests point this at a stand-in, jb.update.primary). */
-    private fun primary(): String? = System.getProperty("jb.update.primary") ?: GITHUB.takeIf { GITHUB_ON }
+    private fun primary(beta: Boolean): String? =
+        System.getProperty("jb.update.primary")?.let { if (beta) it + "beta/" else it } ?: (if (beta) GITHUB_BETA else GITHUB).takeIf { GITHUB_ON }
 
-    /** The service runs on the host, not in Jellyfin's container: try every server address, and localhost for local containers. */
-    internal fun sources(session: Session): List<String> {
+    /**
+     * The service runs on the host, not in Jellyfin's container: try every server address, and localhost for local
+     * containers. Sykino Beta ([beta]) looks in each one's beta/ folder.
+     */
+    internal fun sources(session: Session, beta: Boolean = false): List<String> {
         val current = session.serverUrl
         val all = listOf(current) + session.addresses(session.serverId).filter { it != current }
         val hosts = all.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.toMutableList()
         if (all.any { Discovery.whereIs(it).let { w -> w == "Docker" || w == "Virtual machine" } }) hosts += "127.0.0.1"
-        return listOfNotNull(primary()) + hosts.distinct().map { "http://$it:$PORT/" } + (current.trimEnd('/') + PATH)
+        val sub = if (beta) "beta/" else ""
+        return listOfNotNull(primary(beta)) + hosts.distinct().map { "http://$it:$PORT/$sub" } + (current.trimEnd('/') + PATH + sub)
     }
 
     /** A release as the update service lists it. */
@@ -65,16 +72,17 @@ object Updater {
         private set
 
     /**
-     * [channel] picks the entry for this kind of app; [installed] is this build's number. GitHub and
+     * [channel] picks the entry for this kind of app; [installed] is this build's number; [beta]: Sykino Beta, which
+     * only takes beta releases. GitHub and
      * the first home source that answers are both asked and the newer release wins, so neither can
      * hold the other back; a tie goes to the home one, which is closer.
      */
-    suspend fun check(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null): Update? = withContext(Dispatchers.IO) {
+    suspend fun check(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null, beta: Boolean = false): Update? = withContext(Dispatchers.IO) {
         unreachable = false
         if (api.session.serverUrl.isEmpty()) return@withContext null
-        val primary = primary()
+        val primary = primary(beta)
         var newest: Update? = null
-        for (base in from ?: sources(api.session)) {
+        for (base in from ?: sources(api.session, beta)) {
             val found = entry(api, base, channel)?.let { o ->
                 Update(o.optLong("versionCode"), o.optString("versionName"), base + o.optString("apk", o.optString("file", "Sykino.apk")),
                     notesSince(o, installed), o.optString("sha256").ifEmpty { null }, o.optString("sig").ifEmpty { null }?.let { base + it })

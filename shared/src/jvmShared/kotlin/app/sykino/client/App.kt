@@ -193,7 +193,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         kotlinx.coroutines.delay(1500)
         // test runs stay quiet unless they're about updates (JB_TEST_UPDATES=1)
         if (platform.canUpdate && session.serverUrl.isNotEmpty() && (test == null || System.getenv("JB_TEST_UPDATES") != null))
-            updates.available = runCatching { Updater.check(api, platform.updateChannel, platform.versionCode) }.getOrNull()
+            updates.available = runCatching { Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }.getOrNull()
     }
 
     LaunchedEffect(test) {
@@ -397,7 +397,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // the rest screen can offer one
     LaunchedEffect(api.resting != null) {
         while (api.resting != null && platform.canUpdate && test == null) {
-            if (!updates.installed) runCatching { Updater.check(api, platform.updateChannel, platform.versionCode) }.getOrNull()?.let { updates.available = it; updates.dismissed = false }
+            if (!updates.installed) runCatching { Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }.getOrNull()?.let { updates.available = it; updates.dismissed = false }
             kotlinx.coroutines.delay(3 * 60 * 60 * 1000L)
         }
     }

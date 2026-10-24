@@ -25,6 +25,10 @@ android {
             ?: (3_000_000 + ((System.currentTimeMillis() / 60_000) - 29_453_760).toInt())
         // readable build stamp, e.g. 2026.09.25-2030 (tools/publish.sh passes it)
         versionName = (findProperty("jb.versionName") as String?) ?: "dev"
+        // Sykino Beta (tools/publish.sh --beta passes jb.beta): its own app beside the stable one, same key
+        val beta = findProperty("jb.beta") == "true"
+        if (beta) applicationIdSuffix = ".beta"
+        manifestPlaceholders["appName"] = if (beta) "Sykino Beta" else "Sykino"
     }
     // this version's release notes, written by tools/publish.sh just before it builds (About shows them)
     sourceSets.getByName("main").resources.srcDir(rootProject.file("build/release-notes"))

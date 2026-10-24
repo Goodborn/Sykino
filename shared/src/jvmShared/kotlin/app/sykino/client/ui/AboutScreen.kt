@@ -110,14 +110,14 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     val checkFocus = rememberStartFocus(LocalIsTv.current)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GroupCard {
-            GroupRow("Version ${platform.versionName}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
+            GroupRow("Version ${platform.versionName}${if (platform.beta) " Beta" else ""}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
                 if (platform.canUpdate) {
                     if (checking) Spinner(22.dp)
                     else GlassButton(if (compact) "Check" else "Check for updates", null, {
                         checking = true
                         scope.launch {
                             // shows what's new and waits for Install; already installed: offer the restart again
-                            if (!updater.installed) updater.available = Updater.check(api, platform.updateChannel, platform.versionCode)
+                            if (!updater.installed) updater.available = Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta)
                             updater.dismissed = false
                             updater.checked = true
                             checking = false

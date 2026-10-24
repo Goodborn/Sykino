@@ -31,11 +31,14 @@ dependencies {
 // tools/publish.sh passes the same number/name as for the phone app
 val versionCode = (findProperty("jb.versionCode") as String?) ?: "0"
 val versionName = (findProperty("jb.versionName") as String?) ?: "dev"
+// Sykino Beta (tools/publish.sh --beta): its own app, settings and package beside the stable one (Os.beta)
+val beta = findProperty("jb.beta") == "true"
 
 val writeVersion by tasks.registering(WriteProperties::class) {
     destinationFile = layout.buildDirectory.file("generated/version/sykino-version.properties")
     property("versionCode", versionCode)
     property("versionName", versionName)
+    property("beta", beta.toString())
 }
 sourceSets.main { resources.srcDir(writeVersion.map { it.destinationFile.get().asFile.parentFile }) }
 // this version's release notes, written by tools/publish.sh just before it builds (About shows them)
@@ -75,7 +78,7 @@ compose.desktop {
             "--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
-            packageName = "sykino"
+            packageName = if (beta) "sykino-beta" else "sykino"
             packageVersion = "2.0.0"
             modules("java.naming", "jdk.unsupported")
             linux { iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/logo.png")) }

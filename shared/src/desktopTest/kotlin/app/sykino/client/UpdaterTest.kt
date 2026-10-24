@@ -67,6 +67,17 @@ class UpdaterTest {
     }
 
     @Test
+    fun betaAsksOnlyBetaReleases() {
+        val session = api("http://192.168.1.5:8096").session
+        val beta = Updater.sources(session, beta = true)
+        assertEquals(Updater.GITHUB_BETA, beta.first())
+        assertTrue(beta.drop(1).all { it.endsWith("/beta/") }, "every home source's beta/ folder: $beta")
+        val stable = Updater.sources(session)
+        assertEquals(Updater.GITHUB, stable.first())
+        assertTrue(stable.none { "beta" in it }, "Sykino never asks the beta releases: $stable")
+    }
+
+    @Test
     fun fallsBackWhenMainIsMissing() = runBlocking {
         // the home update service on this PC (only when it's running here)
         val home = System.getenv("JB_TEST_SERVER") ?: return@runBlocking

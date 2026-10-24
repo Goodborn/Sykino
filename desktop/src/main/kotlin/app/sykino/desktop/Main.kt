@@ -33,7 +33,7 @@ fun main(args: Array<String>) {
     // the window's class name, so the desktop matches it to sykino.desktop (icon, taskbar)
     runCatching {
         val tk = java.awt.Toolkit.getDefaultToolkit()
-        tk.javaClass.getDeclaredField("awtAppClassName").apply { isAccessible = true }.set(tk, "sykino")
+        tk.javaClass.getDeclaredField("awtAppClassName").apply { isAccessible = true }.set(tk, Os.id)
     }
     val version = Properties().apply {
         Thread.currentThread().contextClassLoader.getResourceAsStream("sykino-version.properties")?.use { load(it) }
@@ -82,7 +82,7 @@ fun main(args: Array<String>) {
         var leaving by remember { mutableStateOf(false) }
         platform.onQuit = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }
         Window(
-            onCloseRequest = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }, state = state, title = "Sykino", icon = painterResource(Res.drawable.logo),
+            onCloseRequest = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }, state = state, title = Os.appName, icon = painterResource(Res.drawable.logo),
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) false
                 else if (platform.playerKeys?.invoke(e.key) == true) true

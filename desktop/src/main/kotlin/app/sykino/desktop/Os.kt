@@ -12,10 +12,22 @@ object Os {
     private val home get() = System.getProperty("user.home")
     private fun env(name: String) = System.getenv(name)?.ifEmpty { null }
 
+    /** Sykino Beta: built with jb.beta, so it keeps its own settings, downloads and package beside the stable one. */
+    val beta: Boolean = runCatching {
+        java.util.Properties().apply { Os::class.java.classLoader.getResourceAsStream("sykino-version.properties")?.use { load(it) } }
+            .getProperty("beta") == "true"
+    }.getOrDefault(false)
+
+    /** "Sykino" or "Sykino Beta", as people see it. */
+    val appName = if (beta) "Sykino Beta" else "Sykino"
+
+    /** The app's name in files, packages and folders: sykino or sykino-beta. */
+    val id = if (beta) "sykino-beta" else "sykino"
+
     /** Settings and the sign-in: ~/.config/sykino, or %APPDATA%\Sykino (only this person can read either). */
     val config: File get() =
-        if (windows) File(env("APPDATA") ?: "$home\\AppData\\Roaming", "Sykino")
-        else File(env("XDG_CONFIG_HOME") ?: "$home/.config", "sykino")
+        if (windows) File(env("APPDATA") ?: "$home\\AppData\\Roaming", appName)
+        else File(env("XDG_CONFIG_HOME") ?: "$home/.config", id)
 
     /**
      * The folder of a portable Linux install (packaging/linux/install.sh: its versions side by side and "current"),
@@ -31,8 +43,8 @@ object Os {
 
     /** Downloads and logs: ~/.cache/sykino, or %LOCALAPPDATA%\Sykino. */
     val cache: File get() =
-        if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", "Sykino")
-        else File(env("XDG_CACHE_HOME") ?: "$home/.cache", "sykino")
+        if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", appName)
+        else File(env("XDG_CACHE_HOME") ?: "$home/.cache", id)
 
     /** This computer's name, as the server lists the device. */
     val computerName: String get() =

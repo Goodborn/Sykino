@@ -44,6 +44,8 @@ class AndroidPlatform(
     override val isTv: Boolean =
         (context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
     override val updateChannel = "android"
+    // Sykino Beta is app.sykino.beta (app/build.gradle.kts)
+    override val beta = context.packageName.endsWith(".beta")
     override var onForeground: (() -> Unit)? = null
     // phones only: a TV has little storage and is always at home
     override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }

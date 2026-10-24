@@ -30,6 +30,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override val hasOwnVolume = true
     // the Arch package, or the portable folder for any other Linux (each has its own release)
     override val updateChannel = if (Os.windows) "windows" else if (Os.portableRoot != null) "linux-portable" else "linux"
+    override val beta = Os.beta
     override val serverInstaller: app.sykino.client.data.ServerInstaller = if (Os.windows) WindowsServerInstaller(owner = { window }) else LinuxServerInstaller()
     override val automationInstaller: app.sykino.client.data.AutomationInstaller? =
         when (val server = serverInstaller) {
@@ -67,7 +68,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override fun requestInstallPermission() {}
 
     /** The package's root helper (and its polkit rule) installs signed updates without a password. */
-    private val helper = File("/usr/lib/sykino/update")
+    private val helper = File("/usr/lib/${Os.id}/update")
     private val silentUpdates get() = helper.canExecute()
 
     /**

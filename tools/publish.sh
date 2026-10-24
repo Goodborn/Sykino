@@ -18,11 +18,19 @@
 #
 # Publishing to the home update service also makes a release on GitHub (Goodborn/Sykino), where
 # everyone else gets theirs; JB_GITHUB=0 skips it.
+#
+# Sykino Beta, its own app beside Sykino, gets every change first:
+#   tools/publish.sh --beta ["what's new"]      (from the beta branch)
+#       into each update service's beta/ folder and GitHub's "beta" pre-release, which only Sykino Beta asks.
+# Sykino itself is published from main only, once a beta is given the go-ahead (tools/promote.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 mode=lan dest="$HOME/Android/sykino-updates"
+JB_BETA=0; [ "${1:-}" = --beta ] && { JB_BETA=1; shift; }
+export JB_BETA
+. tools/edition.sh
 case "${1:-}" in
   --dir) mode=dir dest="${2:?folder}"; shift 2 ;;
   --container) mode=container dest="${2:?container name}"; shift 2 ;;
@@ -34,6 +42,14 @@ notes="${1:-Tweak: Performance and stability improvements}"
 apkname=Sykino.apk; [ "$mode" = lan ] || apkname=Sykino.apk.zip
 git diff --quiet HEAD -- || { echo "commit your changes first (releases record the commit they're built from)"; exit 1; }
 head=$(git rev-parse HEAD)
+# Sykino Beta from the beta branch, Sykino from main (test servers take either)
+branch=$(git branch --show-current)
+if [ "$mode" != container ]; then
+  [ $JB_BETA = 1 ] && [ "$branch" != beta ] && { echo "Sykino Beta is published from the beta branch (this is $branch)"; exit 1; }
+  [ $JB_BETA = 0 ] && [ "$branch" != main ] && { echo "Sykino is published from main (this is $branch): tools/publish.sh --beta, or tools/promote.sh"; exit 1; }
+fi
+sub=""; [ $JB_BETA = 1 ] && sub=beta/
+[ -n "$sub" ] && [ "$mode" != container ] && dest="$dest/beta"
 old="$dest/version.json"; [ "$mode" = lan ] && [ -f "$old" ] || old=""
 
 # which platforms changed since their last release
@@ -86,7 +102,7 @@ PY
 }
 if [ $do_android = 1 ]; then
 bake_notes app
-./gradlew -q assembleGithubRelease -Pjb.versionCode="$code" -Pjb.versionName="$name"
+./gradlew -q assembleGithubRelease -Pjb.versionCode="$code" -Pjb.versionName="$name" -Pjb.beta="$beta"
 
 apk=app/build/outputs/apk/github/release/app-github-release.apk
 [ -f "$apk" ] || apk=app/build/outputs/apk/github/release/app-github-release-unsigned.apk
@@ -160,9 +176,10 @@ json.dump(v, open(f"{tmp}/version.json", "w"))
 PY
 
 if [ "$mode" = container ]; then
-  docker exec "$dest" mkdir -p /usr/share/jellyfin/web/sykino-app
-  [ $do_android = 1 ] && docker cp "$tmp/$apkname" "$dest:/usr/share/jellyfin/web/sykino-app/$apkname"
-  docker cp "$tmp/version.json" "$dest:/usr/share/jellyfin/web/sykino-app/version.json"
+  web=/usr/share/jellyfin/web/sykino-app/$sub
+  docker exec "$dest" mkdir -p "$web"
+  [ $do_android = 1 ] && docker cp "$tmp/$apkname" "$dest:$web$apkname"
+  docker cp "$tmp/version.json" "$dest:${web}version.json"
 else
   mkdir -p "$dest"
   # APK first, version file last, so a phone never sees a version whose APK isn't there yet
@@ -178,20 +195,22 @@ else
     cp "$tmp/$portable" "$dest/$portable.part" && mv "$dest/$portable.part" "$dest/$portable"
   fi
   if [ -n "$windows" ]; then
-    find "$dest" -maxdepth 1 -name 'Sykino-*.msi*' ! -name "$windows" ! -name "$windows.sig" -delete
+    find "$dest" -maxdepth 1 -name "${product// /}-*.msi*" ! -name "$windows" ! -name "$windows.sig" -delete
     cp "$tmp/$windows.sig" "$dest/$windows.sig"
     cp "$tmp/$windows" "$dest/$windows.part" && mv "$dest/$windows.part" "$dest/$windows"
   fi
   cp "$tmp/version.json" "$dest/version.json"
-  tools/host-info.sh "$dest"   # keeps the Tailscale address current
-  cp tools/install-pc.sh "$dest/install"
+  if [ $JB_BETA = 0 ]; then
+    tools/host-info.sh "$dest"   # keeps the Tailscale address current
+    cp tools/install-pc.sh "$dest/install"
+  fi
 fi
 # the release on GitHub: the apps ask it as well as the home update service (Updater.check)
 if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
-  cp "$tmp/$linux" "$tmp/sykino-x86_64.pkg.tar.zst"   # stable names for the README's download buttons
+  cp "$tmp/$linux" "$tmp/$id-x86_64.pkg.tar.zst"   # stable names for the README's download buttons
   extra=()
-  [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/Sykino.msi" && extra=("$tmp/$windows" "$tmp/$windows.sig" "$tmp/Sykino.msi")
-  [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/sykino-linux-x86_64.tar.gz" && extra+=("$tmp/$portable" "$tmp/$portable.sig" "$tmp/sykino-linux-x86_64.tar.gz")
+  [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/${product// /}.msi" && extra=("$tmp/$windows" "$tmp/$windows.sig" "$tmp/${product// /}.msi")
+  [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/$id-linux-x86_64.tar.gz" && extra+=("$tmp/$portable" "$tmp/$portable.sig" "$tmp/$id-linux-x86_64.tar.gz")
   # readable notes for the release page: headings and bullets, admin-only lines marked as such
   body=$(printf '%s\n' "$notes" | python3 -c '
 import sys
@@ -208,9 +227,15 @@ for l in sys.stdin.read().splitlines():
 for t in ["New", "Changed", "Removed", "Tweaks"]:
     if t in groups: print("### " + t); print("\n".join("- " + x for x in groups[t])); print()
 ')
-  # tagged on the commit it was built from, so that commit has to be pushed first
-  gh release create "v$name" --repo Goodborn/Sykino --target "$head" --title "Sykino $name" --notes "$body" --latest \
-    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/sykino-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
-    && echo "released v$name on GitHub" || echo "GitHub release failed (the home update service is still current)"
+  # tagged on the commit it was built from, so that commit has to be pushed first. Sykino Beta's is one
+  # pre-release tagged "beta", replaced every time (never "latest", so Sykino never sees it)
+  tag="v$name" kind=(--latest)
+  if [ $JB_BETA = 1 ]; then
+    tag=beta kind=(--prerelease --latest=false)
+    gh release delete beta --repo Goodborn/Sykino --cleanup-tag --yes >/dev/null 2>&1 || true
+  fi
+  gh release create "$tag" --repo Goodborn/Sykino --target "$head" --title "$product $name" --notes "$body" "${kind[@]}" \
+    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/$id-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
+    && echo "released $product $name on GitHub ($tag)" || echo "GitHub release failed (the home update service is still current)"
 fi
-echo "published Sykino $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"
+echo "published $product $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"

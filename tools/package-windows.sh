@@ -11,10 +11,12 @@
 # The Windows JDK and libmpv are downloaded once into ~/Android/sykino-windows-deps and checked.
 #
 #   tools/package-windows.sh <versionCode> <versionName>   -> prints the .msi's path
+# JB_BETA=1: Sykino Beta, its own install beside Sykino's (tools/edition.sh)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
 code="${1:?versionCode}" name="${2:?versionName}"
+. tools/edition.sh
 deps="${JB_WINDOWS_DEPS:-$HOME/Android/sykino-windows-deps}"
 
 JDK_VERSION=21.0.12.1+1
@@ -45,7 +47,7 @@ jdk="$deps/jdk-x/jdk-$JDK_VERSION"
 mpv="$deps/mpv-x/${MPV_7Z%.7z}"
 [ -f "$mpv/libmpv-2.dll" ] || { rm -rf "$mpv"; mkdir -p "$mpv"; 7z x -y -o"$mpv" "$deps/$MPV_7Z" >/dev/null; }
 
-./gradlew -q :desktop:windowsJars -Pjb.versionCode="$code" -Pjb.versionName="$name" >&2
+./gradlew -q :desktop:windowsJars -Pjb.versionCode="$code" -Pjb.versionName="$name" -Pjb.beta="$beta" >&2
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 app="$work/Sykino" build="$work/build"
@@ -59,7 +61,7 @@ magick shared/src/commonMain/composeResources/drawable/logo.png -background none
 
 # the MSI's version: three numbers (at most 255.255.65535) that grow with every release
 v1=$(( code / 16777216 )) v2=$(( code / 65536 % 256 )) v3=$(( code % 65536 ))
-sed -e "s/@V1@/$v1/g" -e "s/@V2@/$v2/g" -e "s/@V3@/$v3/g" -e "s/@NAME@/$name/g" packaging/windows/sykino.rc > "$build/sykino.rc"
+sed -e "s/@V1@/$v1/g" -e "s/@V2@/$v2/g" -e "s/@V3@/$v3/g" -e "s/@NAME@/$name/g" -e "s/\"Sykino\"/\"$product\"/g" packaging/windows/sykino.rc > "$build/sykino.rc"
 cp packaging/windows/Sykino.exe.manifest "$app/sykino.ico" "$build/"
 (cd "$build" && llvm-rc /fo sykino.res sykino.rc)
 for lib in kernel32 user32; do llvm-dlltool -m i386:x86-64 -d "packaging/windows/$lib.def" -l "$build/$lib.lib"; done
@@ -75,8 +77,12 @@ lld-link /nologo /entry:start /subsystem:windows /nodefaultlib /stack:1048576 \
 for f in "$build/runtime.wxs" "$build/lib.wxs"; do
   python3 -c 'import re,sys,uuid; p=sys.argv[1]; t=open(p).read(); open(p,"w").write(re.sub(r"Guid=\"\*\"", lambda m: "Guid=\"%s\"" % uuid.uuid4(), t))' "$f"
 done
-sed "s/@MAIN_GUID@/$(python3 -c 'import uuid; print(uuid.uuid4())')/" packaging/windows/Sykino.wxs > "$build/Sykino.wxs"
+# Sykino Beta: its own name, folder, shortcuts and upgrade code, so it never replaces Sykino
+sed -e "s/@MAIN_GUID@/$(python3 -c 'import uuid; print(uuid.uuid4())')/" -e "s/Name=\"Sykino\"/Name=\"$product\"/g" \
+    -e "s/Description=\"Sykino\"/Description=\"$product\"/" -e "s/A newer Sykino/A newer $product/" \
+    -e "$([ "$beta" = true ] && echo "s/UpgradeCode=\"[^\"]*\"/UpgradeCode=\"341c4960-3ef1-40f1-acef-1fd8c12bc44b\"/")" \
+    packaging/windows/Sykino.wxs > "$build/Sykino.wxs"
 mkdir -p build/windows
-msi="build/windows/Sykino-$name.msi"
+msi="build/windows/${product// /}-$name.msi"
 wixl -a x64 -D SourceDir="$app" -D Version="$v1.$v2.$v3" -D Win64=yes -o "$msi" "$build/Sykino.wxs" "$build/runtime.wxs" "$build/lib.wxs" >&2
 echo "$msi"
