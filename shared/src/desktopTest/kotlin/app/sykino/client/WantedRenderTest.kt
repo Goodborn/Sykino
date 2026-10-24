@@ -32,7 +32,7 @@ class WantedRenderTest {
             art?.let { "$it/poster.jpg" }, art?.let { "$it/backdrop.jpg" }, Wanted.None, null)
         val people = listOf("Sacha Goedegebure" to "Director", "Ton Roosendaal" to "Producer", "Thom Hoffman" to "Actor", "Derek de Lint" to "Actor",
             "Sergio Hasselbaink" to "Actor", "Rogier Schippers" to "Actor", "Vanja Rukavina" to "Actor", "Denise Rebergen" to "Actor", "Jody Bhe" to "Actor")
-        val pics = File("/home/jordan/Android/sykino-shots-server/config/data/metadata/library").walk().filter { it.name == "poster.jpg" }.map { it.path }.toList()
+        val pics = File(System.getenv("JB_SHOTS_LIBRARY") ?: (System.getProperty("user.home") + "/Android/sykino-shots-server/config/data/metadata/library")).walk().filter { it.name == "poster.jpg" }.map { it.path }.toList()
         val credits = people.sortedBy { if (it.second == "Actor") 0 else 1 }.mapIndexed { i, (n, t) ->
             app.sykino.client.data.Credit(i + 1, n, if (t == "Actor") "Role ${i + 1}" else null, t, pics.getOrNull(i % maxOf(1, pics.size))) }
         val more = More(10, 6.4, listOf("Animation", "Comedy", "Family"), emptyList(), 0, "1080p", credits, "2008-05-30", listOf("Blender Foundation"))

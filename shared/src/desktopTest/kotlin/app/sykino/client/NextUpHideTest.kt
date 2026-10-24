@@ -45,12 +45,10 @@ class NextUpHideTest {
             }
             val api = Jellyfin(Session(prefs), "Test")
             runBlocking {
-                fun nextUp(rows: List<app.sykino.client.data.HomeRow>) = rows.first { it.key == "nextup" }.items.map { it.id }
-                assertEquals(listOf("a", "b"), nextUp(api.homeRows()))
-                val first = api.homeRows().first { it.key == "nextup" }.items.first()
+                // Home has no Next up row any more; hiding one is still kept with the person on the server
+                val first = api.itemsOf("/Shows/NextUp?userId=u1").first()
                 assertTrue(api.hideFromNextUp(first))
                 assertEquals(setOf("a"), api.hiddenNextUp())
-                assertEquals(listOf("b"), nextUp(api.homeRows()))
                 // other preferences on the server are kept
                 assertTrue(stored.getString("Id") == "sykino")
             }
