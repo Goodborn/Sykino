@@ -207,10 +207,12 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                     CastSession.Phase.Playing -> s.note ?: if (r.buffering) "Loading…" else null
                     else -> s.note
                 }
-                Box(Modifier.height(26.dp).padding(top = 6.dp)) {
+                // a long one (why it couldn't play) takes the lines it needs, above the buttons
+                Box(Modifier.heightIn(min = 26.dp).padding(top = 6.dp)) {
                     if (status != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         if (s.active) { Spinner(14.dp); Spacer(Modifier.width(8.dp)) }
-                        Text(status, fontSize = 13.sp, color = if (s.phase == CastSession.Phase.Failed) Jb.danger else Jb.textDim)
+                        Text(status, fontSize = 13.sp, color = if (s.phase == CastSession.Phase.Failed) Jb.danger else Jb.textDim,
+                            textAlign = TextAlign.Center, lineHeight = 18.sp)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
