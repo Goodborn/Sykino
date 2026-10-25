@@ -135,7 +135,18 @@ fun FindLineDialog(api: Jellyfin, item: Item, sourceId: String?, onPick: (Long) 
             Text("Find a line", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             JbField(query, { query = it }, placeholder = "A few words someone says", modifier = Modifier.fillMaxWidth().focusRequester(field))
             when {
-                lines == null -> Text("Reading the subtitles…", color = Jb.textDim, fontSize = 14.sp)
+                // the subtitles come from the server first: say so plainly, typing can start meanwhile
+                lines == null -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    app.sykino.client.ui.Spinner(20.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Loading the subtitles…", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(if (words.isEmpty()) "This takes a few seconds. You can start typing, the lines show up once they're in."
+                            else "Almost there. Your lines show up in a moment.", color = Jb.textDim, fontSize = 13.sp)
+                    }
+                }
+                words.isEmpty() && lines!!.isNotEmpty() -> Text("Subtitles ready ✓  Type a few words someone says.", color = Jb.textDim, fontSize = 14.sp)
                 lines!!.isEmpty() -> Text("This film has no text subtitles to search.", color = Jb.textDim, fontSize = 14.sp)
                 words.isNotEmpty() && found.isEmpty() -> Text("No line with those words.", color = Jb.textDim, fontSize = 14.sp)
             }
