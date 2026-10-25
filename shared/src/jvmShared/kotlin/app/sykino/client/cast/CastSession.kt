@@ -266,12 +266,12 @@ class CastSession internal constructor(
                     if (!reported) { reported = true; lastReport = now; report(Jellyfin.Report.Start) }
                     else if (now - lastReport > 10_000) { lastReport = now; report(Jellyfin.Report.Progress) }
                 }
-                // the TV can't be reached for now (the phone's Wi-Fi, the server): the film plays on there; after a few
-                // minutes the phone lets go (the TV still plays)
+                // the TV can't be reached for now (the phone's Wi-Fi, the server, the TV gone): the phone lets go
+                // after 20 s, or 10 s with the app in the background
                 if (s.unreachable) {
                     if (awaySince == 0L) awaySince = now()
-                    note = "Can't reach ${target.name} right now. The film plays on there."
-                    if (now() - awaySince > 180_000) { stopped("Lost ${target.name}. The film plays on there."); return@launch }
+                    note = "Can't reach ${target.name} right now."
+                    if (now() - awaySince > giveUpMs()) { stopped("Lost ${target.name}."); return@launch }
                     delay(1000); continue
                 } else if (awaySince != 0L) { awaySince = 0L; note = null }
                 // paused on a converted stream: the server would end the conversion after a while, so it's told it's still wanted
@@ -290,10 +290,10 @@ class CastSession internal constructor(
                         // the phone dropped off the Wi-Fi for a moment: find the TV again, the film plays on there
                         if (lostSince == 0L) lostSince = now()
                         note = "Reconnecting to ${target.name}…"
-                        val again = runCatching { Chromecast((way as Way.Cast).host, (way as Way.Cast).port, log).also { it.connect(); it.rejoin() } }.getOrNull()
+                        val again = withTimeoutOrNull(5000) { runCatching { Chromecast((way as Way.Cast).host, (way as Way.Cast).port, log).also { it.connect(); it.rejoin() } }.getOrNull() }
                         if (again != null) { runCatching { r.close() }; receiver = again; note = null; playing(again, m); return@launch }
-                        if (now() - lostSince > 180_000) { stopped("Lost ${target.name}. The film plays on there."); return@launch }
-                        delay(3000)
+                        if (now() - lostSince > giveUpMs()) { stopped("Lost ${target.name}."); return@launch }
+                        delay(2000)
                     }
                     s.failed != null || stalled -> {
                         // it stopped playing partway: the next format from here
@@ -313,6 +313,8 @@ class CastSession internal constructor(
     }
 
     private fun now() = System.currentTimeMillis()
+    /** How long a lost TV is tried again: 20 s with the app open, 10 s while it's in the background. */
+    private fun giveUpMs() = if (app.sykino.client.AppVisibility.visible) 20_000L else 10_000L
 
     private suspend fun report(kind: Jellyfin.Report) {
         val m = media ?: return
