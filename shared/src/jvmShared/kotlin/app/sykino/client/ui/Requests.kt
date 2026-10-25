@@ -78,7 +78,7 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
         delay(500)
         val seerr = requests.seerr() ?: return@LaunchedEffect
         found = runCatching { seerr.search(query.trim(), java.util.Locale.getDefault().language) }.getOrDefault(emptyList())
-            .filter { it.wanted != Wanted.Here }.take(20)
+            .filter { it.wanted != Wanted.Here }.take(60)
     }
     if (requests.state == Requests.State.NeedsPassword && query.isNotBlank()) { PasswordOnce(requests); return }
     if (requests.state == Requests.State.WaitsForOwner && query.isNotBlank()) {

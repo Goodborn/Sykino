@@ -149,8 +149,14 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         val autoApproved get() = permissions and (2 or 128) != 0
     }
 
-    suspend fun search(query: String, language: String? = null): List<Findable> =
-        relayed(obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of))
+    /** Films and shows matching [query]: Seerr gives 20 a page (people too), so the first [pages] of them. */
+    suspend fun search(query: String, language: String? = null, pages: Int = 3): List<Findable> {
+        val first = obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language))
+        val more = (2..minOf(pages, first.optInt("totalPages", 1))).flatMap { pg ->
+            runCatching { obj("/api/v1/search?query=${enc(query)}&page=$pg" + lang(language)).optJSONArray("results").objects() }.getOrDefault(emptyList())
+        }
+        return relayed((first.optJSONArray("results").objects() + more).mapNotNull(Findable::of).distinctBy { (if (it.tv) "tv" else "movie") + it.tmdbId })
+    }
 
     /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */
     suspend fun discover(row: String, language: String? = null, extra: String = "", page: Int = 1): List<Findable> =
