@@ -190,8 +190,11 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         arr("$api/history/movie?movieId=$id").objects().mapNotNull { it.optString("downloadId").ifBlank { null }?.lowercase() }.toSet()
 
     /** The films in the queue right now, by Radarr's id. */
-    suspend fun queuedFilms(): Set<Int> =
-        obj("$api/queue?page=1&pageSize=500").optJSONArray("records").objects().map { it.optInt("movieId") }.filter { it > 0 }.toSet()
+    suspend fun queuedFilms(): Set<Int> = queuedIds()
+
+    /** What's in the queue right now: films for Radarr, episodes for Sonarr, by the service's id. */
+    private suspend fun queuedIds(): Set<Int> = obj("$api/queue?page=1&pageSize=1000").optJSONArray("records").objects()
+        .map { it.optInt(if (films) "movieId" else "episodeId") }.filter { it > 0 }.toSet()
 
     /**
      * Film [id] is gone and no longer wanted: unmonitored, so Radarr doesn't fetch it again by itself, and a copy of it
@@ -228,10 +231,15 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         }.sortedBy { it.date }
     }
 
-    /** Wanted and released, but not downloaded yet. */
+    /**
+     * Wanted and released, but not downloaded yet. What's already in the queue is left out: it has been found and is on
+     * its way. If the queue can't be read, everything wanted shows, so nothing is hidden by mistake.
+     */
     suspend fun missing(): List<Missing> {
         val with = if (films) "" else "&includeSeries=true"
-        return obj("$api/wanted/missing?page=1&pageSize=100&monitored=true$with").optJSONArray("records").objects().map { o ->
+        val queued = runCatching { queuedIds() }.getOrDefault(emptySet())
+        return obj("$api/wanted/missing?page=1&pageSize=100&monitored=true$with").optJSONArray("records").objects()
+            .filter { it.optInt("id") !in queued }.map { o ->
             if (films) Missing(service, o.optInt("id"), o.optString("title"), o.optInt("year").takeIf { it > 0 }?.toString())
             else Missing(service, o.optInt("id"), o.optJSONObject("series")?.optString("title") ?: o.optString("title"), episodeLabel(o))
         }
