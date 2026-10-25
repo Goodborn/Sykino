@@ -3,6 +3,7 @@
 
 package app.sykino.client.cast
 
+import app.sykino.client.data.SyncPlay
 import app.sykino.client.data.Jellyfin
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +67,18 @@ class AppRemote(
         }
         api.post(q, JSONObject())
         poll?.cancel()
-        poll = scope.launch { while (isActive) { runCatching { refresh() }; delay(1000) } }
+        poll = scope.launch {
+            var aliveAt = 0L
+            while (isActive) {
+                runCatching { refresh() }
+                // Sykino on the TV pauses the film when this goes quiet (this app closed, the phone gone)
+                if ("SendString" in commands && System.currentTimeMillis() - aliveAt >= SyncPlay.CAST_ALIVE_EVERY_MS) {
+                    aliveAt = System.currentTimeMillis()
+                    runCatching { general("SendString", JSONObject().put("String", SyncPlay.CAST_ALIVE)) }
+                }
+                delay(1000)
+            }
+        }
     }
 
     override suspend fun load(media: CastMedia, startMs: Long) = throw IOException("Use playItem")

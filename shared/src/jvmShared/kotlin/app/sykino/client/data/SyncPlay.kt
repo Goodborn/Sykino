@@ -64,6 +64,11 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     /** A phone casting to this device (or a Jellyfin app used as its remote) asks it to play a film. */
     data class PlayRequest(val itemId: String, val startMs: Long, val sourceId: String?, val audio: Int?, val subtitle: Int?)
     val plays = MutableSharedFlow<PlayRequest>(extraBufferCapacity = 2)
+    /** The phone casting this film went quiet (closed, killed, out of battery, offline): the player pauses it. */
+    val castLost = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private var castItem: String? = null
+    private var castAliveAt = 0L
+    private var castWatch: Job? = null
     /** The remote's buttons: Pause, Unpause, PlayPause, Seek ([positionMs]), Stop, and the volume ones ([value] 0..100). */
     data class RemoteCommand(val name: String, val positionMs: Long = 0, val value: Int? = null)
     val remote = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 8)
@@ -145,6 +150,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                 val id = d.optJSONArray("ItemIds")?.optString(0)?.ifEmpty { null } ?: return@let
                 if (d.optString("PlayCommand", "PlayNow") != "PlayNow") return@let
                 log("remote: play $id")
+                castItem = id; castAliveAt = 0L
                 fun idx(k: String) = if (d.has(k) && !d.isNull(k)) d.optInt(k) else null
                 plays.tryEmit(PlayRequest(id, d.optLong("StartPositionTicks") / 10_000, d.optString("MediaSourceId").ifEmpty { null },
                     idx("AudioStreamIndex"), idx("SubtitleStreamIndex")))
@@ -154,6 +160,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                 // the person's own phone stopping its cast is a remote's Stop; anyone else's is an admin's
                 val mine = d.optString("ControllingUserId").replace("-", "").equals(api.session.userId.replace("-", ""), true)
                 if (cmd == "Stop" && !mine) { log("stop from the server"); stops.tryEmit(Unit); return@let }
+                if (cmd == "Stop") castItem = null
                 log("remote: $cmd")
                 remote.tryEmit(RemoteCommand(cmd, d.optLong("SeekPositionTicks") / 10_000))
             }
@@ -170,6 +177,8 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                     remote.tryEmit(RemoteCommand(name, value = i))
                     return@let
                 }
+                // a Sykino phone casting here says it's still there every few seconds
+                if (name == "SendString" && d.optJSONObject("Arguments")?.optString("String") == CAST_ALIVE) { castAlive(); return@let }
                 if (name != "DisplayMessage") return@let
                 val args = d.optJSONObject("Arguments") ?: JSONObject()
                 val text = args.optString("Text").ifBlank { return@let }
@@ -179,12 +188,33 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Once a phone has said it's casting here, the film pauses when it goes quiet for [CAST_QUIET_MS], so nothing plays on
+     * with nobody holding the remote. (Phones that never say so, older Sykinos and other apps, are left alone.)
+     */
+    private fun castAlive() {
+        castAliveAt = System.currentTimeMillis()
+        if (castWatch?.isActive == true) return
+        castWatch = scope.launch {
+            while (isActive) {
+                delay(1000)
+                val item = castItem ?: break
+                if (castAliveAt > 0 && System.currentTimeMillis() - castAliveAt > CAST_QUIET_MS) {
+                    log("the casting phone went quiet: pausing $item")
+                    castItem = null
+                    castLost.tryEmit(item)
+                    break
+                }
+            }
+        }
+    }
+
     /** Tells the server this device can show messages (so admins' messages are sent here). */
     private suspend fun reportCapabilities() {
         runCatching {
             api.post("/Sessions/Capabilities/Full", JSONObject()
                 .put("PlayableMediaTypes", JSONArray(listOf("Video", "Audio")))
-                .put("SupportedCommands", JSONArray(listOf("DisplayMessage", "SetVolume") + TRACKS + (if (volumeCommands) VOLUME else emptyList())))
+                .put("SupportedCommands", JSONArray(listOf("DisplayMessage", "SetVolume", "SendString") + TRACKS + (if (volumeCommands) VOLUME else emptyList())))
                 .put("SupportsMediaControl", true))
         }.onFailure { log("capabilities: $it") }
     }
@@ -252,6 +282,10 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         val VOLUME = listOf("SetVolume", "VolumeUp", "VolumeDown", "Mute", "Unmute", "ToggleMute")
         /** The players switch these in place, so a phone casting here changes tracks without starting the film again. */
         val TRACKS = listOf("SetSubtitleStreamIndex", "SetAudioStreamIndex")
+        /** A casting phone's "still here" (a SendString command), sent every [CAST_ALIVE_EVERY_MS]. */
+        const val CAST_ALIVE = "sykino-cast-alive"
+        const val CAST_ALIVE_EVERY_MS = 3000L
+        const val CAST_QUIET_MS = 15_000L
     }
 
     // --- rooms ------------------------------------------------------------------------------

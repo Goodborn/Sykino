@@ -440,6 +440,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (stack.last() is Screen.Player) stack[stack.lastIndex] = screen else go(screen)
         }
     }
+    // the phone casting this film went away (closed, out of battery, offline): it pauses here, the TV's own remote
+    // carries on
+    LaunchedEffect(syncPlay) {
+        syncPlay.castLost.collect { id ->
+            val cur = stack.last()
+            if (cur !is Screen.Player || cur.item.id != id) return@collect
+            syncPlay.remote.tryEmit(app.sykino.client.data.SyncPlay.RemoteCommand("Pause"))
+            message = app.sykino.client.data.SyncPlay.Message("Sykino", "Paused: the phone casting this film went away. Press play on the remote to carry on 🙂", 8000)
+        }
+    }
     // its Stop closes the player (a phone's volume commands are left alone: the TV's sound is its own remote's)
     LaunchedEffect(syncPlay) {
         syncPlay.remote.collect { c ->

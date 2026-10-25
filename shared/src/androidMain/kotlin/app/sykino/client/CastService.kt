@@ -73,9 +73,8 @@ class CastService : MediaSessionService() {
 
     // swiped away from recent apps: the film plays on, so do its controls
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // the app swiped away while the TV still loads: nothing is left to finish starting it, so it stops there too
-        // (a film already playing plays on)
-        Casting.session?.takeIf { !it.ready }?.end(stopTv = true)
+        // the app swiped away: the film stops on the TV too, never left playing with nobody holding the remote
+        Casting.session?.end(stopTv = true)
         if (Casting.session == null) stopSelf()
     }
 
