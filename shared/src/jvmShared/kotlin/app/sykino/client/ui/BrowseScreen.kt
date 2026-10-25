@@ -225,13 +225,12 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     // opened, the remote (or keyboard) is already on its first line
     val first = rememberStartFocus()
     MenuLine("User settings", JbIcons.gear, Modifier.startFocus(first), onAdvanced)
-    // admins only: the server's own dashboard (users, libraries, logs) in the browser
+    // admins only: Server admin (Jellyfin's own dashboard is in About)
     val api = LocalApi.current
     val platform = LocalPlatform.current
     if (api != null && api.session.isAdmin) {
         val openAdmin = LocalOpenAdmin.current
         MenuLine("Server admin", JbIcons.people, Modifier) { onClose(); openAdmin() }
-        MenuLine("Dashboard", JbIcons.server, Modifier) { onClose(); platform.openUrl(api.dashboardUrl) }
     }
     MenuLine("View profile", JbIcons.user, Modifier) { onClose(); openProfile() }
     if (platform.downloads != null) {

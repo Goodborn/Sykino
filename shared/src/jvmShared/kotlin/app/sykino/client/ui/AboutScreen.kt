@@ -160,6 +160,12 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
         }
         GroupCard {
             GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }
+            // admins only: the server's own dashboard (users, libraries, logs) in the browser
+            if (api.session.isAdmin) {
+                RowLine()
+                GroupRow("Jellyfin dashboard", "The server's own settings, in the browser",
+                    onClick = if (tv) ({}) else ({ platform.openUrl(api.dashboardUrl) })) { if (!tv) Chevron() }
+            }
         }
         GroupCard {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
