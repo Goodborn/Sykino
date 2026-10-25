@@ -391,7 +391,8 @@ fun HomeScreen(
                             // (just after the focus scroll, which only nudges it into view)
                             if (it && state.listState.canScrollBackward) scope.launch { delay(60); state.listState.animateScrollToItem(0) }
                         })
-                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = 2.dp))
+                    // dropped below the banner, level with the first row's title (row gap + half its line, past the dots' 44dp press area)
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp).offset(y = if (compact) 44.dp else 54.dp))
                     // on wider screens the panel stands in the banner's foot and must stay clear of the profile face above
                     RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(if (compact) Alignment.TopEnd else Alignment.BottomEnd)
