@@ -96,7 +96,9 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 /** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
 @Composable
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
-                 onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null) {
+                 onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null,
+                 /** An episode's own page (its story, Play, watched); without it a tap plays the episode. */
+                 onEpisode: ((Item) -> Unit)? = null) {
     var roomFor by remember { mutableStateOf<Item?>(null) }
     val scope = rememberCoroutineScope()
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
@@ -214,7 +216,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               val heroHeight = when { compact -> maxHeight * 0.615f; short -> maxHeight * 0.56f; else -> maxHeight * 0.64f }
               val arrive = Modifier.graphicsLayer { alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx() }
               // a film's page fits on one screen: the banner gives up height so its cast and series end at the foot
-              HeroOver(heroHeight, page = if (isSeries) null else maxHeight, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
+              // a series' too, a little, so its episodes show whole, their stories to the last line
+              HeroOver(heroHeight, page = maxHeight, least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
@@ -385,7 +388,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
+                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onEpisode?.invoke(ep) ?: onPlay(ep, false, null) } } }
                         }
                     }
                   }
@@ -709,16 +712,18 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
  * [onOver] gets how much of it fits (page / height), to draw it smaller.
  */
 @Composable
-private fun HeroOver(heroHeight: Dp, page: Dp?, onOver: (Float) -> Unit, hero: @Composable () -> Unit, lower: @Composable () -> Unit) {
+private fun HeroOver(heroHeight: Dp, page: Dp?, onOver: (Float) -> Unit, hero: @Composable () -> Unit, lower: @Composable () -> Unit,
+                     /** The least of [heroHeight] the banner keeps; still over then, it just runs on (no [onOver]). */
+                     least: Float = 0f) {
     androidx.compose.ui.layout.Layout(contents = listOf(hero, lower)) { (h, l), c ->
         val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
         val below = l.map { it.measure(loose) }
         val belowH = below.sumOf { it.height }
         val full = heroHeight.roundToPx()
-        val want = page?.let { minOf(full, it.roundToPx() - belowH) } ?: full
+        val want = page?.let { minOf(full, it.roundToPx() - belowH).coerceAtLeast((full * least).toInt()) } ?: full
         val top = h.map { it.measure(loose.copy(minHeight = want.coerceAtLeast(0))) }
         val topH = top.maxOfOrNull { it.height } ?: 0
-        if (page != null && topH + belowH > page.roundToPx() + 1) onOver(page.roundToPx().toFloat() / (topH + belowH))
+        if (page != null && least == 0f && topH + belowH > page.roundToPx() + 1) onOver(page.roundToPx().toFloat() / (topH + belowH))
         layout(c.maxWidth, topH + belowH) {
             top.forEach { it.place(0, 0) }
             var y = topH

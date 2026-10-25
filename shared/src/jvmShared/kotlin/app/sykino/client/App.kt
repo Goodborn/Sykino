@@ -596,7 +596,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             )
             is Screen.Details -> DetailScreen(api, s.item, onPlay = { item, fromStart, source -> go(Screen.Player(item, fromStart || !item.resumable, source)) },
                 onPerson = { go(Screen.People(it)) }, onGenre = { go(Screen.Browse(Section.Movies, it)) }, onBack = ::back,
-                onFranchise = { go(Screen.FranchiseOpen(it)) },
+                onFranchise = { go(Screen.FranchiseOpen(it)) }, onEpisode = { go(Screen.Details(it)) },
                 onWatchTogether = { film, share ->
                     scope.launch {
                         val name = session.userName.ifEmpty { "My" }
