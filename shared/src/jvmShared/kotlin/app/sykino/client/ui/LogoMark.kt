@@ -446,37 +446,38 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             delay(150)
         // every step is placed on the animation clock (start, length), so the timing holds on any device
         } else listOf(
-            // the backdrop forms (where the tile will be, too)…
-            launch { ground.animateTo(1f, tween(700, 0, calm)) },
-            // …the tile takes over its patch of it once it's whole, the same colours, so nothing shows yet…
-            launch { tile.animateTo(1f, tween(16, 750, LinearEasing)) },
-            // …then the tile pops up out of it towards you and settles a little in front
+            // everything plays at its own calm pace but side by side, not one after another: the backdrop, the
+            // stars and the shooting star go on while the tile comes out and the beam opens
+            launch { ground.animateTo(1f, tween(900, 0, calm)) },
+            launch { night.animateTo(1f, tween(1400, 0, LinearEasing)) },
+            launch { sky.animateTo(1f, tween(1300, 300, calm)) },
+            // the tile takes over its patch of the backdrop once that's (nearly) whole, the same colours…
+            launch { tile.animateTo(1f, tween(16, 650, LinearEasing)) },
+            // …and pops up out of it towards you, settling a little in front
             launch {
                 pop.animateTo(0.4f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 700; delayMillis = 780
-                    0f at 0; 1f at 300 using FastOutSlowInEasing; 0.4f at 700 using calm
+                    durationMillis = 900; delayMillis = 700
+                    0f at 0; 1f at 380 using FastOutSlowInEasing; 0.4f at 900 using calm
                 })
             },
-            launch { lift.animateTo(1f, tween(700, 780, calm)) },
-            launch { rim.animateTo(1f, tween(600, 950, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
-            launch { lens.animateTo(1f, tween(600, 1000, calm)) },
-            // once it's in front, the light sparks and the beam opens
-            launch { spark.animateTo(1f, tween(220, 1350, calm)); spark.animateTo(0f, tween(420)) },
-            // the beam grows wide while the light warms up with a couple of soft flickers
-            launch { beam.animateTo(1f, tween(950, 1250, calm)) },
+            launch { lift.animateTo(1f, tween(900, 700, calm)) },
+            launch { rim.animateTo(1f, tween(800, 850, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
+            launch { lens.animateTo(1f, tween(800, 900, calm)) },
+            // the beam grows wide meanwhile, the light warming up with a couple of soft flickers
+            launch { beam.animateTo(1f, tween(1300, 700, calm)) },
             launch {
                 shine.animateTo(1f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 800; delayMillis = 1250
-                    0.35f at 0 using calm; 1f at 300 using FastOutSlowInEasing; 0.82f at 450 using FastOutSlowInEasing; 1f at 620 using FastOutSlowInEasing; 0.94f at 710; 1f at 800
+                    durationMillis = 1100; delayMillis = 700
+                    0.35f at 0 using calm; 1f at 420 using FastOutSlowInEasing; 0.8f at 620 using FastOutSlowInEasing; 1f at 860 using FastOutSlowInEasing; 0.93f at 980; 1f at 1100
                 })
             },
-            launch { sky.animateTo(1f, tween(1000, 1300, calm)) },
-            launch { night.animateTo(1f, tween(1000, 150, LinearEasing)) },
-            launch { glow.animateTo(1f, tween(1200, 1300, calm)) },
-            launch { name.animateTo(1f, tween(850, 1600, calm)) },
-            launch { tagline.animateTo(1f, tween(1000, 1900, LinearEasing)) },
-            launch { glint.animateTo(1f, tween(850, 2250, FastOutSlowInEasing)) },
-            launch { meteor.animateTo(1f, tween(800, 2300, LinearEasing)) },
+            launch { spark.animateTo(1f, tween(260, 1300, calm)); spark.animateTo(0f, tween(500)) },
+            launch { glow.animateTo(1f, tween(1600, 700, calm)) },
+            // the shooting star crosses while the logo forms
+            launch { meteor.animateTo(1f, tween(1000, 1000, LinearEasing)) },
+            launch { name.animateTo(1f, tween(1100, 1500, calm)) },
+            launch { tagline.animateTo(1f, tween(1200, 1900, LinearEasing)) },
+            launch { glint.animateTo(1f, tween(1000, 2500, FastOutSlowInEasing)) },
         ).joinAll()
         // all still now but the stars: the page below can build what it loaded, before the fade
         Intro.playing = false
