@@ -371,6 +371,24 @@ private fun PlayerBody(
     }
 
     LaunchedEffect(start) { play(start, fromStart, sourceId, at = resumeAt) }
+    // a phone casting here is this player's remote (not in a watch party, where the room decides)
+    if (room != null && !inRoom) LaunchedEffect(room, engine) {
+        room.remote.collect { c ->
+            when (c.name) {
+                "Pause" -> engine.set("pause", "yes")
+                "Unpause" -> engine.set("pause", "no")
+                "PlayPause" -> engine.command("cycle", "pause")
+                "Seek" -> { seekTo(c.positionMs); position = c.positionMs }
+                else -> return@collect
+            }
+            show()
+            val it = current; val inf = info
+            if (it != null && inf != null) scope.launch {
+                api.report(Jellyfin.Report.Progress, it, inf, position, c.name == "Pause" || (c.name != "Unpause" && engine.flag("pause")))
+            }
+        }
+    }
+
     if (room != null && inRoom) DisposableEffect(engine) {
         val job = RoomSync(room, object : RoomSync.Control {
             override val positionMs get() = ((engine.double("time-pos") ?: 0.0) * 1000).toLong()
@@ -728,6 +746,10 @@ private fun PlayerBody(
                 fullscreen = platform.fullscreen.value,
                 onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
                 party = room?.takeIf { it.room != null }?.let { sp -> { PartyButton(sp) { poke++ } } },
+                // the film goes on on a TV from here; this player closes once it plays there
+                onCast = if (room?.room == null) ({
+                    app.sykino.client.ui.CastUi.request = app.sykino.client.ui.CastRequest(current ?: start, position, info?.mediaSourceId, fromPlayer = true)
+                }) else null,
                 onFullscreen = {
                     platform.fullscreen.value = !platform.fullscreen.value; poke++
                     PlayerLog.write("full screen button: full screen ${platform.fullscreen.value}")

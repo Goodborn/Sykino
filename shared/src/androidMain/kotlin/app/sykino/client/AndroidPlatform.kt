@@ -47,8 +47,26 @@ class AndroidPlatform(
     // Sykino Beta is app.sykino.beta (app/build.gradle.kts)
     override val beta = context.packageName.endsWith(".beta")
     override var onForeground: (() -> Unit)? = null
+
+    init {
+        // a film cast to a TV: its controls on the lock screen and in the notifications, until it ends
+        if (!isTv) app.sykino.client.cast.Casting.onSession = { if (it != null) CastService.start(context.applicationContext) }
+    }
     // phones only: a TV has little storage and is always at home
     override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }
+
+    // a TV: the phone casting to it turns its sound up and down (the TV's own volume, HDMI-CEC sound bars too)
+    override val deviceVolume: DeviceVolume? = if (!isTv) null else object : DeviceVolume {
+        private val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        private val max get() = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        override var level: Int
+            get() = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / max
+            set(v) { runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (v.coerceIn(0, 100) * max + 50) / 100, android.media.AudioManager.FLAG_SHOW_UI) } }
+        override var muted: Boolean
+            get() = audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC)
+            set(m) { runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                if (m) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI) } }
+    }
 
     override fun prefs(name: String): Prefs = AndroidPrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE))
 

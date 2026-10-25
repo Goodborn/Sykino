@@ -1323,6 +1323,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      */
     val refused = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
 
+    /** This device's volume (0..100) and whether it's muted, sent with the playback reports; null when it has none to give. */
+    var volumeLevel: (() -> Pair<Int, Boolean>?)? = null
+
     suspend fun report(kind: Report, item: Item, info: PlayInfo, positionMs: Long, paused: Boolean) {
         // stopped in the first minutes: the server won't keep that, so this device does (anything later
         // is the server's to remember; 10% covers servers set to forget more than the usual 5%)
@@ -1336,7 +1339,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .put("PositionTicks", positionMs * 10_000)
                 .put("IsPaused", paused)
                 .put("CanSeek", true)
-                .put("PlayMethod", if (info.converted) "Transcode" else "DirectPlay"))
+                .put("PlayMethod", if (info.converted) "Transcode" else "DirectPlay")
+                // a phone used as this device's remote shows the volume
+                .apply { volumeLevel?.invoke()?.let { (v, muted) -> put("VolumeLevel", v); put("IsMuted", muted) } })
         } catch (e: ApiException) {
             if ((e.status == 403 || e.status == 401) && kind == Report.Progress && !session.isAdmin) refused.tryEmit(e.status == 401)
         } catch (_: Exception) {

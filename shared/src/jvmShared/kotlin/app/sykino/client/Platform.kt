@@ -43,6 +43,9 @@ interface Platform {
     /** Set by the app: runs whenever the app comes back to the front (to re-check the server address). */
     var onForeground: (() -> Unit)?
 
+    /** The device's own volume, 0..100 (a TV turned up and down from a phone casting to it); null when it has none. */
+    val deviceVolume: DeviceVolume? get() = null
+
     fun prefs(name: String): Prefs
     fun openUrl(url: String)
     /** Choosing a picture file from this computer (the PC app): its bytes and type, null if none was chosen. */
@@ -88,6 +91,11 @@ interface Platform {
 
     @Composable fun BackHandler(enabled: Boolean, onBack: () -> Unit)
     @Composable fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit)
+}
+
+interface DeviceVolume {
+    var level: Int
+    var muted: Boolean
 }
 
 val LocalPlatform = staticCompositionLocalOf<Platform> { error("no platform") }

@@ -1,0 +1,336 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.cast
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.PlayInfo
+import app.sykino.client.data.Source
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The film playing on a TV right now, if any (one at a time). */
+object Casting {
+    var session by mutableStateOf<CastSession?>(null)
+        internal set
+    /** The phone app: shows its lock-screen controls while a film is cast, and takes them away after. */
+    var onSession: ((CastSession?) -> Unit)? = null
+    /** How far the skips jump (Settings), for the phone's lock screen controls. */
+    var skipMs = 10_000L
+    /** The server's address on this device, for the lock screen's poster. */
+    var imageBase: String? = null
+        private set
+    var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("cast: $it") }
+
+    /** Casts [item] to [target] from [startMs] (a film already cast elsewhere stops there first). */
+    fun start(api: Jellyfin, target: CastTarget, item: Item, startMs: Long, sourceId: String? = null, audio: Int? = null, subtitle: Int? = null): CastSession {
+        session?.end(stopTv = session?.target?.key != target.key)
+        val s = CastSession(api, target, item, sourceId, audio, subtitle)
+        imageBase = api.session.serverUrl.trimEnd('/')
+        session = s
+        onSession?.invoke(s)
+        s.begin(startMs)
+        return s
+    }
+
+    internal fun ended(s: CastSession) {
+        if (session === s) { session = null; onSession?.invoke(null) }
+    }
+}
+
+class CastSession internal constructor(
+    private val api: Jellyfin,
+    val target: CastTarget,
+    first: Item,
+    private var sourceId: String?,
+    audio: Int?,
+    subtitle: Int?,
+) {
+    enum class Phase { Connecting, Starting, Playing, Ended, Stopped, Failed }
+
+    var item by mutableStateOf(first); private set
+    var phase by mutableStateOf(Phase.Connecting); private set
+    /** A line under the title: what's happening ("Trying an easier format…") or why it stopped. */
+    var note by mutableStateOf<String?>(null); private set
+    /** What the TV is doing, in the film's own time. */
+    var remote by mutableStateOf(RemoteState()); private set
+    var way by mutableStateOf<Way?>(null); private set
+    var audioIndex by mutableStateOf(audio); private set
+    var subtitleIndex by mutableStateOf(subtitle); private set
+    /** The film's file: its sound and subtitle tracks, for the remote's menus. */
+    var source by mutableStateOf<Source?>(null); private set
+    /** The volume can be turned from the phone. */
+    val hasVolume get() = remote.volume != null && (receiver as? AppRemote)?.hasVolume != false
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var receiver: Receiver? = null
+    private var media: CastMedia? = null
+    /** What the TV was given (tests). */
+    internal val playingMedia get() = media
+    private var watch: Job? = null
+    private var run: Job? = null
+    private var reported = false
+    private var lastReport = 0L
+    private val log get() = Casting.log
+
+    val active get() = phase == Phase.Connecting || phase == Phase.Starting || phase == Phase.Playing
+
+    /** The film's position now (counted on while it plays). */
+    fun positionNow() = remote.positionNow()
+
+    internal fun begin(startMs: Long) {
+        run = scope.launch {
+            runCatching { api.item(item.id) }.getOrNull()?.let { full -> source = full.sources.firstOrNull { it.id == sourceId } ?: full.sources.firstOrNull() }
+            // not picked: the person's usual (Jellyfin's pick for them); -1 = picked Off
+            subtitleIndex = when (val picked = subtitleIndex) { null -> source?.defaultSubtitle?.takeIf { it >= 0 }; -1 -> null; else -> picked }
+            startSomewhere(startMs, fromWay = 0, fromRung = 0)
+        }
+    }
+
+    /** Tries each way of reaching the TV, and each format, until one plays. */
+    private suspend fun startSomewhere(startMs: Long, fromWay: Int, fromRung: Int) {
+        val base = CastPlan.tvAddress(api)
+        for ((wi, w) in target.ways.withIndex()) {
+            if (wi < fromWay) continue
+            way = w
+            phase = Phase.Connecting
+            note = null
+            var r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
+                .onFailure { log("${w.label}: can't connect: $it") }.getOrNull() ?: continue
+            receiver?.let { old -> if (old !== r) runCatching { old.close() } }
+            receiver = r
+            phase = Phase.Starting
+            if (r is AppRemote) {
+                val ok = runCatching { r.playItem(item.id, startMs, item.runTimeTicks / 10_000, sourceId, audioIndex, subtitleIndex) }.isSuccess && waitStarted(r, 30_000)
+                if (ok) { playing(r, null); return }
+                note = "Trying another way…"
+                runCatching { r.stop() }
+                continue
+            }
+            for (rung in (if (wi == fromWay) fromRung else 0) until CastPlan.TRIES) {
+                // the TV dropped the connection (some do when a format makes their player give up): connect again
+                if (r.state.value.failed == "Lost the TV") {
+                    runCatching { r.close() }
+                    r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
+                    receiver = r
+                }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base) }
+                    .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
+                log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
+                media = m
+                val loaded = runCatching { r.load(m, startMs) }.onFailure { log("load failed: $it") }.isSuccess
+                if (loaded && waitStarted(r, if (m.converted) 45_000 else 30_000)) { playing(r, m); return }
+                if (r.state.value.closed) { stopped("Stopped on the TV"); return }
+                api.stopConversion(info(m))
+                note = "Trying an easier format…"
+            }
+        }
+        phase = Phase.Failed
+        note = "${target.name} couldn't play this. Check that the TV is on and on the same network."
+        runCatching { receiver?.close() }
+        Casting.ended(this)
+    }
+
+    private fun open(w: Way): Receiver = when (w) {
+        is Way.Cast -> Chromecast(w.host, w.port, log)
+        is Way.Upnp -> Dlna(w.device, log = log)
+        is Way.App -> AppRemote(api, w.sessionId, w.deviceId, log)
+    }
+
+    /** The film starts (or is paused at its start) within [ms]; false when the TV says no or never gets going. */
+    private suspend fun waitStarted(r: Receiver, ms: Long): Boolean {
+        val ok = withTimeoutOrNull(ms) {
+            while (true) {
+                val s = r.state.value
+                remote = s.copy(positionMs = s.positionMs + (media?.offsetMs ?: 0))
+                if (s.failed != null || s.closed) return@withTimeoutOrNull false
+                if (s.started) return@withTimeoutOrNull true
+                delay(250)
+            }
+            @Suppress("UNREACHABLE_CODE") false
+        } ?: false
+        return ok
+    }
+
+    private fun info(m: CastMedia?) = PlayInfo(m?.url ?: "", m?.mediaSourceId ?: "", m?.playSessionId ?: "", 0.0, emptyList(), converted = m?.converted == true)
+
+    /** It plays: follow the TV, keep Jellyfin's resume point, and deal with the end, a stop on the TV, or a problem. */
+    private fun playing(r: Receiver, m: CastMedia?) {
+        phase = Phase.Playing
+        note = null
+        watch?.cancel()
+        watch = scope.launch {
+            var lostSince = 0L
+            var loadingSince = 0L
+            while (isActive) {
+                val s = r.state.value
+                val off = media?.offsetMs ?: 0
+                remote = s.copy(positionMs = s.positionMs + off, durationMs = if (item.runTimeTicks > 0) item.runTimeTicks / 10_000 else s.durationMs + off)
+                if (!r.playsFromServer) {
+                    val now = System.currentTimeMillis()
+                    if (!reported) { reported = true; lastReport = now; report(Jellyfin.Report.Start) }
+                    else if (now - lastReport > 10_000) { lastReport = now; report(Jellyfin.Report.Progress) }
+                }
+                // loading for ever partway (the server's conversion stopped, the TV gave up quietly): as a failure
+                if (s.buffering && !s.ended && s.failed == null) { if (loadingSince == 0L) loadingSince = now() } else loadingSince = 0L
+                val stalled = loadingSince > 0 && now() - loadingSince > 45_000
+                when {
+                    s.ended -> { finished(); return@launch }
+                    s.closed -> { stopped("Stopped on the TV"); return@launch }
+                    s.failed == "Lost the TV" && r is Chromecast -> {
+                        // the phone dropped off the Wi-Fi for a moment: find the TV again, the film plays on there
+                        if (lostSince == 0L) lostSince = now()
+                        note = "Reconnecting to ${target.name}…"
+                        val again = runCatching { Chromecast((way as Way.Cast).host, (way as Way.Cast).port, log).also { it.connect(); it.rejoin() } }.getOrNull()
+                        if (again != null) { runCatching { r.close() }; receiver = again; note = null; playing(again, m); return@launch }
+                        if (now() - lostSince > 60_000) { stopped("Lost ${target.name}"); return@launch }
+                        delay(3000)
+                    }
+                    s.failed != null || stalled -> {
+                        // it stopped playing partway: the next format from here
+                        val at = remote.positionNow()
+                        log("failed while playing at $at: ${s.failed ?: "loading for 45 s"}")
+                        val wi = target.ways.indexOf(way).coerceAtLeast(0)
+                        val next = (media?.rung ?: 0) + 1
+                        api.stopConversion(info(media))
+                        note = "Trying an easier format…"
+                        if (r is AppRemote || next >= CastPlan.TRIES) startSomewhere(at, wi + 1, 0) else startSomewhere(at, wi, next)
+                        return@launch
+                    }
+                }
+                delay(500)
+            }
+        }
+    }
+
+    private fun now() = System.currentTimeMillis()
+
+    private suspend fun report(kind: Jellyfin.Report) {
+        val m = media ?: return
+        runCatching { api.report(kind, item, info(m), remote.positionNow(), !remote.playing) }
+    }
+
+    private suspend fun finished() {
+        if (receiver?.playsFromServer == false) report(Jellyfin.Report.Stop)
+        api.stopConversion(info(media))
+        // a series goes on with its next episode, as in the player
+        val next = if (item.isEpisode) runCatching { api.nextEpisode(item) }.getOrNull() else null
+        if (next != null) {
+            item = next; reported = false; source = null; media = null
+            runCatching { api.item(next.id) }.getOrNull()?.let { full -> source = full.sources.firstOrNull() }
+            sourceId = null
+            startSomewhere(0, target.ways.indexOf(way).coerceAtLeast(0), 0)
+            return
+        }
+        phase = Phase.Ended
+        note = "Finished"
+        runCatching { receiver?.close() }
+        Casting.ended(this)
+    }
+
+    private suspend fun stopped(why: String) {
+        if (receiver?.playsFromServer == false && reported) report(Jellyfin.Report.Stop)
+        api.stopConversion(info(media))
+        phase = Phase.Stopped
+        note = why
+        runCatching { receiver?.close() }
+        Casting.ended(this)
+    }
+
+    // --- the remote's buttons -----------------------------------------------------------------
+
+    private fun act(block: suspend (Receiver) -> Unit) {
+        val r = receiver ?: return
+        scope.launch { runCatching { block(r) }.onFailure { log("button: $it") } }
+    }
+
+    fun playPause() = act { r ->
+        if (remote.playing) r.pause() else r.play()
+        refreshNow(r)
+    }
+
+    fun seekTo(ms: Long) {
+        val to = ms.coerceIn(0, (remote.durationMs - 1000).coerceAtLeast(0))
+        val m = media
+        if (m != null && !m.seekable) {
+            // a DLNA conversion: start it again from there
+            remote = remote.copy(positionMs = to, at = System.nanoTime(), buffering = true)
+            reload(to, m.rung)
+            return
+        }
+        remote = remote.copy(positionMs = to, at = System.nanoTime())
+        act { r -> r.seek(to - (media?.offsetMs ?: 0)); refreshNow(r) }
+    }
+
+    fun seekBy(ms: Long) = seekTo(positionNow() + ms)
+
+    fun setVolume(level: Float) = act { it.setVolume(level) }
+
+    fun setSubtitle(index: Int?) {
+        val i = index?.takeIf { it >= 0 }
+        subtitleIndex = i
+        val r = receiver ?: return
+        val m = media
+        scope.launch {
+            // the app on the TV and a Chromecast switch by themselves; with them in the picture (or a DLNA TV) it plays again
+            if (r is AppRemote && r.setText(i)) return@launch
+            if (r is Chromecast && m != null && !m.burnt && (i == null || m.textTracks.any { it.id == i }) && r.setText(i)) {
+                media = m.copy(activeText = i); return@launch
+            }
+            reload(positionNow(), m?.rung ?: 0)
+        }
+    }
+
+    fun setAudio(index: Int) {
+        audioIndex = index
+        val r = receiver ?: return
+        scope.launch {
+            if (r is AppRemote && r.setAudio(index)) return@launch
+            reload(positionNow(), media?.rung ?: 0)
+        }
+    }
+
+    /** Plays the film again from [atMs] the same way (other tracks, or a jump in a stream the TV can't jump in). */
+    private fun reload(atMs: Long, rung: Int) {
+        watch?.cancel()
+        scope.launch {
+            api.stopConversion(info(media))
+            startSomewhere(atMs, target.ways.indexOf(way).coerceAtLeast(0), rung)
+        }
+    }
+
+    private suspend fun refreshNow(r: Receiver) {
+        val s = r.state.value
+        remote = s.copy(positionMs = s.positionMs + (media?.offsetMs ?: 0), durationMs = remote.durationMs)
+    }
+
+    /** Stops casting: the film stops on the TV ([stopTv]) or plays on there without the phone. */
+    fun end(stopTv: Boolean = true) {
+        val r = receiver
+        watch?.cancel(); run?.cancel()
+        phase = Phase.Stopped
+        Casting.ended(this)
+        CoroutineScope(Dispatchers.IO).launch {
+            withContext(NonCancellable) {
+                if (r?.playsFromServer == false && reported) runCatching { api.report(Jellyfin.Report.Stop, item, info(media), remote.positionNow(), true) }
+                if (stopTv) { runCatching { r?.stop() }; api.stopConversion(info(media)) }
+                runCatching { r?.close() }
+            }
+            scope.cancel()
+        }
+    }
+}

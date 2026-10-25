@@ -51,6 +51,9 @@ object JbIcons {
     val home = icon("home", "M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" to false, "M10 20v-5h4v5" to false)
     val film = icon("film", "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" to false,
         "M8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4" to false)
+    /** Cast to a TV: a screen with waves coming from its corner. */
+    val cast = icon("cast", "M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" to false,
+        "M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4" to false, "M3.6 21.5a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z" to true)
     val tv = icon("tv", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z" to false, "M8 21h8M12 18v3" to false)
     val search = icon("search", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z" to false, "M20 20l-4-4" to false)
     val stack = icon("stack", "M9 3h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" to false,

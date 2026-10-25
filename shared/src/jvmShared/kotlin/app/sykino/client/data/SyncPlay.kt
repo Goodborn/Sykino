@@ -61,6 +61,14 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     val messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
     /** An admin pressed Stop on this device's film (Admin → Stop): the player closes. */
     val stops = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** A phone casting to this device (or a Jellyfin app used as its remote) asks it to play a film. */
+    data class PlayRequest(val itemId: String, val startMs: Long, val sourceId: String?, val audio: Int?, val subtitle: Int?)
+    val plays = MutableSharedFlow<PlayRequest>(extraBufferCapacity = 2)
+    /** The remote's buttons: Pause, Unpause, PlayPause, Seek ([positionMs]), Stop, and the volume ones ([value] 0..100). */
+    data class RemoteCommand(val name: String, val positionMs: Long = 0, val value: Int? = null)
+    val remote = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 8)
+    /** This device's volume can be set from a remote (told to the server with the capabilities). */
+    var volumeCommands = false
     /** Diagnostics (the PC app writes these to its player log). */
     var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("syncplay: $it") }
     val queue = MutableStateFlow<Queue?>(null)
@@ -133,9 +141,29 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                 ))
             }
             "SyncPlayGroupUpdate" -> msg.optJSONObject("Data")?.let(::groupUpdate)
-            "Playstate" -> if (msg.optJSONObject("Data")?.optString("Command") == "Stop") { log("stop from the server"); stops.tryEmit(Unit) }
+            "Play" -> msg.optJSONObject("Data")?.let { d ->
+                val id = d.optJSONArray("ItemIds")?.optString(0)?.ifEmpty { null } ?: return@let
+                if (d.optString("PlayCommand", "PlayNow") != "PlayNow") return@let
+                log("remote: play $id")
+                fun idx(k: String) = if (d.has(k) && !d.isNull(k)) d.optInt(k) else null
+                plays.tryEmit(PlayRequest(id, d.optLong("StartPositionTicks") / 10_000, d.optString("MediaSourceId").ifEmpty { null },
+                    idx("AudioStreamIndex"), idx("SubtitleStreamIndex")))
+            }
+            "Playstate" -> msg.optJSONObject("Data")?.let { d ->
+                val cmd = d.optString("Command")
+                // the person's own phone stopping its cast is a remote's Stop; anyone else's is an admin's
+                val mine = d.optString("ControllingUserId").replace("-", "").equals(api.session.userId.replace("-", ""), true)
+                if (cmd == "Stop" && !mine) { log("stop from the server"); stops.tryEmit(Unit); return@let }
+                log("remote: $cmd")
+                remote.tryEmit(RemoteCommand(cmd, d.optLong("SeekPositionTicks") / 10_000))
+            }
             "GeneralCommand" -> msg.optJSONObject("Data")?.let { d ->
-                if (d.optString("Name") != "DisplayMessage") return@let
+                val name = d.optString("Name")
+                if (name in VOLUME) {
+                    remote.tryEmit(RemoteCommand(name, value = d.optJSONObject("Arguments")?.optString("Volume")?.toIntOrNull()))
+                    return@let
+                }
+                if (name != "DisplayMessage") return@let
                 val args = d.optJSONObject("Arguments") ?: JSONObject()
                 val text = args.optString("Text").ifBlank { return@let }
                 log("message: $text")
@@ -149,7 +177,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         runCatching {
             api.post("/Sessions/Capabilities/Full", JSONObject()
                 .put("PlayableMediaTypes", JSONArray(listOf("Video", "Audio")))
-                .put("SupportedCommands", JSONArray(listOf("DisplayMessage")))
+                .put("SupportedCommands", JSONArray(listOf("DisplayMessage") + (if (volumeCommands) VOLUME else emptyList())))
                 .put("SupportsMediaControl", true))
         }.onFailure { log("capabilities: $it") }
     }
@@ -211,6 +239,10 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
             log("room clock: offset $off ms, round trip $rtt ms")
             if (room != null) runCatching { api.post("/SyncPlay/Ping", JSONObject().put("Ping", rtt)) }
         }
+    }
+
+    private companion object {
+        val VOLUME = listOf("SetVolume", "VolumeUp", "VolumeDown", "Mute", "Unmute", "ToggleMute")
     }
 
     // --- rooms ------------------------------------------------------------------------------

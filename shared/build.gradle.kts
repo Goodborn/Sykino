@@ -50,6 +50,8 @@ kotlin {
                 implementation("androidx.media3:media3-ui:$media3")
                 implementation("androidx.media3:media3-datasource-okhttp:$media3")
                 implementation("androidx.media3:media3-exoplayer-hls:$media3")
+                // the lock screen and notification controls of a film cast to a TV
+                implementation("androidx.media3:media3-session:$media3")
             }
         }
         // checks against a real (test) Jellyfin server; they skip themselves when JB_TEST_SERVER isn't set

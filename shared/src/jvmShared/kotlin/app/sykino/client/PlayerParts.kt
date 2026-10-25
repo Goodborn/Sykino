@@ -372,6 +372,8 @@ fun Controls(
     onFullscreen: (() -> Unit)? = null,
     // a watch party: its button, first among the ones at the top right
     party: (@Composable () -> Unit)? = null,
+    // play on a TV instead (phones and PCs)
+    onCast: (() -> Unit)? = null,
     // the seek bar, for the remote to land on when the controls came up from skipping
     seekFocus: FocusRequester? = null,
     // how the tool buttons look (Settings → Player buttons)
@@ -466,6 +468,7 @@ fun Controls(
                 // (an upright phone: more buttons than fit, so they slide sideways)
                 Row(if (compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onCast != null && !LocalPlatform.current.isTv) PlayerButton(JbIcons.cast, "Play on a TV", onCast)
                     party?.invoke()
                     // One dock: the tools are all down in the dock, so only the party button stays up here
                     if (!dock) ToolGroup {

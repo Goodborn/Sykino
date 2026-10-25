@@ -260,6 +260,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             enabled = target != null, modifier = Modifier.startFocus(playFocus))
                         if (resume) JbButton(if (compact) null else "From start", { target?.let { play(it, true) } },
                             icon = JbIcons.replay, round = compact, description = "From start")
+                        // on a TV instead: the phone (or PC) becomes its remote
+                        if (target != null && !LocalPlatform.current.isTv) JbButton(if (compact) null else "Cast", {
+                            CastUi.request = CastRequest(target, if (target.resumable) target.positionTicks / 10_000 else 0L,
+                                version, audioPick, subPick ?: -1)
+                        }, icon = JbIcons.cast, round = compact, description = "Play on a TV")
                         // a SyncPlay room: everyone who joins watches in step
                         if (onWatchTogether != null && target != null)
                             JbButton(if (compact) null else "Watch party", { roomFor = target }, icon = JbIcons.people, round = compact,

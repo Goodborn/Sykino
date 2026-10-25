@@ -1,0 +1,296 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.LocalPlatform
+import app.sykino.client.PlayerButton
+import app.sykino.client.SeekBar
+import app.sykino.client.cast.CastFinder
+import app.sykino.client.cast.CastSession
+import app.sykino.client.cast.CastTarget
+import app.sykino.client.cast.Casting
+import app.sykino.client.cast.Way
+import app.sykino.client.data.Item
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.formatClock
+import app.sykino.client.swallowsTaps
+import app.sykino.client.tapToClose
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+/** Someone pressed Cast: the film and where in it, with the tracks picked. The app shows the TV picker for it. */
+data class CastRequest(val item: Item, val startMs: Long, val sourceId: String? = null, val audio: Int? = null, val subtitle: Int? = null,
+                       /** From the player: it closes once the film plays on the TV. */
+                       val fromPlayer: Boolean = false)
+
+object CastUi {
+    var request by mutableStateOf<CastRequest?>(null)
+    /** TVs found the last time, shown straight away the next time while it looks again. */
+    internal var lastFound by mutableStateOf<List<CastTarget>>(emptyList())
+}
+
+/** The Cast button's picker: every TV and app on the network the film can play on. */
+@Composable
+fun CastPicker(api: Jellyfin, request: CastRequest, onCast: (CastSession) -> Unit, onDismiss: () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val platform = LocalPlatform.current
+    val appear by rememberAppear()
+    var found by remember { mutableStateOf(CastUi.lastFound) }
+    var searching by remember { mutableStateOf(true) }
+    var round by remember { mutableIntStateOf(0) }
+    LaunchedEffect(round) {
+        searching = true
+        // looks a few times: TVs waking up or slow to answer turn up on a later look
+        repeat(3) { i ->
+            val now = CastFinder.find(api, platform::multicastLock, timeoutMs = if (i == 0) 2200 else 3000)
+            val keep = found.filter { old -> now.none { it.key == old.key } && i > 0 }
+            found = (now + keep).sortedWith(compareBy({ !it.tv }, { it.name.lowercase() }))
+            CastUi.lastFound = found
+            if (i < 2) delay(1500)
+        }
+        searching = false
+    }
+    val first = rememberStartFocus()
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.6f)).tapToClose(onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(24.dp).widthIn(min = 280.dp, max = 420.dp).fillMaxWidth().heightIn(max = 560.dp)
+                .graphicsLayer { scaleX = 0.95f + 0.05f * appear; scaleY = scaleX }
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1C1C21), Color(0xFF121215))))
+                .border(1.dp, Jb.cardBorder, RoundedCornerShape(22.dp))
+                .swallowsTaps().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(JbIcons.cast, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Play on a TV", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(request.item.title + (if (request.startMs > 60_000) " · from ${formatClock(request.startMs)}" else ""),
+                        fontSize = 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (searching) Spinner(20.dp)
+            }
+            Spacer(Modifier.height(6.dp))
+            found.forEachIndexed { i, t ->
+                TargetRow(t, if (i == 0) Modifier.startFocus(first) else Modifier) {
+                    onCast(Casting.start(api, t, request.item, request.startMs, request.sourceId, request.audio, request.subtitle))
+                }
+            }
+            if (found.isEmpty() && !searching) {
+                Text("No TVs found", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
+                Text("Turn the TV on and make sure it's on the same Wi-Fi as this ${if (platform.isPc) "computer" else "phone"}. " +
+                    "Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.",
+                    fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            } else if (found.isEmpty()) {
+                Text("Looking for TVs…", fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+            }
+            if (!searching) Box(Modifier.padding(start = 14.dp, top = 6.dp)) {
+                JbButton("Look again", { round++ }, icon = JbIcons.refresh, light = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetRow(t: CastTarget, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val lit = focused || hovered
+    Row(
+        modifier.fillMaxWidth().background(if (lit) Jb.focus.copy(alpha = 0.12f) else Color.Transparent)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
+            Image(if (t.tv) JbIcons.tv else JbIcons.devices, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(Jb.text))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // how: the app if it's open there, then the TV's own ways (tried in that order)
+            val app = t.ways.firstOrNull { it is Way.App } as? Way.App
+            val how = buildList {
+                if (app != null) add(if (app.sykino) "Sykino is open" else "${app.client} is open")
+                addAll(t.ways.filter { it !is Way.App }.map { it.label })
+            }.distinct().joinToString(" · ")
+            Text(how, fontSize = 12.5.sp, color = if (app?.sykino == true) Jb.accent else Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Image(JbIcons.chevron, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
+    }
+}
+
+/**
+ * The phone as the TV's remote: the film's poster, where it is, play / pause, skips, the volume, sound and
+ * subtitles, and Stop. The film plays on the TV whatever the phone does: locked, another app, or this closed.
+ */
+@Composable
+fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, onPlayHere: (Item, Long) -> Unit) {
+    BackHandler(onBack = onBack)
+    // the clock moves on by itself between the TV's reports
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(s) { while (true) { delay(250); tick++ } }
+    val r = s.remote
+    @Suppress("UNUSED_EXPRESSION") tick
+    val pos = s.positionNow()
+    var menu by remember { mutableStateOf<String?>(null) }
+    val item = s.item
+    Box(Modifier.fillMaxSize().background(Jb.bg)) {
+        api.backdrop(item, 1280)?.let { AsyncImage(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 0.28f }, contentScale = ContentScale.Crop) }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Jb.bg.copy(alpha = 0.55f), Jb.bg.copy(alpha = 0.85f), Jb.bg))))
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val wide = maxWidth > maxHeight && maxWidth > 640.dp
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PlayerButton(JbIcons.back, "Back", onBack)
+                    Spacer(Modifier.width(6.dp))
+                    Image(JbIcons.cast, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Playing on", fontSize = 12.sp, color = Jb.textDim)
+                        Text(s.target.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    s.way?.let { Text(it.label, fontSize = 12.sp, color = Jb.textFaint) }
+                }
+                Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+                val posterW = if (wide) 150.dp else 220.dp
+                Box(Modifier.width(posterW).aspectRatio(2f / 3f).shadow(24.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                    .background(Jb.surfaceHi)) {
+                    api.poster(item, 500)?.let { AsyncImage(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(item.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.isEpisode) Text(item.subtitle, fontSize = 14.sp, color = Jb.textDim, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val status = when (s.phase) {
+                    CastSession.Phase.Connecting -> s.note ?: "Connecting to ${s.target.name}…"
+                    CastSession.Phase.Starting -> s.note ?: "Starting on the TV…"
+                    CastSession.Phase.Playing -> s.note ?: if (r.buffering) "Loading…" else null
+                    else -> s.note
+                }
+                Box(Modifier.height(26.dp).padding(top = 6.dp)) {
+                    if (status != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (s.active) { Spinner(14.dp); Spacer(Modifier.width(8.dp)) }
+                        Text(status, fontSize = 13.sp, color = if (s.phase == CastSession.Phase.Failed) Jb.danger else Jb.textDim)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (s.active) {
+                    Box(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                        SeekBar(pos, r.durationMs, item.chapters, skipMs, onSeekTo = s::seekTo, onSeekBy = s::seekBy, onPoke = {})
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                        val secs = (skipMs / 1000).toString()
+                        PlayerButton(JbIcons.replay, "Back $secs seconds", { s.seekBy(-skipMs) }, size = 58.dp, iconSize = 29.dp, badge = secs, classic = true)
+                        PlayerButton(if (r.playing) JbIcons.pause else JbIcons.play, if (r.playing) "Pause" else "Play", s::playPause,
+                            size = 74.dp, iconSize = 31.dp, solid = true)
+                        PlayerButton(JbIcons.forward, "Forward $secs seconds", { s.seekBy(skipMs) }, size = 58.dp, iconSize = 29.dp, badge = secs, classic = true)
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (s.hasVolume) {
+                            val v = r.volume ?: 0f
+                            PlayerButton(JbIcons.minus, "Quieter", { s.setVolume(v - 0.05f) })
+                            Box(Modifier.width(110.dp).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.15f))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).background(Jb.accent))
+                            }
+                            PlayerButton(JbIcons.plus, "Louder", { s.setVolume(v + 0.05f) })
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        val src = s.source
+                        if ((src?.audio?.size ?: 0) > 1) PlayerButton(JbIcons.audio, "Audio", { menu = "audio" })
+                        if ((src?.subtitles?.size ?: 0) > 0) PlayerButton(JbIcons.subtitles, "Subtitles", { menu = "subs" }, on = s.subtitleIndex != null)
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    JbButton("Stop casting", { s.end(stopTv = true); onBack() }, icon = JbIcons.stop, light = true)
+                    Text("The film keeps playing on the TV when this ${if (LocalPlatform.current.isPc) "window closes" else "phone locks"}.",
+                        fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (s.phase == CastSession.Phase.Failed || s.phase == CastSession.Phase.Stopped)
+                            JbButton("Play here", { onPlayHere(item, pos) }, icon = JbIcons.play, primary = true)
+                        JbButton("Close", onBack, light = true)
+                    }
+                }
+            }
+        }
+        val src = s.source
+        if (menu == "audio" && src != null) {
+            val list = src.audio
+            ChoiceSheet("Audio", list.map { listOfNotNull(it.languageName, it.format, it.channelLabel).joinToString(" · ").ifEmpty { it.title } },
+                list.indexOfFirst { it.index == (s.audioIndex ?: src.defaultAudio) }, onPick = { s.setAudio(list[it].index); menu = null }, onDismiss = { menu = null })
+        }
+        if (menu == "subs" && src != null) {
+            val list = src.subtitles
+            ChoiceSheet("Subtitles", listOf("Off") + list.map { listOfNotNull(it.languageName, it.title.ifEmpty { null }, it.format).distinct().joinToString(" · ") },
+                list.indexOfFirst { it.index == s.subtitleIndex } + 1, onPick = { s.setSubtitle(if (it == 0) null else list[it - 1].index); menu = null },
+                onDismiss = { menu = null })
+        }
+    }
+}
+
+/** A small bar while a film plays on a TV and the remote isn't open: what's on, play / pause, and a tap opens the remote. */
+@Composable
+fun CastBar(api: Jellyfin, s: CastSession, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(s) { while (true) { delay(1000); tick++ } }
+    @Suppress("UNUSED_EXPRESSION") tick
+    val r = s.remote
+    Row(
+        modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+            .background(Color(0xF01C1C21)).border(1.dp, Jb.cardBorder, RoundedCornerShape(18.dp))
+            .clickable(onClick = onOpen).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Jb.surfaceHi)) {
+            api.poster(s.item, 120)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(JbIcons.cast, null, Modifier.size(13.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                Spacer(Modifier.width(5.dp))
+                Text(s.target.name + (if (r.durationMs > 0 && s.phase == CastSession.Phase.Playing) " · ${formatClock(s.positionNow())}" else ""),
+                    fontSize = 12.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (s.phase == CastSession.Phase.Playing) PlayerButton(if (r.playing) JbIcons.pause else JbIcons.play, if (r.playing) "Pause" else "Play", s::playPause)
+        else Spinner(18.dp, Modifier.padding(horizontal = 12.dp))
+    }
+}

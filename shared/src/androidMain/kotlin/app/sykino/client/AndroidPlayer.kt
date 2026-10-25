@@ -574,6 +574,25 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         onDispose { runCatching { fx?.release() } }
     }
 
+    // a phone casting here is this player's remote (not in a watch party, where the room decides)
+    if (room != null && !inRoom) LaunchedEffect(room, player) {
+        room.remote.collect { c ->
+            when (c.name) {
+                "Pause" -> player.playWhenReady = false
+                "Unpause" -> player.playWhenReady = true
+                "PlayPause" -> player.playWhenReady = !player.playWhenReady
+                "Seek" -> player.seekTo(c.positionMs)
+                else -> return@collect
+            }
+            show()
+            // straight away, so the phone shows it
+            val it = current; val inf = info
+            if (it != null && inf != null) scope.launch {
+                api.report(Jellyfin.Report.Progress, it, inf, if (c.name == "Seek") c.positionMs else player.currentPosition, !player.playWhenReady)
+            }
+        }
+    }
+
     if (room != null && inRoom) DisposableEffect(player) {
         // runs on the main thread, like every other ExoPlayer call here
         val job = RoomSync(room, object : RoomSync.Control {
@@ -977,6 +996,10 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 onFindLine = if (features.findLine && textChoices.any { it.selected }) ({ menu = FIND_MENU }) else null,
                 onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
                 party = room?.takeIf { it.room != null }?.let { sp -> { PartyButton(sp) { poke++ } } },
+                // the film goes on on a TV from here; this player closes once it plays there
+                onCast = if (room?.room == null) ({
+                    app.sykino.client.ui.CastUi.request = app.sykino.client.ui.CastRequest(current ?: start, position, playingSource(), fromPlayer = true)
+                }) else null,
             )
         }
 

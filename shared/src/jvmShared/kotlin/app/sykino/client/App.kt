@@ -101,6 +101,8 @@ internal sealed interface Screen {
     /** Jellyfin set up from the app: put on this PC (no [server]), or a fresh one found on the network. */
     data class SetupWizard(val server: app.sykino.client.data.ServerInfo? = null) : Screen
     data class Player(val item: Item, val fromStart: Boolean = false, val sourceId: String? = null) : Screen
+    /** The phone as the remote of a film playing on a TV. */
+    data object Cast : Screen
 }
 
 /** Automated test run (debug builds only): adb shell am start ... --es server URL --es user NAME --es pass PW --ez play true */
@@ -176,6 +178,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     // Watch together (Jellyfin SyncPlay)
     val syncPlay = remember { app.sykino.client.data.SyncPlay(api, scope) }
+    // a phone casting to this device (a TV) can turn its sound up and down, and sees how loud it is
+    remember(platform) {
+        val v = platform.deviceVolume
+        syncPlay.volumeCommands = v != null
+        api.volumeLevel = v?.let { { it.level to it.muted } }
+    }
 
     // Updates: one check when the app opens; the card on the home screen offers Install or Later.
     // Nothing installs or restarts by itself (Settings → Check for updates shows the same card).
@@ -316,6 +324,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         reset(Screen.Login)
     }
 
+    // the film on a TV: the remote shows the last one, so it can say how it ended
+    var shownCast by remember { mutableStateOf<app.sykino.client.cast.CastSession?>(null) }
+    app.sykino.client.cast.Casting.skipMs = settings.skipSeconds * 1000L
+    app.sykino.client.cast.Casting.session?.let { if (shownCast !== it) shownCast = it }
+    // signed out or another profile: the TV's film isn't theirs to control
+    LaunchedEffect(session.userId) { app.sykino.client.cast.Casting.session?.takeIf { session.userId.isEmpty() }?.end(stopTv = false) }
+
     var splash by remember { mutableStateOf(true) }
     // never connected before: look for servers while the splash plays
     val firstRun = remember { session.serverUrl.isEmpty() && test == null }
@@ -415,6 +430,31 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (syncPlay.room != null) scope.launch { syncPlay.leave() }
             back()
             message = app.sykino.client.data.SyncPlay.Message("Sykino", "Movie stopped by Administrator, you can resume anytime 🙂", 6000)
+        }
+    }
+    // a phone casting here: play its film, from where it says, with its sound and subtitles
+    LaunchedEffect(syncPlay) {
+        syncPlay.plays.collect { req ->
+            val film = api.item(req.itemId) ?: return@collect
+            if (syncPlay.room != null) syncPlay.leave()
+            startTracks = StartTracks(film.id, req.audio, req.subtitle)
+            val screen = Screen.Player(film.copy(positionTicks = req.startMs * 10_000, played = false), fromStart = req.startMs == 0L, sourceId = req.sourceId)
+            if (stack.last() is Screen.Player) stack[stack.lastIndex] = screen else go(screen)
+        }
+    }
+    // its Stop closes the player (the volume buttons work everywhere)
+    LaunchedEffect(syncPlay) {
+        syncPlay.remote.collect { c ->
+            val v = platform.deviceVolume
+            when (c.name) {
+                "Stop" -> if (stack.last() is Screen.Player) back()
+                "SetVolume" -> c.value?.let { v?.level = it }
+                "VolumeUp" -> v?.let { it.level += 5 }
+                "VolumeDown" -> v?.let { it.level -= 5 }
+                "Mute" -> v?.muted = true
+                "Unmute" -> v?.muted = false
+                "ToggleMute" -> v?.let { it.muted = !it.muted }
+            }
         }
     }
     LaunchedEffect(syncPlay) {
@@ -584,6 +624,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
             Screen.Settings -> SettingsScreen(api, settings, onBack = ::back)
+            Screen.Cast -> shownCast?.let { c ->
+                app.sykino.client.ui.CastRemote(api, c, settings.skipSeconds * 1000L, onBack = ::back,
+                    onPlayHere = { item, at -> stack[stack.lastIndex] = Screen.Player(item.copy(positionTicks = at * 10_000, played = false)) })
+            }
             is Screen.Player -> platform.Player(api, settings, s.item, s.fromStart, s.sourceId, onClose = {
                 // leaving the player leaves the room too
                 if (syncPlay.room != null) scope.launch { syncPlay.leave() }
@@ -607,6 +651,21 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (rest != null) app.sykino.client.ui.RestScreen(rest, api, updates, onSwitchProfile = {
             if (rest.signedIn) signOut() else api.resting = null
         })
+    }
+    // a film playing on a TV: a small bar to get back to its remote
+    val casting = app.sykino.client.cast.Casting.session
+    if (!splash && casting != null && stack.last() !is Screen.Cast && stack.last() !is Screen.Player && signedIn)
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+            app.sykino.client.ui.CastBar(api, casting, onOpen = { go(Screen.Cast) })
+        }
+    // Cast pressed: the TVs to pick from
+    app.sykino.client.ui.CastUi.request?.let { req ->
+        app.sykino.client.ui.CastPicker(api, req, onCast = { c ->
+            app.sykino.client.ui.CastUi.request = null
+            shownCast = c
+            // from the player: the remote takes its place (the player closes and reports where it stopped)
+            if (req.fromPlayer && stack.last() is Screen.Player) stack[stack.lastIndex] = Screen.Cast else go(Screen.Cast)
+        }, onDismiss = { app.sykino.client.ui.CastUi.request = null })
     }
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
     if (!splash) Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomEnd) {

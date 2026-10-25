@@ -8,6 +8,10 @@
     <!-- "your film is ready" notifications, and the repeating look keeps going after a restart -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- a film cast to a TV: its controls on the lock screen, kept connected with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- in-app updates from the Jellyfin server -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- lets its own updates install without an extra confirmation (Android 12+) -->
@@ -46,6 +50,16 @@
 
         <service android:name=".ReadyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".ReadyAlarm" android:exported="false" />
+
+        <!-- the remote of a film playing on a TV (lock screen, notification, volume keys) -->
+        <service
+            android:name="app.sykino.client.CastService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <!-- hands a downloaded update to Android's installer (only the updates folder is shared) -->
         <provider
