@@ -24,7 +24,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.w3c.dom.Element
 
 /** A TV's DLNA player, as its description file says: where to send play / pause / seek, and its volume. */
-data class DlnaDevice(val location: String, val name: String, val model: String?, val host: String, val transport: String, val rendering: String?) {
+data class DlnaDevice(val location: String, val name: String, val model: String?, val host: String, val transport: String, val rendering: String?,
+                      /** Its ConnectionManager: which formats it says it plays. */
+                      val connection: String? = null) {
     companion object {
         /** Reads the description at [location]; null when it's not a player that takes films. */
         fun read(http: OkHttpClient, location: String): DlnaDevice? = runCatching {
@@ -43,7 +45,7 @@ data class DlnaDevice(val location: String, val name: String, val model: String?
             val transport = control("AVTransport") ?: return null
             DlnaDevice(location, device.text("friendlyName") ?: "TV",
                 listOfNotNull(device.text("manufacturer"), device.text("modelName")).joinToString(" ").ifEmpty { null },
-                java.net.URI(location).host, transport, control("RenderingControl"))
+                java.net.URI(location).host, transport, control("RenderingControl"), control("ConnectionManager"))
         }.getOrNull()
     }
 }
@@ -65,16 +67,31 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
     private var lastRel = -1L
     private var movedAt = 0L
 
+    /**
+     * The name this TV gives HLS (the streaming kind Chromecasts use: the TV jumps around in it by itself, and its
+     * sound stays in step), when its list of formats has it; null for TVs that only take one long stream.
+     */
+    var hlsType: String? = null
+        private set
+
     override suspend fun connect() = withContext(Dispatchers.IO) {
         // answers at all: its transport state
         soap(device.transport, AVT, "GetTransportInfo", "")
+        device.connection?.let { cm ->
+            runCatching {
+                val sink = tag(soap(cm, CM, "GetProtocolInfo", "", instance = false), "Sink").orEmpty()
+                hlsType = sink.split(',').map { it.trim().split(':') }.filter { it.size >= 3 && it[0] == "http-get" }.map { it[2] }
+                    .firstOrNull { t -> t.contains("mpegurl", true) || t.equals("application/x-hls", true) }
+                log("dlna: ${device.name} takes HLS as ${hlsType ?: "-"}")
+            }
+        }
         Unit
     }
 
-    private fun soap(url: String, service: String, action: String, args: String): String {
+    private fun soap(url: String, service: String, action: String, args: String, instance: Boolean = true): String {
         val body = """<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" """ +
             """s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:$action xmlns:u="$service">""" +
-            """<InstanceID>0</InstanceID>$args</u:$action></s:Body></s:Envelope>"""
+            (if (instance) "<InstanceID>0</InstanceID>" else "") + """$args</u:$action></s:Body></s:Envelope>"""
         val req = Request.Builder().url(url)
             .header("SOAPACTION", "\"$service#$action\"")
             .post(body.toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
@@ -104,11 +121,13 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         loadedAt = System.currentTimeMillis(); seenPlaying = false; lastPos = 0
         progressed = false; lastRel = -1; movedAt = loadedAt
         val from = startMs - media.offsetMs
-        // TVs only take a jump once the film is open
+        // the resume point: TVs only take a jump once the film really plays (its clock moves), and some drop the first
+        // one; checked, and when the TV won't jump in this stream at all it's reported, so an easier one starts there
         if (media.seekable && from > 3000) scope.launch {
-            repeat(40) {
-                delay(500)
-                if (transportState() == "PLAYING") { runCatching { seekNow(from) }; return@launch }
+            repeat(60) { if (!progressed) delay(500) }
+            if (!seekChecked(from)) {
+                log("dlna: the TV didn't jump to the resume point")
+                state.update { it.copy(positionMs = from, at = System.nanoTime(), failed = it.failed ?: "The TV couldn't jump in this stream") }
             }
         }
         poll = scope.launch { while (isActive) { runCatching { refresh() }.onFailure { log("dlna: $it") }; delay(1000) } }
@@ -124,6 +143,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         }
         val pos = soap(device.transport, AVT, "GetPositionInfo", "")
         val rel = tag(pos, "RelTime")?.let(::parseHms)
+        if (System.getenv("JB_DLNA_TRACE") != null) log("dlna: $ts rel=${tag(pos, "RelTime")} abs=${tag(pos, "AbsTime")} dur=${tag(pos, "TrackDuration")}")
         val total = tag(pos, "TrackDuration")?.let(::parseHms)?.takeIf { it > 0 }
         val playing = ts == "PLAYING"
         val waiting = ts == "TRANSITIONING"
@@ -164,12 +184,35 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
 
     private fun seekNow(ms: Long) { soap(device.transport, AVT, "Seek", "<Unit>REL_TIME</Unit><Target>${hms(ms)}</Target>") }
 
+    @Volatile private var seekGen = 0
+
+    /**
+     * Jumps to [ms] and checks the TV's clock got there (a few tries: some TVs ignore a jump while still loading). True
+     * when it did, or when a newer jump took over; false when the TV won't jump in this stream.
+     */
+    private suspend fun seekChecked(ms: Long): Boolean {
+        val gen = ++seekGen
+        repeat(4) {
+            runCatching { seekNow(ms) }
+            repeat(12) {
+                delay(500)
+                if (gen != seekGen) return true
+                val rel = runCatching { tag(soap(device.transport, AVT, "GetPositionInfo", ""), "RelTime")?.let(::parseHms) }.getOrNull()
+                if (rel != null && kotlin.math.abs(rel - ms) < 6000) return true
+            }
+        }
+        return gen != seekGen
+    }
+
     override suspend fun play() = withContext(Dispatchers.IO) { soap(device.transport, AVT, "Play", "<Speed>1</Speed>"); state.update { it.copy(playing = true, at = System.nanoTime()) }; Unit }
     override suspend fun pause() = withContext(Dispatchers.IO) {
         soap(device.transport, AVT, "Pause", "")
         state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) }; Unit
     }
-    override suspend fun seek(ms: Long) = withContext(Dispatchers.IO) { seekNow(ms); state.update { it.copy(positionMs = ms, at = System.nanoTime()) }; Unit }
+    override suspend fun seek(ms: Long) = withContext(Dispatchers.IO) {
+        state.update { it.copy(positionMs = ms, at = System.nanoTime()) }
+        if (!seekChecked(ms)) throw IOException("The TV didn't jump")
+    }
     override suspend fun setVolume(level: Float) = withContext(Dispatchers.IO) {
         val r = device.rendering ?: return@withContext
         soap(r, RC, "SetVolume", "<Channel>Master</Channel><DesiredVolume>${(level.coerceIn(0f, 1f) * 100).toInt()}</DesiredVolume>")
@@ -181,6 +224,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
     companion object {
         const val AVT = "urn:schemas-upnp-org:service:AVTransport:1"
         const val RC = "urn:schemas-upnp-org:service:RenderingControl:1"
+        const val CM = "urn:schemas-upnp-org:service:ConnectionManager:1"
         val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
 
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

@@ -79,9 +79,12 @@ class CastDlnaTest {
         val film = api.library("Movie", 0, term = "Big Buck Bunny", limit = 3).first.first { it.name == "Big Buck Bunny" }
         val s = Casting.start(api, t, film, startMs = 30_000)
         waitFor(s, "playing", 120_000) { s.phase == CastSession.Phase.Playing && s.remote.started }
-        val at = s.positionNow(); delay(4000)
+        // at the resume point (an HLS stream jumps there a few seconds in), then moving on
+        waitFor(s, "the resume point", 60_000) { s.remote.positionMs in 29_000..70_000 }
+        val at = s.remote.positionMs
+        waitFor(s, "playing on", 60_000) { s.remote.positionMs > at + 2000 }
         println("try ${s.playingMedia?.rung} at ${s.positionNow()}")
-        assertTrue((s.playingMedia?.rung ?: 0) >= 1 && s.positionNow() > at + 2000 && at in 29_000..60_000, "an easier format plays on: ${s.remote}")
+        assertTrue((s.playingMedia?.rung ?: 0) >= 1, "an easier format: ${s.playingMedia}")
         s.end(); delay(2000)
     }
 
@@ -96,11 +99,18 @@ class CastDlnaTest {
         waitFor(s, "playing") { s.phase == CastSession.Phase.Playing && s.remote.started && s.remote.positionMs > 0 }
         val m = s.playingMedia!!
         println("try ${m.rung} ${m.contentType} converted=${m.converted} burnt=${m.burnt} offset=${m.offsetMs} at ${s.positionNow()}")
-        assertTrue(m.burnt && m.converted && !m.seekable && m.offsetMs == 60_000L, "a conversion from the resume point")
-        assertTrue(s.positionNow() in 59_000..75_000, "film time, not the stream's: ${s.positionNow()}")
+        // a TV that lists HLS gets it (it jumps by itself); others one long stream from the resume point
+        val hls = m.contentType.contains("hls", true) || m.contentType.contains("mpegurl", true)
+        assertTrue(m.burnt && m.converted, "a conversion with the subtitles in the picture")
+        assertTrue(if (hls) m.seekable && m.offsetMs == 0L else !m.seekable && m.offsetMs == 60_000L, "kind of conversion: $m")
+        // the resume point: right away in a long stream; in HLS once the TV has jumped there (a few seconds in)
+        waitFor(s, "the resume point", 45_000) { println("  at ${s.positionNow()}"); s.positionNow() in 59_000..80_000 && s.remote.playing }
         s.seekTo(150_000)
-        waitFor(s, "the jump", 60_000) { s.remote.started && s.positionNow() in 149_000..165_000 }
-        println("after jump: ${s.playingMedia?.offsetMs} ${s.positionNow()}")
+        waitFor(s, "the jump", 60_000) { s.remote.started && s.positionNow() in 149_000..170_000 }
+        val landed = s.positionNow(); delay(5000)
+        assertTrue(s.positionNow() > landed + 2000, "plays on after the jump: ${s.remote}")
+        println("after jump: ${s.playingMedia?.offsetMs} ${s.positionNow()} same stream ${s.playingMedia?.url == m.url}")
+        if (hls) assertTrue(s.playingMedia?.url == m.url, "HLS: the TV jumped by itself, nothing loaded again")
         s.end(); delay(2000)
     }
 }

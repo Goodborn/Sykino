@@ -128,7 +128,7 @@ class CastSession internal constructor(
                     r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
                     receiver = r
                 }
-                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base) }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base, (r as? Dlna)?.hlsType) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
                 media = m
@@ -273,7 +273,15 @@ class CastSession internal constructor(
             return
         }
         remote = remote.copy(positionMs = to, at = System.nanoTime())
-        act { r -> r.seek(to - (media?.offsetMs ?: 0)); refreshNow(r) }
+        val r = receiver ?: return
+        scope.launch {
+            runCatching { r.seek(to - (media?.offsetMs ?: 0)); refreshNow(r) }.onFailure {
+                // the TV won't jump in this stream: the next, easier kind starts from there
+                log("jump failed: $it")
+                val rung = media?.rung ?: 0
+                if (r is Dlna && rung + 1 < CastPlan.TRIES) { remote = remote.copy(positionMs = to, buffering = true); reload(to, rung + 1) }
+            }
+        }
     }
 
     fun seekBy(ms: Long) = seekTo(positionNow() + ms)

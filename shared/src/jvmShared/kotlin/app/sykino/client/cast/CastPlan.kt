@@ -65,11 +65,13 @@ object CastPlan {
     suspend fun media(
         api: Jellyfin, item: Item, rung: Int, chromecast: Boolean, startMs: Long,
         sourceId: String?, audioIndex: Int?, subtitleIndex: Int?, base: String,
+        // a DLNA TV that plays HLS: its name for it (conversions then come as HLS, see [Dlna.hlsType])
+        hlsType: String? = null,
     ): CastMedia {
         val s = api.session
         val key = "ApiKey=${s.token}"
         // what the film has: its sound and subtitle tracks
-        val first = JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}", request(api, chromecast, 0, null, null, sourceId, 0)))
+        val first = JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}", request(api, chromecast, 0, null, null, sourceId, 0, false)))
         val src = first.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == sourceId } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")
         val sourceObj = app.sykino.client.data.Source.from(src)
@@ -84,7 +86,9 @@ object CastPlan {
         val forceConvert = burn || (audio != null && firstAudio != null && audio != firstAudio && rung == 0)
         val effective = if (forceConvert && rung == 0) 1 else rung
         val o = if (effective == 0) first else JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}",
-            request(api, chromecast, effective, audio, if (burn) subtitleIndex else null, src.optString("Id"), startMs)))
+            request(api, chromecast, effective, audio, if (burn) subtitleIndex else null, src.optString("Id"), startMs,
+                // DLNA: HLS on the middle try when the TV takes it, one long stream on the last (every TV plays that)
+                dlnaHls = !chromecast && hlsType != null && effective == 1)))
         val ms = o.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == src.optString("Id") } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")
         val msid = ms.optString("Id")
@@ -101,7 +105,7 @@ object CastPlan {
             val lower = transcode.lowercase()
             url = base + transcode + (if ("api_key=" in lower || "apikey=" in lower) "" else "&$key") +
                 (if (!hls && startMs > 0 && "starttimeticks=" !in lower) "&StartTimeTicks=${startMs * 10_000}" else "")
-            type = if (hls) "application/x-mpegURL" else mime(ms.optString("TranscodingContainer").ifEmpty { "ts" })
+            type = when { !hls -> mime(ms.optString("TranscodingContainer").ifEmpty { "ts" }); chromecast -> "application/x-mpegURL"; else -> hlsType ?: "application/vnd.apple.mpegurl" }
             // a DLNA conversion is one long stream from the start point: jumps load it again (the TV can't seek it)
             if (!hls) { offset = startMs; seekable = false }
         } else if (direct) {
@@ -145,7 +149,8 @@ object CastPlan {
     }
 
     /** What a TV plays, as a Jellyfin device profile for try [rung]. */
-    private fun request(api: Jellyfin, chromecast: Boolean, rung: Int, audio: Int?, burnSub: Int?, sourceId: String?, startMs: Long): JSONObject {
+    private fun request(api: Jellyfin, chromecast: Boolean, rung: Int, audio: Int?, burnSub: Int?, sourceId: String?, startMs: Long,
+                        dlnaHls: Boolean): JSONObject {
         val direct = JSONArray()
         if (rung == 0) {
             if (chromecast) direct.put(JSONObject().put("Type", "Video").put("Container", "mp4,m4v,mov,webm")
@@ -156,9 +161,11 @@ object CastPlan {
         val transcode = JSONObject().put("Type", "Video").put("Context", "Streaming")
             .put("AudioCodec", if (chromecast) "aac" else "aac,ac3")// Cast players decode stereo AAC everywhere; 5.1 AAC fails on many of them
             .put("MaxAudioChannels", if (rung >= 2 || chromecast) "2" else "6")
-            .put("BreakOnNonKeyFrames", true)
+            // pieces only at whole pictures: cutting between them is a known cause of the sound drifting from the picture
+            .put("BreakOnNonKeyFrames", false)
         if (chromecast) transcode.put("Protocol", "hls").put("Container", if (rung == 0) "mp4" else "ts")
             .put("VideoCodec", if (rung == 0) "h264,hevc" else "h264").put("MinSegments", 1)
+        else if (dlnaHls) transcode.put("Protocol", "hls").put("Container", "ts").put("VideoCodec", "h264").put("MinSegments", 1)
         else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264")
         val subs = JSONArray()
         for (f in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text"))
@@ -191,6 +198,6 @@ object CastPlan {
             .put("SubtitleStreamIndex", burnSub ?: -1)
             .apply { sourceId?.let { put("MediaSourceId", it) } }
             // a DLNA conversion starts where the film is
-            .apply { if (!chromecast && startMs > 0) put("StartTimeTicks", startMs * 10_000) }
+            .apply { if (!chromecast && !dlnaHls && startMs > 0) put("StartTimeTicks", startMs * 10_000) }
     }
 }
