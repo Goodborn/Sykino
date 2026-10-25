@@ -76,7 +76,7 @@ class CastSession internal constructor(
     /** The volume can be turned from the phone. */
     val hasVolume get() = remote.volume != null && (receiver as? AppRemote)?.hasVolume != false
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = castScope(Dispatchers.Main)
     private var receiver: Receiver? = null
     private var media: CastMedia? = null
     /** What the TV was given (tests). */
@@ -128,7 +128,7 @@ class CastSession internal constructor(
                     r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
                     receiver = r
                 }
-                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base, (r as? Dlna)?.hlsType) }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty()) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
                 media = m
@@ -176,6 +176,8 @@ class CastSession internal constructor(
         watch = scope.launch {
             var lostSince = 0L
             var loadingSince = 0L
+            var awaySince = 0L
+            var pingedAt = 0L
             while (isActive) {
                 val s = r.state.value
                 val off = media?.offsetMs ?: 0
@@ -184,6 +186,20 @@ class CastSession internal constructor(
                     val now = System.currentTimeMillis()
                     if (!reported) { reported = true; lastReport = now; report(Jellyfin.Report.Start) }
                     else if (now - lastReport > 10_000) { lastReport = now; report(Jellyfin.Report.Progress) }
+                }
+                // the TV can't be reached for now (the phone's Wi-Fi, the server): the film plays on there; after a few
+                // minutes the phone lets go (the TV still plays)
+                if (s.unreachable) {
+                    if (awaySince == 0L) awaySince = now()
+                    note = "Can't reach ${target.name} right now. The film plays on there."
+                    if (now() - awaySince > 180_000) { stopped("Lost ${target.name}. The film plays on there."); return@launch }
+                    delay(1000); continue
+                } else if (awaySince != 0L) { awaySince = 0L; note = null }
+                // paused on a converted stream: the server would end the conversion after a while, so it's told it's still wanted
+                val mm = media
+                if (mm != null && mm.converted && !s.playing && now() - pingedAt > 30_000) {
+                    pingedAt = now()
+                    runCatching { api.post("/Sessions/Playing/Ping?playSessionId=${mm.playSessionId}", org.json.JSONObject()) }
                 }
                 // loading for ever partway (the server's conversion stopped, the TV gave up quietly): as a failure
                 if (s.buffering && !s.ended && s.failed == null) { if (loadingSince == 0L) loadingSince = now() } else loadingSince = 0L
@@ -197,7 +213,7 @@ class CastSession internal constructor(
                         note = "Reconnecting to ${target.name}…"
                         val again = runCatching { Chromecast((way as Way.Cast).host, (way as Way.Cast).port, log).also { it.connect(); it.rejoin() } }.getOrNull()
                         if (again != null) { runCatching { r.close() }; receiver = again; note = null; playing(again, m); return@launch }
-                        if (now() - lostSince > 60_000) { stopped("Lost ${target.name}"); return@launch }
+                        if (now() - lostSince > 180_000) { stopped("Lost ${target.name}. The film plays on there."); return@launch }
                         delay(3000)
                     }
                     s.failed != null || stalled -> {
@@ -332,7 +348,7 @@ class CastSession internal constructor(
         watch?.cancel(); run?.cancel()
         phase = Phase.Stopped
         Casting.ended(this)
-        CoroutineScope(Dispatchers.IO).launch {
+        castScope(Dispatchers.IO).launch {
             withContext(NonCancellable) {
                 if (r?.playsFromServer == false && reported) runCatching { api.report(Jellyfin.Report.Stop, item, info(media), remote.positionNow(), true) }
                 if (stopTv) { runCatching { r?.stop() }; api.stopConversion(info(media)) }

@@ -57,7 +57,7 @@ data class DlnaDevice(val location: String, val name: String, val model: String?
  */
 class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = client, private val log: (String) -> Unit = {}) : Receiver {
     override val state = MutableStateFlow(RemoteState())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = castScope(Dispatchers.IO)
     private var poll: Job? = null
     private var loadedAt = 0L
     private var seenPlaying = false
@@ -73,6 +73,9 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
      */
     var hlsType: String? = null
         private set
+    /** Every format the TV says it plays (lower case, e.g. "video/x-matroska"); empty when it didn't say. */
+    var formats: Set<String> = emptySet()
+        private set
 
     override suspend fun connect() = withContext(Dispatchers.IO) {
         // answers at all: its transport state
@@ -80,8 +83,9 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         device.connection?.let { cm ->
             runCatching {
                 val sink = tag(soap(cm, CM, "GetProtocolInfo", "", instance = false), "Sink").orEmpty()
-                hlsType = sink.split(',').map { it.trim().split(':') }.filter { it.size >= 3 && it[0] == "http-get" }.map { it[2] }
-                    .firstOrNull { t -> t.contains("mpegurl", true) || t.equals("application/x-hls", true) }
+                val types = sink.split(',').map { it.trim().split(':') }.filter { it.size >= 3 && it[0] == "http-get" }.map { it[2] }
+                formats = types.map { it.lowercase() }.toSet()
+                hlsType = types.firstOrNull { t -> t.contains("mpegurl", true) || t.equals("application/x-hls", true) }
                 log("dlna: ${device.name} takes HLS as ${hlsType ?: "-"}")
             }
         }
@@ -116,8 +120,20 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
             "<dc:title>${esc(media.title)}</dc:title><upnp:class>object.item.videoItem.movie</upnp:class>" +
             (media.imageUrl?.let { "<upnp:albumArtURI>${esc(it)}</upnp:albumArtURI>" } ?: "") +
             """<res protocolInfo="http-get:*:${media.contentType}:$flags"$dur>${esc(media.url)}</res></item></DIDL-Lite>"""
-        soap(device.transport, AVT, "SetAVTransportURI", "<CurrentURI>${esc(media.url)}</CurrentURI><CurrentURIMetaData>${esc(didl)}</CurrentURIMetaData>")
-        soap(device.transport, AVT, "Play", "<Speed>1</Speed>")
+        fun set(meta: String) = soap(device.transport, AVT, "SetAVTransportURI", "<CurrentURI>${esc(media.url)}</CurrentURI><CurrentURIMetaData>${esc(meta)}</CurrentURIMetaData>")
+        // strict TVs refuse details they don't know: then the plainest description, then none at all
+        runCatching { set(didl) }
+            .recoverCatching { set(didl.replace("http-get:*:${media.contentType}:$flags", "http-get:*:${media.contentType}:*").replace(dur, "")) }
+            .recoverCatching { set("") }
+            .getOrThrow()
+        // some TVs say "not now" to Play while they open the film: asked again for a few seconds
+        var played: Throwable? = null
+        for (i in 0 until 8) {
+            played = runCatching { soap(device.transport, AVT, "Play", "<Speed>1</Speed>") }.exceptionOrNull() ?: break
+            if (transportState() == "PLAYING") { played = null; break }
+            delay(600)
+        }
+        played?.let { throw it }
         loadedAt = System.currentTimeMillis(); seenPlaying = false; lastPos = 0
         progressed = false; lastRel = -1; movedAt = loadedAt
         val from = startMs - media.offsetMs
@@ -138,9 +154,12 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
 
     private fun refresh() {
         val ts = transportState() ?: run {
-            if (System.currentTimeMillis() - loadedAt > 15_000 && !state.value.playing) state.update { it.copy(failed = "Lost the TV") }
+            // never got going: the TV went away; playing: it plays on there, the phone just can't reach it for now
+            if (!seenPlaying && System.currentTimeMillis() - loadedAt > 15_000) state.update { it.copy(failed = "Lost the TV") }
+            else state.update { it.copy(unreachable = true) }
             return
         }
+        if (state.value.unreachable) state.update { it.copy(unreachable = false) }
         val pos = soap(device.transport, AVT, "GetPositionInfo", "")
         val rel = tag(pos, "RelTime")?.let(::parseHms)
         if (System.getenv("JB_DLNA_TRACE") != null) log("dlna: $ts rel=${tag(pos, "RelTime")} abs=${tag(pos, "AbsTime")} dur=${tag(pos, "TrackDuration")}")

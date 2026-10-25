@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
  */
 class CastService : MediaSessionService() {
     private var session: MediaSession? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = app.sykino.client.cast.castScope(Dispatchers.Main)
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
 
@@ -95,8 +95,13 @@ private class TvPlayer(private val skipMs: () -> Long) : SimpleBasePlayer(Looper
 
     private val s: CastSession? get() = Casting.session
 
-    override fun getState(): State {
-        val c = s ?: return State.Builder().setAvailableCommands(Player.Commands.EMPTY).setPlaybackState(Player.STATE_IDLE).build()
+    // never lets an odd moment (a film ending as Android asks) take the app down
+    override fun getState(): State = runCatching { state() }.getOrElse { idle() }
+
+    private fun idle() = State.Builder().setAvailableCommands(Player.Commands.EMPTY).setPlaybackState(Player.STATE_IDLE).build()
+
+    private fun state(): State {
+        val c = s ?: return idle()
         val r = c.remote
         val art = c.item.let { i -> i.seriesId?.takeIf { i.isEpisode } ?: i.id }
         val meta = MediaMetadata.Builder()

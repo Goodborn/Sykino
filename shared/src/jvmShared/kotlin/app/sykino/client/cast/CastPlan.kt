@@ -67,6 +67,8 @@ object CastPlan {
         sourceId: String?, audioIndex: Int?, subtitleIndex: Int?, base: String,
         // a DLNA TV that plays HLS: its name for it (conversions then come as HLS, see [Dlna.hlsType])
         hlsType: String? = null,
+        // every format a DLNA TV says it plays ([Dlna.formats]); empty when it didn't say
+        tvFormats: Set<String> = emptySet(),
     ): CastMedia {
         val s = api.session
         val key = "ApiKey=${s.token}"
@@ -83,7 +85,11 @@ object CastPlan {
         val audio = audioIndex ?: originalAudioStream(sourceObj.audio, item.origin)?.index
         // a picked sound track other than the file's first can't come from the file itself
         val firstAudio = sourceObj.audio.firstOrNull()?.index
-        val forceConvert = burn || (audio != null && firstAudio != null && audio != firstAudio && rung == 0)
+        // a DLNA TV that lists its formats and not this file's: straight to a conversion (no waiting for it to fail),
+        // and in the TV's own name for the format (strict TVs only take theirs)
+        val fileType = if (chromecast || tvFormats.isEmpty()) null else names(src.optString("Container").substringBefore(',')).firstOrNull { it in tvFormats }
+        val unlisted = !chromecast && tvFormats.isNotEmpty() && fileType == null
+        val forceConvert = burn || unlisted || (audio != null && firstAudio != null && audio != firstAudio && rung == 0)
         val effective = if (forceConvert && rung == 0) 1 else rung
         val o = if (effective == 0) first else JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}",
             request(api, chromecast, effective, audio, if (burn) subtitleIndex else null, src.optString("Id"), startMs,
@@ -105,13 +111,17 @@ object CastPlan {
             val lower = transcode.lowercase()
             url = base + transcode + (if ("api_key=" in lower || "apikey=" in lower) "" else "&$key") +
                 (if (!hls && startMs > 0 && "starttimeticks=" !in lower) "&StartTimeTicks=${startMs * 10_000}" else "")
-            type = when { !hls -> mime(ms.optString("TranscodingContainer").ifEmpty { "ts" }); chromecast -> "application/x-mpegURL"; else -> hlsType ?: "application/vnd.apple.mpegurl" }
+            type = when {
+                !hls -> ms.optString("TranscodingContainer").ifEmpty { "ts" }.let { c -> names(c).firstOrNull { it in tvFormats } ?: mime(c) }
+                chromecast -> "application/x-mpegURL"
+                else -> hlsType ?: "application/vnd.apple.mpegurl"
+            }
             // a DLNA conversion is one long stream from the start point: jumps load it again (the TV can't seek it)
             if (!hls) { offset = startMs; seekable = false }
         } else if (direct) {
             val ext = container.ifEmpty { "mkv" }
             url = "$base/Videos/${item.id}/stream.$ext?static=true&MediaSourceId=$msid&PlaySessionId=$session&DeviceId=${s.deviceId}&$key"
-            type = mime(ext)
+            type = fileType ?: mime(ext)
         } else throw IOException("The server can't send this film to a TV")
         val tracks = if (!chromecast) emptyList() else subs.filter { isText(it.optString("Codec")) }.map {
             val idx = it.optInt("Index")
@@ -127,6 +137,18 @@ object CastPlan {
             offsetMs = offset, seekable = seekable,
             mediaSourceId = msid, playSessionId = session, converted = transcode != null, burnt = burn, rung = effective,
         )
+    }
+
+    /** The names TVs use for a container's format, the usual one first. */
+    private fun names(container: String): List<String> = when (container.lowercase()) {
+        "mkv", "matroska", "webm" -> if (container.equals("webm", true)) listOf("video/webm") else listOf("video/x-matroska", "video/x-mkv", "video/mkv")
+        "mp4", "m4v" -> listOf("video/mp4", "video/mpeg4", "video/x-m4v")
+        "ts", "mpegts", "m2ts" -> listOf("video/mp2t", "video/vnd.dlna.mpeg-tts", "video/mpeg", "video/mpeg2")
+        "avi" -> listOf("video/x-msvideo", "video/avi", "video/divx")
+        "mov" -> listOf("video/quicktime")
+        "wmv", "asf" -> listOf("video/x-ms-wmv", "video/x-ms-asf")
+        "mpg", "mpeg" -> listOf("video/mpeg")
+        else -> listOf(mime(container))
     }
 
     private fun mime(ext: String) = when (ext.lowercase()) {
@@ -166,7 +188,9 @@ object CastPlan {
         if (chromecast) transcode.put("Protocol", "hls").put("Container", if (rung == 0) "mp4" else "ts")
             .put("VideoCodec", if (rung == 0) "h264,hevc" else "h264").put("MinSegments", 1)
         else if (dlnaHls) transcode.put("Protocol", "hls").put("Container", "ts").put("VideoCodec", "h264").put("MinSegments", 1)
-        else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264")
+        // one long stream: its clock starts at 0 where it starts, as TVs expect (copied clocks are a known cause of sound
+        // drifting after a jump)
+        else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264").put("CopyTimestamps", false)
         val subs = JSONArray()
         for (f in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text"))
             subs.put(JSONObject().put("Format", f).put("Method", if (chromecast && burnSub == null) "External" else "Encode"))
@@ -182,7 +206,14 @@ object CastPlan {
                 .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoBitDepth").put("Value", "8"))
                 .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoProfile").put("Value", "high|main"))
                 // a conversion is at most 1080p: TVs that show 4K got the file itself on the first try
-                .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "Height").put("Value", "1080")))))
+                .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "Height").put("Value", "1080"))
+                .apply {
+                    // the last try plays on the very first Chromecasts too: 30 pictures a second, H.264 level 4.1
+                    if (rung >= 2) {
+                        put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoFramerate").put("Value", "30"))
+                        put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoLevel").put("Value", "41"))
+                    }
+                })))
         return JSONObject()
             .put("UserId", api.session.userId)
             .put("DeviceProfile", profile)

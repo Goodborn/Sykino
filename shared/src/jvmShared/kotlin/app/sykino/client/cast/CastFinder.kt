@@ -104,7 +104,7 @@ object CastFinder {
      * to this socket, and with [listenGroup] also replies sent to the whole group (most TVs answer mDNS that way).
      */
     private fun ask(group: InetAddress, port: Int, msg: ByteArray, timeoutMs: Int, listenGroup: Boolean = false,
-                    onReply: (ByteArray, InetAddress) -> Unit) {
+                    extra: List<ByteArray> = emptyList(), onReply: (ByteArray, InetAddress) -> Unit) {
         val nets = interfaces()
         // the group's own port, shared with the system's mDNS (and other apps): may be refused, the search goes on without it
         val shared = if (!listenGroup) null else runCatching {
@@ -133,9 +133,10 @@ object CastFinder {
                 while (System.currentTimeMillis() < end) {
                     if (System.currentTimeMillis() >= nextSend) {
                         // on each network by itself; when none of them takes it, the way the system routes it
-                        val sent = nets.count { n -> runCatching { socket.networkInterface = n; socket.send(DatagramPacket(msg, msg.size, group, port)) }.isSuccess }
-                        if (sent == 0) runCatching { MulticastSocket().use { it.timeToLive = 4; it.send(DatagramPacket(msg, msg.size, group, port)) } }
-                        if (sent == 0) runCatching { socket.send(DatagramPacket(msg, msg.size, group, port)) }
+                        for (m in listOf(msg) + extra) {
+                            val sent = nets.count { n -> runCatching { socket.networkInterface = n; socket.send(DatagramPacket(m, m.size, group, port)) }.isSuccess }
+                            if (sent == 0) runCatching { socket.send(DatagramPacket(m, m.size, group, port)) }
+                        }
                         nextSend = System.currentTimeMillis() + 900
                     }
                     take(socket)
@@ -145,18 +146,29 @@ object CastFinder {
         } finally { runCatching { shared?.close() } }
     }
 
+    /** [ask] with several questions sent together each round (the answers come to the same socket). */
+    private fun askAll(group: InetAddress, port: Int, msgs: List<ByteArray>, timeoutMs: Int, onReply: (ByteArray, InetAddress) -> Unit) {
+        val joined = msgs.drop(1)
+        ask(group, port, msgs.first(), timeoutMs, extra = joined, onReply = onReply)
+    }
+
     /** The phone's own service search (Android's mDNS), when the app has one: found TVs as name to Chromecast. */
     var systemSearch: (suspend (type: String, timeoutMs: Int) -> List<Pair<String, Way.Cast>>)? = null
 
     /** DLNA players: SSDP M-SEARCH, then each one's description. */
     internal fun dlnaTvs(timeoutMs: Int): List<DlnaDevice> {
-        val msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
-            "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n").toByteArray()
+        // TVs answer different questions: as a media player, as something that plays (AVTransport), or to "anyone there?"
+        fun search(st: String) = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $st\r\n\r\n"
+        val msg = listOf("urn:schemas-upnp-org:device:MediaRenderer:1", "urn:schemas-upnp-org:service:AVTransport:1", "ssdp:all")
+            .map(::search)
         val locations = LinkedHashSet<String>()
-        ask(InetAddress.getByName("239.255.255.250"), 1900, msg, timeoutMs) { b, _ ->
+        askAll(InetAddress.getByName("239.255.255.250"), 1900, msg.map { it.toByteArray() }, timeoutMs) { b, _ ->
             String(b).split("\r\n").firstOrNull { it.startsWith("location:", true) }?.substringAfter(':')?.trim()?.let { locations += it }
         }
-        return locations.mapNotNull { DlnaDevice.read(Dlna.client, it) }.distinctBy { it.location }
+        // routers, speakers and the rest answer too: all read at once, the ones that play films kept
+        return locations.toList().map { l -> java.util.concurrent.CompletableFuture.supplyAsync { DlnaDevice.read(Dlna.client, l) } }
+            .mapNotNull { f -> runCatching { f.get(6, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
+            .distinctBy { it.location }
     }
 
     /**

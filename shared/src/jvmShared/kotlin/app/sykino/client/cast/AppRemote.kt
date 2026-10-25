@@ -24,7 +24,7 @@ import org.json.JSONObject
 class AppRemote(private val api: Jellyfin, val sessionId: String, private val deviceId: String, private val log: (String) -> Unit = {}) : Receiver {
     override val state = MutableStateFlow(RemoteState())
     override val playsFromServer get() = true
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = castScope(Dispatchers.IO)
     private var poll: Job? = null
     private var itemId: String? = null
     private var sentAt = 0L
@@ -37,10 +37,11 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
     override suspend fun connect() { now() ?: throw IOException("The app on the TV closed") }
 
     // by device: the app's session id changes when it signs in again, its device id doesn't
-    private suspend fun now(): JSONObject? = runCatching {
+    // throws when the server can't be reached (that's not the app closing)
+    private suspend fun now(): JSONObject? = run {
         val all = api.getArr("/Sessions?deviceId=${java.net.URLEncoder.encode(deviceId, "UTF-8")}").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
         all.firstOrNull { it.optString("Id") == sessionId } ?: all.firstOrNull()
-    }.getOrNull()?.also { s ->
+    }?.also { s ->
         s.optString("Id").ifEmpty { null }?.let { sid = it }
         val c = s.optJSONArray("SupportedCommands") ?: s.optJSONObject("Capabilities")?.optJSONArray("SupportedCommands")
         if (c != null) commands = (0 until c.length()).map { c.optString(it) }.toSet()
@@ -64,7 +65,12 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
     override suspend fun load(media: CastMedia, startMs: Long) = throw IOException("Use playItem")
 
     private suspend fun refresh() {
-        val s = now()
+        val s = try { now() } catch (e: Exception) {
+            // the phone can't reach the server for now: the film plays on, nothing changes
+            state.update { it.copy(unreachable = true) }
+            return
+        }
+        if (state.value.unreachable) state.update { it.copy(unreachable = false) }
         val playingThis = s?.optJSONObject("NowPlayingItem")?.optString("Id") == itemId
         val ps = s?.optJSONObject("PlayState")
         if (playingThis) seen = true
@@ -92,7 +98,9 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
                 at = if (fresh || !it.playing) System.nanoTime() else it.at,
                 durationMs = s?.optJSONObject("NowPlayingItem")?.optLong("RunTimeTicks")?.takeIf { t -> t > 0 }?.let { t -> t / 10_000 } ?: it.durationMs,
                 playing = !paused, buffering = false,
-                volume = ps?.takeIf { p -> p.has("VolumeLevel") }?.optInt("VolumeLevel")?.let { v -> v / 100f } ?: it.volume,
+                // the app reports its volume every few seconds: a level just set here stands until then
+                volume = if (System.currentTimeMillis() - volumeSetAt < 15_000) it.volume
+                    else ps?.takeIf { p -> p.has("VolumeLevel") }?.optInt("VolumeLevel")?.let { v -> v / 100f } ?: it.volume,
                 muted = ps?.optBoolean("IsMuted") ?: false,
             )
         }
@@ -107,7 +115,10 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
     override suspend fun play() { playstate("Unpause"); state.update { it.copy(playing = true, at = System.nanoTime()) } }
     override suspend fun pause() { playstate("Pause"); state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) } }
     override suspend fun seek(ms: Long) { playstate("Seek", "?seekPositionTicks=${ms * 10_000}"); state.update { it.copy(positionMs = ms, at = System.nanoTime()) } }
+    @Volatile private var volumeSetAt = 0L
+
     override suspend fun setVolume(level: Float) {
+        volumeSetAt = System.currentTimeMillis()
         general("SetVolume", JSONObject().put("Volume", (level.coerceIn(0f, 1f) * 100).toInt().toString()))
         state.update { it.copy(volume = level.coerceIn(0f, 1f)) }
     }

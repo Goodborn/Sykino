@@ -29,7 +29,7 @@ import org.json.JSONObject
  */
 class Chromecast(private val host: String, private val port: Int = 8009, private val log: (String) -> Unit = {}) : Receiver {
     override val state = MutableStateFlow(RemoteState())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = castScope(Dispatchers.IO)
     private var channel: CastChannel? = null
     private val ids = AtomicInteger(1)
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()

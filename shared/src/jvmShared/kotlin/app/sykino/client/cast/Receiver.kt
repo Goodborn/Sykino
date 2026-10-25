@@ -3,7 +3,18 @@
 
 package app.sykino.client.cast
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Where casting's background work runs: one job failing never stops the others, and an unexpected error is
+ * written to the log instead of closing the app (a TV can answer anything).
+ */
+fun castScope(dispatcher: CoroutineDispatcher): CoroutineScope =
+    CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> runCatching { Casting.log("unexpected: $e") } })
 
 /** What the TV is doing, as far as the phone knows. */
 data class RemoteState(
@@ -21,6 +32,8 @@ data class RemoteState(
     val failed: String? = null,
     /** The TV closed the film itself (someone pressed Back or Home on it, or cast something else). */
     val closed: Boolean = false,
+    /** The TV doesn't answer for now (the phone's Wi-Fi dropped for a moment): the film plays on there, the phone waits. */
+    val unreachable: Boolean = false,
     /** When [positionMs] was true (System.nanoTime). */
     val at: Long = System.nanoTime(),
 ) {

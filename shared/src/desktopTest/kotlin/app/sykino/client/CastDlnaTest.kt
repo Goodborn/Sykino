@@ -113,4 +113,54 @@ class CastDlnaTest {
         if (hls) assertTrue(s.playingMedia?.url == m.url, "HLS: the TV jumped by itself, nothing loaded again")
         s.end(); delay(2000)
     }
+
+    /** A relay to the TV that can be cut, like the phone's Wi-Fi dropping out. */
+    private class Relay(private val to: java.net.InetSocketAddress) : AutoCloseable {
+        val server = java.net.ServerSocket(0)
+        @Volatile var cut = false
+        private val open = java.util.Collections.synchronizedList(mutableListOf<java.net.Socket>())
+        init {
+            Thread {
+                while (!server.isClosed) {
+                    val c = runCatching { server.accept() }.getOrNull() ?: break
+                    if (cut) { runCatching { c.close() }; continue }
+                    val u = runCatching { java.net.Socket().apply { connect(to, 3000) } }.getOrNull() ?: run { c.close(); null } ?: continue
+                    open += c; open += u
+                    fun pipe(a: java.net.Socket, b: java.net.Socket) = Thread { runCatching { a.getInputStream().copyTo(b.getOutputStream()) }; runCatching { a.close(); b.close() } }.start()
+                    pipe(c, u); pipe(u, c)
+                }
+            }.apply { isDaemon = true }.start()
+        }
+        fun cutNow() { cut = true; synchronized(open) { open.forEach { runCatching { it.close() } }; open.clear() } }
+        override fun close() { cutNow(); server.close() }
+    }
+
+    @Test
+    fun aWifiDropDoesntRestartTheFilm() = runBlocking {
+        val t = find() ?: return@runBlocking
+        val api = api() ?: return@runBlocking
+        Casting.log = { println("cast: $it") }
+        val d = (t.ways.first() as Way.Upnp).device
+        val tv = java.net.URI(d.transport)
+        val relay = Relay(java.net.InetSocketAddress(tv.host, tv.port))
+        fun via(u: String?) = u?.let { java.net.URI(it).let { x -> "http://127.0.0.1:${relay.server.localPort}${x.rawPath}" } }
+        val target = CastTarget(t.key, t.name, t.model, listOf(Way.Upnp(d.copy(transport = via(d.transport)!!, rendering = via(d.rendering), connection = via(d.connection)))))
+        val film = api.library("Movie", 0, term = "Caminandes", limit = 3).first.first { it.name.startsWith("Caminandes") }
+        val s = Casting.start(api, target, film, startMs = 10_000)
+        waitFor(s, "playing") { s.phase == CastSession.Phase.Playing && s.remote.started && s.remote.positionMs > 0 }
+        val url = s.playingMedia?.url
+        delay(3000)
+        relay.cutNow()
+        waitFor(s, "noticing the TV can't be reached", 20_000) { s.remote.unreachable }
+        println("away: ${s.phase} ${s.note}")
+        delay(15_000)
+        assertTrue(s.phase == CastSession.Phase.Playing && s.playingMedia?.url == url, "still the same film, not restarted: ${s.phase} ${s.note}")
+        relay.cut = false
+        waitFor(s, "back", 20_000) { !s.remote.unreachable }
+        val back = s.remote.positionMs; delay(3000)
+        println("back: ${s.note} at ${s.remote.positionMs}")
+        assertTrue(s.note == null && s.remote.positionMs > back && s.playingMedia?.url == url, "carries on: ${s.remote}")
+        s.end(); delay(2000)
+        relay.close()
+    }
 }
