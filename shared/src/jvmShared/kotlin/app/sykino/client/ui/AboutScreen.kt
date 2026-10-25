@@ -140,13 +140,6 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             }
         }
         if (platform.canUpdate && updater.available != null) UpdateBanner(api, updater, compact = true)
-        GroupCard {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Something not working?", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.", color = Jb.textDim, fontSize = 13.sp)
-                ReportProblem("About")
-            }
-        }
         if (releases.isNotEmpty()) GroupCard {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Latest changes", fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -166,13 +159,20 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             }
         }
         GroupCard {
+            GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }
+        }
+        GroupCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Something not working?", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.", color = Jb.textDim, fontSize = 13.sp)
+                ReportProblem("About")
+            }
+        }
+        GroupCard {
             // a TV has no browser to open them in: there the remote still stops on them (to read the address), OK does nothing
             GroupRow("Open source on GitHub", GITHUB_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(GITHUB_URL) })) { if (!tv) Chevron() }
             RowLine()
             GroupRow("Website", WEBSITE_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(WEBSITE_URL) })) { if (!tv) Chevron() }
-        }
-        GroupCard {
-            GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }
             RowLine()
             GroupRow("Open-source licences", "Sykino's own, and the parts it's built with", onClick = onCredits) { Chevron() }
         }
