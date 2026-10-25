@@ -414,11 +414,11 @@ fun Controls(
     // sound, subtitles, picture fit and the player's settings: bottom right (at the top on an
     // upright phone, where the bottom row is taken by the play buttons)
     val trackTools: @Composable () -> Unit = {
-        if (hasAudioChoice) PlayerButton(JbIcons.audio, "Audio", { onMenu(AUDIO_MENU) }, MenuAnchors.at(AUDIO_MENU))
-        // these three are drawn wider than the top row's icons: a touch smaller, so both rows look the same size
-        if (hasSubs) PlayerButton(JbIcons.subtitles, "Subtitles", { onMenu(TEXT_MENU) }, MenuAnchors.at(TEXT_MENU), iconSize = 19.5.dp)
-        PlayerButton(JbIcons.aspect, "Picture: $viewLabel", { onMenu(VIEW_MENU) }, MenuAnchors.at(VIEW_MENU), iconSize = 20.dp)
-        PlayerButton(JbIcons.gear, "Settings", { onMenu(SETTINGS_MENU) }, MenuAnchors.at(SETTINGS_MENU), iconSize = 19.5.dp)
+        // sound, subtitles and picture are drawn low and wide: a little bigger, so they look as big as the top row's
+        if (hasAudioChoice) PlayerButton(JbIcons.audio, "Audio", { onMenu(AUDIO_MENU) }, MenuAnchors.at(AUDIO_MENU), iconSize = 24.dp)
+        if (hasSubs) PlayerButton(JbIcons.subtitles, "Subtitles", { onMenu(TEXT_MENU) }, MenuAnchors.at(TEXT_MENU), iconSize = 25.dp)
+        PlayerButton(JbIcons.aspect, "Picture: $viewLabel", { onMenu(VIEW_MENU) }, MenuAnchors.at(VIEW_MENU), iconSize = 25.5.dp)
+        PlayerButton(JbIcons.gear, "Settings", { onMenu(SETTINGS_MENU) }, MenuAnchors.at(SETTINGS_MENU))
     }
     // find a line, brightness, sleep timer, stats and lock
     val topTools: @Composable () -> Unit = {
