@@ -496,9 +496,14 @@ fun HomeScreen(
                 onConfirm = {
                     removing = null
                     scope.launch {
-                        if (if (nextUp) api.hideFromNextUp(item) else api.removeFromResume(item)) state.rows = state.rows?.map { r ->
-                            if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r
-                        }?.filter { it.items.isNotEmpty() }
+                        if (if (nextUp) api.hideFromNextUp(item) else api.removeFromResume(item)) {
+                            // Top new releases holds Seerr's films, not library items: it stays though its item list is empty
+                            fun without(rows: List<HomeRow>?) = rows?.map { r ->
+                                if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r
+                            }?.filter { it.items.isNotEmpty() || it.top.isNotEmpty() }
+                            state.loaded = without(state.loaded)
+                            state.rows = without(state.rows)
+                        }
                     }
                 },
                 onDismiss = { removing = null },
