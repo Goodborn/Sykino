@@ -25,6 +25,12 @@ import okhttp3.Request
 import org.json.JSONArray
 
 class DesktopPlatform(override val versionName: String, override val versionCode: Long) : Platform {
+    init {
+        // Linux: the system's own search too, as a firewall may keep TVs' answers from Sykino's
+        if (System.getProperty("os.name").startsWith("Linux"))
+            app.sykino.client.cast.CastFinder.systemSearch = { type, ms -> withContext(Dispatchers.IO) { app.sykino.client.cast.CastFinder.avahiSearch(type, ms) } }
+    }
+
     override val deviceName: String = Os.computerName
     override val isTv = false
     override val hasOwnVolume = true

@@ -46,12 +46,47 @@ object CastFinder {
             val system = async { runCatching { systemSearch?.invoke("_googlecast._tcp", timeoutMs + 500) }.getOrNull().orEmpty() }
             val dlna = async(Dispatchers.IO) { runCatching { dlnaTvs(timeoutMs) }.getOrDefault(emptyList()) }
             val apps = async { runCatching { apps(api) }.getOrDefault(emptyList()) }
-            // the same TV found both ways counts once (by its address)
-            val casts = (own.await() + system.await()).distinctBy { it.second.host }
+            val casts = oneEach(own.await() + system.await())
             val found = apps.await()
             withSykino(merge(casts, dlna.await(), found), found)
         } finally { lock?.close() }
     }
+
+    /**
+     * The same TV heard more than once (both searches, or at several addresses: IPv4 and IPv6, a PC's Docker
+     * networks) counts once, by its name, model and port, at the address most likely to reach it: IPv4 on the
+     * home network before Docker's 172.x and IPv6.
+     */
+    internal fun oneEach(casts: List<Pair<String, Way.Cast>>): List<Pair<String, Way.Cast>> {
+        fun rank(h: String) = when {
+            ':' in h -> 3
+            h.startsWith("172.") || h.startsWith("169.254.") -> 2
+            h.startsWith("127.") -> 4
+            else -> 0
+        }
+        return casts.groupBy { (name, c) -> Triple(name.lowercase(), c.model, c.port) }.values.map { same -> same.minBy { rank(it.second.host) } }
+    }
+
+    /**
+     * Linux's own service search (Avahi), where it runs: the system already hears every TV's answer, which a firewall
+     * may keep from Sykino's own search (TVs often answer the asker straight back). Found TVs as name to Chromecast.
+     */
+    fun avahiSearch(type: String, timeoutMs: Int): List<Pair<String, Way.Cast>> {
+        val p = runCatching { ProcessBuilder("avahi-browse", "-rtpk", type).redirectErrorStream(false).start() }.getOrNull() ?: return emptyList()
+        if (!p.waitFor(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroy()
+        return parseAvahi(p.inputStream.bufferedReader().readText())
+    }
+
+    /** `avahi-browse -rtpk` lines ("=;iface;IPv4;name;type;domain;host;address;port;"txt"…") as name to Chromecast. */
+    internal fun parseAvahi(out: String): List<Pair<String, Way.Cast>> = out.lineSequence().filter { it.startsWith("=;") }.mapNotNull { line ->
+        val f = line.split(';')
+        if (f.size < 10) return@mapNotNull null
+        val txt = Regex("\"([^\"]*)\"").findAll(f.drop(9).joinToString(";")).map { it.groupValues[1] }
+            .associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        if (txt["ca"]?.toIntOrNull()?.let { it and 1 == 0 } == true) return@mapNotNull null
+        val name = txt["fn"] ?: f[3].replace("\\032", " ")
+        name to Way.Cast(f[7], f[8].toIntOrNull() ?: 8009, txt["md"])
+    }.toList()
 
     /** One entry per device (by its address): the apps first (they play every format), then Chromecast, then DLNA. */
     internal fun merge(casts: List<Pair<String, Way.Cast>>, dlna: List<DlnaDevice>, apps: List<Pair<String?, Way.App>>): List<CastTarget> {
