@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.hoverable
 import androidx.compose.animation.animateColorAsState
@@ -18,9 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,7 +94,6 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 }
 
 /** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
                  onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null) {
@@ -235,7 +233,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     MetaLine(item, isSeries)
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
                     if (!compact) item.overview?.let { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) }
-                    val buttons: @Composable RowScope.() -> Unit = {
+                    val buttons: @Composable () -> Unit = {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
                         val label = when {
@@ -290,10 +288,31 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
                             iconSize = 22.dp, description = "Delete from the server")
                     }
-                    // a phone: the buttons that don't fit go on a second line (running on past the screen hid the heart)
-                    if (compact) FlowRow(Modifier.padding(top = 6.dp).enterFirst(playFocus.requester),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically, content = buttons)
+                    // a phone: Play, then the round buttons spread evenly over the rest of the line (their 24 dp icons
+                    // have room to sit closer than the 52 dp buttons); only when that would leave each less than 40 dp
+                    // (an admin's extra buttons on a small phone) do the rest go on a second line
+                    if (compact) Layout(buttons, Modifier.padding(top = 6.dp).fillMaxWidth().enterFirst(playFocus.requester)) { ms, c ->
+                        val ps = ms.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
+                        val w = c.maxWidth
+                        val gap = 10.dp.roundToPx()
+                        val first = ps.first(); val rest = ps.drop(1)
+                        val slot = if (rest.isEmpty()) 0 else (w - first.width - gap) / rest.size
+                        val lineH = maxOf(46.dp.roundToPx(), ps.maxOf { it.height })
+                        if (rest.isEmpty() || slot >= 40.dp.roundToPx()) layout(w, lineH) {
+                            first.place(0, (lineH - first.height) / 2)
+                            rest.forEachIndexed { i, b -> b.place(first.width + gap + i * slot + (slot - b.width) / 2, (lineH - b.height) / 2) }
+                        } else {
+                            // in lines, left to right
+                            val spots = mutableListOf<Pair<Int, Int>>()
+                            var x = 0; var y = 0
+                            for (b in ps) {
+                                if (x > 0 && x + b.width > w) { x = 0; y += lineH + gap }
+                                spots += x to y + (lineH - b.height) / 2
+                                x += b.width + gap
+                            }
+                            layout(w, y + lineH) { ps.forEachIndexed { i, b -> b.place(spots[i].first, spots[i].second) } }
+                        }
+                    }
                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                         // as tall as Home's Play and More info: the round buttons stick out a little instead of pushing the title up
                         // and as wide as its buttons: with Resume, From start and Watch party spelled out (a TV) the row
@@ -303,7 +322,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                                 minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                             val h = 46.dp.roundToPx()
                             layout(row.width.coerceAtMost(c.maxWidth), h) { row.place(0, (h - row.height) / 2) }
-                        }.enterFirst(playFocus.requester), content = buttons)
+                        }.enterFirst(playFocus.requester)) { buttons() }
                   }
                   } }
                 }
