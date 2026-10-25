@@ -747,10 +747,15 @@ fun TrackMenu(
     val rows = (if (allowOff) listOf<TrackChoice?>(null) else emptyList()) + options
     val start = rows.indexOfFirst { it?.selected ?: offSelected }.coerceAtLeast(0)
     // as wide as its longest name (within bounds) and at most most of the screen tall, the list scrolling inside it
-    val screenH = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val density = LocalDensity.current
+    val screenH = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // never narrower than it has been: picking a track re-reads the list as the menu fades out, and the timing
+    // line under it comes and goes with it, which made the menu jump thinner for a moment
+    var widest by remember { mutableStateOf(0.dp) }
     MenuFrame(anchor, onDismiss) {
         Column(
-            Modifier.width(IntrinsicSize.Max).widthIn(min = menuDp(150.dp), max = menuDp(260.dp)).heightIn(max = screenH * 0.72f)
+            Modifier.width(IntrinsicSize.Max).widthIn(min = maxOf(menuDp(150.dp), widest), max = menuDp(260.dp)).heightIn(max = screenH * 0.72f)
+                .onSizeChanged { with(density) { it.width.toDp() }.let { w -> if (w > widest) widest = w } }
                 .clip(RoundedCornerShape(14.dp)).background(playerGlass).border(1.dp, playerEdge, RoundedCornerShape(14.dp))
                 // a tap between the rows (a missed −) doesn't close the menu
                 .pointerInput(Unit) { detectTapGestures {} }
