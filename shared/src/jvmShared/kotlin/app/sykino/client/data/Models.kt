@@ -245,7 +245,8 @@ data class Filter(
 /** One film in Top new releases: from Seerr, and the library's own copy when the server has it. */
 data class TopEntry(val find: Findable, val item: Item?)
 
-data class HomeRow(val key: String, val title: String, val items: List<Item>, val top: List<TopEntry> = emptyList())
+/** [waiting]: the row is on its way (Top new releases from Seerr); its space is kept so the rows below don't jump when it comes. */
+data class HomeRow(val key: String, val title: String, val items: List<Item>, val top: List<TopEntry> = emptyList(), val waiting: Boolean = false)
 
 data class ExternalSubtitle(val url: String, val codec: String, val language: String?, val title: String)
 

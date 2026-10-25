@@ -114,6 +114,9 @@ class HomeState {
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
     var bannerAt by androidx.compose.runtime.mutableIntStateOf(0)
     var bannerJumped = 0L
+    /** the backdrop's width in px and whether it's an upright poster, for fetching the next film's picture ahead */
+    var backdropPx = 1280
+    var backdropTall = false
     /** the [app.sykino.client.data.LibraryChanged] version the rows were loaded after */
     var libraryVersion = app.sykino.client.data.LibraryChanged.version
     /** when Top new releases was last asked of Seerr */
@@ -169,9 +172,14 @@ fun HomeScreen(
         val list = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
         if (list.isEmpty()) return null
         state.topNewAt = System.currentTimeMillis()
-        val entries = list.map { f ->
-            app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
-                runCatching { api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } }.getOrNull() else null)
+        // the films already on the server are looked up all at once, not one after another, so the row is ready sooner
+        val entries = kotlinx.coroutines.coroutineScope {
+            list.map { f ->
+                async {
+                    app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
+                        runCatching { api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } }.getOrNull() else null)
+                }
+            }.map { it.await() }
         }
         return HomeRow("top-new", "Top new releases", emptyList(), entries)
     }
@@ -212,13 +220,16 @@ fun HomeScreen(
         kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
         // Top new releases is waited for only a moment past the animation…
         kotlinx.coroutines.withTimeoutOrNull(1500) { topJob.await() }?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
+        // still on its way and nothing from the library in its place: its space is kept, so the rows below stay put when it comes
+        if (!topJob.isCompleted && rows.none { it.key == "top-new" } && canAskNow && requestsNow != null)
+            rows = rows + HomeRow("top-new", "Top new releases", emptyList(), waiting = true)
         state.loaded = rows
         state.rows = arrange(rows, state.genres, order())
-        // …later than that, it slots in when it comes
+        // …later than that, it slots in when it comes (or its kept space goes, if Seerr never answered)
         if (!topJob.isCompleted) scope.launch {
-            val top = topJob.await() ?: return@launch
+            val top = topJob.await()
             val loaded = state.loaded ?: return@launch
-            state.loaded = loaded.filterNot { it.key == "top-new" } + top
+            state.loaded = if (top != null) loaded.filterNot { it.key == "top-new" } + top else loaded.filterNot { it.waiting }
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
         if (state.genres == null) {
@@ -264,6 +275,15 @@ fun HomeScreen(
     // random picks from the whole library, so it isn't the same few films every time.
     // With Beautify off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
+    val context = LocalPlatformContext.current
+    // into the picture cache, at the size the banner asks for, so it shows at once when its turn comes
+    suspend fun preloadBanner(item: Item) {
+        val loader = coil3.SingletonImageLoader.get(context)
+        val urls = listOfNotNull(api.background(item, state.backdropPx, state.backdropTall),
+            // the banner shows a logo instead of the name, except over an upright poster
+            if (state.backdropTall && api.poster(item, 1) != null) null else api.logo(item, 800))
+        kotlinx.coroutines.coroutineScope { urls.forEach { u -> launch { loader.execute(ImageRequest.Builder(context).data(u).build()) } } }
+    }
     LaunchedEffect(state.rows, perf) {
         if (state.rows == null) return@LaunchedEffect
         // screenshots: JB_TEST_BANNER=<title> (or the debug "banner" extra) pins that film in the banner
@@ -284,14 +304,19 @@ fun HomeScreen(
         state.bannerPool = pool
         state.bannerAt = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
+            // the next film's picture and logo are fetched while this one is on show, so it fades straight
+            // into the next instead of dipping dark while the new picture is still on its way
+            val at = (state.bannerAt + 1) % pool.size
+            val ready = launch { runCatching { preloadBanner(pool[at]) } }
             delay(every)
+            kotlinx.coroutines.withTimeoutOrNull(8000) { ready.join() }
             // a dot was just pressed: let that film stay a while
             if (System.currentTimeMillis() - state.bannerJumped < 20_000) continue
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
             if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000) continue
-            state.bannerAt = (state.bannerAt + 1) % pool.size
-            state.featured = pool[state.bannerAt]
+            state.bannerAt = at
+            state.featured = pool[at]
         }
     }
 
@@ -346,6 +371,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
+            state.backdropPx = px; state.backdropTall = tall
             // upright phones: the poster starts just under the top icons and fades up into them
             val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
                 .asPaddingValues().calculateTopPadding() else 0.dp
@@ -432,10 +458,12 @@ fun HomeScreen(
                                     modifier = Modifier.rowEdges(i, row.top.size),
                                     onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
+                            // the row on its way: plain tiles of the same size hold its place
+                            if (row.waiting) items(6, contentType = { "waiting" }) { WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall) }
                             itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->
                                 val target = state.lastFocus
                                     ?.takeIf { (key, idx) -> rows.any { r -> r.key == key && idx < r.items.size } }
-                                    ?: (rows.first().key to 0)
+                                    ?: ((rows.firstOrNull { it.items.isNotEmpty() } ?: rows.first()).key to 0)
                                 val isRestore = target.first == row.key && target.second == i
                                 Tile(
                                     api, item, if (tall) tileWidth * 0.58f else tileWidth,
@@ -503,7 +531,7 @@ fun HomeScreen(
                             // Top new releases holds Seerr's films, not library items: it stays though its item list is empty
                             fun without(rows: List<HomeRow>?) = rows?.map { r ->
                                 if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r
-                            }?.filter { it.items.isNotEmpty() || it.top.isNotEmpty() }
+                            }?.filter { it.items.isNotEmpty() || it.top.isNotEmpty() || it.waiting }
                             state.loaded = without(state.loaded)
                             state.rows = without(state.rows)
                         }
@@ -656,6 +684,16 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
     }
 }
 
+/** An empty tile as tall as a [Tile] (its name line included), holding a row's place while it loads. */
+@Composable
+private fun WaitingTile(width: Dp, tall: Boolean) {
+    Column(Modifier.width(width)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
+        // an invisible name line, so the row is exactly as tall as it will be
+        if (LocalShowTitles.current) Text(" ", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
 /** One dot per film the banner turns through (eight at a time): the lit one is on show, a click goes back to that film. */
 @Composable
 private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
@@ -725,7 +763,7 @@ internal fun arrange(rows: List<HomeRow>, genres: List<HomeRow>?, order: List<Se
     val hide = resumeIds(rows)
     return order.flatMap { k -> all.filter { it.kind() == k } }
         .map { r -> if (r.key == "resume" || r.key == "nextup") r else r.copy(items = r.items.filterNot { it.inside(hide) }) }
-        .filter { it.items.isNotEmpty() || it.top.isNotEmpty() }
+        .filter { it.items.isNotEmpty() || it.top.isNotEmpty() || it.waiting }
 }
 
 /** The films and series in Continue watching. */
