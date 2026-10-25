@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -137,6 +140,13 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             }
         }
         if (platform.canUpdate && updater.available != null) UpdateBanner(api, updater, compact = true)
+        GroupCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Something not working?", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.", color = Jb.textDim, fontSize = 13.sp)
+                ReportProblem("About")
+            }
+        }
         if (releases.isNotEmpty()) GroupCard {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Latest changes", fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -169,3 +179,37 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     }
 }
 
+
+/**
+ * "Send a problem report" with a progress bar: everything is gathered and sent by itself, the person only taps.
+ * [where] says which screen it came from.
+ */
+@Composable
+fun ReportProblem(where: String, modifier: Modifier = Modifier) {
+    val platform = LocalPlatform.current
+    val api = app.sykino.client.ui.LocalApi.current
+    val scope = rememberCoroutineScope()
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var result by remember { mutableStateOf<Boolean?>(null) }
+    val shown by androidx.compose.animation.core.animateFloatAsState(progress ?: 0f, tween(500), label = "report")
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        when {
+            result == true -> Text("Sent. Thank you, we'll look into it 💙", color = Jb.textDim, fontSize = 14.sp)
+            result == false -> Text("Couldn't send it right now. It goes by itself next time Sykino opens.", color = Jb.textDim, fontSize = 14.sp)
+            progress != null -> {
+                Text("Sending the report…", color = Jb.textDim, fontSize = 14.sp)
+                Box(Modifier.width(220.dp).height(6.dp).clip(CircleShape).background(Jb.text.copy(alpha = 0.12f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(CircleShape).background(Jb.focus))
+                }
+            }
+            else -> GlassButton("Send a problem report", null, {
+                progress = 0f
+                scope.launch {
+                    val ok = app.sykino.client.data.ProblemReport.send(api, platform, where) { progress = it }
+                    kotlinx.coroutines.delay(400)
+                    result = ok
+                }
+            }, small = true)
+        }
+    }
+}

@@ -71,6 +71,11 @@ class AndroidPlatform(
     }
 
     override fun prefs(name: String): Prefs = AndroidPrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE))
+    // this app's own lines from the system log (no permission needed for its own)
+    override fun recentLog(): String = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "1500", "--pid", android.os.Process.myPid().toString()))
+        p.inputStream.bufferedReader().use { it.readText() }
+    }.getOrDefault("")
 
     override fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

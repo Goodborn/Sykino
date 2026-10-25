@@ -47,6 +47,8 @@ interface Platform {
     val deviceVolume: DeviceVolume? get() = null
 
     fun prefs(name: String): Prefs
+    /** The device's own recent log lines for this app, for a problem report (Android: logcat). */
+    fun recentLog(): String = ""
     fun openUrl(url: String)
     /** Choosing a picture file from this computer (the PC app): its bytes and type, null if none was chosen. */
     val canPickPicture: Boolean get() = false

@@ -855,6 +855,7 @@ fun PlaybackError(network: Boolean, onRetry: () -> Unit, onBack: () -> Unit, onC
                 if (onConvert != null) JbButton("Let the server convert it", onConvert, primary = true, modifier = Modifier.focusRequester(focus))
                 else JbButton("Try again", onRetry, primary = true, modifier = Modifier.focusRequester(focus))
             }
+            if (!network) app.sykino.client.ui.ReportProblem("Player: can't be played", Modifier.padding(top = 6.dp))
         }
     }
 }
