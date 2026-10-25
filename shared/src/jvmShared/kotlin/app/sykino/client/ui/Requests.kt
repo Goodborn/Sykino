@@ -92,7 +92,7 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
     }
     if (found.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-        Text("Not on your server yet", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("Not in your Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
         // sideways like Home's rows: a finger, a mouse drag or the remote moves it
         EagerSideways {
             val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
