@@ -353,6 +353,11 @@ fun BrowseScreen(
             // shown as each page comes, so the first posters don't wait for the pages after them
             val fresh = found.filter { seen.add(it.id) }
             items += fresh
+            // a search by name: the film with exactly that name first, then ones starting with it
+            if (isSearch && query.isNotBlank() && fresh.isNotEmpty()) {
+                val ranked = items.sortedBy { app.sykino.client.data.nameRank(it.name, query) }
+                if (ranked != items.toList()) { items.clear(); items += ranked }
+            }
             added += fresh.size
             // a page with only a few of ours (anime among every film and show) isn't enough to fill the screen, which
             // would also never ask for more: go on until there are a screenful or the list runs out

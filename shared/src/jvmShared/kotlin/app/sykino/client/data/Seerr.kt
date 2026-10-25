@@ -18,6 +18,22 @@ enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
 }
 
 /** A film or show Seerr knows of (from TMDB): what a search or Discover row shows, with its [wanted] state. */
+/**
+ * How closely a [title] matches what was typed, best first: 0 the very name ("Life" for life), 1 starts with it,
+ * 2 has it as whole words, 3 anything else. Case, punctuation and a leading "The" don't count.
+ */
+fun nameRank(title: String, query: String): Int {
+    fun plain(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().removePrefix("the ")
+    val t = plain(title); val q = plain(query)
+    if (q.isEmpty()) return 3
+    return when {
+        t == q -> 0
+        t.startsWith("$q ") -> 1
+        " $t ".contains(" $q ") -> 2
+        else -> 3
+    }
+}
+
 data class Findable(
     val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
     val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null, val original: String? = null,

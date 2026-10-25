@@ -78,7 +78,9 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = f
         delay(500)
         val seerr = requests.seerr() ?: return@LaunchedEffect
         found = runCatching { seerr.search(query.trim(), java.util.Locale.getDefault().language) }.getOrDefault(emptyList())
-            .filter { it.wanted != Wanted.Here }.take(60)
+            .filter { it.wanted != Wanted.Here }
+            // the film with exactly the typed name first, then ones starting with it; Seerr's own order after that
+            .sortedBy { app.sykino.client.data.nameRank(it.title, query) }.take(60)
     }
     if (requests.state == Requests.State.NeedsPassword && query.isNotBlank()) { PasswordOnce(requests); return }
     if (requests.state == Requests.State.WaitsForOwner && query.isNotBlank()) {
