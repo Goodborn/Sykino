@@ -107,10 +107,13 @@ class CastSession internal constructor(
         var base: String? = null
         for ((wi, w) in target.ways.withIndex()) {
             if (wi < fromWay) continue
+            // loading again on the same Chromecast (other tracks, an easier format): its connection stays, as closing
+            // it makes the TV close the film for the new one too
+            val same = (receiver as? Chromecast)?.takeIf { w == way && it.state.value.failed == null && !it.state.value.closed }
             way = w
             phase = Phase.Connecting
             note = null
-            var r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
+            var r = same ?: runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
                 .onFailure { log("${w.label}: can't connect: $it") }.getOrNull() ?: continue
             receiver?.let { old -> if (old !== r) runCatching { old.close() } }
             receiver = r

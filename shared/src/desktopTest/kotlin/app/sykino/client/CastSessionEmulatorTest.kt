@@ -98,6 +98,31 @@ class CastSessionEmulatorTest {
         delay(2000)
     }
 
+    @Test
+    fun loadingAgainKeepsCasting() = runBlocking {
+        val t = target() ?: return@runBlocking
+        val api = api() ?: return@runBlocking
+        Casting.log = { println("cast: $it") }
+        val film = api.library("Movie", 0, term = "Tears of Steel", limit = 3).first.first { it.name == "Tears of Steel" }
+        val s = Casting.start(api, t, film, startMs = 60_000)
+        waitFor(s, "playing") { s.phase == CastSession.Phase.Playing && s.remote.started }
+        delay(3000)
+        val first = s.playingMedia!!.url
+        // other sound (as subtitles drawn into the picture) loads the film again: the TV's word that the old one was
+        // interrupted isn't a stop
+        s.setAudio(api.item(film.id)!!.sources.first().audio.first().index)
+        val end = System.currentTimeMillis() + 60_000
+        while (!(s.phase == CastSession.Phase.Playing && s.remote.started && s.playingMedia?.url != first)) {
+            assertTrue(s.phase != CastSession.Phase.Stopped && s.phase != CastSession.Phase.Failed, "kept casting: ${s.phase} ${s.note}")
+            assertTrue(System.currentTimeMillis() < end, "plays again: ${s.phase} ${s.note} ${s.remote}")
+            delay(100)
+        }
+        delay(5000)
+        assertTrue(s.phase == CastSession.Phase.Playing && s.positionNow() > 55_000, "plays on: ${s.phase} ${s.positionNow()}")
+        s.end(stopTv = true)
+        delay(2000)
+    }
+
     private fun shot(path: String) {
         val adb = System.getProperty("user.home") + "/Android/Sdk/platform-tools/adb"
         ProcessBuilder(adb, "-s", System.getenv("JB_CAST_ADB") ?: "emulator-5570", "exec-out", "screencap", "-p")

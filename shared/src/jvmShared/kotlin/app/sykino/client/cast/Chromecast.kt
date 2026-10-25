@@ -36,6 +36,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     private var transportId: String? = null
     private var sessionId: String? = null
     private var mediaSessionId: Int? = null
+    // a LOAD on its way: the film it replaces says it was interrupted, which isn't a stop on the TV
+    @Volatile private var loading = false
     private var reader: Job? = null
     @Volatile private var lastHeard = System.currentTimeMillis()
 
@@ -113,11 +115,15 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         }
     }
 
-    private fun mediaStatus(o: JSONObject) {
+    internal fun mediaStatus(o: JSONObject) {
         val st = o.optJSONArray("status")?.optJSONObject(0) ?: return
-        mediaSessionId = st.optInt("mediaSessionId").takeIf { it != 0 } ?: mediaSessionId
         val player = st.optString("playerState")
         val idle = st.optString("idleReason")
+        val sid = st.optInt("mediaSessionId")
+        // the film a new LOAD (other subtitles, sound, a jump) replaces: its last words aren't about the new one
+        if (loading && player == "IDLE") return
+        if (sid != 0 && (mediaSessionId ?: 0) > sid) return
+        mediaSessionId = sid.takeIf { it != 0 } ?: mediaSessionId
         val duration = st.optJSONObject("media")?.optDouble("duration")?.takeIf { !it.isNaN() && it > 0 }
         state.update {
             it.copy(
@@ -201,7 +207,11 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         val load = JSONObject().put("type", "LOAD").put("media", m).put("autoplay", true)
             .put("currentTime", (startMs - media.offsetMs).coerceAtLeast(0) / 1000.0)
             .apply { media.activeText?.let { put("activeTrackIds", JSONArray().put(it)) } }
-        val r = request(CastChannel.NS_MEDIA, load, t, timeoutMs = 45_000)
+        // (a receiver opened again counts its films from 1: the new film's number is taken as it comes)
+        loading = true; mediaSessionId = null
+        val r = try { request(CastChannel.NS_MEDIA, load, t, timeoutMs = 45_000) } finally { loading = false }
+        // (its answer is the new film's status, which [handle] may have skipped while loading)
+        mediaStatus(r)
         if (r.optString("type") != "MEDIA_STATUS") throw IOException("The TV said ${r.optString("type").ifEmpty { "no" }}")
     }
 
