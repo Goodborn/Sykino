@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,6 +95,7 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 }
 
 /** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
                  onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null) {
@@ -232,16 +235,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     MetaLine(item, isSeries)
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
                     if (!compact) item.overview?.let { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        // as tall as Home's Play and More info: the round buttons stick out a little instead of pushing the title up
-                        // and as wide as its buttons: with Resume, From start and Watch party spelled out (a TV) the row
-                        // runs on past the column over the backdrop, rather than squeezing the last buttons (the heart) away
-                        modifier = Modifier.padding(top = 6.dp).layout { m, c ->
-                            val row = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity,
-                                minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                            val h = 46.dp.roundToPx()
-                            layout(row.width.coerceAtMost(c.maxWidth), h) { row.place(0, (h - row.height) / 2) }
-                        }.enterFirst(playFocus.requester)) {
+                    val buttons: @Composable RowScope.() -> Unit = {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
                         val label = when {
@@ -296,6 +290,20 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
                             iconSize = 22.dp, description = "Delete from the server")
                     }
+                    // a phone: the buttons that don't fit go on a second line (running on past the screen hid the heart)
+                    if (compact) FlowRow(Modifier.padding(top = 6.dp).enterFirst(playFocus.requester),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically, content = buttons)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        // as tall as Home's Play and More info: the round buttons stick out a little instead of pushing the title up
+                        // and as wide as its buttons: with Resume, From start and Watch party spelled out (a TV) the row
+                        // runs on past the column over the backdrop, rather than squeezing the last buttons (the heart) away
+                        modifier = Modifier.padding(top = 6.dp).layout { m, c ->
+                            val row = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity,
+                                minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                            val h = 46.dp.roundToPx()
+                            layout(row.width.coerceAtMost(c.maxWidth), h) { row.place(0, (h - row.height) / 2) }
+                        }.enterFirst(playFocus.requester), content = buttons)
                   }
                   } }
                 }
