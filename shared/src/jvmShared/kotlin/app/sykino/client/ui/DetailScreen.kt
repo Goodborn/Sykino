@@ -289,8 +289,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             iconSize = 22.dp, description = "Delete from the server")
                     }
                     // a phone: Play, then the round buttons spread evenly over the rest of the line (their 24 dp icons
-                    // have room to sit closer than the 52 dp buttons); only when that would leave each less than 40 dp
-                    // (an admin's extra buttons on a small phone) do the rest go on a second line
+                    // have room to sit closer than the 52 dp buttons). When that would leave each less than 40 dp (a
+                    // download button on a small phone, an admin's extra buttons) they all go together on a line under
+                    // Play, on the right, spread over the whole width only when they need it
                     if (compact) Layout(buttons, Modifier.padding(top = 6.dp).fillMaxWidth().enterFirst(playFocus.requester)) { ms, c ->
                         val ps = ms.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
                         val w = c.maxWidth
@@ -301,16 +302,17 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (rest.isEmpty() || slot >= 40.dp.roundToPx()) layout(w, lineH) {
                             first.place(0, (lineH - first.height) / 2)
                             rest.forEachIndexed { i, b -> b.place(first.width + gap + i * slot + (slot - b.width) / 2, (lineH - b.height) / 2) }
-                        } else {
-                            // in lines, left to right
-                            val spots = mutableListOf<Pair<Int, Int>>()
-                            var x = 0; var y = 0
-                            for (b in ps) {
-                                if (x > 0 && x + b.width > w) { x = 0; y += lineH + gap }
-                                spots += x to y + (lineH - b.height) / 2
-                                x += b.width + gap
+                        } else layout(w, lineH * 2 + gap) {
+                            first.place(0, (lineH - first.height) / 2)
+                            val y = lineH + gap
+                            val natural = rest.sumOf { it.width } + gap * (rest.size - 1)
+                            if (natural <= w) {
+                                var x = w - natural
+                                rest.forEach { b -> b.place(x, y + (lineH - b.height) / 2); x += b.width + gap }
+                            } else {
+                                val each = w / rest.size
+                                rest.forEachIndexed { i, b -> b.place(i * each + (each - b.width) / 2, y + (lineH - b.height) / 2) }
                             }
-                            layout(w, y + lineH) { ps.forEachIndexed { i, b -> b.place(spots[i].first, spots[i].second) } }
                         }
                     }
                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
