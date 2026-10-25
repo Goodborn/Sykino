@@ -82,10 +82,13 @@ fun UpdateBanner(api: Jellyfin, state: UpdateState, modifier: Modifier = Modifie
     ) {
         if (state.installed) {
             Text("Update installed ✓", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("Restart Sykino to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
+            // a PC can't be trusted to start itself again: it says how instead, and Quit closes it
+            if (platform.isPc) Text("Quit Sykino, then open it again to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
+            else Text("Restart Sykino to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 JbButton("Later", { state.dismissed = true })
-                JbButton("Restart now", { platform.restart() }, primary = true, modifier = Modifier.focusRequester(main))
+                if (platform.isPc) JbButton("Quit now", { platform.quit() }, primary = true, modifier = Modifier.focusRequester(main))
+                else JbButton("Restart now", { platform.restart() }, primary = true, modifier = Modifier.focusRequester(main))
             }
             return@Column
         }
