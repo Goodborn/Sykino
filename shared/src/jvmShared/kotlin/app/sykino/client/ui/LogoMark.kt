@@ -289,6 +289,44 @@ private fun Modifier.nameLight(n: () -> Float, g: () -> Float) = graphicsLayer {
     }
 }
 
+/**
+ * "Your films, beautifully." coming in word by word: each rises, sharpens and lights up in turn (the last
+ * one in warm gold), then a thin gold line draws out from the middle under them. [p] runs 0..1.
+ */
+@Composable
+private fun Tagline(p: () -> Float, modifier: Modifier = Modifier) {
+    val words = listOf("Your", "films,", "beautifully.")
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            words.forEachIndexed { i, w ->
+                val last = i == words.lastIndex
+                Text(w, fontSize = 16.sp, letterSpacing = 0.6.sp, fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
+                    style = if (last) androidx.compose.ui.text.TextStyle(brush = Brush.horizontalGradient(listOf(beamHot, beamGold))) else androidx.compose.ui.text.TextStyle.Default,
+                    color = if (last) Color.Unspecified else Jb.textDim,
+                    modifier = Modifier.graphicsLayer {
+                        // each word has its own slice of the time, overlapping the next
+                        val t = ((p() * 1.6f - i * 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        val e = 1f - (1f - t) * (1f - t) * (1f - t)
+                        alpha = e
+                        translationY = (1f - e) * 12.dp.toPx()
+                        val sc = 0.92f + 0.08f * e
+                        scaleX = sc; scaleY = sc
+                    })
+            }
+        }
+        // the gold line under it, drawn out from the middle once the words are in
+        Box(Modifier.padding(top = 10.dp).size(width = 120.dp, height = 1.5.dp).drawBehind {
+            val t = ((p() - 0.55f) / 0.45f).coerceIn(0f, 1f)
+            val e = 1f - (1f - t) * (1f - t)
+            if (e <= 0f) return@drawBehind
+            val w = size.width * e
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, beamGold.copy(alpha = 0.85f), Color.Transparent),
+                startX = (size.width - w) / 2, endX = (size.width + w) / 2),
+                topLeft = Offset((size.width - w) / 2, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+        })
+    }
+}
+
 /** The shooting star at [m] (0..1) along from [from] to [to]. */
 private fun DrawScope.meteor(m: Float, from: Offset, to: Offset) {
     val unit = 1.dp.toPx()
@@ -394,7 +432,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         if (quick) {
             listOf(ground, tile, shine).forEach { it.snapTo(1f) }
             listOf(
-                launch { night.animateTo(1f, tween(1200, 0, LinearEasing)) },
+                launch { night.animateTo(1f, tween(1000, 0, LinearEasing)) },
                 launch { pop.animateTo(0.4f, tween(800, 100, calm)) },
                 launch { lift.animateTo(1f, tween(800, 100, calm)) },
                 launch { rim.animateTo(1f, tween(700, 200, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
@@ -402,43 +440,43 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                 launch { beam.animateTo(1f, tween(800, 650, calm)) },
                 launch { sky.animateTo(1f, tween(800, 650)) },
                 launch { glow.animateTo(1f, tween(900, 700, calm)) },
-                launch { name.animateTo(1f, tween(800, 950, calm)) },
-                launch { tagline.animateTo(1f, tween(600, 1300, calm)) },
+                launch { name.animateTo(1f, tween(700, 850, calm)) },
+                launch { tagline.animateTo(1f, tween(900, 1100, LinearEasing)) },
             ).joinAll()
-            delay(300)
+            delay(150)
         // every step is placed on the animation clock (start, length), so the timing holds on any device
         } else listOf(
             // the backdrop forms (where the tile will be, too)…
-            launch { ground.animateTo(1f, tween(1100, 0, calm)) },
+            launch { ground.animateTo(1f, tween(700, 0, calm)) },
             // …the tile takes over its patch of it once it's whole, the same colours, so nothing shows yet…
-            launch { tile.animateTo(1f, tween(16, 1250, LinearEasing)) },
+            launch { tile.animateTo(1f, tween(16, 750, LinearEasing)) },
             // …then the tile pops up out of it towards you and settles a little in front
             launch {
                 pop.animateTo(0.4f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 900; delayMillis = 1300
-                    0f at 0; 1f at 380 using FastOutSlowInEasing; 0.4f at 900 using calm
+                    durationMillis = 700; delayMillis = 780
+                    0f at 0; 1f at 300 using FastOutSlowInEasing; 0.4f at 700 using calm
                 })
             },
-            launch { lift.animateTo(1f, tween(900, 1300, calm)) },
-            launch { rim.animateTo(1f, tween(800, 1600, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
-            launch { lens.animateTo(1f, tween(800, 1700, calm)) },
+            launch { lift.animateTo(1f, tween(700, 780, calm)) },
+            launch { rim.animateTo(1f, tween(600, 950, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
+            launch { lens.animateTo(1f, tween(600, 1000, calm)) },
             // once it's in front, the light sparks and the beam opens
-            launch { spark.animateTo(1f, tween(260, 2250, calm)); spark.animateTo(0f, tween(500)) },
+            launch { spark.animateTo(1f, tween(220, 1350, calm)); spark.animateTo(0f, tween(420)) },
             // the beam grows wide while the light warms up with a couple of soft flickers
-            launch { beam.animateTo(1f, tween(1300, 2000, calm)) },
+            launch { beam.animateTo(1f, tween(950, 1250, calm)) },
             launch {
                 shine.animateTo(1f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 1100; delayMillis = 2000
-                    0.35f at 0 using calm; 1f at 420 using FastOutSlowInEasing; 0.8f at 620 using FastOutSlowInEasing; 1f at 860 using FastOutSlowInEasing; 0.93f at 980; 1f at 1100
+                    durationMillis = 800; delayMillis = 1250
+                    0.35f at 0 using calm; 1f at 300 using FastOutSlowInEasing; 0.82f at 450 using FastOutSlowInEasing; 1f at 620 using FastOutSlowInEasing; 0.94f at 710; 1f at 800
                 })
             },
-            launch { sky.animateTo(1f, tween(1300, 2150)) },
-            launch { night.animateTo(1f, tween(1400, 300, LinearEasing)) },
-            launch { glow.animateTo(1f, tween(1600, 2200, calm)) },
-            launch { name.animateTo(1f, tween(1100, 2700, calm)) },
-            launch { glint.animateTo(1f, tween(1000, 3600, FastOutSlowInEasing)) },
-            launch { meteor.animateTo(1f, tween(900, 3900, LinearEasing)) },
-            launch { tagline.animateTo(1f, tween(700, 3400, calm)) },
+            launch { sky.animateTo(1f, tween(1000, 1300, calm)) },
+            launch { night.animateTo(1f, tween(1000, 150, LinearEasing)) },
+            launch { glow.animateTo(1f, tween(1200, 1300, calm)) },
+            launch { name.animateTo(1f, tween(850, 1600, calm)) },
+            launch { tagline.animateTo(1f, tween(1000, 1900, LinearEasing)) },
+            launch { glint.animateTo(1f, tween(850, 2250, FastOutSlowInEasing)) },
+            launch { meteor.animateTo(1f, tween(800, 2300, LinearEasing)) },
         ).joinAll()
         // all still now but the stars: the page below can build what it loaded, before the fade
         Intro.playing = false
@@ -449,9 +487,10 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         // the app is drawn underneath from now (its pictures' first drawing took a long frame), while all
         // that moves here is the stars, then the fade
         Intro.covering = false
-        delay(if (quick) 150L else 400L)
+        delay(if (quick) 120L else 200L)
         app.sykino.client.TourProbe.mark("intro fade")
-        leave.animateTo(1f, tween(if (quick) 260 else 220))
+        // a soft, unhurried fade into the app
+        leave.animateTo(1f, tween(if (quick) 300 else 380, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
         onDone()
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
@@ -532,8 +571,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             val words = remember { sykinoName() }
             Text(words, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp,
                 modifier = Modifier.padding(top = 18.dp).nameLight({ name.value }, { glint.value }))
-            Text("Your films, beautifully.", color = Jb.textDim, fontSize = 16.sp, letterSpacing = 0.4.sp,
-                modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = tagline.value; translationY = (1 - tagline.value) * 8.dp.toPx() })
+            Tagline({ tagline.value }, Modifier.padding(top = 8.dp))
         }
         if (warming) WarmUp(Modifier.align(Alignment.TopStart))
         if (caption != null) Column(
