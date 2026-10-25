@@ -735,39 +735,28 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // Jellyfin's own Continue watching can leave out films in a collection (with movies grouped into
         // collections), though they keep their place: everything half watched, newest first, fills it in
         val resume = async {
-            val listed = runCatching { itemsOf("/UserItems/Resume$u&Limit=24&MediaTypes=Video$f") }.getOrDefault(emptyList())
+            // Home is films only: series and their episodes have their own tab
+            val listed = runCatching { itemsOf("/UserItems/Resume$u&Limit=24&MediaTypes=Video&IncludeItemTypes=Movie$f") }.getOrDefault(emptyList())
             val started = runCatching {
-                itemsOf("/Items$u&Recursive=true&Filters=IsResumable&IncludeItemTypes=Movie,Episode,Video,MusicVideo" +
+                itemsOf("/Items$u&Recursive=true&Filters=IsResumable&IncludeItemTypes=Movie" +
                     "&CollapseBoxSetItems=false&SortBy=DatePlayed&SortOrder=Descending&Limit=24$f")
             }.getOrDefault(emptyList())
             // what shows "Resume" on its page always shows here: a stop in the first minutes is only remembered on this
             // device (the server counts it as never started), so those are asked for by name
             val early = session.earlyStopIds().take(24).takeIf { it.isNotEmpty() }?.let { ids ->
-                runCatching { itemsOf("/Items$u&Ids=${ids.joinToString(",")}&IncludeItemTypes=Movie,Episode,Video,MusicVideo$f") }.getOrDefault(emptyList())
+                runCatching { itemsOf("/Items$u&Ids=${ids.joinToString(",")}&IncludeItemTypes=Movie$f") }.getOrDefault(emptyList())
             }.orEmpty().filter { it.resumable }
             mergeResume(early + started, listed).take(24)
         }
         val views = try { getObj("/UserViews$u").optJSONArray("Items").objects() } catch (_: Exception) { emptyList() }
         val latest = views
-            .filter { it.optString("CollectionType") in setOf("movies", "tvshows", "boxsets", "homevideos", "musicvideos") }
+            .filter { it.optString("CollectionType") == "movies" }
             .map { v ->
                 async {
                     val items = try {
                         getArr("/Items/Latest$u&parentId=${v.getString("Id")}&Limit=24$f").objects().parsed()
                     } catch (_: Exception) { emptyList() }
-                    val movies = v.optString("CollectionType") == "movies"
-                    HomeRow(
-                        (if (movies) "recent-" else "latest-") + v.getString("Id"),
-                        when {
-                            movies -> "Recently added"
-                            // a series library: named after the series when it's all one ("New episodes · The Day of the Jackal")
-                            v.optString("CollectionType") == "tvshows" ->
-                                items.map { if (it.type == "Series") it.name else it.seriesName ?: it.name }.distinct().singleOrNull()
-                                    ?.let { "New episodes · $it" } ?: "New series & episodes"
-                            else -> "New in " + v.optString("Name")
-                        },
-                        items,
-                    )
+                    HomeRow("recent-" + v.getString("Id"), "Recently added", items)
                 }
             }
         // no popularity on a home server: the best rated of what came out in the last three months
@@ -784,8 +773,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // with several film libraries, say which one
         val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
             views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
-        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) +
-            named + libs.filter { it.key.startsWith("latest-") })
+        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) + named)
+            .map { r -> r.copy(items = r.items.filter { it.type == "Movie" }) }
             .filter { it.items.isNotEmpty() }
     }
 
@@ -937,8 +926,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     }
 
     /** A random handful from the whole library (only what this profile may see), for the home banner. */
-    suspend fun randomBackdrops(limit: Int = 30): List<Item> =
-        itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=Random&Limit=$limit" +
+    suspend fun randomBackdrops(limit: Int = 30, types: String = "Movie,Series"): List<Item> =
+        itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=Random&Limit=$limit" +
             "&ImageTypes=Backdrop&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
 
     /** [franchises] as [cachedFranchises] last read them, for one server and profile ("server|user"). */

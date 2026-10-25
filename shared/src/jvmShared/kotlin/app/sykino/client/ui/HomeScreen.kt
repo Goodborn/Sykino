@@ -250,7 +250,7 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         val resume = resumeIds(state.rows)
-        val pool = (api.randomBackdrops() + state.rows.orEmpty().filter { it.key != "resume" }.flatMap { it.items })
+        val pool = (api.randomBackdrops(types = "Movie") + state.rows.orEmpty().filter { it.key != "resume" }.flatMap { it.items })
             .filterNot { it.inside(resume) }
             .distinctBy { it.seriesId ?: it.id }
             .filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }

@@ -191,15 +191,16 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             )),
             // the order of Home's rows, last of all (set once and left alone)
             Group("Home layout", JbIcons.rows, listOf(
-                settings.homeOrder.let { order ->
+                // Home is films only: New episodes isn't one of its rows any more (kept last in the saved order)
+                settings.homeOrder.filter { it != Settings.HomeRowKind.Shows }.let { order ->
                     fun move(from: Int, to: Int) {
-                        settings.homeOrder = order.toMutableList().apply { add(to, removeAt(from)) }
+                        settings.homeOrder = order.toMutableList().apply { add(to, removeAt(from)) } + Settings.HomeRowKind.Shows
                         homeLit = to
                     }
                     // short names on a phone, where the rows stand in a column next to the settings
                     val short = phoneLayout && maxWidth < 600.dp
                     val labels = order.map { if (!short) it.label else when (it) {
-                        Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; Settings.HomeRowKind.Shows -> "Episodes"; else -> it.label } }
+                        Settings.HomeRowKind.Resume -> "Continue"; Settings.HomeRowKind.Recent -> "Recent"; else -> it.label } }
                     Setting("Home rows",
                         if (LocalIsTv.current) "Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down"
                         else "Home's rows, top first. Drag one to where it should go", JbIcons.rows,
