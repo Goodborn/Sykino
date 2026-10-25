@@ -1348,10 +1348,49 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .put("PlayMethod", if (info.converted) "Transcode" else "DirectPlay")
                 // a phone used as this device's remote shows the volume
                 .apply { volumeLevel?.invoke()?.let { (v, muted) -> put("VolumeLevel", v); put("IsMuted", muted) } })
+            if (kind == Report.Stop) settleWatched(item, positionMs)
         } catch (e: ApiException) {
             if ((e.status == 403 || e.status == 401) && kind == Report.Progress && !session.isAdmin) refused.tryEmit(e.status == 401)
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * Watched means the credits were reached, never the server's own share of the film (90% by default, which on
+     * a long film with long credits is well before the end: stopped there, it dropped out of Continue watching and
+     * its place was lost). After every stop this puts the server right either way: before the credits the film keeps
+     * its place in Continue watching (and stays unwatched if it was); from the credits on it counts as watched.
+     */
+    private suspend fun settleWatched(item: Item, positionMs: Long) {
+        val runMs = item.runTimeTicks / 10_000
+        if (runMs <= 0 || positionMs * 10 < runMs) return
+        val creditsMs = creditsStart(item, runMs, positionMs)
+        val saved = runCatching { getObj("/UserItems/${item.id}/UserData?userId=${session.userId}") }.getOrNull() ?: return
+        val url = "/UserItems/${item.id}/UserData?userId=${session.userId}"
+        runCatching {
+            if (positionMs >= creditsMs) {
+                if (!saved.optBoolean("Played") || saved.optLong("PlaybackPositionTicks") > 0)
+                    post(url, JSONObject().put("Played", true).put("PlaybackPositionTicks", 0))
+            } else if (saved.optLong("PlaybackPositionTicks") == 0L || (saved.optBoolean("Played") && !item.played)) {
+                post(url, JSONObject().put("PlaybackPositionTicks", positionMs * 10_000).put("Played", item.played)
+                    .put("LastPlayedDate", java.time.Instant.now().toString()))
+            }
+        }
+    }
+
+    /**
+     * Where the credits start, erring late (a film counted unfinished can be cleared with a press; one counted
+     * watched too early loses its place): the server's credits marker, else a chapter called credits, else just
+     * after the last subtitle line in the last quarter, else 90 s before the end (where Up next shows).
+     */
+    private suspend fun creditsStart(item: Item, runMs: Long, positionMs: Long): Long {
+        segments(item.id).firstOrNull { it.type == "Outro" }?.let { return it.startMs }
+        item.chapters.lastOrNull { it.name.contains("credit", true) || it.name.contains("abspann", true) }?.let { return it.startMs }
+        val end = runMs - 90_000
+        // only worth fetching the subtitles when the stop is late enough for it to matter
+        if (positionMs < runMs / 2) return end
+        val lastLine = subtitleLines(item.id, null, null).maxOfOrNull { it.startMs } ?: return end
+        return if (lastLine > runMs * 3 / 4) minOf(lastLine + 5_000, end) else end
     }
 
     // --- images -------------------------------------------------------------------
