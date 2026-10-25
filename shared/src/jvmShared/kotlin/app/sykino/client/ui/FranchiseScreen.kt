@@ -100,7 +100,7 @@ fun FranchisesScreen(
             if (list == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
             }
-            items(list.orEmpty(), key = { it.key }) { f -> FranchiseTile(api, f, cell) { onOpen(f) } }
+            items(list.orEmpty(), key = { it.key }, contentType = { "item" }) { f -> FranchiseTile(api, f, cell) { onOpen(f) } }
         }
         NavBar(Section.Franchises, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page)
     }
@@ -123,8 +123,7 @@ internal fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, tall: Boolean
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         picture?.let {
-            AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
-                Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            RowImage(it, Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
@@ -146,8 +145,7 @@ fun FranchisePage(api: Jellyfin, f: Franchise, onOpen: (Item) -> Unit, onBack: (
         val px = with(density) { maxWidth.roundToPx() }.coerceAtMost(1920)
         Box(Modifier.fillMaxWidth().height(maxHeight * 0.6f).paintOnce()) {
             f.films.firstNotNullOfOrNull { api.backdrop(it, px) }?.let {
-                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(500).build(), null,
-                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                RowImage(it, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Jb.bg.copy(alpha = 0.4f), 0.5f to Jb.bg.copy(alpha = 0.55f), 1f to Jb.bg)))
         }
@@ -172,7 +170,7 @@ fun FranchisePage(api: Jellyfin, f: Franchise, onOpen: (Item) -> Unit, onBack: (
                         color = Jb.textDim, fontSize = 15.sp)
                 }
             }
-            items(f.films, key = { it.id }) { PosterTile(api, it, cell) { onOpen(it) } }
+            items(f.films, key = { it.id }, contentType = { "item" }) { PosterTile(api, it, cell) { onOpen(it) } }
         }
     }
 }

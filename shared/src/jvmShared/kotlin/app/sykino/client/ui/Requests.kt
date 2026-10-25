@@ -118,7 +118,7 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = f
             val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyRow(state = rowState, flingBehavior = rememberGlide(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                 modifier = Modifier.fillMaxWidth().mouseDrag(rowState).tvRow()) {
-                itemsIndexed(found, key = { _, f -> "${f.tv}/${f.tmdbId}" }) { i, f ->
+                itemsIndexed(found, key = { _, f -> "${f.tv}/${f.tmdbId}" }, contentType = { _, _ -> "item" }) { i, f ->
                     val shown = AskedFor.latest(f)
                     Box(Modifier.width(cell).rowEdges(i, found.size)) { AskTile(shown, cell) { openWanted?.invoke(shown) ?: run { open = shown } } }
                 }

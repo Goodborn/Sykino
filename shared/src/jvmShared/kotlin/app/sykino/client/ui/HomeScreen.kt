@@ -831,7 +831,7 @@ internal fun RoomCards(open: List<app.sykino.client.data.SyncPlay.Room>, gutter:
         // the row clips at its ends, so it keeps [PARTY_GROW] at each for a focused poster to grow into
         androidx.compose.foundation.lazy.LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(PARTY_SIDE),
             contentPadding = PaddingValues(horizontal = PARTY_GROW)) {
-            itemsIndexed(open, key = { _, it -> it.id }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
+            itemsIndexed(open, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, r -> Box(Modifier.rowEdges(i, open.size)) {
                 // Down from the profile face lands on the first party
                 RoomCard(api, r, Modifier.width(width).then(if (i == 0 && focus != null) Modifier.focusRequester(focus) else Modifier)) { scope.launch { sp?.join(r) } }
             } }

@@ -142,10 +142,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val giveUp = launch { delay(1200); ready = true }
         try {
             val sets = if (onFranchise != null) async { runCatching { api.franchisesWith(start) }.getOrDefault(emptyList()) } else null
+            // a series' details, next episode and seasons are asked for all at once, not one after another
+            val nextJob = if (isSeries) async { runCatching { api.playable(start) }.getOrNull() } else null
+            val allJob = if (isSeries) async { runCatching { api.seasons(start.id) }.getOrDefault(emptyList()) } else null
             val full = runCatching { api.item(start.id) }.getOrNull()
             if (isSeries) {
-                val next = runCatching { api.playable(start) }.getOrNull()
-                val all = runCatching { api.seasons(start.id) }.getOrDefault(emptyList())
+                val next = nextJob!!.await()
+                val all = allJob!!.await()
                 // keep the season the person was looking at when the page comes back
                 val pick = all.firstOrNull { it.id == season?.id } ?: all.firstOrNull { it.id == next?.seasonId } ?: all.firstOrNull()
                 val eps = pick?.let { runCatching { api.episodes(start.id, it.id) }.getOrNull() }
@@ -367,7 +370,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.enterFirst(firstSeason),
                     ) {
-                        itemsIndexed(seasons, key = { _, it -> it.id }) { i, s ->
+                        itemsIndexed(seasons, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, s ->
                             Box(Modifier.rowEdges(i, seasons.size).firstOf(i, firstSeason)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
                         }
                     }
@@ -388,7 +391,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onEpisode?.invoke(ep) ?: onPlay(ep, false, null) } } }
+                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onEpisode?.invoke(ep) ?: onPlay(ep, false, null) } } }
                         }
                     }
                   }
@@ -536,8 +539,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
                 .focusRing(focused, RoundedCornerShape(10.dp), 3.dp),
         ) {
             api.wideImage(ep, with(density) { width.roundToPx() })?.let {
-                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
-                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                RowImage(it, Modifier.fillMaxSize())
             }
             if (ep.progress > 0.01f) Box(
                 Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
@@ -599,7 +601,7 @@ private fun FactRows(item: Item, onGenre: (String) -> Unit) {
             Text("Genres", color = Jb.textFaint, fontSize = 14.sp, modifier = Modifier.width(88.dp))
             val firstGenre = remember { FocusRequester() }
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.enterFirst(firstGenre)) {
-                itemsIndexed(item.genres) { i, g -> Box(Modifier.rowEdges(i, item.genres.size).firstOf(i, firstGenre)) { GenreLink(g) { onGenre(g) } } }
+                itemsIndexed(item.genres, contentType = { _, _ -> "item" }) { i, g -> Box(Modifier.rowEdges(i, item.genres.size).firstOf(i, firstGenre)) { GenreLink(g) { onGenre(g) } } }
             }
         }
     }
@@ -665,7 +667,7 @@ internal fun CastRow(api: Jellyfin?, cast: List<Person>, gutter: Dp, compact: Bo
             contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp, photo(p)) { onPerson(p) } } }
+            itemsIndexed(cast, key = { _, it -> it.id + it.type + (it.role ?: "") }, contentType = { _, _ -> "item" }) { i, p -> Box(Modifier.rowEdges(i, cast.size).firstOf(i, firstPerson)) { PersonCard(api, p, if (small) 72.dp else if (compact) 86.dp else 128.dp, photo(p)) { onPerson(p) } } }
         }
     }
 }
@@ -699,7 +701,7 @@ private fun IncludedInRow(api: Jellyfin, list: List<Franchise>, gutter: Dp, comp
             contentPadding = PaddingValues(start = start, end = gutter),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            itemsIndexed(list, key = { _, it -> it.key }) { i, f ->
+            itemsIndexed(list, key = { _, it -> it.key }, contentType = { _, _ -> "item" }) { i, f ->
                 Box(Modifier.width(tile).rowEdges(i, list.size).firstOf(i, first)) { FranchiseTile(api, f, tile, tall) { onOpen(f) } }
             }
         }
@@ -748,8 +750,7 @@ fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onCl
             Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
                 color = Jb.textFaint, fontSize = 22.sp)
             (photo ?: api?.personImage(p, with(density) { (width * 1.3f).roundToPx() }))?.let {
-                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
-                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                RowImage(it, Modifier.fillMaxSize())
             }
         }
         Text(p.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,

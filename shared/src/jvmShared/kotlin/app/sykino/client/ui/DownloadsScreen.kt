@@ -86,7 +86,7 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
                     Text("New downloads aren't available for your profile at the moment. The ones below still play.",
                         color = Jb.textDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                items(list, key = { it.item.id }) { d ->
+                items(list, key = { it.item.id }, contentType = { "item" }) { d ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill)
                             .clickable(enabled = d.done) { onPlay(d.item) }.padding(10.dp),

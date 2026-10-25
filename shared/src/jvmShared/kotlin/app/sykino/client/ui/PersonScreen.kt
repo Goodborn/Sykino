@@ -94,8 +94,7 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
                                 .clip(RoundedCornerShape(10.dp)).background(Jb.surface),
                         ) {
                             (api.personImage(person, 500) ?: photo)?.let {
-                                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
-                                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                RowImage(it, Modifier.fillMaxSize())
                             }
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
@@ -123,7 +122,7 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
             if (films == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
             }
-            itemsIndexed(films.orEmpty(), key = { _, it -> it.id }) { i, film ->
+            itemsIndexed(films.orEmpty(), key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, film ->
                 Box(if (i == 0) Modifier.focusRequester(firstFilm) else Modifier) {
                     PosterTile(api, film, if (compact) 104.dp else 150.dp, showTitles) { onOpen(film) }
                 }

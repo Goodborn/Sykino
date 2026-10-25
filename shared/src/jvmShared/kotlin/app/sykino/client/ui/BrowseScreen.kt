@@ -98,6 +98,7 @@ import coil3.request.crossfade
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 
 const val GITHUB_URL = "https://github.com/Goodborn/Sykino"
 /** Sykino's website. Not online yet: a stand-in address until it is. */
@@ -376,15 +377,21 @@ fun BrowseScreen(
         reload()
     }
 
-    // pull down at the top: find the server again, then the list fresh and its pictures asked for again
+    // pull down at the top: find the server again, then the list fresh; pictures that failed are asked for again
     var refreshes by remember { mutableIntStateOf(0) }
+    // the list as it was, shown while the fresh one loads, so the page doesn't go blank and every poster stays where it is
+    var holding by remember { androidx.compose.runtime.mutableStateOf<List<Item>?>(null) }
     val refresh: suspend () -> Unit = {
         runCatching { api.pickAddress() }
         memory.generation++
         memory.fetched = 0
+        holding = items.toList()
         items.clear(); total = -1; loading = false
         memory.loadedFor = listOf(filter, layout, query, searchBy)
         runCatching { more() }
+        // the next page may have started it instead: the old list stays until the fresh one is in
+        kotlinx.coroutines.withTimeoutOrNull(15_000) { androidx.compose.runtime.snapshotFlow { loading }.first { !it } }
+        holding = null
         loading = false
         runCatching { genreNames = api.genres(types) }
         refreshes++
@@ -479,7 +486,7 @@ fun BrowseScreen(
 
         val onTop by remember { mutableStateOf(0f) }
         val page = remember { androidx.compose.ui.focus.FocusRequester() }
-        PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = top - 20.dp) { androidx.compose.runtime.key(refreshes) {
+        PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = top - 20.dp) { androidx.compose.runtime.CompositionLocalProvider(LocalImageRound provides refreshes) {
         when (layout) {
             Settings.Layout.Grid -> {
                 val grid = memory.grid
@@ -497,7 +504,7 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                    items(items, key = { it.id }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
+                    items(holding ?: items, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
                     if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                     // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
                     if (isSearch && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -521,15 +528,15 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item { header() }
-                    items(items, key = { it.id }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
+                    items(holding ?: items, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
                     if (loading) item { Loading() }
                 }
             }
             Settings.Layout.Rows -> {
-                val groups = remember(items.size) {
+                val groups = remember(items.size, holding) {
                     val by = LinkedHashMap<String, MutableList<Item>>()
                     // a genre named twice in a film's details would put it in that row twice (two of one key crash the row)
-                    for (it in items) for (g in it.genres.ifEmpty { listOf("Other") }.distinct()) by.getOrPut(g) { mutableListOf() }.add(it)
+                    for (it in holding ?: items) for (g in it.genres.ifEmpty { listOf("Other") }.distinct()) by.getOrPut(g) { mutableListOf() }.add(it)
                     by.entries.sortedByDescending { it.value.size }.map { it.key to it.value.toList() }
                 }
                 LazyColumn(
@@ -540,7 +547,7 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item { Box(Modifier.padding(horizontal = gutter)) { header() } }
-                    items(groups, key = { it.first }) { (name, list) ->
+                    items(groups, key = { it.first }, contentType = { "row" }) { (name, list) ->
                         Column {
                             Text(name, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(start = gutter, bottom = 10.dp))
@@ -552,7 +559,7 @@ fun BrowseScreen(
                                     flingBehavior = rememberGlide(),
                                     contentPadding = PaddingValues(horizontal = gutter),
                                     horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
-                                ) { itemsIndexed(list, key = { _, it -> it.id }) { i, it -> Box(Modifier.width(cell).rowEdges(i, list.size)) { PosterTile(api, it, cell) { onOpen(it) } } } }
+                                ) { itemsIndexed(list, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, it -> Box(Modifier.width(cell).rowEdges(i, list.size)) { PosterTile(api, it, cell) { onOpen(it) } } } }
                             }
                         }
                     }
@@ -751,8 +758,7 @@ fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = Local
             Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             api.image(item.id, "Primary", with(density) { (width * 1.2f).roundToPx() }, item.imageTags["Primary"])
                 ?.takeIf { item.imageTags["Primary"] != null }?.let {
-                    AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(300).build(), null,
-                        Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    RowImage(it, Modifier.fillMaxSize())
                 }
         }
         if (showTitles) Text(item.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, maxLines = 1,

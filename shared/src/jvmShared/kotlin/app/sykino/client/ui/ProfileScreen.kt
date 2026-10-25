@@ -474,7 +474,7 @@ private fun GenreBars(genres: List<Pair<String, Int>>) {
 private fun Recent(api: Jellyfin, recent: List<Item>, onOpen: (Item) -> Unit) {
     val tv = LocalIsTv.current
     LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-        itemsIndexed(recent, key = { _, it -> it.id }) { n, item ->
+        itemsIndexed(recent, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { n, item ->
             val source = remember { MutableInteractionSource() }
             val open = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
             val perf = LocalPerformance.current

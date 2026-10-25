@@ -522,7 +522,8 @@ val LocalImageRound = androidx.compose.runtime.compositionLocalOf { 0 }
  * so a fast swipe or coming back to a row looks solid; only a picture still coming from the server fades in.
  */
 @Composable
-fun RowImage(data: Any, modifier: Modifier = Modifier, contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop) {
+fun RowImage(data: Any, modifier: Modifier = Modifier, contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop,
+             alignment: Alignment = Alignment.Center) {
     val round = LocalImageRound.current
     // set once it failed: from then on each refresh asks for it again
     var failedIn by remember(data) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
@@ -531,7 +532,7 @@ fun RowImage(data: Any, modifier: Modifier = Modifier, contentScale: androidx.co
     val request = remember(data, ask) { coil3.request.ImageRequest.Builder(context).data(data).build() }
     val fade = remember(data) { androidx.compose.animation.core.Animatable(1f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    coil3.compose.AsyncImage(request, null, modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale,
+    coil3.compose.AsyncImage(request, null, modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale, alignment = alignment,
         onSuccess = { s ->
             failedIn = null
             // started at once, so the picture's first frame is already see-through
