@@ -937,8 +937,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     }
 
     /** A random handful from the whole library (only what this profile may see), for the home banner. */
-    suspend fun randomBackdrops(limit: Int = 30): List<Item> =
-        itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=Random&Limit=$limit" +
+    suspend fun randomBackdrops(limit: Int = 30, types: String = "Movie,Series"): List<Item> =
+        itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=Random&Limit=$limit" +
             "&ImageTypes=Backdrop&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
 
     /** [franchises] as [cachedFranchises] last read them, for one server and profile ("server|user"). */
