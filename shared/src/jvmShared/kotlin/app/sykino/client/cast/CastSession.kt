@@ -60,7 +60,7 @@ class CastSession internal constructor(
     audio: Int?,
     subtitle: Int?,
 ) {
-    enum class Phase { Connecting, Starting, Playing, Ended, Stopped, Failed }
+    enum class Phase { Connecting, Pairing, Starting, Playing, Ended, Stopped, Failed }
 
     var item by mutableStateOf(first); private set
     var phase by mutableStateOf(Phase.Connecting); private set
@@ -87,7 +87,10 @@ class CastSession internal constructor(
     private var lastReport = 0L
     private val log get() = Casting.log
 
-    val active get() = phase == Phase.Connecting || phase == Phase.Starting || phase == Phase.Playing
+    val active get() = phase == Phase.Connecting || phase == Phase.Pairing || phase == Phase.Starting || phase == Phase.Playing
+    /** The TV is playing it: play, pause and jumps reach it only now (a Play pressed while it still loads started the
+     *  sound on its own, without the picture). */
+    val ready get() = phase == Phase.Playing
 
     /** The film's position now (counted on while it plays). */
     fun positionNow() = remote.positionNow()
@@ -113,6 +116,22 @@ class CastSession internal constructor(
             way = w
             phase = Phase.Connecting
             note = null
+            if (w is Way.Wake) {
+                // Sykino on the TV, opened there: it plays the file itself, every format, jumps right away
+                val app = runCatching { wake(w) }.onFailure { log("opening Sykino on the TV: $it") }.getOrNull() ?: continue
+                val r = AppRemote(api, app.sessionId, app.deviceId, log, gotItMs = 10_000)
+                if (runCatching { r.connect() }.isFailure) continue
+                receiver?.let { old -> if (old !== r) runCatching { old.close() } }
+                receiver = r
+                phase = Phase.Starting
+                note = null
+                if (runCatching { r.playItem(item.id, startMs, item.runTimeTicks / 10_000, sourceId, audioIndex, subtitleIndex) }.isSuccess && waitStarted(r, 30_000)) {
+                    playing(r, null); return
+                }
+                note = "Trying another way…"
+                runCatching { r.stop() }
+                continue
+            }
             var r = same ?: runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
                 .onFailure { log("${w.label}: can't connect: $it") }.getOrNull() ?: continue
             receiver?.let { old -> if (old !== r) runCatching { old.close() } }
@@ -146,6 +165,9 @@ class CastSession internal constructor(
         }
         phase = Phase.Failed
         note = "${target.name} couldn't play this. Check that the TV is on and on the same network."
+        // whatever the TV got going is stopped there too (it played on, sound only, after the phone gave up)
+        runCatching { receiver?.stop() }
+        api.stopConversion(info(media))
         runCatching { receiver?.close() }
         Casting.ended(this)
     }
@@ -154,6 +176,58 @@ class CastSession internal constructor(
         is Way.Cast -> Chromecast(w.host, w.port, log)
         is Way.Upnp -> Dlna(w.device, log = log)
         is Way.App -> AppRemote(api, w.sessionId, w.deviceId, log, gotItMs = if (w.sykino) 10_000 else null)
+        is Way.Wake -> throw IllegalStateException("opened by wake()")
+    }
+
+    // --- Sykino opened on the TV ------------------------------------------------------------------
+
+    /** The code the TV shows, typed here (null: use the TV's Chromecast instead). */
+    private var codeAnswer: kotlinx.coroutines.CompletableDeferred<String?>? = null
+
+    fun submitCode(code: String) { codeAnswer?.complete(code) }
+    fun skipPairing() { codeAnswer?.complete(null) }
+
+    /** Pairs this phone with the TV once: the TV shows a code to type here. */
+    private suspend fun pair(w: Way.Wake): Boolean {
+        repeat(3) { attempt ->
+            val p = runCatching { TvRemote.startPairing(w.host) }.onFailure { log("pairing: $it") }.getOrNull() ?: return false
+            phase = Phase.Pairing
+            note = if (attempt == 0) null else "That code didn't match. There's a new one on the TV."
+            val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+            codeAnswer = answer
+            val code = withTimeoutOrNull(300_000) { answer.await() }
+            codeAnswer = null
+            if (code == null) { p.close(); TvRemote.decline(w.host); phase = Phase.Connecting; note = null; return false }
+            phase = Phase.Connecting
+            note = "Pairing…"
+            if (p.finish(code)) { note = null; return true }
+        }
+        return false
+    }
+
+    /** Opens Sykino on the TV and waits for it to turn up on the server; null when it doesn't. */
+    private suspend fun wake(w: Way.Wake): Way.App? {
+        if (!TvRemote.paired(w.host) && (TvRemote.declined(w.host) || !pair(w))) return null
+        phase = Phase.Starting
+        note = "Opening Sykino on ${target.name}…"
+        // the apps already there: one that turns up new after the TV is told to open Sykino is that TV (when the server
+        // sees every device at one address, as in some Docker set-ups)
+        val before = runCatching { CastFinder.apps(api) }.getOrNull().orEmpty().map { it.second.deviceId }.toSet()
+        for (link in TvRemote.linksFor(w.host)) {
+            if (!TvRemote.open(w.host, link) && !(pair(w).also { if (it) note = "Opening Sykino on ${target.name}…" } && TvRemote.open(w.host, link))) return null
+            // Sykino starting there signs in and turns up on the server within a few seconds (the one this phone
+            // opened before gets longer: it's surely there)
+            val app = withTimeoutOrNull(if (TvRemote.worked(w.host) == link) 25_000 else 12_000) {
+                while (true) {
+                    runCatching { CastFinder.apps(api) }.getOrNull()?.let { l -> l.firstOrNull { (ip, a) -> ip == w.host && a.sykino } ?: l.firstOrNull { (_, a) -> a.sykino && a.deviceId !in before } }?.let { return@withTimeoutOrNull it.second }
+                    delay(1000)
+                }
+                @Suppress("UNREACHABLE_CODE") null
+            }
+            if (app != null) { TvRemote.opened(w.host, link); return app }
+        }
+        TvRemote.noSykino(w.host)
+        return null
     }
 
     /** The film starts (or is paused at its start) within [ms]; false when the TV says no or never gets going. */
@@ -279,12 +353,13 @@ class CastSession internal constructor(
         scope.launch { runCatching { block(r) }.onFailure { log("button: $it") } }
     }
 
-    fun playPause() = act { r ->
+    fun playPause() = if (!ready) Unit else act { r ->
         if (remote.playing) r.pause() else r.play()
         refreshNow(r)
     }
 
     fun seekTo(ms: Long) {
+        if (!ready) return
         val to = ms.coerceIn(0, (remote.durationMs - 1000).coerceAtLeast(0))
         val m = media
         if (m != null && !m.seekable) {

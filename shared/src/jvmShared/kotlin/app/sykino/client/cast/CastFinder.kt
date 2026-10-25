@@ -27,6 +27,8 @@ sealed interface Way {
         val sykino get() = client.contains("Sykino", true)
     }
     data class Cast(val host: String, val port: Int, val model: String?) : Way { override val label get() = "Chromecast" }
+    /** Sykino on a TV that has it but isn't open: opened there through the TV's remote service ([TvRemote]). */
+    data class Wake(val host: String) : Way { override val label get() = "Sykino" }
     data class Upnp(val device: DlnaDevice) : Way { override val label get() = "DLNA" }
 }
 
@@ -46,7 +48,8 @@ object CastFinder {
             val apps = async { runCatching { apps(api) }.getOrDefault(emptyList()) }
             // the same TV found both ways counts once (by its address)
             val casts = (own.await() + system.await()).distinctBy { it.second.host }
-            merge(casts, dlna.await(), apps.await())
+            val found = apps.await()
+            withSykino(merge(casts, dlna.await(), found), found)
         } finally { lock?.close() }
     }
 
@@ -67,6 +70,20 @@ object CastFinder {
         }.sortedWith(compareBy({ !it.tv }, { it.name.lowercase() }))
     }
 
+    /** A TV that had Sykino open before, and now hasn't: Sykino is opened there first (it plays every format). */
+    private suspend fun withSykino(targets: List<CastTarget>, apps: List<Pair<String?, Way.App>>): List<CastTarget> = coroutineScope {
+        // Sykino on another device, at an address that's none of the TVs: the server can't see where devices really are
+        val tvHosts = targets.flatMap { t -> t.ways.mapNotNull { (it as? Way.Cast)?.host ?: (it as? Way.Upnp)?.device?.host } }.toSet()
+        val hidden = apps.any { (ip, a) -> a.sykino && ip != null && ip !in tvHosts && ip.startsWith("172.") }
+        targets.map { t ->
+            async {
+                val host = t.ways.firstNotNullOfOrNull { (it as? Way.Cast)?.host ?: (it as? Way.Upnp)?.device?.host }
+                if (host == null || t.ways.any { it is Way.App && it.sykino } || !TvRemote.hasSykino(host, hidden) || !TvRemote.reachable(host)) t
+                else t.copy(ways = listOf(Way.Wake(host)) + t.ways)
+            }
+        }.awaitAll()
+    }
+
     // --- Jellyfin apps that can be told to play ---------------------------------------------------
 
     internal suspend fun apps(api: Jellyfin): List<Pair<String?, Way.App>> {
@@ -80,7 +97,7 @@ object CastFinder {
             val ip = o.optString("RemoteEndPoint").substringBeforeLast(':').trim('[', ']').ifEmpty { null }
                 ?.takeIf { it.count { c -> c == '.' } == 3 } ?: o.optString("RemoteEndPoint").takeIf { it.count { c -> c == '.' } == 3 }
             ip to Way.App(o.optString("Id"), o.optString("DeviceId"), o.optString("Client"), o.optString("DeviceName"))
-        }
+        }.onEach { (ip, a) -> if (ip != null && a.sykino && a.device.isNotEmpty()) TvRemote.sawSykino(ip) }
     }
 
     // --- network searches -------------------------------------------------------------------------

@@ -327,6 +327,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // the film on a TV: the remote shows the last one, so it can say how it ended
     var shownCast by remember { mutableStateOf<app.sykino.client.cast.CastSession?>(null) }
     app.sykino.client.cast.Casting.skipMs = settings.skipSeconds * 1000L
+    remember { app.sykino.client.cast.TvRemote.setUp(platform.prefs("tvRemote"), platform.beta) }
     app.sykino.client.cast.Casting.session?.let { if (shownCast !== it) shownCast = it }
     // signed out or another profile: the TV's film isn't theirs to control
     LaunchedEffect(session.userId) { app.sykino.client.cast.Casting.session?.takeIf { session.userId.isEmpty() }?.end(stopTv = false) }

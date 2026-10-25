@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -201,6 +202,7 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                 if (item.isEpisode) Text(item.subtitle, fontSize = 14.sp, color = Jb.textDim, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = when (s.phase) {
                     CastSession.Phase.Connecting -> s.note ?: "Connecting to ${s.target.name}…"
+                    CastSession.Phase.Pairing -> s.note
                     CastSession.Phase.Starting -> s.note ?: "Starting on the TV…"
                     CastSession.Phase.Playing -> s.note ?: if (r.buffering) "Loading…" else null
                     else -> s.note
@@ -212,12 +214,16 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                if (s.active) {
-                    Box(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                if (s.phase == CastSession.Phase.Pairing) {
+                    PairWithTv(s)
+                } else if (s.active) {
+                    // dimmed until the TV plays it (pressed then, they did nothing good)
+                    val dim = Modifier.alpha(if (s.ready) 1f else 0.4f)
+                    Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().then(dim)) {
                         SeekBar(pos, r.durationMs, item.chapters, skipMs, onSeekTo = s::seekTo, onSeekBy = s::seekBy, onPoke = {})
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                    Row(dim, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                         val secs = (skipMs / 1000).toString()
                         PlayerButton(JbIcons.replay, "Back $secs seconds", { s.seekBy(-skipMs) }, size = 58.dp, iconSize = 29.dp, badge = secs, classic = true)
                         PlayerButton(if (r.playing) JbIcons.pause else JbIcons.play, if (r.playing) "Pause" else "Play", s::playPause,
@@ -340,5 +346,24 @@ private fun VolumeBar(level: Float, onChange: (Float) -> Unit, modifier: Modifie
         }
         if (dragging != null) Text("${(shown * 100).toInt()}", fontSize = 11.sp, color = Jb.textDim,
             modifier = Modifier.align(Alignment.TopCenter).offset(y = (-14).dp))
+    }
+}
+
+/** Once per TV: the code the TV shows, so Sykino can be opened there from now on. */
+@Composable
+private fun PairWithTv(s: CastSession) {
+    var code by remember { mutableStateOf("") }
+    Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Open Sykino on ${s.target.name}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text("Type the code shown on the TV. This is needed once: after that Sykino opens on the TV by itself, " +
+            "and films start and jump faster than through Chromecast.",
+            fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+        val send = { if (code.length == 6) s.submitCode(code) }
+        JbField(code, { code = it.uppercase().filter { c -> c.isDigit() || c in 'A'..'F' }.take(6) }, "Code on the TV", onDone = send)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            JbButton("Pair", send, primary = true)
+            JbButton("Use Chromecast", s::skipPairing, light = true)
+        }
     }
 }

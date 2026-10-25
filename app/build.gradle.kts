@@ -29,6 +29,7 @@ android {
         val beta = findProperty("jb.beta") == "true"
         if (beta) applicationIdSuffix = ".beta"
         manifestPlaceholders["appName"] = if (beta) "Sykino Beta" else "Sykino"
+        manifestPlaceholders["linkScheme"] = if (beta) "sykinobeta" else "sykino"
         manifestPlaceholders["appIcon"] = if (beta) "@mipmap/ic_launcher_beta" else "@mipmap/ic_launcher"
     }
     // this version's release notes, written by tools/publish.sh just before it builds (About shows them)
