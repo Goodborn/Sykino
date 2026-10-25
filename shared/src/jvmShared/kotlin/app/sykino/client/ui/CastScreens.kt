@@ -225,20 +225,26 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                         PlayerButton(JbIcons.forward, "Forward $secs seconds", { s.seekBy(skipMs) }, size = 58.dp, iconSize = 29.dp, badge = secs, classic = true)
                     }
                     Spacer(Modifier.height(22.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (s.hasVolume) {
+                    if (s.hasVolume) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val v = r.volume ?: 0f
                             PlayerButton(JbIcons.minus, "Quieter", { s.setVolume(v - 0.05f) })
                             VolumeBar(v, onChange = s::setVolume, modifier = Modifier.width(150.dp))
                             PlayerButton(JbIcons.plus, "Louder", { s.setVolume(v + 0.05f) })
-                            Spacer(Modifier.width(4.dp))
                         }
-                        val src = s.source
-                        if ((src?.audio?.size ?: 0) > 1) PlayerButton(JbIcons.audio, "Audio", { menu = "audio" })
-                        if ((src?.subtitles?.size ?: 0) > 0) PlayerButton(JbIcons.subtitles, "Subtitles", { menu = "subs" }, on = s.subtitleIndex != null)
+                        Spacer(Modifier.height(22.dp))
                     }
-                    Spacer(Modifier.height(22.dp))
-                    JbButton("Stop casting", { s.end(stopTv = true); onBack() }, icon = JbIcons.stop, light = true)
+                    // sound on the left of Stop, subtitles on the right; the slots keep Stop in the middle when one is missing
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val src = s.source
+                        Box(Modifier.size(44.dp)) {
+                            if ((src?.audio?.size ?: 0) > 1) PlayerButton(JbIcons.audio, "Audio", { menu = "audio" })
+                        }
+                        JbButton("Stop casting", { s.end(stopTv = true); onBack() }, icon = JbIcons.stop, light = true)
+                        Box(Modifier.size(44.dp)) {
+                            if ((src?.subtitles?.size ?: 0) > 0) PlayerButton(JbIcons.subtitles, "Subtitles", { menu = "subs" }, on = s.subtitleIndex != null)
+                        }
+                    }
                     Text("The film keeps playing on the TV when this ${if (LocalPlatform.current.isPc) "window closes" else "phone locks"}.",
                         fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
                 } else {

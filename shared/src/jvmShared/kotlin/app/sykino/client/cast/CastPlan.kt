@@ -90,7 +90,10 @@ object CastPlan {
         val fileType = if (chromecast || tvFormats.isEmpty()) null else names(src.optString("Container").substringBefore(',')).firstOrNull { it in tvFormats }
         val unlisted = !chromecast && tvFormats.isNotEmpty() && fileType == null
         val forceConvert = burn || unlisted || (audio != null && firstAudio != null && audio != firstAudio && rung == 0)
-        val effective = if (forceConvert && rung == 0) 1 else rung
+        // the server may convert even the first try by itself (a forced subtitle track, a person's settings): then it's
+        // the proper conversion right away (HLS on a TV that takes it), never that first try's one long stream
+        val serverConverts = src.str("TranscodingUrl") != null
+        val effective = if ((forceConvert || serverConverts) && rung == 0) 1 else rung
         val o = if (effective == 0) first else JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}",
             request(api, chromecast, effective, audio, if (burn) subtitleIndex else null, src.optString("Id"), startMs,
                 // DLNA: HLS on the middle try when the TV takes it, one long stream on the last (every TV plays that)
