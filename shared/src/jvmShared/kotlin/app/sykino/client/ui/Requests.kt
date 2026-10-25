@@ -66,7 +66,7 @@ internal fun Wanted.label(): Pair<String, Color>? = when (this) {
  * Shows nothing at all when there's no Seerr, the feature is off for this person, or nothing matches.
  */
 @Composable
-internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
+internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = false) {
     val requests = LocalRequests.current ?: return
     if (!app.sykino.client.LocalFeatures.current.requests) return
     var found by remember { mutableStateOf<List<Findable>>(emptyList()) }
@@ -93,8 +93,19 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
     if (found.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
         Text("Not in your Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
+        // nothing of it is here: these are the results, so they fill the page like the library's grid
+        if (wide) androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp),
+            modifier = Modifier.fillMaxWidth().tvRow(),
+        ) {
+            found.forEach { f ->
+                val shown = AskedFor.latest(f)
+                androidx.compose.runtime.key("${f.tv}/${f.tmdbId}") { AskTile(shown, cell) { openWanted?.invoke(shown) ?: run { open = shown } } }
+            }
+        }
         // sideways like Home's rows: a finger, a mouse drag or the remote moves it
-        EagerSideways {
+        else EagerSideways {
             val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyRow(state = rowState, flingBehavior = rememberGlide(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                 modifier = Modifier.fillMaxWidth().mouseDrag(rowState).tvRow()) {

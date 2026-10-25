@@ -107,9 +107,15 @@ const val WEBSITE_URL = "https://sykino.app"
  * What a Browse page had loaded and where it was scrolled: kept while the page is in the back
  * stack, so opening a film and coming back lands where you were, not at the top.
  */
+/** What a search looks in: the film's name (the usual), the people in it, or its story. */
+enum class SearchBy(val label: String, val hint: String) {
+    Name("Name", "Film or show name"), Actor("Actor", "An actor's name"), Story("Story", "A bit of the story")
+}
+
 class BrowseMemory(base: Filter) {
     var filter by mutableStateOf(base)
     var query by mutableStateOf("")
+    var searchBy by mutableStateOf(SearchBy.Name)
     val items = mutableStateListOf<Item>()
     var total by mutableIntStateOf(-1)
     /** the filter, layout and search the items are for; a change loads them again */
@@ -299,6 +305,7 @@ fun BrowseScreen(
     fun typesNow() = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> "Movie,Series" }
     val types = typesNow()
     var query by memory::query
+    var searchBy by memory::searchBy
     val items = memory.items
     var total by memory::total
     var loading by remember(section, genre) { mutableStateOf(false) }
@@ -314,6 +321,15 @@ fun BrowseScreen(
         if (loading || (total >= 0 && items.size >= total)) return
         loading = true
         val gen = memory.generation
+        // by actor or story: every match at once, looked for in the whole library's details
+        if (isSearch && searchBy != SearchBy.Name) {
+            val found = if (query.isBlank()) emptyList() else api.storyMatches(query, types, peopleOnly = searchBy == SearchBy.Actor)
+            if (gen != memory.generation) return
+            items += found.distinctBy { it.id }
+            total = items.size
+            loading = false
+            return
+        }
         // rows need everything at once to group it by genre
         // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
         val split = section == Section.Movies || section == Section.Shows || section == Section.Anime || filter.also.isNotEmpty()
@@ -344,19 +360,12 @@ fun BrowseScreen(
         }
         // the other half isn't counted, so more is asked for until the list runs out
         total = if (split && memory.fetched < count) items.size + 1 else if (split) items.size else count
-        // after the name matches: films whose story, cast or crew mention the words (admin can switch it off)
-        if (isSearch && storySearch && query.isNotBlank() && items.size >= count && !filter.active) {
-            val story = api.storyMatches(query, types)
-            if (gen != memory.generation) return
-            items += story.filter { seen.add(it.id) }
-            total = items.size
-        }
         loading = false
     }
     fun reload() { memory.generation++; memory.fetched = 0; items.clear(); total = -1; loading = false; scope.launch { more() } }
     // back from a film's page: what was loaded is still here, so only a real change loads again
     fun reloadIfChanged() {
-        val key = Triple(filter, layout, query)
+        val key = listOf(filter, layout, query, searchBy)
         if (memory.loadedFor == key && total >= 0) return
         memory.loadedFor = key
         reload()
@@ -369,7 +378,7 @@ fun BrowseScreen(
         memory.generation++
         memory.fetched = 0
         items.clear(); total = -1; loading = false
-        memory.loadedFor = Triple(filter, layout, query)
+        memory.loadedFor = listOf(filter, layout, query, searchBy)
         runCatching { more() }
         loading = false
         runCatching { genreNames = api.genres(types) }
@@ -387,6 +396,9 @@ fun BrowseScreen(
     LaunchedEffect(section) { genreNames = api.genres(types) }
     LaunchedEffect(filter, layout) { reloadIfChanged() }
     if (isSearch) LaunchedEffect(query) { delay(350); reloadIfChanged() }
+    if (isSearch) LaunchedEffect(searchBy) { reloadIfChanged() }
+    // the admin switched story search off: back to names
+    if (!storySearch && searchBy == SearchBy.Story) searchBy = SearchBy.Name
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         val compact = maxWidth < 600.dp
@@ -414,10 +426,17 @@ fun BrowseScreen(
                     // opening Search puts the cursor in the field, ready to type
                     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
-                    JbField(query, { query = it }, if (storySearch) "Films, shows, actors or a bit of the story" else "Films and shows",
+                    JbField(query, { query = it }, searchBy.hint,
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
+                    // what the words are looked for in: the name unless picked otherwise
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Search by", fontSize = 14.sp, color = Jb.textDim)
+                        SearchBy.entries.filter { it != SearchBy.Story || storySearch }.forEach { by ->
+                            Chip(by.label, searchBy == by, arrow = false) { searchBy = by }
+                        }
+                    }
                 }
-                FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!isSearch || searchBy == SearchBy.Name) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -442,15 +461,14 @@ fun BrowseScreen(
                             { i -> filter = filter.copy(rating = Filter.Rating.entries[i].takeIf { it != filter.rating } ?: Filter.Rating.Any); menu = null }, { menu = null })
                     }
                 })
-                if (total == 0 && !loading) Text(when {
+                // what's already here comes first, under its own heading; what isn't follows below
+                if (isSearch && query.isNotBlank() && (items.isNotEmpty() || total == 0))
+                    Text("Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                if (total == 0 && !loading && (!isSearch || query.isNotBlank())) Text(when {
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
+                    isSearch -> "Nothing in your Library matches."
                     else -> "Nothing found."
                 }, color = Jb.textDim)
-                // what matches but isn't on the server, to ask for
-                if (isSearch) AskRow(query, compact, cell)
-                // what's already here, set apart from the row of things to ask for
-                if (isSearch && query.isNotBlank() && items.isNotEmpty())
-                    Text("Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
             }
         }
 
@@ -476,6 +494,10 @@ fun BrowseScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
                     items(items, key = { it.id }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
                     if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                    // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
+                    if (isSearch && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
+                        AskRow(query, compact, cell, wide = total == 0 && !loading)
+                    }
                 }
             }
             Settings.Layout.List -> {

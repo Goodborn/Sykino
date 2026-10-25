@@ -220,10 +220,10 @@ suspend fun Jellyfin.hideFromNextUp(episode: Item): Boolean = try {
 } catch (_: Exception) { false }
 
 /**
- * Films and shows whose story, cast, crew or genres hold every word of [query] (no AI: plain words,
+ * Films and shows whose story, cast, crew or genres (or with [peopleOnly], cast and crew names) hold every word of [query] (no AI: plain words,
  * so it's instant and private). The whole list is fetched once and kept for five minutes.
  */
-suspend fun Jellyfin.storyMatches(query: String, types: String): List<Item> {
+suspend fun Jellyfin.storyMatches(query: String, types: String, peopleOnly: Boolean = false): List<Item> {
     val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.length >= 2 }
     if (words.isEmpty()) return emptyList()
     val owner = "${session.serverUrl}|${session.userId}"
@@ -233,10 +233,14 @@ suspend fun Jellyfin.storyMatches(query: String, types: String): List<Item> {
         .also { if (it.isNotEmpty()) storyCache = Triple(owner, System.currentTimeMillis(), it) }
     val wanted = types.split(",").toSet()
     return all.filter { it.type in wanted }.filter { item ->
+        // by actor: only the names of the people in it; by story: the story, cast and genres
         val text = buildString {
-            append(item.overview.orEmpty()).append(' ')
-            item.people.forEach { append(it.name).append(' ').append(it.role.orEmpty()).append(' ') }
-            item.genres.forEach { append(it).append(' ') }
+            if (peopleOnly) item.people.forEach { append(it.name).append(' ') }
+            else {
+                append(item.overview.orEmpty()).append(' ')
+                item.people.forEach { append(it.name).append(' ').append(it.role.orEmpty()).append(' ') }
+                item.genres.forEach { append(it).append(' ') }
+            }
         }.lowercase()
         words.all { it in text }
     }
