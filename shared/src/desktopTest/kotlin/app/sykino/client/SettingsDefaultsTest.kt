@@ -44,6 +44,16 @@ class SettingsDefaultsTest {
         assertEquals(false, s.showTitles)
         assertEquals(false, s.tallPosters)
         assertEquals(Settings.FilmDetails.Tags, s.filmDetails)
-        assertEquals(listOf(Resume, Recent, TopNew, Genres, Shows), s.homeOrder)
+        // Continue watching and Top new releases go to the top once, on every device
+        assertEquals(listOf(Resume, TopNew, Recent, Genres, Shows), s.homeOrder)
+    }
+
+    @Test
+    fun orderPickedAfterwardsSticks() {
+        val prefs = ScreensTest.MemoryPrefs().apply { putString("homeOrder", "Genres,Recent,Resume,TopNew,Shows"); putBoolean("recentUpDone", true) }
+        val s = Settings(prefs)
+        assertEquals(listOf(Resume, TopNew, Genres, Recent, Shows), s.homeOrder)
+        s.homeOrder = listOf(Recent, Resume, TopNew, Genres, Shows)
+        assertEquals(listOf(Recent, Resume, TopNew, Genres, Shows), Settings(prefs).homeOrder)
     }
 }

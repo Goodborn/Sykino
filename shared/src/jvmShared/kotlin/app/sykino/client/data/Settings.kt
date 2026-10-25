@@ -98,6 +98,16 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
             prefs.putString("homeOrder", up.joinToString(",") { it.name })
             up
         }
+    }.let { saved ->
+        // once: Continue watching then Top new releases at the top on every device, the rest as they were
+        // (changing the order under Settings → Home rows afterwards sticks)
+        if (prefs.getBoolean("topTwoDone", false)) saved else {
+            prefs.putBoolean("topTwoDone", true)
+            val top = listOf(HomeRowKind.Resume, HomeRowKind.TopNew)
+            val up = top + saved.filterNot { it in top }
+            prefs.putString("homeOrder", up.joinToString(",") { it.name })
+            up
+        }
     })
 
     /** Home's rows from the top; every kind is in it once. */
