@@ -965,13 +965,16 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         return films.getOrNull(films.indexOfFirst { it.id == film.id } + 1)
     }
 
+    /** True when the server answers on the address in use (no switching to its other one). */
+    suspend fun pings(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            quick.newCall(Request.Builder().url(session.serverUrl.trimEnd('/') + "/System/Ping").build()).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
     /** True once the server answers again (after the network dropped). */
     suspend fun reachable(): Boolean {
-        val ok = withContext(Dispatchers.IO) {
-            try {
-                quick.newCall(Request.Builder().url(session.serverUrl.trimEnd('/') + "/System/Ping").build()).execute().use { it.isSuccessful }
-            } catch (_: Exception) { false }
-        }
+        val ok = pings()
         // left home (or came back): the same server may answer on its other address
         return ok || pickAddress()
     }

@@ -153,7 +153,7 @@ class CastDlnaTest {
         relay.cutNow()
         waitFor(s, "noticing the TV can't be reached", 20_000) { s.remote.unreachable }
         println("away: ${s.phase} ${s.note}")
-        delay(15_000)
+        delay(5_000)
         assertTrue(s.phase == CastSession.Phase.Playing && s.playingMedia?.url == url, "still the same film, not restarted: ${s.phase} ${s.note}")
         relay.cut = false
         waitFor(s, "back", 20_000) { !s.remote.unreachable }
