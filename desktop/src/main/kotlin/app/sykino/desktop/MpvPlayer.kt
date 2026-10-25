@@ -710,10 +710,8 @@ private fun PlayerBody(
 
         // volume, for a moment after it changes
         LaunchedEffect(volumeShownAt) { if (volumeShownAt > 0) { volumeVisible = true; delay(1200); volumeVisible = false } }
-        AnimatedVisibility(volumeVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)) {
-            Text(if (engine.flag("mute")) "Muted" else "Volume ${platform.volume}%", fontSize = 15.sp, color = Jb.text,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp))
-        }
+        app.sykino.client.VolumeOsd(volumeVisible, platform.volume, settings.maxVolume, engine.flag("mute"), volumeShownAt,
+            Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
 
 
         if (room != null) RoomNotices(room, Modifier.align(Alignment.TopEnd).padding(top = if (controls) 72.dp else 16.dp))
