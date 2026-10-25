@@ -448,6 +448,9 @@ fun BrowseScreen(
                 }, color = Jb.textDim)
                 // what matches but isn't on the server, to ask for
                 if (isSearch) AskRow(query, compact, cell)
+                // what's already here, set apart from the row of things to ask for
+                if (isSearch && query.isNotBlank() && items.isNotEmpty())
+                    Text("In your library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
             }
         }
 

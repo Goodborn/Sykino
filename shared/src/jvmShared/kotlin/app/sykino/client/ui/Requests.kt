@@ -93,10 +93,15 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp) {
     if (found.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
         Text("Not on your server yet", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp), modifier = Modifier.tvRow()) {
-            itemsIndexed(found, key = { _, f -> "${f.tv}/${f.tmdbId}" }) { i, f ->
-                val shown = AskedFor.latest(f)
-                Box(Modifier.width(cell).rowEdges(i, found.size)) { AskTile(shown, cell) { openWanted?.invoke(shown) ?: run { open = shown } } }
+        // sideways like Home's rows: a finger, a mouse drag or the remote moves it
+        EagerSideways {
+            val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyRow(state = rowState, flingBehavior = rememberGlide(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+                modifier = Modifier.fillMaxWidth().mouseDrag(rowState).tvRow()) {
+                itemsIndexed(found, key = { _, f -> "${f.tv}/${f.tmdbId}" }) { i, f ->
+                    val shown = AskedFor.latest(f)
+                    Box(Modifier.width(cell).rowEdges(i, found.size)) { AskTile(shown, cell) { openWanted?.invoke(shown) ?: run { open = shown } } }
+                }
             }
         }
     }
