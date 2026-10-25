@@ -83,6 +83,9 @@ data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, 
 /** Where a film or show stands right now: how far its download is ([progress], null when none runs) and, once it's here, its Jellyfin item. */
 data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?)
 
+/** Whether each Seerr (by address) has a picture relay, once known. */
+private val relays = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
 /**
  * Seerr: requests, search and Discover. The owner's devices sign in with its API key ([key] in the link, and
  * [actAs] to request as someone else); everyone else with their own Seerr session ([cookie]), made from their
@@ -145,11 +148,11 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
 
     suspend fun search(query: String, language: String? = null): List<Findable> =
-        obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of)
+        relayed(obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language)).optJSONArray("results").objects().mapNotNull(Findable::of))
 
     /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */
     suspend fun discover(row: String, language: String? = null, extra: String = "", page: Int = 1): List<Findable> =
-        obj("/api/v1/discover/$row?page=$page" + lang(language) + extra).optJSONArray("results").objects().mapNotNull(Findable::of)
+        relayed(obj("/api/v1/discover/$row?page=$page" + lang(language) + extra).optJSONArray("results").objects().mapNotNull(Findable::of))
 
     /** The Movies tab of Seerr as it opens (popular first, nothing filtered): the first few pages of it. */
     suspend fun topNew(language: String? = null): List<Findable> =
@@ -158,7 +161,30 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
 
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
-    }.getOrNull()
+    }.getOrNull()?.let { relayed(listOf(it)).first() }
+
+    /**
+     * TMDB's pictures by way of Seerr's own picture relay (/imageproxy) when it has one, so a device that can't reach
+     * TMDB itself (a blocking DNS, an ad blocker, a carrier) still sees them; Seerr keeps that cache and clears it out
+     * by itself. Older Seerrs without the relay keep TMDB's own addresses.
+     */
+    private suspend fun relayed(list: List<Findable>): List<Findable> {
+        val via = relay(list.firstNotNullOfOrNull { it.poster ?: it.backdrop }) ?: return list
+        return list.map { it.copy(poster = it.poster?.let(via), backdrop = it.backdrop?.let(via)) }
+    }
+
+    /** What turns a TMDB picture address into Seerr's relay of it; null when this Seerr has no relay (or can't say yet). */
+    private suspend fun relay(sample: String?): ((String) -> String)? {
+        val to = link.base + "/imageproxy/tmdb/t/p/"
+        fun via(u: String) = if (u.startsWith(Findable.IMAGES)) to + u.removePrefix(Findable.IMAGES) else u
+        relays[link.base]?.let { return if (it) ::via else null }
+        val path = sample?.takeIf { it.startsWith(Findable.IMAGES) }?.substringAfter(Findable.IMAGES)?.substringAfter('/') ?: return null
+        // a small picture it should have; only a sure answer is kept (a moment offline asks again next time)
+        val r = runCatching { send("GET", to + "w92/" + path) }.getOrNull() ?: return null
+        val has = r.code == 200 && !r.text.trimStart().startsWith("<")
+        if (r.code == 200 || r.code == 404) relays[link.base] = has
+        return if (has) ::via else null
+    }
 
     /** Clears Seerr's record of a film it wrongly thinks is on the server (its files are never touched). True when done. */
     suspend fun forget(mediaId: Int): Boolean = runCatching { send("DELETE", "/api/v1/media/$mediaId").code in 200..299 }.getOrDefault(false)
@@ -192,7 +218,8 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             o.optJSONArray("genres").objects().map { it.optString("name") }.filter { it.isNotBlank() },
             o.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") > 0 }.map { it.optInt("seasonNumber") to it.optInt("episodeCount") }.sortedBy { it.first },
             d.sumOf { it.optLong("size") }, quality,
-            Credit.credits(o, tv), o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null },
+            Credit.credits(o, tv).let { c -> relay(c.firstNotNullOfOrNull { it.photo })?.let { via -> c.map { it.copy(photo = it.photo?.let(via)) } } ?: c },
+            o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null },
             o.optJSONArray("productionCompanies").objects().map { it.optString("name") }.filter { it.isNotBlank() }.take(3),
         )
     }.getOrNull()
