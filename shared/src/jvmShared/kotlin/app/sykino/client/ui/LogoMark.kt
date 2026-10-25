@@ -402,7 +402,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
     var stage by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     var piece by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val calm = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-    val stars = remember { nightSky(520) }
+    val stars = remember { nightSky(900) }
     // until the animation starts: everything it draws, drawn faintly once (see WarmUp)
     var warming by remember { mutableStateOf(true) }
     // from the still moment before the fade: drawn as it will be while fading (a layer of its own), so the
@@ -473,8 +473,8 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             },
             launch { spark.animateTo(1f, tween(260, 1300, calm)); spark.animateTo(0f, tween(500)) },
             launch { glow.animateTo(1f, tween(1600, 700, calm)) },
-            // the shooting star crosses while the logo forms
-            launch { meteor.animateTo(1f, tween(1000, 1000, LinearEasing)) },
+            // the shooting star lands just as the tagline finishes (1900 + 1200)
+            launch { meteor.animateTo(1f, tween(1100, 2000, LinearEasing)) },
             launch { name.animateTo(1f, tween(1100, 1500, calm)) },
             launch { tagline.animateTo(1f, tween(1200, 1900, LinearEasing)) },
             launch { glint.animateTo(1f, tween(1000, 2500, FastOutSlowInEasing)) },
@@ -519,6 +519,22 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                 val inner = (tileAt.width * 0.8f / reachOut).coerceIn(0f, 0.9f)
                 drawRect(Brush.radialGradient(0f to Color.Transparent, inner to Color.Transparent, 1f to Jb.bgDeep, center = c, radius = reachOut))
             }
+            // soft coloured clouds far off in the night, drifting slowly (not with Beautify off: too much to draw)
+            if (!quick && night.value > 0f) {
+                val turn = (shimmer * 2f * kotlin.math.PI).toFloat()
+                listOf(
+                    Triple(Offset(0.18f, 0.22f), Color(0xFF3B2F7A), 0.55f),
+                    Triple(Offset(0.85f, 0.70f), Color(0xFF1F5C73), 0.50f),
+                    Triple(Offset(0.70f, 0.15f), Color(0xFF6B4A1F), 0.40f),
+                    Triple(Offset(0.12f, 0.85f), Color(0xFF2A3F80), 0.45f),
+                ).forEachIndexed { i, (at, tint, big) ->
+                    val drift = Offset(kotlin.math.sin(turn + i * 1.7f) * 0.025f, kotlin.math.cos(turn * 0.8f + i) * 0.02f)
+                    val cc = Offset((at.x + drift.x) * size.width, (at.y + drift.y) * size.height)
+                    val rr = size.minDimension * big
+                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.22f * night.value), tint.copy(alpha = 0.08f * night.value), Color.Transparent),
+                        center = cc, radius = rr), radius = rr, center = cc)
+                }
+            }
             // a faint wash of light across the room once the logo has landed
             val r = size.minDimension * 0.6f
             drawCircle(Brush.radialGradient(listOf(beamGold.copy(alpha = 0.10f * glow.value), lensMid.copy(alpha = 0.16f * glow.value), Color.Transparent),
@@ -529,7 +545,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             val unit = 1.dp.toPx()
             // the same density of stars on every screen (about one per 4500 square dp, as on a PC); fewer when the device is slow
             val area = (size.width / density) * (size.height / density)
-            val count = (area / 4500f).toInt().coerceIn(70, if (quick) 160 else stars.size)
+            val count = (area / (if (quick) 4500f else 2600f)).toInt().coerceIn(70, if (quick) 160 else stars.size)
             for (k in 0 until count) {
                 val s = stars[k]
                 val p = Offset(s.x * size.width, s.y * size.height)
@@ -546,6 +562,17 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     drawCircle(s.color, s.r * 1.6f * unit, p, alpha = 0.12f * a)
                     sparkle(p, s.r * 2.2f * unit, s.color, a)
                 } else drawCircle(s.color, s.r * unit, p, alpha = a)
+            }
+            // gold dust floating up through the light around the logo
+            if (!quick && glow.value > 0f) {
+                for (k in 0 until 46) {
+                    val s = stars[k * 7 % stars.size]
+                    val rise = ((shimmer * (1 + k % 3) + s.phase) % 1f)
+                    val px = c.x + (s.x - 0.5f) * size.minDimension * 0.9f
+                    val py = c.y + size.minDimension * 0.35f - rise * size.minDimension * 0.75f
+                    val fade = kotlin.math.sin((rise * kotlin.math.PI).toFloat())
+                    drawCircle(if (k % 4 == 0) beamHot else beamGold, (0.8f + s.r * 0.6f) * unit, Offset(px, py), alpha = 0.55f * fade * glow.value)
+                }
             }
             // one shooting star, high on the right
             val m = meteor.value
