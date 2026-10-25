@@ -99,6 +99,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** Builds the next screenful of rows and posters while idle, so a remote press never waits on them. */
@@ -159,8 +160,12 @@ fun HomeScreen(
     var asking by remember { mutableStateOf<app.sykino.client.data.Findable?>(null) }
     val openWanted = LocalOpenWanted.current
     // Top new releases: Seerr's Movies tab; the ones on the server open, the rest can be asked for
+    // what they are now, not when Home first drew: at start-up Seerr's sign-in arrives a moment after Home
+    val requestsNow by androidx.compose.runtime.rememberUpdatedState(requests)
+    val canAskNow by androidx.compose.runtime.rememberUpdatedState(canAsk)
     suspend fun topNewRow(): HomeRow? {
-        if (!canAsk || requests == null) return null
+        val requests = requestsNow
+        if (!canAskNow || requests == null) return null
         val list = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
         if (list.isEmpty()) return null
         state.topNewAt = System.currentTimeMillis()
@@ -170,27 +175,29 @@ fun HomeScreen(
         }
         return HomeRow("top-new", "Top new releases", emptyList(), entries)
     }
-    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer).
-    // Seerr is often not ready yet when Home first loads (its sign-in still coming, or slow to answer), which left the
-    // row out until Home opened again: a missing row is asked for as soon as Seerr is there, then every 15 s until it comes
+    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer)
     LaunchedEffect(requests, canAsk) {
-        var wait = 0L
         while (true) {
-            kotlinx.coroutines.delay(wait)
+            kotlinx.coroutines.delay(60_000)
             app.sykino.client.AppVisibility.awaitVisible()
-            val loaded = state.loaded ?: run { wait = 1000; null } ?: continue
-            val has = loaded.any { it.key == "top-new" && it.top.isNotEmpty() }
-            wait = if (has) 60_000 else 15_000
-            if (has && System.currentTimeMillis() - state.topNewAt < 600_000) continue
+            val loaded = state.loaded ?: continue
+            if (System.currentTimeMillis() - state.topNewAt < 600_000) continue
             val top = topNewRow() ?: continue
             state.loaded = loaded.filterNot { it.key == "top-new" } + top
             state.rows = arrange(state.loaded!!, state.genres, order())
-            wait = 60_000
         }
     }
     suspend fun load() {
+        // Top new releases is fetched while the start animation plays. Seerr's sign-in may still be on its
+        // way when the app starts, so it is tried again for a few seconds instead of giving up at once
+        val topJob = scope.async {
+            kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                var top = topNewRow()
+                while (top == null) { kotlinx.coroutines.delay(700); top = topNewRow() }
+                top
+            }
+        }
         var rows = api.homeRows()
-        topNewRow()?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
         (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
             api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
@@ -203,12 +210,21 @@ fun HomeScreen(
         if (state.featured == null) state.featured = arranged.filter { it.key != "resume" }.flatMap { it.items }.randomOrNull()
         // …but the rows, heavier to build, once the animation is over (it finishes before it fades out)
         kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
+        // Top new releases is waited for only a moment past the animation…
+        kotlinx.coroutines.withTimeoutOrNull(1500) { topJob.await() }?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
         state.loaded = rows
         state.rows = arrange(rows, state.genres, order())
+        // …later than that, it slots in when it comes
+        if (!topJob.isCompleted) scope.launch {
+            val top = topJob.await() ?: return@launch
+            val loaded = state.loaded ?: return@launch
+            state.loaded = loaded.filterNot { it.key == "top-new" } + top
+            state.rows = arrange(state.loaded!!, state.genres, order())
+        }
         if (state.genres == null) {
             state.genres = api.genreRows()
             kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
-            state.rows = arrange(rows, state.genres, order())
+            state.rows = arrange(state.loaded ?: rows, state.genres, order())
         }
     }
     LaunchedEffect(api.session.serverUrl) { load() }
