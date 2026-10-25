@@ -495,6 +495,13 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         onDone()
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
+    // the flight through the stars: seconds since the opening began (Beautify off: a still sky)
+    val flight = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    if (!quick) LaunchedEffect(warming) {
+        if (warming) return@LaunchedEffect
+        val t0 = androidx.compose.runtime.withFrameNanos { it }
+        while (true) androidx.compose.runtime.withFrameNanos { flight.floatValue = (it - t0) / 1e9f }
+    }
     // the stars twinkle (held still with Beautify off, so the sky is drawn once)
     val twinkle by endless(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), still = 0.25f, label = "twinkle")
     val shimmer by endless(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), still = 0.25f, label = "shimmer")
@@ -521,6 +528,8 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             }
             // soft coloured clouds far off in the night, drifting slowly (not with Beautify off: too much to draw)
             if (!quick && night.value > 0f) {
+                val t = flight.floatValue
+                val ahead = 0.04f * t + 0.63f * (1f - kotlin.math.exp(-t / 0.7f))
                 val turn = (shimmer * 2f * kotlin.math.PI).toFloat()
                 listOf(
                     Triple(Offset(0.18f, 0.22f), Color(0xFF3B2F7A), 0.55f),
@@ -529,8 +538,9 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     Triple(Offset(0.12f, 0.85f), Color(0xFF2A3F80), 0.45f),
                 ).forEachIndexed { i, (at, tint, big) ->
                     val drift = Offset(kotlin.math.sin(turn + i * 1.7f) * 0.025f, kotlin.math.cos(turn * 0.8f + i) * 0.02f)
-                    val cc = Offset((at.x + drift.x) * size.width, (at.y + drift.y) * size.height)
-                    val rr = size.minDimension * big
+                    val grow = 1f + ahead * 0.35f
+                    val cc = c + (Offset((at.x + drift.x) * size.width, (at.y + drift.y) * size.height) - c) * grow
+                    val rr = size.minDimension * big * grow
                     drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.22f * night.value), tint.copy(alpha = 0.08f * night.value), Color.Transparent),
                         center = cc, radius = rr), radius = rr, center = cc)
                 }
@@ -546,7 +556,40 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             // the same density of stars on every screen (about one per 4500 square dp, as on a PC); fewer when the device is slow
             val area = (size.width / density) * (size.height / density)
             val count = (area / (if (quick) 4500f else 2600f)).toInt().coerceIn(70, if (quick) 160 else stars.size)
-            for (k in 0 until count) {
+            if (!quick) {
+                // flying through the stars: they come from far ahead (a small point near the logo) and stream past,
+                // fast as it begins, as light trails, then slowing to a calm drift once the logo is in place
+                val t = flight.floatValue
+                val speed = 0.04f + 0.9f * kotlin.math.exp(-t / 0.7f)
+                val ahead = 0.04f * t + 0.63f * (1f - kotlin.math.exp(-t / 0.7f))
+                val lens = size.minDimension * 0.16f
+                val reveal = night.value
+                for (k in 0 until minOf(count, 520)) {
+                    val s = stars[k]
+                    val sx = (s.x - 0.5f) * 9f
+                    val sy = (s.y - 0.5f) * 9f * (size.height / size.width).coerceAtLeast(0.6f)
+                    val z = 0.05f + 0.95f * (((s.phase + k * 0.0137f - ahead * (0.6f + 0.4f * s.speed)) % 1f + 1f) % 1f)
+                    val p = Offset(c.x + sx / z * lens, c.y + sy / z * lens)
+                    if (p.x < -20 || p.y < -20 || p.x > size.width + 20 || p.y > size.height + 20) continue
+                    if (tileAt != null && tileAt.inflate(4.dp.toPx()).contains(p)) continue
+                    // faint far away, brightest close by; gone just before passing
+                    val near = ((1f - z) / 0.25f).coerceIn(0f, 1f) * (z / 0.08f).coerceIn(0f, 1f)
+                    val tw = 0.75f + 0.25f * kotlin.math.sin(((shimmer * s.speed + s.phase) * 2f * kotlin.math.PI).toFloat())
+                    val a = s.alpha * near * tw * reveal
+                    if (a <= 0.01f) continue
+                    val r = (s.r * 0.22f / z).coerceIn(0.4f, 3.2f) * unit
+                    // a trail behind each star while the flight is quick
+                    val zTail = (z + speed * 0.09f).coerceAtMost(1f)
+                    val tail = Offset(c.x + sx / zTail * lens, c.y + sy / zTail * lens)
+                    if ((p - tail).getDistance() > r * 1.5f)
+                        drawLine(Brush.linearGradient(listOf(Color.Transparent, s.color.copy(alpha = a)), start = tail, end = p), tail, p,
+                            strokeWidth = r * 1.2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    if (s.sparkle && speed < 0.2f) {
+                        drawCircle(s.color, r * 1.6f, p, alpha = 0.12f * a)
+                        sparkle(p, r * 2.2f, s.color, a)
+                    } else drawCircle(s.color, r, p, alpha = a)
+                }
+            } else for (k in 0 until count) {
                 val s = stars[k]
                 val p = Offset(s.x * size.width, s.y * size.height)
                 // none where the tile is: it's cut from this very sky, so the two match exactly
@@ -562,17 +605,6 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     drawCircle(s.color, s.r * 1.6f * unit, p, alpha = 0.12f * a)
                     sparkle(p, s.r * 2.2f * unit, s.color, a)
                 } else drawCircle(s.color, s.r * unit, p, alpha = a)
-            }
-            // gold dust floating up through the light around the logo
-            if (!quick && glow.value > 0f) {
-                for (k in 0 until 46) {
-                    val s = stars[k * 7 % stars.size]
-                    val rise = ((shimmer * (1 + k % 3) + s.phase) % 1f)
-                    val px = c.x + (s.x - 0.5f) * size.minDimension * 0.9f
-                    val py = c.y + size.minDimension * 0.35f - rise * size.minDimension * 0.75f
-                    val fade = kotlin.math.sin((rise * kotlin.math.PI).toFloat())
-                    drawCircle(if (k % 4 == 0) beamHot else beamGold, (0.8f + s.r * 0.6f) * unit, Offset(px, py), alpha = 0.55f * fade * glow.value)
-                }
             }
             // one shooting star, high on the right
             val m = meteor.value
