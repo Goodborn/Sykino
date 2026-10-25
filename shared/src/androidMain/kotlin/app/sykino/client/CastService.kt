@@ -29,8 +29,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * While a film plays on a TV: the phone's media notification and lock screen controls for it, the volume
- * keys turn the TV up and down, and Sykino stays connected (and keeps Jellyfin's resume point) with the
+ * While a film plays on a TV: the phone's media notification and lock screen controls for it (the volume
+ * keys stay the phone's), and Sykino stays connected (and keeps Jellyfin's resume point) with the
  * screen off. The film itself plays on the TV either way.
  */
 class CastService : MediaSessionService() {
@@ -132,16 +132,14 @@ private class TvPlayer(private val skipMs: () -> Long) : SimpleBasePlayer(Looper
             .setAvailableCommands(Player.Commands.Builder().addAll(
                 Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
                 Player.COMMAND_STOP, Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA, Player.COMMAND_GET_TIMELINE,
-                Player.COMMAND_GET_DEVICE_VOLUME, Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
             ).build())
             .setPlaylist(listOf(item))
             .setCurrentMediaItemIndex(0)
             .setPlayWhenReady(c.active && (r.playing || c.phase != CastSession.Phase.Playing), Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(state)
             .setContentPositionMs(PositionSupplier.getExtrapolating(pos, if (r.playing && !r.buffering && c.phase == CastSession.Phase.Playing) 1f else 0f))
-            .setDeviceInfo(DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMaxVolume(100).build())
-            .setDeviceVolume(((r.volume ?: 0f) * 100).toInt())
-            .setIsDeviceMuted(r.muted)
+            // the phone's volume buttons stay the phone's: the TV's sound is the TV's own remote's
+            .setDeviceInfo(DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_LOCAL).build())
             .setSeekBackIncrementMs(skipMs()).setSeekForwardIncrementMs(skipMs())
             .build()
     }
@@ -163,8 +161,5 @@ private class TvPlayer(private val skipMs: () -> Long) : SimpleBasePlayer(Looper
         return done()
     }
     override fun handleStop(): ListenableFuture<*> { s?.end(stopTv = true); return done() }
-    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> { s?.setVolume(deviceVolume / 100f); return done() }
-    override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> { s?.let { it.setVolume((it.remote.volume ?: 0f) + 0.05f) }; return done() }
-    override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> { s?.let { it.setVolume((it.remote.volume ?: 0f) - 0.05f) }; return done() }
     override fun handleRelease(): ListenableFuture<*> = done()
 }

@@ -670,15 +670,23 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         val pos = player.currentPosition   // the player only answers on the main thread
         if (it != null && inf != null && started) reportScope.launch { api.report(Jellyfin.Report.Progress, it, inf, pos, true) }
     }
+    // a TV left for its home screen (or turned off): the film stops there for good, so a phone casting to it sees it
+    // stopped (paused, the phone's Play started it again behind the home screen, sound only)
+    fun leave() {
+        if (!isTv) { pauseForGood(); return }
+        player.pause()
+        stopReport()
+        onClose()
+    }
     val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
     DisposableEffect(lifecycle) {
         val watcher = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) pauseForGood()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) leave()
         }
         lifecycle?.addObserver(watcher)
         // the screen going off doesn't always stop the app (no lock screen set), so listen for it too
         val screenOff = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: android.content.Intent) = pauseForGood()
+            override fun onReceive(c: Context, i: android.content.Intent) = leave()
         }
         androidx.core.content.ContextCompat.registerReceiver(context, screenOff,
             android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)

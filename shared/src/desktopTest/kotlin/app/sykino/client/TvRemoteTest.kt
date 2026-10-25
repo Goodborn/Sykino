@@ -146,6 +146,13 @@ class TvRemoteTest {
         s.seekTo(300_000)
         waitFor("the jump", 20_000) { s.positionNow() in 299_000..315_000 }
         println("jumped in ${System.currentTimeMillis() - jump} ms")
+        // the TV's Home button: the film stops there, the phone sees it, and its Play can't start it again
+        sh("shell", "input", "keyevent", "KEYCODE_HOME")
+        waitFor("stopped on the TV", 20_000) { s.phase == app.sykino.client.cast.CastSession.Phase.Stopped }
+        s.playPause()
+        kotlinx.coroutines.delay(4000)
+        val sessions = api.getArr("/Sessions?activeWithinSeconds=60")
+        assertTrue((0 until sessions.length()).none { sessions.getJSONObject(it).optJSONObject("NowPlayingItem")?.optString("Id") == film.id }, "nothing plays on the TV")
         s.end(stopTv = true)
         kotlinx.coroutines.delay(2000)
     }

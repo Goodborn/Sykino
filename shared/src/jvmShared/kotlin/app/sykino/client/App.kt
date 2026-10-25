@@ -178,12 +178,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     // Watch together (Jellyfin SyncPlay)
     val syncPlay = remember { app.sykino.client.data.SyncPlay(api, scope) }
-    // a phone casting to this device (a TV) can turn its sound up and down, and sees how loud it is
-    remember(platform) {
-        val v = platform.deviceVolume
-        syncPlay.volumeCommands = v != null
-        api.volumeLevel = v?.let { { it.level to it.muted } }
-    }
 
     // Updates: one check when the app opens; the card on the home screen offers Install or Later.
     // Nothing installs or restarts by itself (Settings → Check for updates shows the same card).
@@ -446,18 +440,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (stack.last() is Screen.Player) stack[stack.lastIndex] = screen else go(screen)
         }
     }
-    // its Stop closes the player (the volume buttons work everywhere)
+    // its Stop closes the player (a phone's volume commands are left alone: the TV's sound is its own remote's)
     LaunchedEffect(syncPlay) {
         syncPlay.remote.collect { c ->
-            val v = platform.deviceVolume
             when (c.name) {
                 "Stop" -> if (stack.last() is Screen.Player) back()
-                "SetVolume" -> c.value?.let { v?.level = it }
-                "VolumeUp" -> v?.let { it.level += 5 }
-                "VolumeDown" -> v?.let { it.level -= 5 }
-                "Mute" -> v?.muted = true
-                "Unmute" -> v?.muted = false
-                "ToggleMute" -> v?.let { it.muted = !it.muted }
             }
         }
     }
