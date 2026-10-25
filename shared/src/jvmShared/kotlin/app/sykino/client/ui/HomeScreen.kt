@@ -170,16 +170,22 @@ fun HomeScreen(
         }
         return HomeRow("top-new", "Top new releases", emptyList(), entries)
     }
-    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer)
+    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer).
+    // Seerr is often not ready yet when Home first loads (its sign-in still coming, or slow to answer), which left the
+    // row out until Home opened again: a missing row is asked for as soon as Seerr is there, then every 15 s until it comes
     LaunchedEffect(requests, canAsk) {
+        var wait = 0L
         while (true) {
-            kotlinx.coroutines.delay(60_000)
+            kotlinx.coroutines.delay(wait)
             app.sykino.client.AppVisibility.awaitVisible()
-            val loaded = state.loaded ?: continue
-            if (System.currentTimeMillis() - state.topNewAt < 600_000) continue
+            val loaded = state.loaded ?: run { wait = 1000; null } ?: continue
+            val has = loaded.any { it.key == "top-new" && it.top.isNotEmpty() }
+            wait = if (has) 60_000 else 15_000
+            if (has && System.currentTimeMillis() - state.topNewAt < 600_000) continue
             val top = topNewRow() ?: continue
             state.loaded = loaded.filterNot { it.key == "top-new" } + top
             state.rows = arrange(state.loaded!!, state.genres, order())
+            wait = 60_000
         }
     }
     suspend fun load() {
@@ -336,7 +342,7 @@ fun HomeScreen(
                 }
                 // lighter veils: the rotating backdrop should read clearly
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                    0f to Jb.bg.copy(alpha = 0.4f), 0.16f to Color.Transparent, 0.62f to Color.Transparent, 1f to Jb.bg)))
+                    0f to Color.Transparent, 0.62f to Color.Transparent, 1f to Jb.bg)))
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                     0f to Jb.bg.copy(alpha = 0.78f), 0.4f to Jb.bg.copy(alpha = 0.2f), 0.7f to Color.Transparent)))
             }
