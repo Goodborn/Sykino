@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import kotlinx.coroutines.launch
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import app.sykino.client.tapToClose
@@ -512,3 +513,31 @@ fun Modifier.startFocus(start: StartFocus): Modifier =
  * chip can't repaint full-screen gradients on every frame while a row scrolls over them.
  */
 fun Modifier.paintOnce(): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+
+/** Bumped by a page's refresh: a [RowImage] that failed (offline, say) is asked for again; the ones that loaded stay as they are. */
+val LocalImageRound = androidx.compose.runtime.compositionLocalOf { 0 }
+
+/**
+ * A poster or picture in a row. One already saved on the device (in memory or on disk) shows at once,
+ * so a fast swipe or coming back to a row looks solid; only a picture still coming from the server fades in.
+ */
+@Composable
+fun RowImage(data: Any, modifier: Modifier = Modifier, contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop) {
+    val round = LocalImageRound.current
+    // set once it failed: from then on each refresh asks for it again
+    var failedIn by remember(data) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val ask = if (failedIn != null) round else null
+    val context = coil3.compose.LocalPlatformContext.current
+    val request = remember(data, ask) { coil3.request.ImageRequest.Builder(context).data(data).build() }
+    val fade = remember(data) { androidx.compose.animation.core.Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    coil3.compose.AsyncImage(request, null, modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale,
+        onSuccess = { s ->
+            failedIn = null
+            // started at once, so the picture's first frame is already see-through
+            if (s.result.dataSource == coil3.decode.DataSource.NETWORK) scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                fade.snapTo(0f); fade.animateTo(1f, tween(350))
+            }
+        },
+        onError = { failedIn = round })
+}

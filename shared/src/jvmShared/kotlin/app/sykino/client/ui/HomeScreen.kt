@@ -128,7 +128,7 @@ class HomeState {
     var genres: List<HomeRow>? = null
     /** the rows as the server gave them, before [arrange] put them in the picked order */
     var loaded: List<HomeRow>? = null
-    /** bumped by pull-to-refresh: every picture is asked for again (ones that failed offline included) */
+    /** bumped by pull-to-refresh: pictures that failed (offline, say) are asked for again */
     var refreshes by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
@@ -373,7 +373,8 @@ fun HomeScreen(
         // a TV keeps the focused row whole; with a mouse or finger the page never moves by itself (rows still slide sideways to a poster)
         CompositionLocalProvider(LocalBringIntoViewSpec provides remember(topKeep, bottomKeep, isTv) { if (isTv) KeepVisible(topKeep, bottomKeep) else StayPut }) {
         PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = barSpace(compact)) {
-        androidx.compose.runtime.key(state.refreshes) {
+        // a refresh swaps the new rows in where they are; only pictures that failed are asked for again
+        CompositionLocalProvider(LocalImageRound provides state.refreshes) {
         LazyColumn(
             flingBehavior = rememberGlide(),
             state = state.listState,
@@ -381,7 +382,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
         ) {
-            item(key = "hero") {
+            item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
                     Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
@@ -401,7 +402,8 @@ fun HomeScreen(
                 }
             }
             if (rows != null) rows.forEach { row ->
-                item(key = row.key) {
+                // every row is built alike, so one scrolled away is reused for the next instead of built anew
+                item(key = row.key, contentType = "row") {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
                     Column {
                         // on a TV the remote goes straight from row to row, so the genre name isn't a stop
@@ -422,7 +424,7 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
-                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }) { i, top ->
+                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
                                 // what the film's own page learned since (asked for, on its way)
                                 val e = top.copy(find = AskedFor.latest(top.find))
                                 val wide = !tall
@@ -430,7 +432,7 @@ fun HomeScreen(
                                     modifier = Modifier.rowEdges(i, row.top.size),
                                     onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
-                            itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
+                            itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->
                                 val target = state.lastFocus
                                     ?.takeIf { (key, idx) -> rows.any { r -> r.key == key && idx < r.items.size } }
                                     ?: (rows.first().key to 0)
@@ -624,10 +626,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 modifier = Modifier.align(Alignment.Center).padding(12.dp))
             val px = with(density) { (width * 1.1f).roundToPx() }
             (if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px))?.let {
-                AsyncImage(
-                    ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(),
-                    null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                )
+                RowImage(it, Modifier.fillMaxSize())
             }
             // an episode says which one, over the bottom of its picture
             if (item.isEpisode) Column(
@@ -695,7 +694,7 @@ private fun TopTile(api: Jellyfin, e: app.sykino.client.data.TopEntry, width: Dp
         Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface).posterEdge()) {
             Text(f.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2, modifier = Modifier.align(Alignment.Center).padding(12.dp))
             (if (tall) f.poster ?: f.backdrop else f.backdrop ?: f.poster)?.let {
-                AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                RowImage(it, Modifier.fillMaxSize())
             }
             val (text, color) = f.wanted.label() ?: ("Request" to Jb.accent)
             PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp))
