@@ -171,7 +171,7 @@ class CastSession internal constructor(
     /** It plays: follow the TV, keep Jellyfin's resume point, and deal with the end, a stop on the TV, or a problem. */
     private fun playing(r: Receiver, m: CastMedia?) {
         phase = Phase.Playing
-        note = null
+        note = if (m?.subtitlesLeftOut == true) "${target.name} can't show these subtitles. Text subtitles work." else null
         watch?.cancel()
         watch = scope.launch {
             var lostSince = 0L

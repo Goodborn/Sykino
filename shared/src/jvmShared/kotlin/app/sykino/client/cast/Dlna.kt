@@ -115,11 +115,16 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         val flags = if (media.seekable) "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
             else "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
         val dur = media.durationMs.takeIf { it > 0 }?.let { " duration=\"${hms(it - media.offsetMs)}.000\"" } ?: ""
+        // subtitles as their own file, in the ways TVs look for them: Samsung's CaptionInfo, and a second <res> (LG, Sony…)
+        val sub = media.subtitleFile?.let { u ->
+            """<sec:CaptionInfoEx sec:type="srt">${esc(u)}</sec:CaptionInfoEx><sec:CaptionInfo sec:type="srt">${esc(u)}</sec:CaptionInfo>""" +
+                """<res protocolInfo="http-get:*:text/srt:*">${esc(u)}</res>"""
+        } ?: ""
         val didl = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" """ +
-            """xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="sykino" parentID="0" restricted="1">""" +
+            """xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:sec="http://www.sec.co.kr/"><item id="sykino" parentID="0" restricted="1">""" +
             "<dc:title>${esc(media.title)}</dc:title><upnp:class>object.item.videoItem.movie</upnp:class>" +
             (media.imageUrl?.let { "<upnp:albumArtURI>${esc(it)}</upnp:albumArtURI>" } ?: "") +
-            """<res protocolInfo="http-get:*:${media.contentType}:$flags"$dur>${esc(media.url)}</res></item></DIDL-Lite>"""
+            """<res protocolInfo="http-get:*:${media.contentType}:$flags"$dur>${esc(media.url)}</res>$sub</item></DIDL-Lite>"""
         fun set(meta: String) = soap(device.transport, AVT, "SetAVTransportURI", "<CurrentURI>${esc(media.url)}</CurrentURI><CurrentURIMetaData>${esc(meta)}</CurrentURIMetaData>")
         // strict TVs refuse details they don't know: then the plainest description, then none at all
         runCatching { set(didl) }

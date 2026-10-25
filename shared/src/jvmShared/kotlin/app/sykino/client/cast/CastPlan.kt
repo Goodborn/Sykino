@@ -79,9 +79,16 @@ object CastPlan {
         val sourceObj = app.sykino.client.data.Source.from(src)
         val subs = src.optJSONArray("MediaStreams").objects().filter { it.optString("Type") == "Subtitle" }
         val sub = subs.firstOrNull { it.optInt("Index") == subtitleIndex }
-        // text subtitles beside the picture on a Chromecast; anything else (picture subtitles, a DLNA TV) burnt into it
-        val sideText = chromecast && sub != null && isText(sub.optString("Codec"))
-        val burn = sub != null && !sideText
+        // text subtitles beside the picture on a Chromecast. A DLNA TV gets them drawn into the picture only in HLS: the
+        // server stamps a drawn-in one long stream that starts partway with the wrong time for the picture (the sound
+        // ends up minutes off). Without HLS a TV gets text subtitles as their own file (most TVs show those), and picture
+        // subtitles (PGS) not at all.
+        val text = sub != null && isText(sub.optString("Codec"))
+        val sideText = chromecast && text
+        val canDraw = chromecast || (hlsType != null && rung <= 1)
+        val sideFile = !chromecast && text && !canDraw
+        val skipped = sub != null && !chromecast && !text && !canDraw
+        val burn = sub != null && !sideText && !sideFile && !skipped
         val audio = audioIndex ?: originalAudioStream(sourceObj.audio, item.origin)?.index
         // a picked sound track other than the file's first can't come from the file itself
         val firstAudio = sourceObj.audio.firstOrNull()?.index
@@ -103,13 +110,17 @@ object CastPlan {
         val msid = ms.optString("Id")
         val session = o.optString("PlaySessionId")
         val container = ms.optString("Container").substringBefore(',').lowercase()
-        val transcode = ms.str("TranscodingUrl")
-        val direct = transcode == null && ms.optBoolean("SupportsDirectPlay", true)
+        val transcodeUrl = ms.str("TranscodingUrl")
+        val direct = transcodeUrl == null && ms.optBoolean("SupportsDirectPlay", true)
         val url: String
         val type: String
         var offset = 0L
         var seekable = true
-        if (transcode != null) {
+        if (transcodeUrl != null) {
+            // nothing picked to draw in: the server's own subtitle choice is taken out of the address (it adds a
+            // "forced" track by itself, which then showed even with subtitles switched off)
+            val transcode = if (burn) transcodeUrl else transcodeUrl.replace(Regex("&?Subtitle(StreamIndex|Method|Codec)=[^&]*", RegexOption.IGNORE_CASE), "")
+                .replace("?&", "?")
             val hls = ".m3u8" in transcode
             val lower = transcode.lowercase()
             url = base + transcode + (if ("api_key=" in lower || "apikey=" in lower) "" else "&$key") +
@@ -126,6 +137,7 @@ object CastPlan {
             url = "$base/Videos/${item.id}/stream.$ext?static=true&MediaSourceId=$msid&PlaySessionId=$session&DeviceId=${s.deviceId}&$key"
             type = fileType ?: mime(ext)
         } else throw IOException("The server can't send this film to a TV")
+        val srt = if (sideFile) "$base/Videos/${item.id}/$msid/Subtitles/$subtitleIndex/0/Stream.srt?$key" else null
         val tracks = if (!chromecast) emptyList() else subs.filter { isText(it.optString("Codec")) }.map {
             val idx = it.optInt("Index")
             TextTrack(idx, "$base/Videos/${item.id}/$msid/Subtitles/$idx/0/Stream.vtt?$key",
@@ -138,7 +150,8 @@ object CastPlan {
             imageUrl = image, durationMs = item.runTimeTicks / 10_000,
             textTracks = tracks, activeText = if (sideText) subtitleIndex else null,
             offsetMs = offset, seekable = seekable,
-            mediaSourceId = msid, playSessionId = session, converted = transcode != null, burnt = burn, rung = effective,
+            mediaSourceId = msid, playSessionId = session, converted = transcodeUrl != null, burnt = burn, rung = effective,
+            subtitleFile = srt, subtitlesLeftOut = skipped,
         )
     }
 
@@ -194,10 +207,12 @@ object CastPlan {
         // one long stream: its clock starts at 0 where it starts, as TVs expect (copied clocks are a known cause of sound
         // drifting after a jump)
         else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264").put("CopyTimestamps", false)
+        // subtitles are drawn into the picture only when picked for that ([burnSub]); otherwise none are (the server
+        // can add a "forced" track by itself, which made it convert, and drawn-in ones break the timing of a long stream)
         val subs = JSONArray()
         for (f in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text"))
-            subs.put(JSONObject().put("Format", f).put("Method", if (chromecast && burnSub == null) "External" else "Encode"))
-        for (f in listOf("pgssub", "dvdsub", "dvbsub", "pgs", "vobsub")) subs.put(JSONObject().put("Format", f).put("Method", "Encode"))
+            subs.put(JSONObject().put("Format", f).put("Method", if (burnSub == null) "External" else "Encode"))
+        for (f in listOf("pgssub", "dvdsub", "dvbsub", "pgs", "vobsub")) subs.put(JSONObject().put("Format", f).put("Method", if (burnSub == null) "Drop" else "Encode"))
         val profile = JSONObject().put("Name", if (chromecast) "Sykino Cast" else "Sykino DLNA")
             // the file itself goes as it is; a conversion is made at a rate TVs take (a Chromecast's picture, a Wi-Fi TV)
             .put("MaxStreamingBitrate", bitrate(chromecast, rung))

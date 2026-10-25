@@ -70,6 +70,10 @@ data class CastMedia(
     val converted: Boolean = false,
     /** The picked subtitles are drawn into the picture by the server. */
     val burnt: Boolean = false,
+    /** A DLNA TV's subtitles as their own file (SRT), shown by the TV itself. */
+    val subtitleFile: String? = null,
+    /** The picked subtitles can't be shown on this TV (picture subtitles on an older TV). */
+    val subtitlesLeftOut: Boolean = false,
     /** Which try this was (see [CastPlan]): the next one is used when this one fails. */
     val rung: Int = 0,
 )
