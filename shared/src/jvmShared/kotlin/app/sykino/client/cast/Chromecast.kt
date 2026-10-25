@@ -100,12 +100,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
 
     private fun receiverStatus(o: JSONObject) {
         val s = o.optJSONObject("status") ?: return
-        s.optJSONObject("volume")?.let { v ->
-            val level = if (v.has("level")) v.optDouble("level").toFloat() else null
-            // a fixed volume (a TV whose sound the remote can't change from here) stays unshown
-            val fixed = v.optString("controlType") == "fixed"
-            state.update { it.copy(volume = if (fixed) null else level, muted = v.optBoolean("muted")) }
-        }
+        // (the TV's own volume is the TV remote's: the phone turns only the film's, see [setVolume])
         val app = s.optJSONArray("applications")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             ?.firstOrNull { it.optString("appId") == APP_ID }
         if (app == null && transportId != null) {
@@ -184,7 +179,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
 
     override suspend fun load(media: CastMedia, startMs: Long) {
         val t = launch()
-        state.value = RemoteState(durationMs = media.durationMs, volume = state.value.volume, muted = state.value.muted)
+        // a new film plays at the TV's own volume
+        state.value = RemoteState(durationMs = media.durationMs, volume = 1f)
         val meta = JSONObject().put("metadataType", 0).put("title", media.title)
             .apply { media.subtitle?.let { put("subtitle", it) } }
             .apply { media.imageUrl?.let { put("images", JSONArray().put(JSONObject().put("url", it))) } }
@@ -239,7 +235,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         state.update { it.copy(positionMs = ms, at = System.nanoTime()) }
     }
     override suspend fun setVolume(level: Float) = withContext(Dispatchers.IO) {
-        fire(CastChannel.NS_RECEIVER, JSONObject().put("type", "SET_VOLUME").put("volume", JSONObject().put("level", level.coerceIn(0f, 1f).toDouble())), CastChannel.RECEIVER)
+        // the film's own volume (the media's), not the TV's
+        media(JSONObject().put("type", "SET_VOLUME").put("volume", JSONObject().put("level", level.coerceIn(0f, 1f).toDouble())))
         state.update { it.copy(volume = level.coerceIn(0f, 1f), muted = false) }
     }
     override suspend fun setText(id: Int?): Boolean = withContext(Dispatchers.IO) {

@@ -56,7 +56,8 @@ class AppRemote(
     /** Starts [id] on the app at [startMs] with these tracks (Jellyfin stream indexes). */
     suspend fun playItem(id: String, startMs: Long, durationMs: Long, sourceId: String?, audio: Int?, subtitle: Int?) {
         itemId = id; seen = false; gotIt = false; lastTicks = -1; sentAt = System.currentTimeMillis()
-        state.value = RemoteState(durationMs = durationMs, volume = state.value.volume)
+        // a new film plays at the TV's own volume
+        state.value = RemoteState(durationMs = durationMs, volume = 1f)
         val q = buildString {
             append("/Sessions/$sid/Playing?playCommand=PlayNow&itemIds=$id&startPositionTicks=${startMs * 10_000}")
             sourceId?.let { append("&mediaSourceId=$it") }
@@ -105,10 +106,7 @@ class AppRemote(
                 at = if (fresh || !it.playing) System.nanoTime() else it.at,
                 durationMs = s?.optJSONObject("NowPlayingItem")?.optLong("RunTimeTicks")?.takeIf { t -> t > 0 }?.let { t -> t / 10_000 } ?: it.durationMs,
                 playing = !paused, buffering = false,
-                // the app reports its volume every few seconds: a level just set here stands until then
-                volume = if (System.currentTimeMillis() - volumeSetAt < 15_000) it.volume
-                    else ps?.takeIf { p -> p.has("VolumeLevel") }?.optInt("VolumeLevel")?.let { v -> v / 100f } ?: it.volume,
-                muted = ps?.optBoolean("IsMuted") ?: false,
+                // (the film's volume is what the phone set: the app reports the TV's own, which isn't the phone's)
             )
         }
         lastTicks = ticks
@@ -122,10 +120,7 @@ class AppRemote(
     override suspend fun play() { playstate("Unpause"); state.update { it.copy(playing = true, at = System.nanoTime()) } }
     override suspend fun pause() { playstate("Pause"); state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) } }
     override suspend fun seek(ms: Long) { playstate("Seek", "?seekPositionTicks=${ms * 10_000}"); state.update { it.copy(positionMs = ms, at = System.nanoTime()) } }
-    @Volatile private var volumeSetAt = 0L
-
     override suspend fun setVolume(level: Float) {
-        volumeSetAt = System.currentTimeMillis()
         general("SetVolume", JSONObject().put("Volume", (level.coerceIn(0f, 1f) * 100).toInt().toString()))
         state.update { it.copy(volume = level.coerceIn(0f, 1f)) }
     }
@@ -140,7 +135,7 @@ class AppRemote(
         general("SetAudioStreamIndex", JSONObject().put("Index", index.toString()))
         return true
     }
-    /** The app shows the volume: only when it can be turned up and down from here. */
+    /** The film's volume can be turned from here (Sykino's players take SetVolume as the film's own loudness). */
     val hasVolume get() = "SetVolume" in commands
     override suspend fun stop() { poll?.cancel(); runCatching { playstate("Stop") } }
     override fun close() { scope.cancel() }

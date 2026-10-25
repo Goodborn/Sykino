@@ -233,6 +233,16 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                         PlayerButton(JbIcons.forward, "Forward $secs seconds", { s.seekBy(skipMs) }, size = 58.dp, iconSize = 29.dp, badge = secs, classic = true)
                     }
                     Spacer(Modifier.height(22.dp))
+                    // the film's own volume: full is as loud as the TV is set (the TV remote for more)
+                    if (s.hasVolume) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val v = r.volume ?: 1f
+                            PlayerButton(JbIcons.minus, "Quieter", { s.setVolume(v - 0.05f) })
+                            VolumeBar(v, onChange = s::setVolume, modifier = Modifier.width(150.dp))
+                            PlayerButton(JbIcons.plus, "Louder", { s.setVolume(v + 0.05f) })
+                        }
+                        Spacer(Modifier.height(22.dp))
+                    }
                     // sound on the left of Stop, subtitles on the right; the slots keep Stop in the middle when one is missing
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         val src = s.source
@@ -299,6 +309,46 @@ fun CastBar(api: Jellyfin, s: CastSession, onOpen: () -> Unit, modifier: Modifie
         }
         if (s.phase == CastSession.Phase.Playing) PlayerButton(if (r.playing) JbIcons.pause else JbIcons.play, if (r.playing) "Pause" else "Play", s::playPause)
         else Spinner(18.dp, Modifier.padding(horizontal = 12.dp))
+    }
+}
+
+/**
+ * The film's volume as a bar to drag or tap, like the seek bar. While a finger is on it, it follows the finger (not the
+ * TV's slower reports) and tells the TV a few times a second; the last spot is always sent.
+ */
+@Composable
+private fun VolumeBar(level: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    var sentAt by remember { mutableLongStateOf(0L) }
+    var width by remember { mutableIntStateOf(1) }
+    val shown = (dragging ?: level).coerceIn(0f, 1f)
+    fun at(x: Float) = (x / width).coerceIn(0f, 1f)
+    fun send(v: Float, force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (force || now - sentAt > 150) { sentAt = now; onChange(v) }
+    }
+    Box(
+        modifier.height(36.dp).onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(Unit) { detectTapGestures { o -> at(o.x).let { send(it, true) } } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragging = at(o.x); send(at(o.x), false) },
+                    onDragEnd = { dragging?.let { send(it, true) }; dragging = null },
+                    onDragCancel = { dragging?.let { send(it, true) }; dragging = null },
+                ) { change, _ -> at(change.position.x).let { dragging = it; send(it, false) } }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(shown).background(Jb.accent))
+        }
+        // the handle, a little bigger while it's held
+        val knob = if (dragging != null) 18.dp else 14.dp
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Box(Modifier.offset(x = (maxWidth - knob) * shown).size(knob).clip(CircleShape).background(Jb.focus))
+        }
+        if (dragging != null) Text("${(shown * 100).toInt()}", fontSize = 11.sp, color = Jb.textDim,
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-14).dp))
     }
 }
 

@@ -232,6 +232,8 @@ private fun PlayerBody(
     var sleepAfterEpisode by remember { mutableStateOf(false) }
     // the sound turned down for the sleep timer's last minute (restored when it ends)
     var sleepQuiet by remember { mutableStateOf(1f) }
+    // a phone casting here turns the film's own loudness (0..1) within this PC's volume; each film starts at full
+    var castGain by remember { mutableStateOf(1f) }
     var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fill)) }
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var showChapters by remember { mutableStateOf(false) }
@@ -395,6 +397,11 @@ private fun PlayerBody(
                 "Unpause" -> engine.set("pause", "no")
                 "PlayPause" -> engine.command("cycle", "pause")
                 "Seek" -> { seekTo(c.positionMs); position = c.positionMs }
+                "SetVolume" -> {
+                    castGain = ((c.value ?: 100) / 100f).coerceIn(0f, 1f)
+                    engine.set("volume", (platform.volume * sleepQuiet * castGain).toInt().toString())
+                    return@collect
+                }
                 else -> return@collect
             }
             show()
@@ -452,7 +459,7 @@ private fun PlayerBody(
             val sleepLeft = when { sleepAt > 0 -> sleepAt - now; sleepAfterEpisode && duration > 0 -> duration - position; else -> Long.MAX_VALUE }
             sleepLeftShown = if (sleepLeft > 61_000) Long.MAX_VALUE else sleepLeft
             val quiet = app.sykino.client.sleepVolume(sleepLeft)
-            if (quiet < 1f || quiet != sleepQuiet) { sleepQuiet = quiet; engine.set("volume", (platform.volume * quiet).toInt().toString()) }
+            if (quiet < 1f || quiet != sleepQuiet) { sleepQuiet = quiet; engine.set("volume", (platform.volume * quiet * castGain).toInt().toString()) }
             // sleep timer: the film stops and the player closes (its place is saved)
             if (sleepAt in 1..now) {
                 sleepAt = 0

@@ -184,7 +184,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         runCatching {
             api.post("/Sessions/Capabilities/Full", JSONObject()
                 .put("PlayableMediaTypes", JSONArray(listOf("Video", "Audio")))
-                .put("SupportedCommands", JSONArray(listOf("DisplayMessage") + TRACKS + (if (volumeCommands) VOLUME else emptyList())))
+                .put("SupportedCommands", JSONArray(listOf("DisplayMessage", "SetVolume") + TRACKS + (if (volumeCommands) VOLUME else emptyList())))
                 .put("SupportsMediaControl", true))
         }.onFailure { log("capabilities: $it") }
     }

@@ -88,6 +88,10 @@ interface Receiver : AutoCloseable {
     suspend fun play()
     suspend fun pause()
     suspend fun seek(ms: Long)
+    /**
+     * The film's own loudness, 0 to 1, within the TV's volume (which stays the TV remote's): 1 is as loud as the TV is
+     * set, never louder. Each film starts at 1, so casting never changes how loud the TV is.
+     */
     suspend fun setVolume(level: Float)
     /** Shows subtitles [id] (null = off) without loading the film again; false when this TV can't. */
     suspend fun setText(id: Int?): Boolean = false

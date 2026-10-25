@@ -73,8 +73,8 @@ class CastSession internal constructor(
     var subtitleIndex by mutableStateOf(subtitle); private set
     /** The film's file: its sound and subtitle tracks, for the remote's menus. */
     var source by mutableStateOf<Source?>(null); private set
-    /** The volume can be turned from the phone. */
-    val hasVolume get() = remote.volume != null && (receiver as? AppRemote)?.hasVolume != false
+    /** The film's volume can be turned from the phone (Chromecast, or an app that takes it; a DLNA TV has only its own). */
+    val hasVolume get() = remote.volume != null && receiver !is Dlna && (receiver as? AppRemote)?.hasVolume != false
 
     private val scope = castScope(Dispatchers.Main)
     private var receiver: Receiver? = null
@@ -382,7 +382,11 @@ class CastSession internal constructor(
 
     fun seekBy(ms: Long) = seekTo(positionNow() + ms)
 
-    fun setVolume(level: Float) = act { it.setVolume(level) }
+    fun setVolume(level: Float) {
+        val v = level.coerceIn(0f, 1f)
+        remote = remote.copy(volume = v)
+        act { it.setVolume(v) }
+    }
 
     fun setSubtitle(index: Int?) {
         val i = index?.takeIf { it >= 0 }

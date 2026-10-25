@@ -280,6 +280,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     var poke by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf<Int?>(null) } // C.TRACK_TYPE_AUDIO / TEXT, or SLEEP_MENU
     var sleepAt by remember { mutableLongStateOf(0L) }     // wall-clock ms, 0 = off
+    // a phone casting here turns the film's own loudness (0..1) within the TV's volume; each film starts at full
+    var castGain by remember { mutableFloatStateOf(1f) }
     var sleepLength by remember { mutableLongStateOf(1L) }  // how long the running timer was set for, ms
     var sleepAfterEpisode by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fill)) }
@@ -608,6 +610,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 "Unpause" -> player.playWhenReady = true
                 "PlayPause" -> player.playWhenReady = !player.playWhenReady
                 "Seek" -> player.seekTo(c.positionMs)
+                "SetVolume" -> { castGain = ((c.value ?: 100) / 100f).coerceIn(0f, 1f); return@collect }
                 else -> return@collect
             }
             show()
@@ -740,7 +743,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             // the sleep timer's last minutes: the sound eases down a little, then fades out in the last ten seconds
             val sleepLeft = when { sleepAt > 0 -> sleepAt - now; sleepAfterEpisode && duration > 0 -> duration - position; else -> Long.MAX_VALUE }
             // squared: the player's volume is plain loudness, and halving that barely sounds quieter
-            player.volume = sleepVolume(sleepLeft).let { it * it }
+            player.volume = (sleepVolume(sleepLeft) * castGain).let { it * it }
             sleepLeftShown = if (sleepLeft > 61_000) Long.MAX_VALUE else sleepLeft
             if (sleepAt in 1..now) {   // sleep timer: the film stops and the player closes (its place is saved)
                 sleepAt = 0
