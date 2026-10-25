@@ -114,7 +114,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
             else Text(f.title, fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (lit) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.08f)))
             f.wanted.label()?.let { (text, color) ->
-                StatusChip(text, color, Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)))
+                PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(6.dp))
             }
         }
         Text(f.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(width))

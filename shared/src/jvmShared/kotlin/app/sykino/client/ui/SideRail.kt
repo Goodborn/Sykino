@@ -220,6 +220,15 @@ fun StatusChip(label: String, color: Color, modifier: Modifier = Modifier) {
         modifier = modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
+/** [StatusChip] on a poster: a darker backing, a little more of its colour and a fine edge, so it reads on any picture without shouting over it. */
+@Composable
+fun PosterChip(label: String, color: Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false,
+        modifier = modifier.clip(shape).background(Color.Black.copy(alpha = 0.7f)).background(color.copy(alpha = 0.2f))
+            .border(1.dp, color.copy(alpha = 0.45f), shape).padding(horizontal = 10.dp, vertical = 4.dp))
+}
+
 /** An icon on a small glass square, at the start of a row. */
 @Composable
 fun IconTile(icon: ImageVector, tint: Color = Jb.text, size: Dp = 36.dp) {

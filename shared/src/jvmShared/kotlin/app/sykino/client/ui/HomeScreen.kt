@@ -668,7 +668,7 @@ private fun TopTile(api: Jellyfin, e: app.sykino.client.data.TopEntry, width: Dp
                 AsyncImage(ImageRequest.Builder(LocalPlatformContext.current).data(it).crossfade(350).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             val (text, color) = f.wanted.label() ?: ("Request" to Jb.accent)
-            StatusChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)))
+            PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
         if (LocalShowTitles.current) Text(f.title, color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
