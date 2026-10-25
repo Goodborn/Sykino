@@ -21,7 +21,12 @@ import org.json.JSONObject
  * Sykino (or another Jellyfin app) open on a TV: Jellyfin passes it the film and every button press. It plays
  * the file with its own player, so every format, sound track and subtitle works as when started on the TV.
  */
-class AppRemote(private val api: Jellyfin, val sessionId: String, private val deviceId: String, private val log: (String) -> Unit = {}) : Receiver {
+class AppRemote(
+    private val api: Jellyfin, val sessionId: String, private val deviceId: String, private val log: (String) -> Unit = {},
+    // Sykino on the TV says when its player opens the film; one that hasn't within this long never will (closed, or in
+    // the background), so the next way is tried. Other apps don't say, so they get till the film plays.
+    private val gotItMs: Long? = null,
+) : Receiver {
     override val state = MutableStateFlow(RemoteState())
     override val playsFromServer get() = true
     private val scope = castScope(Dispatchers.IO)
@@ -29,6 +34,7 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
     private var itemId: String? = null
     private var sentAt = 0L
     private var seen = false
+    private var gotIt = false
     private var lastTicks = -1L
     private var lastPos = 0L
     private var commands: Set<String> = emptySet()
@@ -49,7 +55,7 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
 
     /** Starts [id] on the app at [startMs] with these tracks (Jellyfin stream indexes). */
     suspend fun playItem(id: String, startMs: Long, durationMs: Long, sourceId: String?, audio: Int?, subtitle: Int?) {
-        itemId = id; seen = false; lastTicks = -1; sentAt = System.currentTimeMillis()
+        itemId = id; seen = false; gotIt = false; lastTicks = -1; sentAt = System.currentTimeMillis()
         state.value = RemoteState(durationMs = durationMs, volume = state.value.volume)
         val q = buildString {
             append("/Sessions/$sid/Playing?playCommand=PlayNow&itemIds=$id&startPositionTicks=${startMs * 10_000}")
@@ -74,13 +80,14 @@ class AppRemote(private val api: Jellyfin, val sessionId: String, private val de
         val playingThis = s?.optJSONObject("NowPlayingItem")?.optString("Id") == itemId
         val ps = s?.optJSONObject("PlayState")
         if (playingThis) seen = true
+        if (playingThis || s?.optJSONObject("NowViewingItem")?.optString("Id") == itemId) gotIt = true
         val since = System.currentTimeMillis() - sentAt
         if (!playingThis) {
             state.update {
                 when {
                     seen -> if (it.durationMs > 0 && lastPos > it.durationMs - 90_000) it.copy(ended = true, playing = false, buffering = false)
                             else it.copy(closed = true, playing = false, buffering = false)
-                    since > 30_000 -> it.copy(failed = if (s == null) "The app on the TV closed" else "The app on the TV didn't start it", buffering = false)
+                    since > 30_000 || (!gotIt && gotItMs != null && since > gotItMs) -> it.copy(failed = if (s == null) "The app on the TV closed" else "The app on the TV didn't start it", buffering = false)
                     else -> it
                 }
             }

@@ -103,7 +103,8 @@ class CastSession internal constructor(
 
     /** Tries each way of reaching the TV, and each format, until one plays. */
     private suspend fun startSomewhere(startMs: Long, fromWay: Int, fromRung: Int) {
-        val base = CastPlan.tvAddress(api)
+        // the server's address as the TV opens it: only Chromecast and DLNA need it (the app on a TV has its own)
+        var base: String? = null
         for ((wi, w) in target.ways.withIndex()) {
             if (wi < fromWay) continue
             way = w
@@ -128,7 +129,8 @@ class CastSession internal constructor(
                     r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
                     receiver = r
                 }
-                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, base, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty()) }
+                val tvBase = base ?: CastPlan.tvAddress(api).also { base = it }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty()) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
                 media = m
@@ -148,7 +150,7 @@ class CastSession internal constructor(
     private fun open(w: Way): Receiver = when (w) {
         is Way.Cast -> Chromecast(w.host, w.port, log)
         is Way.Upnp -> Dlna(w.device, log = log)
-        is Way.App -> AppRemote(api, w.sessionId, w.deviceId, log)
+        is Way.App -> AppRemote(api, w.sessionId, w.deviceId, log, gotItMs = if (w.sykino) 10_000 else null)
     }
 
     /** The film starts (or is paused at its start) within [ms]; false when the TV says no or never gets going. */

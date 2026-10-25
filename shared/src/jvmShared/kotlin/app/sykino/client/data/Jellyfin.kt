@@ -1326,6 +1326,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     /** This device's volume (0..100) and whether it's muted, sent with the playback reports; null when it has none to give. */
     var volumeLevel: (() -> Pair<Int, Boolean>?)? = null
 
+    /** This device's player is opening [itemId]: a phone casting here sees the TV got the film (before it plays). */
+    suspend fun viewing(itemId: String) { runCatching { post("/Sessions/Viewing?itemId=$itemId", JSONObject()) } }
+
     suspend fun report(kind: Report, item: Item, info: PlayInfo, positionMs: Long, paused: Boolean) {
         // stopped in the first minutes: the server won't keep that, so this device does (anything later
         // is the server's to remember; 10% covers servers set to forget more than the usual 5%)

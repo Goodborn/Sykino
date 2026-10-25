@@ -390,6 +390,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         }
         current = p
         info = inf
+        scope.launch { api.viewing(p.id) }
         chapters = emptyList()
         scope.launch { chapters = api.item(p.id)?.chapters.orEmpty().meaningful() }
         // the next film of its collection: looked up once the film is under way (it reads the whole film list,
@@ -574,9 +575,34 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         onDispose { runCatching { fx?.release() } }
     }
 
+    // the phone casting here picked another sound or subtitle track (Jellyfin index, subtitles -1 = off): switched
+    // in the file as it plays; a conversion carries its tracks, so that one starts again at the same moment
+    fun remoteTrack(audio: Boolean, index: Int) {
+        val inf = info ?: return; val cur = current ?: return
+        android.util.Log.i("Sykino", "remote: ${if (audio) "sound" else "subtitles"} $index${if (inf.converted) " (starting the conversion again)" else ""}")
+        if (inf.converted) {
+            val pos = player.currentPosition
+            stopReport()
+            startTracks = StartTracks(cur.id, if (audio) index else null, if (audio) null else index)
+            scope.launch { play(cur.copy(positionTicks = pos * 10_000), false, playingSource()) }
+            return
+        }
+        val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
+        val params = player.trackSelectionParameters.buildUpon()
+        if (!audio && index < 0) params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        else {
+            val n = (if (audio) audioOrdinal(inf.source, index) else subtitleOrdinal(inf.source, index)) ?: return
+            val g = player.currentTracks.groups.filter { it.type == type }.getOrNull(n) ?: return
+            params.setTrackTypeDisabled(type, false)
+            params.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
+        }
+        player.trackSelectionParameters = params.build()
+    }
+
     // a phone casting here is this player's remote (not in a watch party, where the room decides)
     if (room != null && !inRoom) LaunchedEffect(room, player) {
         room.remote.collect { c ->
+            if (c.name in app.sykino.client.data.SyncPlay.TRACKS) { remoteTrack(c.name == "SetAudioStreamIndex", c.value ?: return@collect); return@collect }
             when (c.name) {
                 "Pause" -> player.playWhenReady = false
                 "Unpause" -> player.playWhenReady = true

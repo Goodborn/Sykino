@@ -163,6 +163,13 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                     remote.tryEmit(RemoteCommand(name, value = d.optJSONObject("Arguments")?.optString("Volume")?.toIntOrNull()))
                     return@let
                 }
+                // a phone casting here picks another sound or subtitle track (-1 = subtitles off)
+                if (name in TRACKS) {
+                    val i = d.optJSONObject("Arguments")?.optString("Index")?.toIntOrNull() ?: return@let
+                    log("remote: $name $i")
+                    remote.tryEmit(RemoteCommand(name, value = i))
+                    return@let
+                }
                 if (name != "DisplayMessage") return@let
                 val args = d.optJSONObject("Arguments") ?: JSONObject()
                 val text = args.optString("Text").ifBlank { return@let }
@@ -177,7 +184,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         runCatching {
             api.post("/Sessions/Capabilities/Full", JSONObject()
                 .put("PlayableMediaTypes", JSONArray(listOf("Video", "Audio")))
-                .put("SupportedCommands", JSONArray(listOf("DisplayMessage") + (if (volumeCommands) VOLUME else emptyList())))
+                .put("SupportedCommands", JSONArray(listOf("DisplayMessage") + TRACKS + (if (volumeCommands) VOLUME else emptyList())))
                 .put("SupportsMediaControl", true))
         }.onFailure { log("capabilities: $it") }
     }
@@ -241,8 +248,10 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         }
     }
 
-    private companion object {
+    companion object {
         val VOLUME = listOf("SetVolume", "VolumeUp", "VolumeDown", "Mute", "Unmute", "ToggleMute")
+        /** The players switch these in place, so a phone casting here changes tracks without starting the film again. */
+        val TRACKS = listOf("SetSubtitleStreamIndex", "SetAudioStreamIndex")
     }
 
     // --- rooms ------------------------------------------------------------------------------

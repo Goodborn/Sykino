@@ -280,6 +280,7 @@ private fun PlayerBody(
             networkLost = !api.reachable(); error = "The server couldn't find a playable file."; return
         }
         current = p; info = inf
+        scope.launch { api.viewing(p.id) }
         chapters = emptyList()
         scope.launch { chapters = api.item(p.id)?.chapters.orEmpty().meaningful() }
         // the next film of its collection: looked up once the film is under way (it reads the whole film list,
@@ -371,9 +372,24 @@ private fun PlayerBody(
     }
 
     LaunchedEffect(start) { play(start, fromStart, sourceId, at = resumeAt) }
+    // the phone casting here picked another sound or subtitle track (Jellyfin index, subtitles -1 = off): switched
+    // in the file as it plays; a conversion carries its tracks, so that one starts again at the same moment
+    fun remoteTrack(audio: Boolean, index: Int) {
+        val inf = info ?: return; val cur = current ?: return
+        if (inf.converted) {
+            app.sykino.client.startTracks = app.sykino.client.StartTracks(cur.id, if (audio) index else null, if (audio) null else index)
+            scope.launch { play(cur, false, sourceId, at = position / 1000.0) }
+            return
+        }
+        if (!audio && index < 0) { engine.set("sid", "no"); return }
+        val n = (if (audio) app.sykino.client.audioOrdinal(inf.source, index) else app.sykino.client.subtitleOrdinal(inf.source, index)) ?: return
+        engine.set(if (audio) "aid" else "sid", (n + 1).toString())
+    }
+
     // a phone casting here is this player's remote (not in a watch party, where the room decides)
     if (room != null && !inRoom) LaunchedEffect(room, engine) {
         room.remote.collect { c ->
+            if (c.name in app.sykino.client.data.SyncPlay.TRACKS) { remoteTrack(c.name == "SetAudioStreamIndex", c.value ?: return@collect); return@collect }
             when (c.name) {
                 "Pause" -> engine.set("pause", "yes")
                 "Unpause" -> engine.set("pause", "no")

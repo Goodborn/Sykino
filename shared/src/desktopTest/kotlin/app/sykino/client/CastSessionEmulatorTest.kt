@@ -122,7 +122,7 @@ class CastAppTest {
         println("apps ${apps.map { it.second }}")
         val tv = apps.first { it.second.sykino }.second
         val t = CastTarget("app:${tv.deviceId}", tv.device, null, listOf(tv))
-        val film = api.library("Movie", 0, term = "Sintel", limit = 3).first.first { it.name == "Sintel" }
+        val film = api.library("Movie", 0, term = "Tears of Steel", limit = 3).first.first { it.name == "Tears of Steel" }
         val s = Casting.start(api, t, film, startMs = 40_000)
         suspend fun waitFor(what: String, ms: Long = 60_000, ok: () -> Boolean) {
             val end = System.currentTimeMillis() + ms
@@ -143,6 +143,18 @@ class CastAppTest {
         s.setVolume(0.3f)
         delay(4000)
         println("volume after ${s.remote.volume}")
+        // subtitles switch in the TV's player as it plays: no starting over
+        val sub = api.item(film.id)!!.sources.first().subtitles.first { it.codec == "subrip" }.index
+        run {
+            val at = s.positionNow()
+            s.setSubtitle(sub)
+            val end = System.currentTimeMillis() + 4000
+            while (System.currentTimeMillis() < end) { assertTrue(s.phase == CastSession.Phase.Playing, "kept playing: ${s.phase} ${s.note}"); delay(50) }
+            System.getenv("JB_CAST_SHOT")?.let { shotOf("$it-app-subs.png") }
+            s.setSubtitle(null)
+            delay(3000)
+            assertTrue(s.phase == CastSession.Phase.Playing && s.positionNow() > at, "played on: ${s.phase} ${s.positionNow()} from $at")
+        }
         s.end(stopTv = true)
         delay(4000)
         val left = api.getArr("/Sessions?deviceId=${tv.deviceId}").optJSONObject(0)?.optJSONObject("NowPlayingItem")
