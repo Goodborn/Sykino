@@ -710,7 +710,7 @@ private fun PlayerBody(
 
         // volume, for a moment after it changes
         LaunchedEffect(volumeShownAt) { if (volumeShownAt > 0) { volumeVisible = true; delay(1200); volumeVisible = false } }
-        app.sykino.client.VolumeOsd(volumeVisible, platform.volume, settings.maxVolume, engine.flag("mute"), volumeShownAt,
+        app.sykino.client.VolumeOsd(volumeVisible, platform.volume, settings.maxVolume, engine.flag("mute"),
             Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
 
 
