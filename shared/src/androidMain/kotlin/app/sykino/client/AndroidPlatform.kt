@@ -51,6 +51,8 @@ class AndroidPlatform(
     init {
         // a film cast to a TV: its controls on the lock screen and in the notifications, until it ends
         if (!isTv) app.sykino.client.cast.Casting.onSession = { if (it != null) CastService.start(context.applicationContext) }
+        // Chromecasts: also the phone's own search
+        if (!isTv) app.sykino.client.cast.CastFinder.systemSearch = { type, ms -> systemCastSearch(context.applicationContext, type, ms) }
     }
     // phones only: a TV has little storage and is always at home
     override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }

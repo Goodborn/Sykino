@@ -40,10 +40,13 @@ object CastFinder {
     suspend fun find(api: Jellyfin, multicastLock: () -> AutoCloseable?, timeoutMs: Int = 2500): List<CastTarget> = coroutineScope {
         val lock = multicastLock()
         try {
-            val casts = async(Dispatchers.IO) { runCatching { chromecasts(timeoutMs) }.getOrDefault(emptyList()) }
+            val own = async(Dispatchers.IO) { runCatching { chromecasts(timeoutMs) }.getOrDefault(emptyList()) }
+            val system = async { runCatching { systemSearch?.invoke("_googlecast._tcp", timeoutMs + 500) }.getOrNull().orEmpty() }
             val dlna = async(Dispatchers.IO) { runCatching { dlnaTvs(timeoutMs) }.getOrDefault(emptyList()) }
             val apps = async { runCatching { apps(api) }.getOrDefault(emptyList()) }
-            merge(casts.await(), dlna.await(), apps.await())
+            // the same TV found both ways counts once (by its address)
+            val casts = (own.await() + system.await()).distinctBy { it.second.host }
+            merge(casts, dlna.await(), apps.await())
         } finally { lock?.close() }
     }
 
@@ -96,29 +99,54 @@ object CastFinder {
         }
     }.getOrDefault(emptyList())
 
-    /** Sends [msg] to [group] on every network and collects what answers to this socket, for [timeoutMs]. */
-    private fun ask(group: InetAddress, port: Int, msg: ByteArray, timeoutMs: Int, onReply: (ByteArray, InetAddress) -> Unit) {
-        MulticastSocket(InetSocketAddress(0)).use { socket ->
-            socket.timeToLive = 4
-            socket.soTimeout = 300
-            val nets = interfaces()
-            val end = System.currentTimeMillis() + timeoutMs
-            var nextSend = 0L
-            val buf = ByteArray(9000)
-            while (System.currentTimeMillis() < end) {
-                if (System.currentTimeMillis() >= nextSend) {
-                    if (nets.isEmpty()) runCatching { socket.send(DatagramPacket(msg, msg.size, group, port)) }
-                    for (n in nets) runCatching { socket.networkInterface = n; socket.send(DatagramPacket(msg, msg.size, group, port)) }
-                    nextSend = System.currentTimeMillis() + 900
-                }
-                try {
-                    val p = DatagramPacket(buf, buf.size)
-                    socket.receive(p)
-                    runCatching { onReply(p.data.copyOf(p.length), p.address) }
-                } catch (_: SocketTimeoutException) {}
+    /**
+     * Sends [msg] to [group] on every network and collects what answers for [timeoutMs]: replies sent straight back
+     * to this socket, and with [listenGroup] also replies sent to the whole group (most TVs answer mDNS that way).
+     */
+    private fun ask(group: InetAddress, port: Int, msg: ByteArray, timeoutMs: Int, listenGroup: Boolean = false,
+                    onReply: (ByteArray, InetAddress) -> Unit) {
+        val nets = interfaces()
+        // the group's own port, shared with the system's mDNS (and other apps): may be refused, the search goes on without it
+        val shared = if (!listenGroup) null else runCatching {
+            MulticastSocket(null as java.net.SocketAddress?).apply {
+                reuseAddress = true
+                bind(InetSocketAddress(port))
+                soTimeout = 150
+                val joined = nets.count { n -> runCatching { joinGroup(InetSocketAddress(group, port), n) }.isSuccess }
+                if (joined == 0) runCatching { @Suppress("DEPRECATION") joinGroup(group) }
             }
-        }
+        }.getOrNull()
+        try {
+            MulticastSocket(InetSocketAddress(0)).use { socket ->
+                socket.timeToLive = 4
+                socket.soTimeout = if (shared != null) 150 else 300
+                val end = System.currentTimeMillis() + timeoutMs
+                var nextSend = 0L
+                val buf = ByteArray(9000)
+                fun take(s: MulticastSocket) {
+                    try {
+                        val p = DatagramPacket(buf, buf.size)
+                        s.receive(p)
+                        runCatching { onReply(p.data.copyOf(p.length), p.address) }
+                    } catch (_: SocketTimeoutException) {}
+                }
+                while (System.currentTimeMillis() < end) {
+                    if (System.currentTimeMillis() >= nextSend) {
+                        // on each network by itself; when none of them takes it, the way the system routes it
+                        val sent = nets.count { n -> runCatching { socket.networkInterface = n; socket.send(DatagramPacket(msg, msg.size, group, port)) }.isSuccess }
+                        if (sent == 0) runCatching { MulticastSocket().use { it.timeToLive = 4; it.send(DatagramPacket(msg, msg.size, group, port)) } }
+                        if (sent == 0) runCatching { socket.send(DatagramPacket(msg, msg.size, group, port)) }
+                        nextSend = System.currentTimeMillis() + 900
+                    }
+                    take(socket)
+                    shared?.let { take(it) }
+                }
+            }
+        } finally { runCatching { shared?.close() } }
     }
+
+    /** The phone's own service search (Android's mDNS), when the app has one: found TVs as name to Chromecast. */
+    var systemSearch: (suspend (type: String, timeoutMs: Int) -> List<Pair<String, Way.Cast>>)? = null
 
     /** DLNA players: SSDP M-SEARCH, then each one's description. */
     internal fun dlnaTvs(timeoutMs: Int): List<DlnaDevice> {
@@ -131,31 +159,34 @@ object CastFinder {
         return locations.mapNotNull { DlnaDevice.read(Dlna.client, it) }.distinctBy { it.location }
     }
 
-    /** Chromecasts and TVs with Chromecast built-in: mDNS for _googlecast._tcp, answered straight back to us. */
+    /**
+     * Chromecasts and TVs with Chromecast built-in: mDNS for _googlecast._tcp. TVs answer in pieces (the name in one
+     * reply, the address in another, over IPv4 and IPv6), so everything heard is put together before it's read.
+     */
     internal fun chromecasts(timeoutMs: Int): List<Pair<String, Way.Cast>> {
-        val q = ByteArrayOutputStream().apply {
-            write(byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
-            for (l in SERVICE.split('.')) { write(l.length); write(l.toByteArray()) }
-            write(0)
-            write(byteArrayOf(0, 12, 0, 1))   // PTR, IN
-        }.toByteArray()
+        val heard = Dns.Result()
+        // the IPv4 address each reply came from, for a TV that leaves its address out
+        val from = HashMap<String, String>()
+        ask(InetAddress.getByName("224.0.0.251"), 5353, Dns.query(SERVICE, 12), timeoutMs, listenGroup = true) { b, src ->
+            val r = Dns.parse(b, heard)
+            if (src is Inet4Address) r.ptr[SERVICE].orEmpty().forEach { from[it] = src.hostAddress }
+        }
+        // names whose IPv4 address hasn't been heard: asked for once more
+        val missing = heard.ptr[SERVICE].orEmpty().mapNotNull { heard.srv[it]?.second }.filter { heard.a[it] == null }.distinct()
+        for (host in missing) ask(InetAddress.getByName("224.0.0.251"), 5353, Dns.query(host, 1), 700, listenGroup = true) { b, _ -> Dns.parse(b, heard) }
         val found = LinkedHashMap<String, Pair<String, Way.Cast>>()
-        ask(InetAddress.getByName("224.0.0.251"), 5353, q, timeoutMs) { b, from ->
-            val r = Dns.parse(b)
-            for (inst in r.ptr[SERVICE].orEmpty()) {
-                val txt = r.txt[inst].orEmpty()
-                val srv = r.srv[inst]
-                val ip = srv?.let { r.a[it.second] } ?: from.hostAddress
-                val id = txt["id"] ?: inst
-                // a speaker group or speaker has no picture: only things with a screen ("ca" has the video bit)
-                val video = txt["ca"]?.toIntOrNull()?.let { it and 1 != 0 } ?: true
-                if (video) found[id] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"])
-            }
+        for (inst in heard.ptr[SERVICE].orEmpty().distinct()) {
+            val txt = heard.txt[inst].orEmpty()
+            val srv = heard.srv[inst]
+            val ip = srv?.let { heard.a[it.second] } ?: from[inst] ?: continue
+            // a speaker group or speaker has no picture: only things with a screen ("ca" has the video bit)
+            val video = txt["ca"]?.toIntOrNull()?.let { it and 1 != 0 } ?: true
+            if (video) found[txt["id"] ?: inst] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"])
         }
         return found.values.toList()
     }
 
-    private const val SERVICE = "_googlecast._tcp.local"
+    private const val SERVICE = "_googlecast._tcp.local"   // lower case, as Dns keeps names
 }
 
 /** Just enough of DNS to read mDNS answers: PTR, SRV, TXT and A records. */
@@ -167,8 +198,16 @@ internal object Dns {
         val a = HashMap<String, String>()
     }
 
-    fun parse(b: ByteArray): Result {
-        val r = Result()
+    /** A question for [name] of record [type] (12 PTR, 1 A). */
+    fun query(name: String, type: Int): ByteArray = java.io.ByteArrayOutputStream().apply {
+        write(byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (l in name.split('.')) { write(l.length); write(l.toByteArray()) }
+        write(0)
+        write(byteArrayOf(0, type.toByte(), 0, 1))
+    }.toByteArray()
+
+    /** Reads one reply into [r] (names in lower case: mDNS doesn't care). */
+    fun parse(b: ByteArray, r: Result = Result()): Result {
         var i = 12
         fun u16(at: Int) = ((b[at].toInt() and 255) shl 8) or (b[at + 1].toInt() and 255)
         fun name(start: Int): Pair<String, Int> {
@@ -182,7 +221,7 @@ internal object Dns {
                     else -> { parts += String(b, p + 1, len); p += len + 1 }
                 }
             }
-            return parts.joinToString(".") to (if (end >= 0) end else p)
+            return parts.joinToString(".").lowercase() to (if (end >= 0) end else p)
         }
         val qd = u16(4); val total = u16(6) + u16(8) + u16(10)
         repeat(qd) { i = name(i).second + 4 }
@@ -191,7 +230,7 @@ internal object Dns {
             val (n, after) = name(i); i = after
             val type = u16(i); val len = u16(i + 8); val data = i + 10
             when (type) {
-                12 -> r.ptr.getOrPut(n) { mutableListOf() }.add(name(data).first)
+                12 -> r.ptr.getOrPut(n) { mutableListOf() }.let { l -> name(data).first.let { v -> if (v !in l) l += v } }
                 33 -> r.srv[n] = u16(data + 4) to name(data + 6).first
                 16 -> {
                     val m = HashMap<String, String>(); var p = data
