@@ -27,8 +27,9 @@ cp -a "$here/sykino" "$root/$version.part"
 rm -rf "$root/$version"
 mv "$root/$version.part" "$root/$version"
 ln -sfn "$version" "$root/current.part" && mv -T "$root/current.part" "$root/current"
-# only the newest two are kept (the one running now may be the older)
-ls -1 "$root" | grep -v '^current$' | sort -r | tail -n +3 | while read -r old; do rm -rf "${root:?}/$old"; done
+# only this one and the one before it are kept (that may be the one running now); by install time, not name,
+# since names went from dates (2026.10.25-1754) to plain numbers (1.0)
+ls -1t "$root" | grep -v '^current' | grep -vxF "$version" | tail -n +2 | while read -r old; do rm -rf "${root:?}/$old"; done
 
 cat > "$bin/sykino" <<EOF
 #!/bin/sh

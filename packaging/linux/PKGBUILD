@@ -3,6 +3,8 @@
 
 # Sykino for Arch-based systems. Built by tools/package-linux.sh from the desktop app image.
 pkgname=sykino
+# 1: the versions went from dates (2026.10.25-1754) to plain numbers (1.0); the epoch keeps 1.0 newer than those
+epoch=1
 pkgver=0
 pkgrel=1
 pkgdesc="Jellyfin client: your films and shows, with the Sykino look"

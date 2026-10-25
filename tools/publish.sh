@@ -83,7 +83,23 @@ command -v wixl >/dev/null || do_windows=0
 [ $do_android = 1 ] || [ $do_linux = 1 ] || [ $do_windows = 1 ] || { echo "nothing changed for phone/TV or PC since the last release"; exit 0; }
 
 code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
-name=$(date +%Y.%m.%d-%H%M)
+# what people see: 1.0, 1.1, 1.2 … one step up with every Sykino Beta; Sykino takes the number of the Beta it
+# was promoted from (updates go by $code, never by this). JB_VERSION=2.0 starts a new main number.
+name=$(python3 - "$HOME/Android/sykino-updates" "$JB_BETA" "${JB_VERSION:-}" <<'PY'
+import json, re, sys
+root, beta, forced = sys.argv[1], sys.argv[2] == "1", sys.argv[3]
+if forced: print(forced); sys.exit()
+def entries(p):
+    try: return [e for e in json.load(open(p)).values() if isinstance(e, dict) and re.fullmatch(r"\d+\.\d+", e.get("versionName", ""))]
+    except Exception: return []
+stable, betas = entries(f"{root}/version.json"), entries(f"{root}/beta/version.json")
+newest = lambda es: max(es, key=lambda e: e.get("versionCode", 0), default=None)
+b, s = newest(betas), newest(stable)
+if not beta and b and (s is None or b["versionCode"] > s["versionCode"]): print(b["versionName"]); sys.exit()
+nums = [tuple(map(int, e["versionName"].split("."))) for e in stable + betas]
+print("1.0" if not nums else "%d.%d" % (max(nums)[0], max(nums)[1] + 1))
+PY
+)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # About shows what this version and the one before it brought, built into the app (never fetched):
 # build/release-notes/sykino-notes.json, newest first, from this release's notes and the platform's last ones
