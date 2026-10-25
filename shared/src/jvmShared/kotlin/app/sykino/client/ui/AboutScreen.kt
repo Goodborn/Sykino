@@ -192,24 +192,58 @@ fun ReportProblem(where: String, modifier: Modifier = Modifier) {
     var progress by remember { mutableStateOf<Float?>(null) }
     var result by remember { mutableStateOf<Boolean?>(null) }
     val shown by androidx.compose.animation.core.animateFloatAsState(progress ?: 0f, tween(500), label = "report")
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    var details by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
-            result == true -> Text("Sent. Thank you, we'll look into it 💙", color = Jb.textDim, fontSize = 14.sp)
-            result == false -> Text("Couldn't send it right now. It goes by itself next time Sykino opens.", color = Jb.textDim, fontSize = 14.sp)
-            progress != null -> {
-                Text("Sending the report…", color = Jb.textDim, fontSize = 14.sp)
-                Box(Modifier.width(220.dp).height(6.dp).clip(CircleShape).background(Jb.text.copy(alpha = 0.12f))) {
+            result != null -> {
+                // done: a round badge and two calm lines
+                val ok = result == true
+                val tint = if (ok) good else warn
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.10f))
+                    .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.20f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Image(if (ok) JbIcons.check else JbIcons.info, null, Modifier.size(18.dp),
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (ok) "Report sent" else "Saved for later", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (ok) "Thank you! We'll look into it." else "No connection right now. It sends by itself next time Sykino opens.",
+                            color = Jb.textDim, fontSize = 13.sp)
+                    }
+                }
+            }
+            progress != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sending the report…", color = Jb.textDim, fontSize = 13.sp)
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Jb.text.copy(alpha = 0.12f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(CircleShape).background(Jb.focus))
                 }
             }
-            else -> GlassButton("Send a problem report", null, {
-                progress = 0f
-                scope.launch {
-                    val ok = app.sykino.client.data.ProblemReport.send(api, platform, where) { progress = it }
-                    kotlinx.coroutines.delay(400)
-                    result = ok
-                }
-            }, small = true)
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                GlassButton("Send a problem report", null, {
+                    progress = 0f
+                    scope.launch {
+                        val ok = app.sykino.client.data.ProblemReport.send(api, platform, where) { progress = it }
+                        kotlinx.coroutines.delay(400)
+                        result = ok
+                    }
+                }, small = true)
+                Spacer(Modifier.width(8.dp))
+                GlassButton(if (details) "Hide" else "What's sent?", null, { details = !details }, small = true, tint = Jb.textDim)
+            }
+        }
+        // for those who want to know: what goes, and what never does
+        if (details && result == null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Jb.text.copy(alpha = 0.05f))
+            .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                "Sykino's version and this device's name",
+                "Your Jellyfin server's version",
+                "What Sykino did in the last few minutes",
+                "The last crash, if there was one",
+            ).forEach { Text("•  $it", color = Jb.textDim, fontSize = 13.sp) }
+            Text("Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.", color = Jb.textFaint, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
