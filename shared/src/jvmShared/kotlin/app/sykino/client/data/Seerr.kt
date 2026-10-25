@@ -45,6 +45,8 @@ data class FilmRequest(
     val wanted: Wanted, val seasons: List<Int>, var title: String = "", var poster: String? = null,
     /** The film or show on the Jellyfin server once it's there; [byOther]: approved by someone else (not asked by an admin). */
     val jellyfinId: String? = null, val byOther: Boolean = false,
+    /** The Radarr (Sonarr) folder Seerr put it in when it was asked for; null when it has none. */
+    val rootFolder: String? = null,
 ) {
     val waiting get() = state == 1
 }
@@ -266,7 +268,8 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
                 o.optString("createdAt").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
                 Wanted.of(m.optInt("status")), o.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") },
                 jellyfinId = m.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" },
-                byOther = approver != 0 && approver != asker)
+                byOther = approver != 0 && approver != asker,
+                rootFolder = o.optString("rootFolder").takeIf { it.isNotBlank() && it != "null" })
         }
 
     /** Fills in each request's title and poster (Seerr's list has only the TMDB id), [cache] kept across calls. */

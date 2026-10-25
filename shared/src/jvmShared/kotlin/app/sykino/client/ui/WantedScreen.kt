@@ -69,8 +69,29 @@ val LocalOpenWanted = staticCompositionLocalOf<((Findable) -> Unit)?> { null }
 internal object AskedFor {
     private val latest = mutableStateMapOf<String, Findable>()
     private fun key(f: Findable) = "${f.tv}/${f.tmdbId}"
-    fun note(f: Findable) { latest[key(f)] = f }
-    fun latest(f: Findable): Findable = latest[key(f)]?.let { f.copy(wanted = it.wanted) } ?: f
+    private val deletedAt = mutableMapOf<String, Long>()
+    fun note(f: Findable) {
+        latest[key(f)] = f
+        if (f.wanted == Wanted.None) deletedAt[key(f)] = System.currentTimeMillis() else deletedAt.remove(key(f))
+    }
+    /**
+     * What a tile shows: what a page learned, unless the tile's own (fresher) list is further along, say approved
+     * since it was asked for. A deletion stands for a while, as lists still say what was there before it.
+     */
+    fun latest(f: Findable): Findable {
+        val k = key(f)
+        val noted = latest[k] ?: return f
+        val deleted = deletedAt[k]?.let { System.currentTimeMillis() - it < 10 * 60_000 } == true
+        return if (!deleted && f.wanted.ordinal > noted.wanted.ordinal && f.wanted != Wanted.Blocked) f else f.copy(wanted = noted.wanted)
+    }
+    /** Their own requests as Seerr has them now ([app.sykino.client.data.ReadyCheck]): tiles noted as asked for move on (approved, on its way, here). */
+    fun sync(mine: List<app.sykino.client.data.FilmRequest>) {
+        for (r in mine) {
+            val k = "${r.tv}/${r.tmdbId}"
+            val noted = latest[k] ?: continue
+            if (r.wanted != Wanted.None && r.wanted != noted.wanted && k !in deletedAt) latest[k] = noted.copy(wanted = r.wanted)
+        }
+    }
 }
 
 /**

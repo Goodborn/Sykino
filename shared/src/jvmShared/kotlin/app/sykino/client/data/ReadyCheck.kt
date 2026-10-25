@@ -16,7 +16,9 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
      * [fresh]: ready since last told; [approved]: said yes to by someone else and on its way, not told yet (both
      * with titles and posters filled in); [waiting]: some request of theirs isn't ready yet.
      */
-    class Look(val fresh: List<FilmRequest>, val waiting: Boolean, val approved: List<FilmRequest> = emptyList())
+    class Look(val fresh: List<FilmRequest>, val waiting: Boolean, val approved: List<FilmRequest> = emptyList(),
+               /** All their requests as Seerr has them now; [asking]: one still waits for a yes. */
+               val mine: List<FilmRequest> = emptyList(), val asking: Boolean = false)
 
     // the app keeps the keys it always had
     private val pre = if (channel == "app") "" else "$channel-"
@@ -43,14 +45,14 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
             prefs.putStringSet(seenKey, ready.map { it.id.toString() }.toSet())
             prefs.putStringSet(yesKey, yes.map { it.id.toString() }.toSet())
             prefs.putBoolean(startedKey, true)
-            return Look(emptyList(), waiting)
+            return Look(emptyList(), waiting, mine = mine, asking = mine.any { it.state == 1 })
         }
         val told = prefs.getStringSet(seenKey)
         val toldYes = prefs.getStringSet(yesKey)
         val fresh = ready.filter { it.id.toString() !in told }
         val approved = yes.filter { it.id.toString() !in toldYes }
         return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
-            if (approved.isEmpty()) approved else seerr.named(approved, known))
+            if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 })
     }
 
     /** These have been told, whether as a card or a notification: ready ones, and approved ones ([approved]). */

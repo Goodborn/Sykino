@@ -219,8 +219,9 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
-    // a yes waiting for the owner to pick which of Jellyfin's folders it goes in
-    var placing by remember { mutableStateOf<Pair<FilmRequest, List<Place>>?>(null) }
+    // Jellyfin's film (false) and show (true) folders a yes can send a request to, and the owner's own pick per request
+    var places by remember { mutableStateOf<Map<Boolean, List<Place>>>(emptyMap()) }
+    val picked = remember { androidx.compose.runtime.mutableStateMapOf<Int, Place>() }
     var seerrProblem by remember { mutableStateOf<String?>(null) }
     // how new requests download (Seerr's default profile)
     var quality by remember { mutableStateOf<Pair<Quality?, String>?>(null) }
@@ -238,6 +239,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
             }
             count(waiting?.size)
+            waiting?.takeIf { it.isNotEmpty() }?.let { w -> places = w.map { it.tv }.distinct().associateWith { board.places(api, it) } }
             board.quality()?.let { quality = it }
             health = board.health()
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
@@ -281,11 +283,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                         .onSuccess { quality = q to q.profile; tell("New requests download in ${q.label}", false) }
                         .onFailure { tell("Couldn't change it: ${it.message}", true) }
                 }
-            }, onYes = { r ->
-                scope.launch {
-                    val places = board.places(api, r.tv)
-                    if (places.size > 1) placing = r to places else approve(board, r, places.firstOrNull(), tell) { refresh++ }
-                }
+            }, places = places, picked = picked, onYes = { r, place ->
+                scope.launch { approve(board, r, place, tell) { refresh++ } }
             }) { refresh++ }
             Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
@@ -303,11 +302,6 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
     }
-    Leaving(placing) { (r, places) ->
-        ChoiceSheet("Where should ${r.title} go?", places.map { placeLabel(it, places) }, selected = -1,
-            onPick = { i -> placing = null; scope.launch { approve(board, r, places[i], tell) { refresh++ } } },
-            onDismiss = { placing = null })
-    }
     Leaving(ask) { (question, action) ->
         ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
             onDismiss = { ask = null })
@@ -318,7 +312,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 
 @Composable
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
-                        quality: Pair<Quality?, String>?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit, onYes: (FilmRequest) -> Unit, changed: () -> Unit) {
+                        quality: Pair<Quality?, String>?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
+                        places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
@@ -355,13 +350,17 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     else GroupCard {
         waiting.forEachIndexed { i, r ->
             if (i > 0) RowLine()
+            val options = places[r.tv].orEmpty()
+            // where a yes sends it: the owner's pick, else the folder Seerr gave it, else the first one
+            val place = picked[r.id]?.takeIf { it in options } ?: defaultPlace(r, options)
             RequestRow(r, compact) {
                 GlassButton("No", JbIcons.close, { scope.launch {
                     runCatching { board.seerr.decline(r.id) }.onSuccess { tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                     changed()
                 } }, small = true)
-                GradientButton("Yes", { onYes(r) })
+                GradientButton("Yes", { onYes(r, place) })
             }
+            if (place != null) PlacePicker(place, options) { picked[r.id] = it }
         }
     }
     if (recent.isNotEmpty()) {
@@ -445,6 +444,51 @@ private suspend fun approve(board: Board, r: FilmRequest, place: Place?, tell: (
     }
         .onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
     changed()
+}
+
+/** The folder a request goes to unless the owner picks another: the one Seerr gave it, else one Radarr (Sonarr) has, else the first. */
+internal fun defaultPlace(r: FilmRequest, options: List<Place>): Place? {
+    fun same(a: String, b: String) = a.trimEnd('/', '\\') == b.trimEnd('/', '\\')
+    return options.firstOrNull { p -> r.rootFolder?.let { same(it, p.arrPath) } == true } ?: options.firstOrNull { it.inArr } ?: options.firstOrNull()
+}
+
+/** Under a waiting request: the folder its yes sends it to, and, when there are more, Change opens them right below. */
+@Composable
+private fun PlacePicker(place: Place, options: List<Place>, onPick: (Place) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 72.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(JbIcons.folder, null, Modifier.size(15.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textFaint))
+        Spacer(Modifier.width(8.dp))
+        Text("Goes to " + placeLabel(place, options), fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (options.size > 1) {
+            Spacer(Modifier.width(10.dp))
+            GlassButton(if (open) "Close" else "Change", if (open) JbIcons.close else JbIcons.folder, { open = !open }, small = true)
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+        Column(Modifier.padding(bottom = 6.dp)) {
+            options.forEach { p -> PlaceOption(placeLabel(p, options), p == place) { open = false; onPick(p) } }
+        }
+    }
+}
+
+/** One folder in an open [PlacePicker]: its name and room, a tick on the one in use. */
+@Composable
+private fun PlaceOption(label: String, on: Boolean, onPick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    Row(
+        Modifier.fillMaxWidth().background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onPick)
+            .padding(start = 95.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on || focused) Jb.text else Jb.textDim,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (on) androidx.compose.foundation.Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
+    }
 }
 
 /** A folder as the owner added it in Jellyfin, its library when films are in more than one, and the room left. */

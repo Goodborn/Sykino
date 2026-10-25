@@ -358,8 +358,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(7000); notice = null } }
     // a request of theirs was approved, or is ready to watch: a card here while the app is open, even when the
-    // phone already said it (phones notify when it's closed, see ReadyJob, which keeps its own list). Once a minute
-    // while something of theirs is still on its way, else rarely.
+    // phone already said it (phones notify when it's closed, see ReadyJob, which keeps its own list). Every 20 s while
+    // one waits for a yes, once a minute while something of theirs is still on its way, else rarely.
     val ready = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val phone = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId, "phone") }
     val arrivals = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.ui.Arrival>() }
@@ -375,8 +375,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 arrivals += look.approved.filter { it.id !in readyIds }.map { app.sykino.client.ui.Arrival(it, false) } + look.fresh.map { app.sykino.client.ui.Arrival(it, true) }
                 ready.told(look.fresh); ready.told(look.approved, approved = true)
                 phone.told(look.fresh); phone.told(look.approved, approved = true)
+                // posters they asked for say approved or on its way without opening the film first
+                app.sykino.client.ui.AskedFor.sync(look.mine)
             }
-            kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.waiting) 60_000L else 300_000L)
+            // soon after a yes while one waits for it; once a minute while one downloads
+            kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.asking) 20_000L else if (look.waiting) 60_000L else 300_000L)
         }
     }
     // a film page asked for from outside (a tap on a phone notification), once signed in
