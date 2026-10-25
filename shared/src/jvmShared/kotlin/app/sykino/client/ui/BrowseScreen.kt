@@ -242,7 +242,7 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     val openAbout = LocalOpenAbout.current
     MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
     MenuLine("Log out", JbIcons.logout, Modifier, onLogout)
-    MenuLine("Quit Sykino", JbIcons.close, Modifier) { onClose(); platform.quit() }
+    MenuLine("Quit", JbIcons.close, Modifier) { onClose(); platform.quit() }
 }
 
 @Composable
