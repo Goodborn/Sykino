@@ -66,18 +66,25 @@ internal fun Wanted.label(): Pair<String, Color>? = when (this) {
  * Shows nothing at all when there's no Seerr, the feature is off for this person, or nothing matches.
  */
 @Composable
-internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = false) {
+internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = false, filter: app.sykino.client.data.Filter? = null) {
     val requests = LocalRequests.current ?: return
     if (!app.sykino.client.LocalFeatures.current.requests) return
-    var found by remember { mutableStateOf<List<Findable>>(emptyList()) }
+    var all by remember { mutableStateOf<List<Findable>>(emptyList()) }
+    var genreNames by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+    // the search's Years and Genres apply here too
+    val found = remember(all, filter, genreNames) { if (filter == null) all else all.filter { it.fits(filter, genreNames) } }
     var open by remember { mutableStateOf<Findable?>(null) }
     val openWanted = LocalOpenWanted.current
     LaunchedEffect(query) {
-        found = emptyList()
+        all = emptyList()
         if (query.isBlank()) return@LaunchedEffect
         delay(500)
         val seerr = requests.seerr() ?: return@LaunchedEffect
-        found = runCatching { seerr.search(query.trim(), java.util.Locale.getDefault().language) }.getOrDefault(emptyList())
+        // in this device's language and in English: the server's own genre names may be in either
+        if (genreNames.isEmpty()) genreNames = listOf(java.util.Locale.getDefault().language, "en").distinct()
+            .map { l -> runCatching { seerr.genreNames(l) }.getOrDefault(emptyMap()) }
+            .flatMap { it.entries }.groupBy({ it.key }, { it.value })
+        all = runCatching { seerr.search(query.trim(), java.util.Locale.getDefault().language) }.getOrDefault(emptyList())
             .filter { it.wanted != Wanted.Here }
             // the film with exactly the typed name first, then ones starting with it; Seerr's own order after that
             .sortedBy { app.sykino.client.data.nameRank(it.title, query) }.take(60)
@@ -118,8 +125,22 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = f
             }
         }
     }
-    Leaving(open) { f -> AskSheet(f, requests, onDone = { updated -> found = found.map { if (it.tmdbId == updated.tmdbId && it.tv == updated.tv) updated else it } },
+    Leaving(open) { f -> AskSheet(f, requests, onDone = { updated -> all = all.map { if (it.tmdbId == updated.tmdbId && it.tv == updated.tv) updated else it } },
         onDismiss = { open = null }) }
+}
+
+/**
+ * Whether a film to ask for fits the search's Years and Genres. A genre counts when its name matches, or one half of
+ * a show's paired genre does ("Action & Adventure" is both Action and Adventure).
+ */
+private fun Findable.fits(filter: app.sykino.client.data.Filter, names: Map<Int, List<String>>): Boolean {
+    val y = year?.toIntOrNull()
+    val decade = filter.decade
+    if (decade != null && (y == null || (if (decade == 0) y >= 1970 else y !in decade until decade + 10))) return false
+    val picked = listOfNotNull(filter.genre) + filter.also
+    if (picked.isEmpty()) return true
+    val mine = genreIds.flatMap { names[it].orEmpty() }.flatMap { listOf(it) + it.split(" & ") }.map { it.trim().lowercase() }.toSet()
+    return picked.all { it.lowercase() in mine }
 }
 
 /** A film or show to ask for: its poster, name and year, and how far it is when someone already asked. */

@@ -37,6 +37,8 @@ fun nameRank(title: String, query: String): Int {
 data class Findable(
     val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
     val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null, val original: String? = null,
+    /** TMDB's genre numbers (names from [SeerrClient.genreNames]); only search and Discover results carry them */
+    val genreIds: List<Int> = emptyList(),
 ) {
     companion object {
         const val IMAGES = "https://image.tmdb.org/t/p/"
@@ -50,7 +52,8 @@ data class Findable(
                 o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },
                 o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
                 Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
-                o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null })
+                o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null },
+                o.optJSONArray("genreIds")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty())
         }
     }
 }
@@ -103,6 +106,9 @@ data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId:
 
 /** Whether each Seerr (by address) has a picture relay, once known. */
 private val relays = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+/** Each Seerr's genre names (by address and language), once fetched. */
+private val genreCache = java.util.concurrent.ConcurrentHashMap<String, Map<Int, String>>()
 
 /**
  * Seerr: requests, search and Discover. The owner's devices sign in with its API key ([key] in the link, and
@@ -172,6 +178,17 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             runCatching { obj("/api/v1/search?query=${enc(query)}&page=$pg" + lang(language)).optJSONArray("results").objects() }.getOrDefault(emptyList())
         }
         return relayed((first.optJSONArray("results").objects() + more).mapNotNull(Findable::of).distinctBy { (if (it.tv) "tv" else "movie") + it.tmdbId })
+    }
+
+    /** TMDB's genre numbers with their names, films' and shows' together (fetched once per Seerr and language). */
+    suspend fun genreNames(language: String? = null): Map<Int, String> {
+        val key = link.base + "|" + language
+        genreCache[key]?.let { return it }
+        val names = listOf("movie", "tv").flatMap { kind ->
+            runCatching { arr("/api/v1/genres/$kind" + lang(language).replaceFirst('&', '?')).objects() }.getOrDefault(emptyList())
+        }.associate { it.optInt("id") to it.optString("name") }
+        if (names.isNotEmpty()) genreCache[key] = names
+        return names
     }
 
     /** A Discover row: "trending", "movies/upcoming", "tv/upcoming", "movies", "tv". */

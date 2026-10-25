@@ -441,7 +441,7 @@ fun BrowseScreen(
                         }
                     }
                 }
-                if (!isSearch || searchBy == SearchBy.Name) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!isSearch || searchBy == SearchBy.Name) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -501,7 +501,9 @@ fun BrowseScreen(
                     if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                     // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
                     if (isSearch && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
-                        AskRow(query, compact, cell, wide = total == 0 && !loading)
+                        // a film that isn't here can't be a favourite or watched yet
+                        if (!filter.favorites && filter.watched != Filter.Watched.Watched)
+                            AskRow(query, compact, cell, wide = total == 0 && !loading, filter = filter)
                     }
                 }
             }
@@ -577,6 +579,7 @@ private fun Loading() {
 
 @Composable
 private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, compact: Boolean, kindChip: Boolean = false, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
+                        search: Boolean = false,
                         onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
     val picked = listOfNotNull(filter.genre) + filter.also
     val segmented: @Composable () -> Unit = {
@@ -603,8 +606,9 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
         if (kindChip) Box { Chip(if (filter.kind == Filter.Kind.Any) "Type" else filter.kind.label, filter.kind != Filter.Kind.Any) { onOpen("kind") }; if (open == "kind") drop("kind") }
     }
     val years: @Composable () -> Unit = { Box { Chip("Years", filter.decade != null) { onOpen("decade") }; if (open == "decade") drop("decade") } }
-    val quality: @Composable () -> Unit = { Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
-    val age: @Composable () -> Unit = { Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
+    // a search keeps only Years and Genres: those also sort out the films that aren't here yet
+    val quality: @Composable () -> Unit = { if (!search) Box { Chip("Quality", filter.quality != Filter.Quality.Any) { onOpen("quality") }; if (open == "quality") drop("quality") } }
+    val age: @Composable () -> Unit = { if (!search) Box { Chip("Age", filter.rating != Filter.Rating.Any) { onOpen("rating") }; if (open == "rating") drop("rating") } }
     val randomChip: @Composable () -> Unit = { if (random) Chip("🎲", true, arrow = false) { onOpen("random") } }
     // always there, so the chips don't shift when a filter is picked; faded and inert while nothing is filtered
     val rest: @Composable () -> Unit = {
