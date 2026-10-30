@@ -1344,3 +1344,6 @@ Films missing from your franchises and episodes missing from your shows. Nothing
 Every film of your franchises and every episode of your shows is on your server.	Все фильмы ваших франшиз и все серии ваших сериалов есть на сервере.
 Get it	Получить
 Looking for {}	Ищем {}
+Episode {}	Серия {}
+{} episodes	Серий: {}
+1 episode	1 серия

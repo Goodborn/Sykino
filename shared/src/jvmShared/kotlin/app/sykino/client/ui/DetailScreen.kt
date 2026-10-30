@@ -98,8 +98,7 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 @Composable
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
                  onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null,
-                 /** An episode's own page (its story, Play, watched); without it a tap plays the episode. */
-                 onEpisode: ((Item) -> Unit)? = null) {
+) {
     var roomFor by remember { mutableStateOf<Item?>(null) }
     val scope = rememberCoroutineScope()
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
@@ -375,8 +374,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             Box(Modifier.rowEdges(i, seasons.size).firstOf(i, firstSeason)) { SeasonPill(s.name, s.id == season?.id) { season = s } }
                         }
                     }
-                    val tileW = ((pageWidth / tvScale - g * 2) / (if (compact) 1.6f else 4.3f)).coerceIn(200.dp, 380.dp)
+                    val tileW = ((pageWidth / tvScale - g * 2) / (if (compact) 1.25f else 3.6f)).coerceIn(260.dp, 440.dp)
                     val eps = episodes
+                    // the season's name and how many episodes it has, over its cards
+                    season?.let { s ->
+                        Column(Modifier.padding(horizontal = g)) {
+                            Text(s.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text)
+                            eps?.let { Text(if (it.size == 1) "1 episode" else "${it.size} episodes", fontSize = 13.sp, color = Jb.textDim) }
+                        }
+                    }
                     // another season loading keeps the row's height, so the page doesn't jump
                     var rowHeight by remember { mutableStateOf(0) }
                     val density2 = LocalDensity.current
@@ -392,7 +398,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onEpisode?.invoke(ep) ?: onPlay(ep, false, null) } } }
+                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
                         }
                     }
                   }
@@ -536,43 +542,56 @@ private fun Unspoiled(item: Item, story: @Composable () -> Unit) {
     }
 }
 
+/**
+ * An episode as a card: its picture filling it, darkened at the foot, and on it its title, "Episode 1 · 31m", its
+ * rating and a short story (two lines). A tap plays it; episodes have no page of their own.
+ */
 @Composable
 private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(400), label = "s")
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(400), label = "s")
     val density = LocalDensity.current
     // hide spoilers: an episode not started yet shows only a blur of its picture (a tiny one, stretched,
     // so it's soft on every device, even where blur isn't drawn) and none of its story
     val veiled = LocalSettings.current?.hideSpoilers == true && !ep.played && ep.progress <= 0.01f
-    Column(Modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
-                .focusRing(focused, RoundedCornerShape(10.dp), 3.dp),
-        ) {
-            api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
-                RowImage(it, if (veiled) Modifier.fillMaxSize().blur(14.dp) else Modifier.fillMaxSize())
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.width(width).aspectRatio(16f / 9.2f)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(Jb.surface)
+            .focusRing(focused, shape, 3.dp)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
+    ) {
+        api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
+            RowImage(it, if (veiled) Modifier.fillMaxSize().blur(14.dp) else Modifier.fillMaxSize())
+        }
+        // the words sit on a dark fade at the foot
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.86f))))
+        if (veiled) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+            androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it", Modifier.size(22.dp),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.8f)))
+        }
+        if (ep.played) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50))
+                .background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(ep.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(ep.indexNumber?.let { "Episode $it" }, ep.runTimeTicks.takeIf { it > 0 }?.let { formatRuntime(it / 10_000_000) })
+                    .joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                ep.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             }
-            if (veiled) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it", Modifier.size(28.dp),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.75f)))
+            ep.overview?.takeIf { !veiled && it.isNotBlank() }?.let {
+                Text(it, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp))
             }
             if (ep.progress > 0.01f) Box(
-                Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
+                Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
             ) { Box(Modifier.fillMaxHeight().fillMaxWidth(ep.progress).background(Jb.accent)) }
-            if (ep.played) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50))
-                    .background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
         }
-        Text("${ep.indexNumber ?: ""}. ${ep.name}", color = if (focused) Jb.text else Jb.textDim, fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-        Text(listOfNotNull(ep.runTimeTicks.takeIf { it > 0 }?.let { formatRuntime(it / 10_000_000) }).joinToString(),
-            color = Jb.textFaint, fontSize = 13.sp)
-        ep.overview?.takeIf { !veiled }?.let { Text(it, color = Jb.textFaint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 

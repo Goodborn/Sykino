@@ -1344,3 +1344,6 @@ Films missing from your franchises and episodes missing from your shows. Nothing
 Every film of your franchises and every episode of your shows is on your server.	आपकी फ़्रैंचाइज़ी की हर फ़िल्म और आपके शो का हर एपिसोड आपके सर्वर पर है।
 Get it	पाएँ
 Looking for {}	{} खोज रहे हैं
+Episode {}	एपिसोड {}
+{} episodes	{} एपिसोड
+1 episode	1 एपिसोड

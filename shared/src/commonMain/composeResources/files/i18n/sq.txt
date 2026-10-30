@@ -1344,3 +1344,6 @@ Films missing from your franchises and episodes missing from your shows. Nothing
 Every film of your franchises and every episode of your shows is on your server.	Çdo film i serive të tua dhe çdo episod i serialeve është në serverin tënd.
 Get it	Merre
 Looking for {}	Po kërkohet {}
+Episode {}	Episodi {}
+{} episodes	{} episode
+1 episode	1 episod

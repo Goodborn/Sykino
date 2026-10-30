@@ -1344,3 +1344,6 @@ Films missing from your franchises and episodes missing from your shows. Nothing
 Every film of your franchises and every episode of your shows is on your server.	Jeder Film deiner Filmreihen und jede Folge deiner Serien ist auf deinem Server.
 Get it	Holen
 Looking for {}	Suche {}
+Episode {}	Folge {}
+{} episodes	{} Folgen
+1 episode	1 Folge

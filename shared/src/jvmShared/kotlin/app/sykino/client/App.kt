@@ -149,7 +149,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var franchisesMemory by remember { mutableStateOf<app.sykino.client.ui.FranchisesMemory?>(null) }
     browseMemory.keys.retainAll(stack.filterIsInstance<Screen.Browse>().toSet())
     if (stack.none { it is Screen.Browse && it.section == Section.Franchises }) franchisesMemory = null
-    fun go(s: Screen) { stack.add(s) }
+    fun go(s: Screen) {
+        // episodes have no page of their own: their show's page opens, its episodes as cards
+        val ep = (s as? Screen.Details)?.item?.takeIf { it.isEpisode }
+        if (ep?.seriesId != null) { scope.launch { runCatching { api.item(ep.seriesId) }.getOrNull()?.let { stack.add(Screen.Details(it)) } }; return }
+        stack.add(s)
+    }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun reset(s: Screen) { stack.clear(); stack.add(s) }
     /** Signed out (or on to another profile): Home forgets what it showed for this one, then "Who's watching?". */
@@ -654,7 +659,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             )
             is Screen.Details -> DetailScreen(api, s.item, onPlay = { item, fromStart, source -> go(Screen.Player(item, fromStart || !item.resumable, source)) },
                 onPerson = { go(Screen.People(it)) }, onGenre = { go(Screen.Browse(Section.Movies, it)) }, onBack = ::back,
-                onFranchise = { go(Screen.FranchiseOpen(it)) }, onEpisode = { go(Screen.Details(it)) },
+                onFranchise = { go(Screen.FranchiseOpen(it)) },
                 onWatchTogether = { film, share ->
                     scope.launch {
                         val name = session.userName.ifEmpty { "My" }

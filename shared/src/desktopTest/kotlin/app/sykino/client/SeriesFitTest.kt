@@ -53,13 +53,13 @@ class SeriesFitTest {
         } ?: return
         val misfits = mutableListOf<String>()
         for (s in screens) runDesktopComposeUiTest((s.w * s.density).toInt(), (s.h * s.density).toInt()) {
-            var opened: Item? = null; var played: Item? = null
+            var played: Item? = null
             setContent {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(s.tv), LocalIsTv provides s.tv,
                     androidx.compose.ui.platform.LocalDensity provides Density(s.density)) {
                     SykinoTheme {
                         CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs())) {
-                            DetailScreen(api, series, { it, _, _ -> played = it }, {}, {}, {}, onEpisode = { opened = it })
+                            DetailScreen(api, series, { it, _, _ -> played = it }, {}, {}, {})
                         }
                     }
                 }
@@ -76,9 +76,10 @@ class SeriesFitTest {
             System.getenv("JB_RENDER_DIR")?.let { dir ->
                 File(dir, "series-${s.name}.png").writeBytes(Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             }
-            onAllNodes(hasText("${first.indexNumber}. ${first.name}"))[0].performClick()
+            onAllNodes(hasText(first.name))[0].performClick()
             mainClock.advanceTimeBy(500)
-            check(opened?.id == first.id && played == null) { "${s.name}: a tap opened ${opened?.name}, played ${played?.name}" }
+            // episodes have no page of their own: a tap plays it
+            check(played?.id == first.id) { "${s.name}: a tap played ${played?.name}" }
         }
         check(misfits.isEmpty()) { "Episode stories run past the screen on: $misfits" }
     }

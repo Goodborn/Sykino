@@ -1344,3 +1344,6 @@ Films missing from your franchises and episodes missing from your shows. Nothing
 Every film of your franchises and every episode of your shows is on your server.	你的系列中的每部电影和剧集中的每一集都在服务器上。
 Get it	获取
 Looking for {}	正在查找 {}
+Episode {}	第 {} 集
+{} episodes	{} 集
+1 episode	1 集
