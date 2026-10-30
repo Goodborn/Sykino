@@ -737,6 +737,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     LaunchedEffect(app.sykino.client.data.HealthLight.freeUp) {
         if (app.sykino.client.data.HealthLight.freeUp) { app.sykino.client.data.HealthLight.freeUp = false; freeingUp = true }
     }
+    app.sykino.client.ui.HealthAsk()
     if (freeingUp) app.sykino.client.ui.FreeUpSpace(api) { said ->
         freeingUp = false
         said?.let { notice = it }

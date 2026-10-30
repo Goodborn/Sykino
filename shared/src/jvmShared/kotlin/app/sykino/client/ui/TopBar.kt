@@ -329,22 +329,15 @@ private fun HealthDot(s: BarSizes, current: Section) {
     // nothing while everything works: it only shows up when something's wrong
     if (current != Section.Home || light.level == app.sykino.client.data.HealthLight.Level.Green) return
     val open = LocalOpenAdmin.current
-    var asking by remember { mutableStateOf(false) }
     val level = light.level
     val color = when (level) {
         app.sykino.client.data.HealthLight.Level.Green -> Color(0xFF3DDC84)
         app.sykino.client.data.HealthLight.Level.Orange -> Color(0xFFFFB547)
         app.sykino.client.data.HealthLight.Level.Red -> Color(0xFFFF4D4D)
     }
-    fun fix() {
-        asking = false
-        when (light.fix) {
-            app.sykino.client.data.HealthLight.Fix.FreeUp -> app.sykino.client.data.HealthLight.freeUp = true
-            else -> { AdminStart.tab = 5; AdminStart.automationTab = "Health"; open() }
-        }
-    }
+    fun fix() = healthFix(light, open)
     val sentence = light.sentence
-    BarItem({ if (sentence != null) asking = true }, hint = sentence ?: "Everything's working") { lit ->
+    BarItem({ if (sentence != null) app.sykino.client.data.HealthLight.asking = true }, hint = sentence ?: "Everything's working") { lit ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(s.icon + 18.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(if (lit) 14.dp else 12.dp).clip(CircleShape).background(color))
@@ -358,7 +351,25 @@ private fun HealthDot(s: BarSizes, current: Section) {
         GlassButton("Fix", JbIcons.gear, ::fix, small = true)
     }
     Spacer(Modifier.width(14.dp))
-    if (asking && sentence != null) RailDialog(sentence, "Fix", onConfirm = ::fix, onDismiss = { asking = false })
+}
+
+/** Fix on the health light: Free up space for the drive, else Automation's Health page. */
+private fun healthFix(light: app.sykino.client.data.HealthLight.Light, openAdmin: () -> Unit) {
+    app.sykino.client.data.HealthLight.asking = false
+    when (light.fix) {
+        app.sykino.client.data.HealthLight.Fix.FreeUp -> app.sykino.client.data.HealthLight.freeUp = true
+        else -> { AdminStart.tab = 5; AdminStart.automationTab = "Health"; openAdmin() }
+    }
+}
+
+/** The health dot's sentence and Fix, over the whole screen; drawn at the app's root so the bar's row doesn't squeeze it. */
+@Composable
+fun HealthAsk() {
+    val light = app.sykino.client.data.HealthLight.now
+    val sentence = light?.sentence
+    if (!app.sykino.client.data.HealthLight.asking || light == null || sentence == null) return
+    val open = LocalOpenAdmin.current
+    RailDialog(sentence, "Fix", onConfirm = { healthFix(light, open) }, onDismiss = { app.sykino.client.data.HealthLight.asking = false })
 }
 
 /** Admins: a bell left of the face with how many requests wait for a yes; it opens them. Nothing when none wait. */
