@@ -219,6 +219,9 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    // "Find another" open for a download, and the downloads Sykino is finding another copy of right now
+    var swap by remember { mutableStateOf<Swap?>(null) }
+    var finding by remember { mutableStateOf(emptySet<String>()) }
     // Jellyfin's film (false) and show (true) folders a yes can send a request to, and the owner's own pick per request
     var places by remember { mutableStateOf<Map<Boolean, List<Place>>>(emptyMap()) }
     val picked = remember { androidx.compose.runtime.mutableStateMapOf<Int, Place>() }
@@ -286,7 +289,12 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }, places = places, picked = picked, onYes = { r, place ->
                 scope.launch { approve(board, r, place, tell) { refresh++ } }
             }) { refresh++ }
-            Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }) { scope.launch { downloads = board.downloads() } }
+            Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
+                onFindAnother = { d -> if (d.key !in finding) scope.launch {
+                    // the quality it downloads in now is ticked first
+                    val now = board.qualityOf(d)
+                    swap = Swap(d, now, now)
+                } }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, onAddSource)
@@ -301,6 +309,37 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 if (keys.installed) Upkeep(api, tell, onChanged = { refresh++ }, onRemoved = onRemoved)
             }
         }
+    }
+    Leaving(swap) { sw ->
+        val tv = sw.d.queue?.service == Service.Sonarr
+        ConfirmDialog("Find another copy of ${sw.d.title}?", "Find another", detail = "Sykino looks for the copy most people are sharing in the quality " +
+            "ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.", extra = {
+            Column {
+                Quality.entries.forEach { q ->
+                    QualityOption(q, q == sw.picked, start = 0.dp) { swap = sw.copy(picked = q) }
+                }
+                if (sw.picked != null && sw.picked != sw.now) Text(if (tv) "The whole show downloads in ${sw.picked.label} from now on." else
+                    "${sw.d.title} downloads in ${sw.picked.label} from now on.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), modifier = Modifier.padding(top = 6.dp))
+            }
+        }, onConfirm = {
+            swap = null
+            val d = sw.d
+            finding = finding + d.key
+            tell("Looking for another copy of ${d.title}\u2026", false)
+            scope.launch {
+                runCatching { board.findAnother(d, sw.picked?.takeIf { it != sw.now }) }
+                    .onSuccess { r ->
+                        if (r == null) tell("No other copy of ${d.title}${sw.picked?.let { " in ${it.label}" } ?: ""} right now. This one keeps going.", true)
+                        else {
+                            val about = listOfNotNull(resolutionWords(r.resolution), r.seeders.takeIf { r.torrent && it > 0 }?.let { "$it sharing it" })
+                            tell("Now downloading another copy of ${d.title}" + if (about.isEmpty()) "" else about.joinToString(", ", " (", ")"), false)
+                        }
+                    }
+                    .onFailure { tell("Couldn't find another: ${it.message}", true) }
+                finding = finding - d.key
+                downloads = board.downloads()
+            }
+        }, onDismiss = { swap = null })
     }
     Leaving(ask) { (question, action) ->
         ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
@@ -416,13 +455,13 @@ private fun SignInCard(user: String, password: String) {
 
 /** One choice in the open Download quality list: its name, the disk space it takes, a tick when it's the one in use. */
 @Composable
-private fun QualityOption(q: Quality, on: Boolean, onPick: () -> Unit) {
+private fun QualityOption(q: Quality, on: Boolean, start: Dp = 62.dp, onPick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     Row(
         Modifier.fillMaxWidth().background(if (focused) Jb.focus.copy(alpha = 0.14f) else Color.Transparent)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onPick)
-            .padding(start = 62.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+            .padding(start = start, end = 16.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -524,7 +563,7 @@ private fun ago(t: java.time.Instant): String {
 
 @Composable
 private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, tell: (String, Boolean) -> Unit,
-                         ask: (String, suspend () -> Unit) -> Unit, changed: () -> Unit) {
+                         ask: (String, suspend () -> Unit) -> Unit, finding: Set<String>, onFindAnother: (Fetching) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (list == null) { Waiting(); return }
     if (list.isEmpty()) { NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take."); return }
@@ -557,6 +596,8 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
                     if (d.transfer != null) JbButton(null, { scope.launch { runCatching { if (paused) board.resume(d) else board.pause(d) }
                         .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
                         icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
+                    if (d.queue != null) JbButton(null, { onFindAnother(d) }, icon = JbIcons.refresh, round = true,
+                        description = if (d.key in finding) "Looking for another copy" else "Find another copy")
                     JbButton(null, {
                         ask(if (d.queue != null) "Stop downloading ${d.title}? It can be requested again later." else "Remove ${d.title}?") {
                             board.remove(d)
@@ -570,6 +611,7 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
                         speed(d.speed)?.let { StatusChip("\u2193 $it", green) }
                         d.etaSeconds?.let { StatusChip("${duration(it)} left", Jb.text) }
                     } else StatusChip(stateWords(d), tint)
+                    if (d.key in finding) StatusChip("Looking for another copy\u2026", Color(0xFF8FB5E6))
                     if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
                     (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
                 }
@@ -577,6 +619,11 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, 
         }
     }
 }
+
+/** "Find another" open for download [d]: the quality it downloads in [now] and the one [picked] (null: the owner's own). */
+private data class Swap(val d: Fetching, val now: Quality?, val picked: Quality?)
+
+private fun resolutionWords(r: Int) = when { r >= 2160 -> "4K"; r > 0 -> "${r}p"; else -> null }
 
 private fun stateWords(d: Fetching): String = when (d.state) {
     TransferState.Downloading -> "Downloading"

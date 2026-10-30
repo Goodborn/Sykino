@@ -147,6 +147,24 @@ class Board(val keys: AutomationKeys) {
         seerr?.let { s -> s.details(tmdbId, q.service == Service.Sonarr)?.mediaId?.let { s.forget(it) } }
     }
 
+    /** The [Quality] [d]'s film or show downloads in now; null when it's the owner's own profile or can't be read. */
+    suspend fun qualityOf(d: Fetching): Quality? {
+        val q = d.queue ?: return null
+        val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: return null
+        return runCatching { Quality.ofProfile(arr.profileOf(q)) }.getOrNull()
+    }
+
+    /**
+     * Swaps [d] for the best shared copy in [quality] (null: the quality it has now), see [ArrClient.findAnother].
+     * Null when there's none, and then [d] keeps going as it was.
+     */
+    suspend fun findAnother(d: Fetching, quality: Quality?): Release? {
+        val q = d.queue ?: throw IllegalStateException("Only downloads Radarr or Sonarr asked for can be swapped")
+        val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: throw IllegalStateException("${q.service.label} isn't connected")
+        val profileId = quality?.let { Wiring.qualityProfile(arr, it) }
+        return arr.findAnother(q.id, profileId)
+    }
+
     /**
      * Deletes a film for good, as the owner asked: its folder with the film and its subtitles (through Radarr, which
      * then forgets it, or through Jellyfin when Radarr doesn't have it), every download of it in the download program,
