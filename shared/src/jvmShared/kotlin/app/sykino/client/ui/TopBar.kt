@@ -320,13 +320,14 @@ private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> 
 }
 
 /**
- * Admins, on Home: one dot for how the server's downloads are. Green: all fine. Orange or red: one plain sentence
+ * Admins, on Home, only when something's wrong: an orange or red dot with one plain sentence
  * beside it (on wider screens; a phone shows it when the dot is tapped) and Fix, which opens where it's put right.
  */
 @Composable
 private fun HealthDot(s: BarSizes, current: Section) {
     val light = app.sykino.client.data.HealthLight.now ?: return
-    if (current != Section.Home) return
+    // nothing while everything works: it only shows up when something's wrong
+    if (current != Section.Home || light.level == app.sykino.client.data.HealthLight.Level.Green) return
     val open = LocalOpenAdmin.current
     var asking by remember { mutableStateOf(false) }
     val level = light.level
