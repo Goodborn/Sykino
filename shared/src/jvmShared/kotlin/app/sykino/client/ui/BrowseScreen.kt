@@ -240,6 +240,8 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
         MenuLine("Server admin", JbIcons.people, Modifier) { onClose(); openAdmin() }
     }
     MenuLine("View profile", JbIcons.user, Modifier) { onClose(); openProfile() }
+    // phones and PCs: let a TV in as this profile
+    if (!platform.isTv) MenuLine("Sign in a TV", JbIcons.tv, Modifier) { onClose(); app.sykino.client.data.TvAsks.signingIn = true }
     if (platform.downloads != null) {
         val openDownloads = LocalOpenDownloads.current
         MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }

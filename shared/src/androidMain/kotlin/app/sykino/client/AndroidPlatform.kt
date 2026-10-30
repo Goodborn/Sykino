@@ -109,6 +109,16 @@ class AndroidPlatform(
     }
     private var askedNotifications = false
 
+    override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = announceTvSignIn(context.applicationContext, ask)
+
+    override suspend fun listenForTvs(onAsk: (app.sykino.client.data.TvAsk) -> Unit) {
+        if (!isTv) listenForTvSignIns(context.applicationContext, onAsk)
+    }
+
+    override val canScan: Boolean get() = !isTv && context is androidx.activity.ComponentActivity
+
+    override suspend fun scanQr(): String? = (context as? androidx.activity.ComponentActivity)?.let { scanQrCode(it) }
+
     override val backgroundLimited: Boolean
         get() = !isTv && Build.VERSION.SDK_INT >= 28 &&
             context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted == true

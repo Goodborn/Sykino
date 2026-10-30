@@ -36,6 +36,8 @@ kotlin {
                 implementation("io.coil-kt.coil3:coil-compose:3.6.3")
                 implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
                 implementation("org.json:json:20260814")
+                // the QR code a TV or PC shows for signing in with a phone (and the phone's own scanner reads)
+                implementation("com.google.zxing:core:3.5.3")
             }
         }
         androidMain {
@@ -52,6 +54,8 @@ kotlin {
                 implementation("androidx.media3:media3-exoplayer-hls:$media3")
                 // the lock screen and notification controls of a film cast to a TV
                 implementation("androidx.media3:media3-session:$media3")
+                // Scan a TV: Sykino's own QR scanner (no Google services)
+                implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
             }
         }
         // checks against a real (test) Jellyfin server; they skip themselves when JB_TEST_SERVER isn't set

@@ -225,6 +225,7 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
                             api, chosen, compact, name, { name = it }, password, { password = it }, error, busy, probing, shake.value,
                             onSubmit = { signIn(chosen?.name ?: name, password) },
                             onCancel = if (users.isNullOrEmpty()) null else ({ chosen = null; manual = false; error = null }),
+                            onPhoneSignedIn = { chosen?.name?.let { api.session.rememberNeedsPassword(it) }; onSignedIn() },
                         )
                     }
                 }
@@ -540,6 +541,7 @@ private fun PasswordStep(
     shakeDx: Float,
     onSubmit: () -> Unit,
     onCancel: (() -> Unit)?,
+    onPhoneSignedIn: () -> Unit = {},
 ) {
     val pwFocus = remember { FocusRequester() }
     val nameFocus = remember { FocusRequester() }
@@ -571,6 +573,9 @@ private fun PasswordStep(
             Modifier.focusRequester(pwFocus).graphicsLayer { translationX = shakeDx * density }, onSubmit)
         if (error != null) Text(error, color = Jb.danger, fontSize = 14.sp, textAlign = TextAlign.Center)
         WhitePill(if (busy) null else "Sign in", onSubmit, Modifier.fillMaxWidth().padding(top = 4.dp), busy)
+        // a TV or PC: or with the profile's phone (Quick Connect)
+        val platform = app.sykino.client.LocalPlatform.current
+        if (user != null && (platform.isTv || platform.isPc)) PhoneSignIn(api, user, onPhoneSignedIn)
         if (onCancel != null) {
             val source = remember { MutableInteractionSource() }
             val focused by source.collectIsHighlightedAsState()

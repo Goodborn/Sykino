@@ -89,6 +89,18 @@ interface Platform {
      */
     suspend fun tellAsks(api: Jellyfin): Boolean = false
 
+    /** TV and PC sign-in screens: says [ask] on the Wi-Fi, so that profile's phones pop up. Null when it can't; close() stops it. */
+    fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = null
+
+    /** Phones: listens on the Wi-Fi for TVs asking to be signed in ([onAsk] for each), until cancelled. */
+    suspend fun listenForTvs(onAsk: (app.sykino.client.data.TvAsk) -> Unit) {}
+
+    /** Phones: Sykino's own QR scanner (Scan a TV). */
+    val canScan: Boolean get() = false
+
+    /** Opens the scanner; the text of the QR code it read, or null when it was closed. */
+    suspend fun scanQr(): String? = null
+
     fun canInstallUpdates(): Boolean
     fun requestInstallPermission()
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */

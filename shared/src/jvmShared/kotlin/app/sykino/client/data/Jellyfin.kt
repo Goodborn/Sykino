@@ -609,6 +609,33 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         "Can't reach the server."
     }
 
+    /**
+     * Signs in with a Quick Connect [secret] a phone said yes to, but only as [wanted] (the profile picked on this
+     * screen): someone else's yes is let go again. Null when signed in, else what to tell them.
+     */
+    suspend fun signInWithQuickConnect(secret: String, wanted: String): String? = try {
+        val o = JSONObject(post("/Users/AuthenticateWithQuickConnect", JSONObject().put("Secret", secret)))
+        val user = o.getJSONObject("User")
+        if (user.getString("Id") != wanted) {
+            // a phone signed in as another profile: that sign-in isn't kept
+            val token = o.getString("AccessToken")
+            runCatching { withContext(Dispatchers.IO) {
+                http.newCall(Request.Builder().url(session.serverUrl + "/Sessions/Logout")
+                    .header("Authorization", authHeader(withToken = false) + ", Token=\"$token\"").post("".toRequestBody(JSON)).build()).execute().close()
+            } }
+            "That was ${user.optString("Name").ifBlank { "another profile" }}'s phone. It has to be said yes to on the phone of the profile picked here."
+        } else {
+            session.setUser(o.getString("AccessToken"), user.getString("Id"), user.optString("Name"))
+            session.markAdmin(user.optJSONObject("Policy")?.optBoolean("IsAdministrator") ?: false)
+            user.optJSONObject("Policy")?.let { session.rememberHours(user.optString("Name"), Hours.from(it.optJSONArray("AccessSchedules")), it.optBoolean("IsDisabled")) }
+            resting = null
+            rememberFace(user.getString("Id"))
+            null
+        }
+    } catch (e: Exception) {
+        "Couldn't sign in. Try again."
+    }
+
     /** Same face as in "Who's watching?": profiles by id, Kids aside, each gets its own slot. */
     private suspend fun rememberFace(userId: String) {
         val users = publicUsers()

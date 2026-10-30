@@ -1,0 +1,89 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONObject
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/**
+ * A TV (or PC) asking to be signed in by a phone, through Jellyfin's Quick Connect: it wants profile [userId]
+ * ([userName]) on server [serverId], and shows [code]. Said on the Wi-Fi (so that profile's phones pop up), in its
+ * QR code, and typed in by hand as a last way.
+ */
+data class TvAsk(val serverId: String, val userId: String, val userName: String, val code: String, val device: String) {
+    /** The QR code's link: opens Sykino on a phone (its own scanner reads it too). */
+    val link get() = "sykino://signin?s=${enc(serverId)}&u=${enc(userId)}&n=${enc(userName)}&c=${enc(code)}&d=${enc(device)}"
+
+    /** The words said on the Wi-Fi with it. */
+    val txt get() = mapOf("s" to serverId, "u" to userId, "n" to userName, "c" to code, "d" to device)
+
+    companion object {
+        /** The Wi-Fi announcement's kind, which phones listen for. */
+        const val SERVICE = "_sykinosignin._tcp"
+
+        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+        fun parse(link: String): TvAsk? {
+            if (!link.startsWith("sykino://signin")) return null
+            val q = link.substringAfter('?', "").split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+            return of(q)
+        }
+
+        fun of(t: Map<String, String?>): TvAsk? {
+            val code = t["c"]?.filter { it.isDigit() }?.takeIf { it.length >= 4 } ?: return null
+            return TvAsk(t["s"].orEmpty(), t["u"].orEmpty(), t["n"].orEmpty(), code, t["d"].orEmpty().ifBlank { "A TV" })
+        }
+    }
+}
+
+/** Asks shown on a phone: heard on the Wi-Fi, scanned, or opened from a link (a camera app); one at a time. */
+object TvAsks {
+    var shown by mutableStateOf<TvAsk?>(null)
+    /** Profile menu → Sign in a TV is open. */
+    var signingIn by mutableStateOf(false)
+    /** Codes already answered (or said no to), so the Wi-Fi doesn't bring them up again. */
+    private val answered = mutableSetOf<String>()
+
+    fun heard(a: TvAsk) { if (a.code !in answered && shown?.code != a.code) shown = a }
+    fun done(a: TvAsk) { answered += a.code; if (shown?.code == a.code) shown = null }
+}
+
+/** Quick Connect is switched on in this Jellyfin (it's off on a new one). */
+suspend fun Jellyfin.quickConnectOn(): Boolean =
+    runCatching { call("GET", session.serverUrl + "/QuickConnect/Enabled").trim() == "true" }.getOrDefault(false)
+
+/** An admin's app switches Quick Connect on, so TVs can be signed in with a phone. */
+suspend fun Jellyfin.switchQuickConnectOn() {
+    if (!session.isAdmin || quickConnectOn()) return
+    runCatching {
+        val config = getObj("/System/Configuration")
+        post("/System/Configuration", config.put("QuickConnectAvailable", true))
+    }
+}
+
+/** This screen's code and secret, from Jellyfin; null when Quick Connect is off or the server didn't answer. */
+suspend fun Jellyfin.startQuickConnect(): Pair<String, String>? = runCatching {
+    val o = JSONObject(call("POST", session.serverUrl + "/QuickConnect/Initiate"))
+    o.getString("Code") to o.getString("Secret")
+}.getOrNull()
+
+/** A phone said yes to [secret]'s code (null: the server didn't answer, or the code ran out). */
+suspend fun Jellyfin.quickConnectDone(secret: String): Boolean? = runCatching {
+    JSONObject(call("GET", session.serverUrl + "/QuickConnect/Connect?Secret=$secret")).optBoolean("Authenticated")
+}.getOrNull()
+
+/** The phone's yes to a TV's [code], as the profile signed in here. Null when it went through, else what went wrong. */
+suspend fun Jellyfin.letTvIn(code: String): String? = try {
+    call("POST", session.serverUrl + "/QuickConnect/Authorize?Code=${code.filter { it.isDigit() }}&UserId=${session.userId}")
+    null
+} catch (e: ApiException) {
+    if (e.status == 404) "No TV shows that code. Check it and try again." else if (e.status == 401 || e.status == 403) "Quick Connect is off on the server. Your Administrator's Sykino turns it on."
+    else "The server said no (${e.status})."
+} catch (e: Exception) {
+    "Can't reach the server."
+}

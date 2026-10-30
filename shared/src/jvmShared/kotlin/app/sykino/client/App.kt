@@ -23,6 +23,7 @@ import app.sykino.client.data.turnEveryFeatureOn
 import app.sykino.client.data.answerRequest
 import app.sykino.client.data.setKeepDownloading
 import app.sykino.client.data.automationKeys
+import app.sykino.client.data.switchQuickConnectOn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -408,6 +409,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 runCatching { asks.fresh(api) }.getOrNull()?.let { fresh -> asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh) }
             // the films' drive: pauses downloads when it's nearly full, and the card below says so
             disk = runCatching { diskGuard.look(api) }.getOrNull()
+            // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off
+            runCatching { api.switchQuickConnectOn() }
             // the dot on Home: the automation's health and the drive, in one light
             app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
                 app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)
@@ -707,6 +710,15 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }, onDismiss = { app.sykino.client.ui.CastUi.request = null })
     }
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
+    // a TV asking to be signed in: this profile's phones hear it on the Wi-Fi while Sykino is open
+    LaunchedEffect(signedIn, session.userId, AppVisibility.visible) {
+        if (!signedIn || platform.isTv || !AppVisibility.visible || test != null) return@LaunchedEffect
+        platform.listenForTvs { a -> if (a.userId == session.userId && a.serverId == session.serverId) app.sykino.client.data.TvAsks.heard(a) }
+    }
+    if (signedIn) app.sykino.client.ui.TvAskPopup(api) { notice = it }
+    if (signedIn && app.sykino.client.data.TvAsks.signingIn) app.sykino.client.ui.SignInTv(
+        onScanned = { a -> app.sykino.client.data.TvAsks.signingIn = false; app.sykino.client.data.TvAsks.heard(a) },
+        onDismiss = { app.sykino.client.data.TvAsks.signingIn = false })
     // Fix on Home's health light, for the drive
     LaunchedEffect(app.sykino.client.data.HealthLight.freeUp) {
         if (app.sykino.client.data.HealthLight.freeUp) { app.sykino.client.data.HealthLight.freeUp = false; freeingUp = true }

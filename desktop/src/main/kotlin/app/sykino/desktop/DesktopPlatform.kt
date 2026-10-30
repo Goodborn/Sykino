@@ -60,6 +60,17 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         if (Os.windows) null else listOf("/usr/bin/notify-send", "/bin/notify-send", "/usr/local/bin/notify-send").firstOrNull { File(it).canExecute() }
     }
 
+    /** Linux: the sign-in screen's ask said on the Wi-Fi with avahi (when it's there); Windows has the QR code and the code. */
+    override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? {
+        if (Os.windows) return null
+        val tool = listOf("/usr/bin/avahi-publish", "/bin/avahi-publish").firstOrNull { File(it).canExecute() } ?: return null
+        val p = runCatching {
+            ProcessBuilder(listOf(tool, "-s", "Sykino sign-in ${ask.code}", app.sykino.client.data.TvAsk.SERVICE, "9") + ask.txt.map { (k, v) -> "$k=${v.take(200)}" })
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        }.getOrNull() ?: return null
+        return AutoCloseable { p.destroy() }
+    }
+
     override suspend fun tellAsks(api: Jellyfin): Boolean {
         val send = notifySend ?: return false
         val session = api.session
