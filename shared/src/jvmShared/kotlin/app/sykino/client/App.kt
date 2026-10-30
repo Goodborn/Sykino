@@ -21,6 +21,7 @@ import app.sykino.client.data.loadFeatures
 import app.sykino.client.data.markOldFeatureSwitches
 import app.sykino.client.data.turnEveryFeatureOn
 import app.sykino.client.data.answerRequest
+import app.sykino.client.data.setKeepDownloading
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -390,6 +391,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     // admins: someone asked for a film. The device's own notification with Yes and No where it has one (phones also
     // look every 15 minutes while Sykino is closed), else a card here; a look every minute while the app is open
+    val diskGuard = remember(session.serverId) { app.sykino.client.data.DiskGuard(platform.prefs("ready"), session.serverId) }
+    var disk by remember { mutableStateOf<app.sykino.client.data.DiskGuard.State?>(null) }
+    // Later: not again until the next start (or until downloads pause)
+    var diskLater by remember { mutableStateOf<Boolean?>(null) }
+    var freeingUp by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
@@ -398,6 +404,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             AppVisibility.awaitVisible()
             if (!runCatching { platform.tellAsks(api) }.getOrDefault(false))
                 runCatching { asks.fresh(api) }.getOrNull()?.let { fresh -> asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh) }
+            // the films' drive: pauses downloads when it's nearly full, and the card below says so
+            disk = runCatching { diskGuard.look(api) }.getOrNull()
             kotlinx.coroutines.delay(60_000)
         }
     }
@@ -693,6 +701,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }, onDismiss = { app.sykino.client.ui.CastUi.request = null })
     }
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
+    if (freeingUp) app.sykino.client.ui.FreeUpSpace(api) { said ->
+        freeingUp = false
+        said?.let { notice = it }
+        scope.launch { disk = runCatching { diskGuard.look(api) }.getOrNull() }
+    }
     if (!splash) Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomEnd) {
         app.sykino.client.ui.UpdatedCard(updates, Modifier.padding(20.dp))
         // one at a time, and not over a film that's playing
@@ -706,6 +719,15 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
         // a request waiting for the admin's yes, when there's no arrival to show
         val ask = asking.firstOrNull()?.takeIf { arrival == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        // the films' drive nearly full (admins), when nothing else is showing
+        val diskNow = disk?.takeIf { it.low && diskLater != it.paused && arrival == null && ask == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        androidx.compose.animation.AnimatedVisibility(diskNow != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(diskNow) }.apply { diskNow?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.DiskCard(shown, onFreeUp = { freeingUp = true },
+                onKeepGoing = { scope.launch { runCatching { api.setKeepDownloading(true) }
+                    disk = runCatching { diskGuard.look(api) }.getOrNull(); notice = "Downloads carry on" } },
+                onLater = { diskLater = shown.paused }, modifier = Modifier.padding(20.dp))
+        }
         androidx.compose.animation.AnimatedVisibility(ask != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(ask) }.apply { ask?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.AskCard(shown, onAnswer = { yes ->

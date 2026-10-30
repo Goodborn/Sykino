@@ -106,6 +106,15 @@ class Board(val keys: AutomationKeys) {
     suspend fun places(api: Jellyfin, tv: Boolean): List<Place> =
         (if (tv) sonarr else radarr)?.let { runCatching { app.sykino.client.data.places(api, it, tv) }.getOrNull() }.orEmpty()
 
+    /** Bytes free on the fullest drive films and shows go to (Radarr's and Sonarr's folders); null when neither answers. */
+    suspend fun freeBytes(): Long? = listOfNotNull(radarr, sonarr).flatMap { runCatching { it.rootFolders() }.getOrDefault(emptyList()) }
+        .filter { it.reachable && it.free > 0 }.minOfOrNull { it.free }
+
+    /** Every transfer in the download programs, for pausing and resuming them all at once. */
+    suspend fun transfers(): List<Transfer> = downloaders.flatMap { runCatching { it.transfers() }.getOrDefault(emptyList()) }
+    suspend fun pause(t: Transfer) { program(t)?.pause(t.id) }
+    suspend fun resume(t: Transfer) { program(t)?.resume(t.id) }
+
     /** Makes [place] one of Radarr's (Sonarr's) folders when it isn't yet. */
     suspend fun keep(place: Place, tv: Boolean) { (if (tv) sonarr else radarr)?.keep(place) }
 

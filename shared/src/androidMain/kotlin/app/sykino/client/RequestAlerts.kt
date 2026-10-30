@@ -62,15 +62,36 @@ object RequestAlerts {
         val p = platform(ctx)
         val session = session(ctx)
         val check = AskCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
-        val fresh = check.fresh(Jellyfin(session, p.deviceName)) ?: return true
+        val api = Jellyfin(session, p.deviceName)
+        // the films' drive: downloads pause when it's nearly full (also with Sykino closed), and once a day it says so
+        runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }.getOrNull()?.let { disk ->
+            val prefs = p.prefs("ready")
+            val last = prefs.getString("disk-told", null)?.toLongOrNull() ?: 0L
+            if (disk.low && System.currentTimeMillis() - last > 24 * 60 * 60_000L) {
+                prefs.putString("disk-told", System.currentTimeMillis().toString())
+                diskNote(ctx, nm, disk)
+            }
+        }
+        val fresh = check.fresh(api) ?: return true
         fresh.take(5).forEach { post(ctx, nm, it) }
         check.told(fresh)
         return true
     }
 
+    /** "Drive nearly full · 42 GB left"; a tap opens Sykino, where its card offers to free up space. */
+    private fun diskNote(ctx: Context, nm: NotificationManager, disk: app.sykino.client.data.DiskGuard.State) {
+        channel(nm)
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?.let { PendingIntent.getActivity(ctx, 7111, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        nm.notify("disk", 1, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
+            .setContentTitle("Drive nearly full · ${app.sykino.client.data.sizeWords(disk.free)} left")
+            .setContentText(if (disk.paused) "New downloads are paused. Open Sykino to free up space." else "Open Sykino to free up space. Nothing is deleted by itself.")
+            .setContentIntent(open).setAutoCancel(true).build())
+    }
+
     private fun channel(nm: NotificationManager) = nm.createNotificationChannel(
         NotificationChannel(CHANNEL, "Requests waiting", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "When someone asks for a film or show (admins)" })
+            .apply { description = "When someone asks for a film or show, or the films' drive fills up (admins)" })
 
     private fun icon(ctx: Context) =
         ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
