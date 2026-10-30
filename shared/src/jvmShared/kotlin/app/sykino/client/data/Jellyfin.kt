@@ -1385,17 +1385,18 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /**
      * Where the credits start, erring late (a film counted unfinished can be cleared with a press; one counted
-     * watched too early loses its place): the server's credits marker, else a chapter called credits, else just
-     * after the last subtitle line in the last quarter, else 90 s before the end (where Up next shows).
+     * watched too early loses its place): the server's credits marker, else a chapter called credits, else 90 s
+     * before the end (where Up next shows), brought forward to just after the last subtitle line in the last quarter.
+     * A marker can catch only the last minute or two of long credits, so the talking ending first wins over it too.
      */
     private suspend fun creditsStart(item: Item, runMs: Long, positionMs: Long): Long {
-        segments(item.id).firstOrNull { it.type == "Outro" }?.let { return it.startMs }
-        item.chapters.lastOrNull { it.name.contains("credit", true) || it.name.contains("abspann", true) }?.let { return it.startMs }
-        val end = runMs - 90_000
+        val marked = segments(item.id).firstOrNull { it.type == "Outro" }?.startMs
+            ?: item.chapters.lastOrNull { it.name.contains("credit", true) || it.name.contains("abspann", true) }?.startMs
+            ?: (runMs - 90_000)
         // only worth fetching the subtitles when the stop is late enough for it to matter
-        if (positionMs < runMs / 2) return end
-        val lastLine = subtitleLines(item.id, null, null).maxOfOrNull { it.startMs } ?: return end
-        return if (lastLine > runMs * 3 / 4) minOf(lastLine + 5_000, end) else end
+        if (positionMs < runMs / 2) return marked
+        val lastLine = runCatching { subtitleLines(item.id, null, null).maxOfOrNull { it.startMs } }.getOrNull() ?: return marked
+        return if (lastLine > runMs * 3 / 4) minOf(lastLine + 5_000, marked) else marked
     }
 
     // --- images -------------------------------------------------------------------
