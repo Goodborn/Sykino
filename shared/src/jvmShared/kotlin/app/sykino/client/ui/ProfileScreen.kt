@@ -406,7 +406,7 @@ private fun Section(title: String, modifier: Modifier, a: Color, b: Color, conte
                 star(center, size.minDimension / 2f, a, 1f)
             }
             Spacer(Modifier.width(8.dp))
-            Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = a.copy(alpha = 0.8f))
+            Text(Words.tr(title).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = a.copy(alpha = 0.8f))
         }
         content()
     }

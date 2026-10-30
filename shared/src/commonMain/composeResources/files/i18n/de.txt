@@ -518,7 +518,7 @@ Let the server convert it	Den Server umwandeln lassen
 Let your family in	Lass deine Familie rein
 Libraries	Mediatheken
 Library	Mediathek
-Library Folders	Mediathek-Ordner
+Library Folders	Ordner
 Lines	Zeilen
 Lines too early or too late? Nudge them for this film	Zeilen zu früh oder zu spät? Für diesen Film verschieben
 Lines too early or too late? Nudge them for this film (Z and X work too)	Zeilen zu früh oder zu spät? Für diesen Film verschieben (Z und X gehen auch)
@@ -1355,3 +1355,137 @@ A TV wants to sign in	Ein Fernseher möchte sich anmelden
 Said yes. If the TV asked for {}, it signs in now	Ja gesagt. Wenn der Fernseher {} wollte, meldet er sich jetzt an
 Only answers on the server's own computer, so it's checked there	Antwortet nur auf dem Computer des Servers, darum wird es dort geprüft
 On the server	Auf dem Server
+Skip intro	Intro überspringen
+Skip recap	Rückblick überspringen
+Skip credits	Abspann überspringen
+{} min	{} Min.
+Position	Position
+until {}	bis {}
+15 minutes	15 Minuten
+2 hours	2 Stunden
+{} minutes	{} Minuten
+{} hours	{} Stunden
+This film isn't available on this profile	Dieser Film ist für dieses Profil nicht verfügbar
+Jellyfin is the free server that keeps your films and shows; Sykino watches from it. It runs on a computer at home that stays on, and every phone, TV and PC in the house watches from there.	Jellyfin ist der kostenlose Server, der deine Filme und Serien aufbewahrt; Sykino schaut von dort. Er läuft auf einem Computer zu Hause, der an bleibt, und jedes Handy, jeder Fernseher und PC im Haus schaut von dort.
+Install Sykino on the Windows or Linux PC that keeps your films and open it. It offers to set Jellyfin up for you: three questions, no terminal, about five minutes.	Installiere Sykino auf dem Windows- oder Linux-PC mit deinen Filmen und öffne es. Es bietet an, Jellyfin für dich einzurichten: drei Fragen, kein Terminal, etwa fünf Minuten.
+Download Jellyfin Server for Windows from jellyfin.org/downloads and run it. The ready-made answers are fine.	Lade Jellyfin Server für Windows von jellyfin.org/downloads herunter und starte es. Die vorgegebenen Antworten passen.
+No Flatpak yet? flatpak.org/setup shows how for each distribution.	Noch kein Flatpak? flatpak.org/setup zeigt es für jede Distribution.
+Delete the download?	Download löschen?
+Stop downloading?	Download stoppen?
+since {}	seit {}
+▲ {} more than {}	▲ {} mehr als {}
+▼ {} fewer than {}	▼ {} weniger als {}
+You can change what they see later.	Was sie sehen, kannst du später ändern.
+tomorrow {}	morgen {}
+Weekdays {}, weekends {}	Werktags {}, am Wochenende {}
+Weekdays {}, not weekends	Werktags {}, nicht am Wochenende
+{} hour	{} Stunde
+{} minute	{} Minute
+{} seasons	{} Staffeln
+No Jellyfin server answered at {}	Unter {} hat kein Jellyfin-Server geantwortet
+It's the address of the computer or NAS that runs Jellyfin, usually something like 192.168.1.20 or 192.168.0.20. Jellyfin shows it under Dashboard → Networking. Port 8096 is added for you.	Das ist die Adresse des Computers oder NAS, auf dem Jellyfin läuft, meist etwas wie 192.168.1.20 oder 192.168.0.20. Jellyfin zeigt sie unter Dashboard → Netzwerk. Port 8096 wird für dich ergänzt.
+Away from home with Tailscale? Searching can't find a server through Tailscale, so type its Tailscale address once (it starts with 100., shown in the Tailscale app). Sykino saves it and switches between home and Tailscale by itself from then on. Pin it on this screen to keep it one tap away.	Unterwegs mit Tailscale? Die Suche findet keinen Server über Tailscale, also gib seine Tailscale-Adresse einmal ein (sie beginnt mit 100., steht in der Tailscale-App). Sykino speichert sie und wechselt ab dann selbst zwischen Zuhause und Tailscale. Hefte ihn auf diesem Bildschirm an, dann ist er einen Tipp entfernt.
+Docker Home Server	Docker-Heimserver
+Home Server	Heimserver
+Tailscale Server	Tailscale-Server
+{} Server	{}-Server
+Only needed once: it's saved, and the app uses it by itself whenever you're away from home.	Nur einmal nötig: Es wird gespeichert, und die App nutzt es von selbst, wenn du unterwegs bist.
+No terminal	Kein Terminal
+No dashboard	Kein Dashboard
+Docker first, then Jellyfin in it	Erst Docker, dann Jellyfin darin
+only Jellyfin	nur Jellyfin
+This PC's firewall would keep the TVs and phones at home from finding {} These let only {} through, and only from your home network	Die Firewall dieses PCs würde verhindern, dass Fernseher und Handys zu Hause {} finden. Diese Regeln lassen nur {} durch, und nur aus deinem Heimnetz
+{} once	{} einmal
+Tailscale is installed and switched on (Connected) on both this device and the server, with the same account.	Tailscale ist auf diesem Gerät und dem Server installiert und eingeschaltet (Verbunden), mit demselben Konto.
+Phones with a strict battery saver (Xiaomi, POCO, Samsung…) can freeze Tailscale in the background: in its App info, set Battery to No restrictions and allow Autostart.	Handys mit strengem Akkusparer (Xiaomi, POCO, Samsung…) können Tailscale im Hintergrund einfrieren: Stell in den App-Infos den Akku auf „Keine Einschränkungen“ und erlaube Autostart.
+Open Sykino once at home: it learns the server's Tailscale address from the server. Sykino on the server's own PC puts it there by itself.	Öffne Sykino einmal zu Hause: Es lernt die Tailscale-Adresse vom Server. Sykino auf dem PC des Servers legt sie dort von selbst ab.
+Server not on a PC with Sykino? An admin adds it once (Manage servers → Add address, the server's Tailscale name or IP and :8096) and every other device learns it from the server.	Server nicht auf einem PC mit Sykino? Ein Admin fügt sie einmal hinzu (Server verwalten → Adresse hinzufügen, Tailscale-Name oder IP des Servers und :8096), und jedes andere Gerät lernt sie vom Server.
+7359/udp lets the app find the server by itself at home. 8096 is Jellyfin itself.	7359/udp lässt die App den Server zu Hause selbst finden. 8096 ist Jellyfin selbst.
+Type the code shown on the TV. This is needed once: after that Sykino opens on the TV by itself, and films start and jump faster than through Chromecast.	Gib den Code vom Fernseher ein. Das ist nur einmal nötig: Danach öffnet sich Sykino auf dem Fernseher von selbst, und Filme starten und springen schneller als über Chromecast.
+Delete these	Diese löschen
+Sykino is open source: anyone can read, change and share its code under the GNU GPL, as long as they keep it open and credit Sykino. It's built with these open-source parts too. Thank you to everyone who makes them.	Sykino ist Open Source: Jeder darf den Code unter der GNU GPL lesen, ändern und teilen, solange er offen bleibt und Sykino genannt wird. Es ist auch aus diesen Open-Source-Teilen gebaut. Danke an alle, die sie machen.
+any of	eines von
+sci-fi fan	Sci-Fi-Fan
+horror fan	Horror-Fan
+comedy lover	Komödien-Liebhaber
+drama buff	Drama-Kenner
+action hero	Actionheld
+animation fan	Animationsfan
+thrill seeker	Nervenkitzel-Sucher
+documentary nerd	Doku-Nerd
+family-film fan	Familienfilm-Fan
+fantasy dreamer	Fantasy-Träumer
+crime-story sleuth	Krimi-Spürnase
+mystery solver	Rätsellöser
+10 films	10 Filme
+50 films	50 Filme
+100 hours of films	100 Stunden Filme
+50 episodes	50 Folgen
+10 favourites	10 Favoriten
+hours of films	Stunden Filme
+One thing left: add where downloads come from, on the Sources tab. Sykino comes with none. Until then, requests wait.	Eins fehlt noch: Lege im Tab Quellen fest, woher Downloads kommen. Sykino bringt keine mit. Bis dahin warten Anfragen.
+Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. Only download what you have the right to.	Wo Radarr und Sonarr nach Filmen und Serien suchen. Prowlarr kennt diese; wähle eine, die du nutzt. Lade nur herunter, wozu du berechtigt bist.
+the server didn't allow it	der Server hat es nicht erlaubt
+the server said no ({})	der Server hat abgelehnt ({})
+Their profile, watch history and favourites are removed from the server. Films stay. This can't be undone.	Profil, Verlauf und Favoriten werden vom Server entfernt. Filme bleiben. Das lässt sich nicht rückgängig machen.
+New password for {}	Neues Passwort für {}
+Add a child	Kind hinzufügen
+Add an adult	Erwachsenen hinzufügen
+Family-rated films and shows only (up to PG), no password, opens with one tap. Leave the name empty for "Kids".	Nur familienfreundliche Filme und Serien (bis PG), kein Passwort, öffnet mit einem Tipp. Lass den Namen leer für „Kinder“.
+It shows on "Who's watching?" right away. Leave the password empty to open it with one tap.	Es erscheint sofort unter „Wer schaut?“. Lass das Passwort leer, um es mit einem Tipp zu öffnen.
+Couldn't send to {}	Konnte nicht an {} senden
+New in	Neu in
+Show the story	Handlung zeigen
+separate file	eigene Datei
+The server didn't take that. Nothing was changed.	Der Server hat das nicht angenommen. Nichts wurde geändert.
+Chapter pictures	Kapitelbilder
+A small picture for each chapter, shown when you jump around a film. Making them takes the server hours and keeps it busy; leave it off on a NAS or an older computer.	Ein kleines Bild für jedes Kapitel, zu sehen beim Springen im Film. Sie zu erstellen kostet den Server Stunden und hält ihn beschäftigt; lass es auf einem NAS oder älteren Computer aus.
+Remove “{}”?	„{}“ entfernen?
+Take this folder out of “{}”?	Diesen Ordner aus „{}“ nehmen?
+{}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nSeine Filme verlassen Sykino. Die Dateien bleiben auf der Festplatte.
+The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	Der Server geht dafür jeden Film und jede Serie durch. Auf einem starken Computer dauert das ein paar Stunden; auf einem NAS oder älteren Computer können es Tage sein, und Filme laufen solange langsamer. Du kannst es hier wieder ausschalten.
+Make chapter pictures?	Kapitelbilder erstellen?
+Find another	Andere suchen
+Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino sucht die Kopie, die die meisten teilen, in der angehakten Qualität, startet sie und stoppt erst dann diese. Gibt es keine andere, läuft diese weiter.
+That didn't work: {}	Das hat nicht geklappt: {}
+{} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Prüfe Seerrs Adresse und API-Schlüssel (Seerr → Einstellungen → Allgemein) unter Verbindungen ändern.
+Goes to {}	Kommt nach {}
+{} downloading	{} laden herunter
+↓ {} in all	↓ {} insgesamt
+{} left	noch {}
+{} days	{} Tage
+Failing	Fehlerhaft
+Prowlarr isn't connected. It keeps the sources Radarr and Sonarr search. Start it, then tap "Change connections" to add it. Sykino links it to Radarr and Sonarr for you.	Prowlarr ist nicht verbunden. Es verwaltet die Quellen, die Radarr und Sonarr durchsuchen. Starte es und tippe dann auf „Verbindungen ändern“, um es hinzuzufügen. Sykino verknüpft es für dich mit Radarr und Sonarr.
+No download program is connected, so nothing can be downloaded. Connect qBittorrent (or another) with "Change connections".	Kein Download-Programm ist verbunden, also kann nichts heruntergeladen werden. Verbinde qBittorrent (oder ein anderes) unter „Verbindungen ändern“.
+Needs a look	Bitte ansehen
+Restart it	Neu starten
+To restart it, restart the computer the server runs on.	Um es neu zu starten, starte den Computer neu, auf dem der Server läuft.
+Restarted. It shows as working here within a minute.	Neu gestartet. In einer Minute steht es hier als funktionierend.
+Some download sources aren't working, so searches find less	Einige Download-Quellen funktionieren nicht, darum finden Suchen weniger
+Can't reach {}, so it can't start downloads	{} ist nicht erreichbar, darum können keine Downloads starten
+Can't reach the download program, so it can't start downloads	Das Download-Programm ist nicht erreichbar, darum können keine Downloads starten
+A films or shows folder it uses is missing (a drive unplugged?)	Ein Film- oder Serienordner fehlt (Laufwerk abgesteckt?)
+The drive is nearly full	Das Laufwerk ist fast voll
+Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. Your films, and everything already downloaded, stay.	Seerr, Radarr, Sonarr, Prowlarr, Bazarr und qBittorrent verlassen diesen PC. Deine Filme und alles schon Heruntergeladene bleiben.
+On: SABnzbd downloads from your provider too	An: SABnzbd lädt auch von deinem Anbieter
+Off. Needs a Usenet provider you pay for.	Aus. Braucht einen bezahlten Usenet-Anbieter.
+On: qBittorrent only goes out through your VPN, and waits while it's down	An: qBittorrent geht nur über dein VPN raus und wartet, solange es aus ist
+Off. Uses a VPN you have; only qBittorrent goes through it.	Aus. Nutzt ein VPN, das du hast; nur qBittorrent geht darüber.
+Your provider's OpenVPN (or "service") name and password, not your account's.	Der OpenVPN- (oder „Dienst“-)Name und das Passwort deines Anbieters, nicht die deines Kontos.
+On: Downarr fetches missing films through your debrid account and JDownloader	An: Downarr holt fehlende Filme über dein Debrid-Konto und JDownloader
+Off. Downarr, with a debrid account and MyJDownloader you have. Sources break when sites change.	Aus. Downarr, mit einem Debrid-Konto und MyJDownloader, die du hast. Quellen brechen, wenn Seiten sich ändern.
+Open Downarr	Downarr öffnen
+Sykino fills in what it can. For the rest, tap "Find it for me", then "Open its key page", copy the key and paste it here. Leave out what you don't have.	Sykino füllt aus, was es kann. Für den Rest tippe auf „Für mich finden“, dann „Schlüsselseite öffnen“, kopiere den Schlüssel und füge ihn hier ein. Lass weg, was du nicht hast.
+Address, like http://192.168.1.10:{}	Adresse, z. B. http://192.168.1.10:{}
+API key	API-Schlüssel
+Only the server's own computer can restart it.	Nur der Computer des Servers kann es neu starten.
+Sykino didn't set {} up on this PC, so it can't restart it.	Sykino hat {} nicht auf diesem PC eingerichtet und kann es darum nicht neu starten.
+{} didn't come back. Restarting the computer usually sorts it out.	{} ist nicht wieder da. Ein Neustart des Computers hilft meist.
+{} couldn't be restarted.	{} konnte nicht neu gestartet werden.
+Get notifications on this phone?	Benachrichtigungen auf diesem Handy?
+Yes, tell me	Ja, sag Bescheid
+{} Your phone asks next: tap Allow.	{} Dein Handy fragt gleich: Tippe auf Zulassen.
+When a film you asked for is ready, this phone tells you.	Wenn ein Film, den du angefragt hast, bereit ist, sagt dir dieses Handy Bescheid.
+When someone asks for a film, this phone tells you, with Yes and No right on the notification.	Wenn jemand einen Film anfragt, sagt dir dieses Handy Bescheid, mit Ja und Nein direkt in der Benachrichtigung.
+It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Es nennt sich „{1}“. Lass es nur rein, wenn der Bildschirm vor dir {2} zeigt. Es meldet sich als du an ({3}).
+Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Lass es nur rein, wenn der Bildschirm vor dir {1} zeigt. Es meldet sich als du an ({2}).

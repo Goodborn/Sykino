@@ -220,7 +220,7 @@ private fun ReelView(api: Jellyfin, cellW: androidx.compose.ui.unit.Dp, gap: and
 @Composable
 private fun PickChoice(label: String, options: List<String>, at: Int, onPick: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label.uppercase(), fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = Jb.textFaint)
+        Text(Words.tr(label).uppercase(), fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = Jb.textFaint)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(3.dp)) {
             options.forEachIndexed { i, o ->
                 val on = i == at

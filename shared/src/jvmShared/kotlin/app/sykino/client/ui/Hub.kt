@@ -83,7 +83,7 @@ internal fun AdminRail(parts: List<AdminPart>, groups: List<Pair<String, List<In
         .focusProperties { enter = { focus[open] } }.focusGroup()
         .verticalScroll(rememberScrollState()).padding(8.dp)) {
         groups.forEachIndexed { g, (name, pages) ->
-            Text(name.uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
+            Text(Words.tr(name).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
                 maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
             pages.forEach { i ->
                 val on = i == open
@@ -117,7 +117,7 @@ internal fun AdminStrip(parts: List<AdminPart>, groups: List<Pair<String, List<I
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         groups.forEach { (name, pages) ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(name.uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                Text(Words.tr(name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
                     maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pages.forEach { i ->

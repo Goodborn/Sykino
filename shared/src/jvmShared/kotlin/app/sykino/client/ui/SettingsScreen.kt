@@ -350,7 +350,7 @@ private fun Rail(p: Page, modifier: Modifier = Modifier) {
         .verticalScroll(rememberScrollState()).padding(8.dp)) {
         var at = 0
         p.groups.forEachIndexed { g, group ->
-            Text(group.name.uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
+            Text(Words.tr(group.name).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
                 maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
             group.settings.forEach { x ->
                 val i = at++
@@ -408,7 +408,7 @@ private fun AnswerCard(p: Page, modifier: Modifier, named: Boolean = true) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // a phone has no title over the picture: the card names it (its group, as the rail splits them, then itself)
                 if (named) {
-                    Text(p.groupOf(x).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
+                    Text(Words.tr(p.groupOf(x)).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
                         fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
                     Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
@@ -428,7 +428,7 @@ private fun SettingTitle(p: Page, modifier: Modifier = Modifier) {
     }) { i ->
         val x = p.all[i]
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(p.groupOf(x).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
+            Text(Words.tr(p.groupOf(x)).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
             Text(x.name, fontSize = if (p.compact) 22.sp else 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             Text(x.help, fontSize = 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -490,7 +490,7 @@ private fun PhoneStrip(p: Page) {
         var at = 0
         p.groups.forEach { group ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(group.name.uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                Text(Words.tr(group.name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
                     maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.settings.forEach { x ->

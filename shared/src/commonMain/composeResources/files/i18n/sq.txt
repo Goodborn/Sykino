@@ -1355,3 +1355,137 @@ A TV wants to sign in	Një televizor do të hyjë
 Said yes. If the TV asked for {}, it signs in now	Tha po. Nëse televizori kërkoi {}, ai hyn tani
 Only answers on the server's own computer, so it's checked there	Përgjigjet vetëm në kompjuterin e serverit, ndaj kontrollohet atje
 On the server	Në server
+Skip intro	Kapërce hyrjen
+Skip recap	Kapërce përmbledhjen
+Skip credits	Kapërce titrat e fundit
+{} min	{} min
+Position	Pozicioni
+until {}	deri {}
+15 minutes	15 minuta
+2 hours	2 orë
+{} minutes	{} minuta
+{} hours	{} orë
+This film isn't available on this profile	Ky film nuk është i disponueshëm për këtë profil
+Jellyfin is the free server that keeps your films and shows; Sykino watches from it. It runs on a computer at home that stays on, and every phone, TV and PC in the house watches from there.	Jellyfin është serveri falas që mban filmat dhe serialet e tua; Sykino shikon prej tij. Punon në një kompjuter në shtëpi që rri ndezur, dhe çdo telefon, televizor dhe PC në shtëpi shikon prej andej.
+Install Sykino on the Windows or Linux PC that keeps your films and open it. It offers to set Jellyfin up for you: three questions, no terminal, about five minutes.	Instalo Sykino në PC-në me Windows ose Linux ku janë filmat e tu dhe hape. Ai ofron ta rregullojë Jellyfin për ty: tri pyetje, pa terminal, rreth pesë minuta.
+Download Jellyfin Server for Windows from jellyfin.org/downloads and run it. The ready-made answers are fine.	Shkarko Jellyfin Server për Windows nga jellyfin.org/downloads dhe nise. Përgjigjet e gatshme janë në rregull.
+No Flatpak yet? flatpak.org/setup shows how for each distribution.	S'ke ende Flatpak? flatpak.org/setup tregon si për çdo shpërndarje.
+Delete the download?	Ta fshij shkarkimin?
+Stop downloading?	Ta ndaloj shkarkimin?
+since {}	që nga {}
+▲ {} more than {}	▲ {} më shumë se {}
+▼ {} fewer than {}	▼ {} më pak se {}
+You can change what they see later.	Çfarë shohin mund ta ndryshosh më vonë.
+tomorrow {}	nesër {}
+Weekdays {}, weekends {}	Ditëve të punës {}, fundjavave {}
+Weekdays {}, not weekends	Ditëve të punës {}, jo fundjavave
+{} hour	{} orë
+{} minute	{} minutë
+{} seasons	{} sezone
+No Jellyfin server answered at {}	Asnjë server Jellyfin nuk u përgjigj te {}
+It's the address of the computer or NAS that runs Jellyfin, usually something like 192.168.1.20 or 192.168.0.20. Jellyfin shows it under Dashboard → Networking. Port 8096 is added for you.	Është adresa e kompjuterit ose NAS-it ku punon Jellyfin, zakonisht diçka si 192.168.1.20 ose 192.168.0.20. Jellyfin e tregon te Paneli → Rrjeti. Porta 8096 shtohet vetë.
+Away from home with Tailscale? Searching can't find a server through Tailscale, so type its Tailscale address once (it starts with 100., shown in the Tailscale app). Sykino saves it and switches between home and Tailscale by itself from then on. Pin it on this screen to keep it one tap away.	Larg shtëpisë me Tailscale? Kërkimi nuk gjen server përmes Tailscale, ndaj shkruaje adresën e tij Tailscale një herë (fillon me 100., duket në aplikacionin Tailscale). Sykino e ruan dhe kalon vetë mes shtëpisë dhe Tailscale që atëherë. Ngjite në këtë ekran që ta kesh me një prekje.
+Docker Home Server	Server shtëpie Docker
+Home Server	Server shtëpie
+Tailscale Server	Server Tailscale
+{} Server	Server {}
+Only needed once: it's saved, and the app uses it by itself whenever you're away from home.	Duhet vetëm një herë: ruhet, dhe aplikacioni e përdor vetë kur je larg shtëpisë.
+No terminal	Pa terminal
+No dashboard	Pa panel
+Docker first, then Jellyfin in it	Së pari Docker, pastaj Jellyfin brenda tij
+only Jellyfin	vetëm Jellyfin
+This PC's firewall would keep the TVs and phones at home from finding {} These let only {} through, and only from your home network	Firewall-i i këtij PC-je do t'i pengonte televizorët dhe telefonat në shtëpi të gjejnë {} Këto lejojnë vetëm {}, dhe vetëm nga rrjeti i shtëpisë
+{} once	{} një herë
+Tailscale is installed and switched on (Connected) on both this device and the server, with the same account.	Tailscale është i instaluar dhe i ndezur (Connected) si në këtë pajisje ashtu edhe te serveri, me të njëjtën llogari.
+Phones with a strict battery saver (Xiaomi, POCO, Samsung…) can freeze Tailscale in the background: in its App info, set Battery to No restrictions and allow Autostart.	Telefonat me kursim të rreptë baterie (Xiaomi, POCO, Samsung…) mund ta ngrijnë Tailscale në sfond: te informacioni i aplikacionit, vendos Baterinë në Pa kufizime dhe lejo Nisjen automatike.
+Open Sykino once at home: it learns the server's Tailscale address from the server. Sykino on the server's own PC puts it there by itself.	Hape Sykino një herë në shtëpi: mëson adresën Tailscale nga serveri. Sykino në PC-në e serverit e vendos vetë atje.
+Server not on a PC with Sykino? An admin adds it once (Manage servers → Add address, the server's Tailscale name or IP and :8096) and every other device learns it from the server.	Serveri nuk është në një PC me Sykino? Një administrator e shton një herë (Menaxho serverat → Shto adresë, emrin ose IP-në Tailscale të serverit dhe :8096) dhe çdo pajisje tjetër e mëson nga serveri.
+7359/udp lets the app find the server by itself at home. 8096 is Jellyfin itself.	7359/udp lejon aplikacionin ta gjejë vetë serverin në shtëpi. 8096 është vetë Jellyfin.
+Type the code shown on the TV. This is needed once: after that Sykino opens on the TV by itself, and films start and jump faster than through Chromecast.	Shkruaj kodin që shfaq televizori. Duhet vetëm një herë: pas kësaj Sykino hapet vetë në televizor, dhe filmat nisin e kërcejnë më shpejt se përmes Chromecast.
+Delete these	Fshiji këto
+Sykino is open source: anyone can read, change and share its code under the GNU GPL, as long as they keep it open and credit Sykino. It's built with these open-source parts too. Thank you to everyone who makes them.	Sykino është me burim të hapur: kushdo mund ta lexojë, ndryshojë dhe ndajë kodin sipas GNU GPL, për sa kohë e mban të hapur dhe përmend Sykino. Është ndërtuar edhe me këto pjesë me burim të hapur. Faleminderit të gjithëve që i bëjnë.
+any of	cilido nga
+sci-fi fan	adhurues i fantashkencës
+horror fan	adhurues i horrorit
+comedy lover	dashnor i komedisë
+drama buff	njohës i dramës
+action hero	hero aksioni
+animation fan	adhurues i animacionit
+thrill seeker	kërkues emocionesh
+documentary nerd	fanatik dokumentarësh
+family-film fan	adhurues i filmave familjarë
+fantasy dreamer	ëndërrimtar fantazie
+crime-story sleuth	detektiv krimi
+mystery solver	zgjidhës misteresh
+10 films	10 filma
+50 films	50 filma
+100 hours of films	100 orë filma
+50 episodes	50 episode
+10 favourites	10 të preferuar
+hours of films	orë filma
+One thing left: add where downloads come from, on the Sources tab. Sykino comes with none. Until then, requests wait.	Mbetet një gjë: shto nga vijnë shkarkimet, te skeda Burimet. Sykino nuk vjen me asnjë. Deri atëherë, kërkesat presin.
+Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. Only download what you have the right to.	Ku Radarr dhe Sonarr kërkojnë filma dhe seriale. Prowlarr i njeh këto; zgjidh një që përdor. Shkarko vetëm atë që ke të drejtë.
+the server didn't allow it	serveri nuk e lejoi
+the server said no ({})	serveri tha jo ({})
+Their profile, watch history and favourites are removed from the server. Films stay. This can't be undone.	Profili, historiku i shikimit dhe të preferuarat hiqen nga serveri. Filmat mbeten. Kjo nuk zhbëhet.
+New password for {}	Fjalëkalim i ri për {}
+Add a child	Shto një fëmijë
+Add an adult	Shto një të rritur
+Family-rated films and shows only (up to PG), no password, opens with one tap. Leave the name empty for "Kids".	Vetëm filma dhe seriale për familjen (deri PG), pa fjalëkalim, hapet me një prekje. Lëre emrin bosh për "Fëmijët".
+It shows on "Who's watching?" right away. Leave the password empty to open it with one tap.	Shfaqet menjëherë te "Kush po shikon?". Lëre fjalëkalimin bosh që të hapet me një prekje.
+Couldn't send to {}	Nuk u dërgua dot te {}
+New in	E re në
+Show the story	Shfaq historinë
+separate file	skedar më vete
+The server didn't take that. Nothing was changed.	Serveri nuk e pranoi. Asgjë nuk ndryshoi.
+Chapter pictures	Foto kapitujsh
+A small picture for each chapter, shown when you jump around a film. Making them takes the server hours and keeps it busy; leave it off on a NAS or an older computer.	Një foto e vogël për çdo kapitull, shfaqet kur kërcen nëpër film. Krijimi i tyre i merr serverit orë dhe e mban të zënë; lëre të fikur në NAS ose kompjuter të vjetër.
+Remove “{}”?	Ta heq “{}”?
+Take this folder out of “{}”?	Ta nxjerr këtë dosje nga “{}”?
+{}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nFilmat e saj largohen nga Sykino. Skedarët mbeten në disk.
+The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	Serveri kalon çdo film e serial për t'i krijuar. Në një kompjuter të fuqishëm janë disa orë; në NAS ose kompjuter të vjetër mund të duhen ditë dhe filmat ngadalësohen ndërkohë. Mund ta fikësh sërish këtu.
+Make chapter pictures?	Të krijohen fotot e kapitujve?
+Find another	Gjej një tjetër
+Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino kërkon kopjen që ndajnë më shumë njerëz, në cilësinë e zgjedhur, e nis dhe vetëm pastaj ndalon këtë. Nëse s'ka kopje tjetër, kjo vazhdon.
+That didn't work: {}	Nuk funksionoi: {}
+{} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Kontrollo adresën dhe çelësin API të Seerr (Seerr → Cilësimet → Të përgjithshme) te Ndrysho lidhjet.
+Goes to {}	Shkon te {}
+{} downloading	{} po shkarkohen
+↓ {} in all	↓ {} gjithsej
+{} left	{} mbetur
+{} days	{} ditë
+Failing	Nuk punon
+Prowlarr isn't connected. It keeps the sources Radarr and Sonarr search. Start it, then tap "Change connections" to add it. Sykino links it to Radarr and Sonarr for you.	Prowlarr nuk është lidhur. Mban burimet ku kërkojnë Radarr dhe Sonarr. Nise, pastaj prek "Ndrysho lidhjet" për ta shtuar. Sykino e lidh me Radarr dhe Sonarr për ty.
+No download program is connected, so nothing can be downloaded. Connect qBittorrent (or another) with "Change connections".	Asnjë program shkarkimi nuk është lidhur, ndaj asgjë s'mund të shkarkohet. Lidh qBittorrent (ose një tjetër) te "Ndrysho lidhjet".
+Needs a look	Duhet parë
+Restart it	Rinise
+To restart it, restart the computer the server runs on.	Për ta rinisur, rinis kompjuterin ku punon serveri.
+Restarted. It shows as working here within a minute.	U rinis. Brenda një minute shfaqet këtu si në punë.
+Some download sources aren't working, so searches find less	Disa burime shkarkimi nuk punojnë, ndaj kërkimet gjejnë më pak
+Can't reach {}, so it can't start downloads	{} nuk arrihet, ndaj s'mund të nisë shkarkime
+Can't reach the download program, so it can't start downloads	Programi i shkarkimit nuk arrihet, ndaj s'mund të nisë shkarkime
+A films or shows folder it uses is missing (a drive unplugged?)	Mungon një dosje filmash ose serialesh (disk i hequr?)
+The drive is nearly full	Disku është gati plot
+Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. Your films, and everything already downloaded, stay.	Seerr, Radarr, Sonarr, Prowlarr, Bazarr dhe qBittorrent largohen nga ky PC. Filmat e tu dhe gjithçka e shkarkuar mbeten.
+On: SABnzbd downloads from your provider too	Ndezur: SABnzbd shkarkon edhe nga ofruesi yt
+Off. Needs a Usenet provider you pay for.	Fikur. Duhet një ofrues Usenet me pagesë.
+On: qBittorrent only goes out through your VPN, and waits while it's down	Ndezur: qBittorrent del vetëm përmes VPN-së tënde dhe pret kur ajo s'punon
+Off. Uses a VPN you have; only qBittorrent goes through it.	Fikur. Përdor një VPN që ke; vetëm qBittorrent kalon përmes saj.
+Your provider's OpenVPN (or "service") name and password, not your account's.	Emri dhe fjalëkalimi OpenVPN (ose "service") i ofruesit, jo i llogarisë tënde.
+On: Downarr fetches missing films through your debrid account and JDownloader	Ndezur: Downarr merr filmat që mungojnë përmes llogarisë debrid dhe JDownloader
+Off. Downarr, with a debrid account and MyJDownloader you have. Sources break when sites change.	Fikur. Downarr, me një llogari debrid dhe MyJDownloader që ke. Burimet prishen kur faqet ndryshojnë.
+Open Downarr	Hap Downarr
+Sykino fills in what it can. For the rest, tap "Find it for me", then "Open its key page", copy the key and paste it here. Leave out what you don't have.	Sykino plotëson sa mundet. Për të tjerat, prek "Gjeje për mua", pastaj "Hap faqen e çelësit", kopjo çelësin dhe ngjite këtu. Lër jashtë atë që s'ke.
+Address, like http://192.168.1.10:{}	Adresa, p.sh. http://192.168.1.10:{}
+API key	Çelësi API
+Only the server's own computer can restart it.	Vetëm kompjuteri i serverit mund ta rinisë.
+Sykino didn't set {} up on this PC, so it can't restart it.	Sykino nuk e vendosi {} në këtë PC, ndaj s'mund ta rinisë.
+{} didn't come back. Restarting the computer usually sorts it out.	{} nuk u kthye. Rinisja e kompjuterit zakonisht e rregullon.
+{} couldn't be restarted.	{} nuk u rinis dot.
+Get notifications on this phone?	Njoftime në këtë telefon?
+Yes, tell me	Po, më trego
+{} Your phone asks next: tap Allow.	{} Telefoni të pyet pas kësaj: prek Lejo.
+When a film you asked for is ready, this phone tells you.	Kur një film që kërkove është gati, ky telefon të tregon.
+When someone asks for a film, this phone tells you, with Yes and No right on the notification.	Kur dikush kërkon një film, ky telefon të tregon, me Po dhe Jo direkt në njoftim.
+It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	E quan veten “{1}”. Lëre të hyjë vetëm nëse ekrani para teje tregon {2}. Hyn si ti ({3}).
+Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Lëre të hyjë vetëm nëse ekrani para teje tregon {1}. Hyn si ti ({2}).

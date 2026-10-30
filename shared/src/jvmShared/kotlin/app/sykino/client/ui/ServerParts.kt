@@ -119,7 +119,7 @@ internal fun Entrance(index: Int, modifier: Modifier = Modifier, content: @Compo
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
     Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Jb.textDim, modifier = Modifier.weight(1f))
+        Text(Words.tr(text).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Jb.textDim, modifier = Modifier.weight(1f))
         trailing?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint) }
     }
 }

@@ -1355,3 +1355,137 @@ A TV wants to sign in	一台电视想要登录
 Said yes. If the TV asked for {}, it signs in now	已同意。如果电视请求的是 {}，它现在就会登录
 Only answers on the server's own computer, so it's checked there	只在服务器所在的电脑上响应，所以在那里检查
 On the server	在服务器上
+Skip intro	跳过片头
+Skip recap	跳过前情提要
+Skip credits	跳过片尾
+{} min	{} 分钟
+Position	位置
+until {}	直到 {}
+15 minutes	15 分钟
+2 hours	2 小时
+{} minutes	{} 分钟
+{} hours	{} 小时
+This film isn't available on this profile	此影片对该档案不可用
+Jellyfin is the free server that keeps your films and shows; Sykino watches from it. It runs on a computer at home that stays on, and every phone, TV and PC in the house watches from there.	Jellyfin 是保存你的电影和剧集的免费服务器；Sykino 从它播放。它运行在家里一台常开的电脑上，家里的每部手机、电视和电脑都从那里观看。
+Install Sykino on the Windows or Linux PC that keeps your films and open it. It offers to set Jellyfin up for you: three questions, no terminal, about five minutes.	在存放电影的 Windows 或 Linux 电脑上安装并打开 Sykino。它会帮你设置 Jellyfin：三个问题，无需终端，大约五分钟。
+Download Jellyfin Server for Windows from jellyfin.org/downloads and run it. The ready-made answers are fine.	从 jellyfin.org/downloads 下载 Windows 版 Jellyfin Server 并运行。默认选项即可。
+No Flatpak yet? flatpak.org/setup shows how for each distribution.	还没有 Flatpak？flatpak.org/setup 介绍了各发行版的安装方法。
+Delete the download?	删除这个下载？
+Stop downloading?	停止下载？
+since {}	自 {} 起
+▲ {} more than {}	▲ 比 {2} 多 {1}
+▼ {} fewer than {}	▼ 比 {2} 少 {1}
+You can change what they see later.	他们能看到什么，之后可以再改。
+tomorrow {}	明天 {}
+Weekdays {}, weekends {}	工作日 {}，周末 {}
+Weekdays {}, not weekends	工作日 {}，周末不可
+{} hour	{} 小时
+{} minute	{} 分钟
+{} seasons	{} 季
+No Jellyfin server answered at {}	{} 没有 Jellyfin 服务器响应
+It's the address of the computer or NAS that runs Jellyfin, usually something like 192.168.1.20 or 192.168.0.20. Jellyfin shows it under Dashboard → Networking. Port 8096 is added for you.	这是运行 Jellyfin 的电脑或 NAS 的地址，通常类似 192.168.1.20 或 192.168.0.20。Jellyfin 在 控制台 → 网络 中显示它。端口 8096 会自动加上。
+Away from home with Tailscale? Searching can't find a server through Tailscale, so type its Tailscale address once (it starts with 100., shown in the Tailscale app). Sykino saves it and switches between home and Tailscale by itself from then on. Pin it on this screen to keep it one tap away.	在外面用 Tailscale？搜索无法通过 Tailscale 找到服务器，所以请输入一次它的 Tailscale 地址（以 100. 开头，在 Tailscale 应用中可见）。Sykino 会保存它，之后自动在家庭网络和 Tailscale 之间切换。把它固定在此屏幕上，一点即达。
+Docker Home Server	Docker 家庭服务器
+Home Server	家庭服务器
+Tailscale Server	Tailscale 服务器
+{} Server	{} 服务器
+Only needed once: it's saved, and the app uses it by itself whenever you're away from home.	只需一次：它会被保存，你不在家时应用会自动使用它。
+No terminal	无需终端
+No dashboard	无需控制台
+Docker first, then Jellyfin in it	先装 Docker，再在其中装 Jellyfin
+only Jellyfin	仅 Jellyfin
+This PC's firewall would keep the TVs and phones at home from finding {} These let only {} through, and only from your home network	这台电脑的防火墙会阻止家里的电视和手机找到 {} 这些规则只放行 {}，且仅限家庭网络
+{} once	{} 一次
+Tailscale is installed and switched on (Connected) on both this device and the server, with the same account.	本设备和服务器上都已安装并开启 Tailscale（已连接），并使用同一个账号。
+Phones with a strict battery saver (Xiaomi, POCO, Samsung…) can freeze Tailscale in the background: in its App info, set Battery to No restrictions and allow Autostart.	省电策略严格的手机（小米、POCO、三星…）可能在后台冻结 Tailscale：在其应用信息中把电池设为“无限制”，并允许自启动。
+Open Sykino once at home: it learns the server's Tailscale address from the server. Sykino on the server's own PC puts it there by itself.	在家打开一次 Sykino：它会从服务器学到 Tailscale 地址。服务器电脑上的 Sykino 会自动把地址放在那里。
+Server not on a PC with Sykino? An admin adds it once (Manage servers → Add address, the server's Tailscale name or IP and :8096) and every other device learns it from the server.	服务器不在装有 Sykino 的电脑上？管理员添加一次即可（管理服务器 → 添加地址，填服务器的 Tailscale 名称或 IP 和 :8096），其他设备都会从服务器学到它。
+7359/udp lets the app find the server by itself at home. 8096 is Jellyfin itself.	7359/udp 让应用在家自动找到服务器。8096 是 Jellyfin 本身。
+Type the code shown on the TV. This is needed once: after that Sykino opens on the TV by itself, and films start and jump faster than through Chromecast.	输入电视上显示的代码。只需一次：之后 Sykino 会在电视上自动打开，影片的启动和跳转比 Chromecast 更快。
+Delete these	删除这些
+Sykino is open source: anyone can read, change and share its code under the GNU GPL, as long as they keep it open and credit Sykino. It's built with these open-source parts too. Thank you to everyone who makes them.	Sykino 是开源软件：任何人都可以在 GNU GPL 下阅读、修改和分享其代码，只要保持开源并注明 Sykino。它也使用了以下开源组件。感谢所有制作它们的人。
+any of	任一
+sci-fi fan	科幻迷
+horror fan	恐怖片迷
+comedy lover	喜剧爱好者
+drama buff	剧情片行家
+action hero	动作英雄
+animation fan	动画迷
+thrill seeker	寻求刺激者
+documentary nerd	纪录片控
+family-film fan	家庭电影迷
+fantasy dreamer	奇幻梦想家
+crime-story sleuth	犯罪故事侦探
+mystery solver	解谜高手
+10 films	10 部电影
+50 films	50 部电影
+100 hours of films	100 小时电影
+50 episodes	50 集
+10 favourites	10 个收藏
+hours of films	小时电影
+One thing left: add where downloads come from, on the Sources tab. Sykino comes with none. Until then, requests wait.	还差一步：在“来源”标签中添加下载来源。Sykino 不自带任何来源。在此之前，请求会等待。
+Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. Only download what you have the right to.	Radarr 和 Sonarr 搜索电影和剧集的地方。Prowlarr 认识这些；选一个你在用的。只下载你有权下载的内容。
+the server didn't allow it	服务器不允许
+the server said no ({})	服务器拒绝了（{}）
+Their profile, watch history and favourites are removed from the server. Films stay. This can't be undone.	他们的档案、观看记录和收藏会从服务器删除。影片保留。此操作无法撤销。
+New password for {}	{} 的新密码
+Add a child	添加儿童
+Add an adult	添加成人
+Family-rated films and shows only (up to PG), no password, opens with one tap. Leave the name empty for "Kids".	仅限适合家庭的电影和剧集（最高 PG），无密码，一点即开。名字留空则为“Kids”。
+It shows on "Who's watching?" right away. Leave the password empty to open it with one tap.	它会立即出现在“谁在看？”中。密码留空即可一点打开。
+Couldn't send to {}	无法发送到 {}
+New in	新功能
+Show the story	显示剧情
+separate file	单独文件
+The server didn't take that. Nothing was changed.	服务器没有接受。没有任何更改。
+Chapter pictures	章节图片
+A small picture for each chapter, shown when you jump around a film. Making them takes the server hours and keeps it busy; leave it off on a NAS or an older computer.	为每个章节生成一张小图，在影片中跳转时显示。生成它们会让服务器忙上几个小时；NAS 或旧电脑上请保持关闭。
+Remove “{}”?	移除“{}”？
+Take this folder out of “{}”?	将此文件夹从“{}”中移出？
+{}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\n其中的影片会离开 Sykino。文件仍留在磁盘上。
+The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	服务器需要逐一处理每部电影和剧集。性能强的电脑需要几个小时；NAS 或旧电脑可能需要几天，期间影片会变慢。你可以随时在这里关闭。
+Make chapter pictures?	生成章节图片？
+Find another	换一个
+Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino 会按勾选的画质寻找分享人数最多的副本，启动它，然后才停止当前这个。如果没有其他副本，当前的会继续。
+That didn't work: {}	没有成功：{}
+{} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} 请在“更改连接”中检查 Seerr 的地址和 API 密钥（Seerr → 设置 → 常规）。
+Goes to {}	存到 {}
+{} downloading	{} 正在下载
+↓ {} in all	↓ 共 {}
+{} left	剩余 {}
+{} days	{} 天
+Failing	出错
+Prowlarr isn't connected. It keeps the sources Radarr and Sonarr search. Start it, then tap "Change connections" to add it. Sykino links it to Radarr and Sonarr for you.	Prowlarr 未连接。它保存 Radarr 和 Sonarr 搜索的来源。先启动它，再点“更改连接”添加。Sykino 会为你把它与 Radarr 和 Sonarr 连接起来。
+No download program is connected, so nothing can be downloaded. Connect qBittorrent (or another) with "Change connections".	没有连接下载程序，所以无法下载任何内容。请在“更改连接”中连接 qBittorrent（或其他程序）。
+Needs a look	需要查看
+Restart it	重启
+To restart it, restart the computer the server runs on.	要重启它，请重启运行服务器的电脑。
+Restarted. It shows as working here within a minute.	已重启。一分钟内这里会显示为正常。
+Some download sources aren't working, so searches find less	部分下载来源不可用，所以搜索结果变少
+Can't reach {}, so it can't start downloads	无法连接 {}，因此无法开始下载
+Can't reach the download program, so it can't start downloads	无法连接下载程序，因此无法开始下载
+A films or shows folder it uses is missing (a drive unplugged?)	它使用的某个电影或剧集文件夹不见了（硬盘被拔掉了？）
+The drive is nearly full	硬盘快满了
+Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. Your films, and everything already downloaded, stay.	Seerr、Radarr、Sonarr、Prowlarr、Bazarr 和 qBittorrent 会从这台电脑移除。你的影片和已下载的内容都会保留。
+On: SABnzbd downloads from your provider too	开：SABnzbd 也从你的服务商下载
+Off. Needs a Usenet provider you pay for.	关。需要付费的 Usenet 服务商。
+On: qBittorrent only goes out through your VPN, and waits while it's down	开：qBittorrent 只通过你的 VPN 连接外网，VPN 断开时会等待
+Off. Uses a VPN you have; only qBittorrent goes through it.	关。使用你已有的 VPN；只有 qBittorrent 走它。
+Your provider's OpenVPN (or "service") name and password, not your account's.	你的服务商的 OpenVPN（或“service”）用户名和密码，不是你账号的。
+On: Downarr fetches missing films through your debrid account and JDownloader	开：Downarr 通过你的 debrid 账号和 JDownloader 获取缺失的电影
+Off. Downarr, with a debrid account and MyJDownloader you have. Sources break when sites change.	关。Downarr，需要你已有的 debrid 账号和 MyJDownloader。网站变动时来源会失效。
+Open Downarr	打开 Downarr
+Sykino fills in what it can. For the rest, tap "Find it for me", then "Open its key page", copy the key and paste it here. Leave out what you don't have.	Sykino 会尽量填好。其余的请点“帮我找”，再点“打开密钥页”，复制密钥粘贴到这里。没有的可以不填。
+Address, like http://192.168.1.10:{}	地址，例如 http://192.168.1.10:{}
+API key	API 密钥
+Only the server's own computer can restart it.	只有服务器所在的电脑可以重启它。
+Sykino didn't set {} up on this PC, so it can't restart it.	Sykino 没有在这台电脑上安装 {}，所以无法重启它。
+{} didn't come back. Restarting the computer usually sorts it out.	{} 没有恢复。重启电脑通常能解决。
+{} couldn't be restarted.	{} 无法重启。
+Get notifications on this phone?	在这部手机上接收通知？
+Yes, tell me	好的，通知我
+{} Your phone asks next: tap Allow.	{} 接下来手机会询问：点“允许”。
+When a film you asked for is ready, this phone tells you.	你请求的电影准备好时，这部手机会通知你。
+When someone asks for a film, this phone tells you, with Yes and No right on the notification.	有人请求电影时，这部手机会通知你，通知上直接有“是”和“否”。
+It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	它自称“{1}”。只有当你面前的屏幕显示 {2} 时才让它登录。它会以你的身份（{3}）登录。
+Only let it in if the screen in front of you shows {}. It signs in as you ({}).	只有当你面前的屏幕显示 {1} 时才让它登录。它会以你的身份（{2}）登录。
