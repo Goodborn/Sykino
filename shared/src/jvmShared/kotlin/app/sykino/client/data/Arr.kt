@@ -217,6 +217,51 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         ok("PUT", "$api/config/mediamanagement", mm.put(k, true))
     }
 
+    /**
+     * Radarr renames films, and Sonarr episodes, as they come in, with whatever name pattern is set there; files
+     * already in the library keep their names. Set on services Sykino only connected to as well.
+     */
+    suspend fun keepRenaming() {
+        val n = obj("$api/config/naming")
+        val k = if (films) "renameMovies" else "renameEpisodes"
+        if (n.optBoolean(k)) return
+        ok("PUT", "$api/config/naming", n.put(k, true))
+    }
+
+    /**
+     * Prowlarr: a source failing for [days] days or more (a site that's gone or blocked) is paused: turned off and
+     * tagged [PAUSED], so Radarr, Sonarr and Prowlarr stop warning about it. Each time this runs, the ones Sykino paused
+     * are tried, and a source that answers again is turned back on. Sources the owner turned off are left alone.
+     * Returns the names paused and the names back on.
+     */
+    suspend fun restFailingSources(days: Long = 2): Pair<List<String>, List<String>> {
+        val since = Instant.now().minusSeconds(days * 86_400)
+        val failing = arr("$api/indexerstatus").objects().filter { st ->
+            st.optString("initialFailure").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }?.isBefore(since) == true
+        }.map { it.optInt("indexerId") }.toSet()
+        val all = arr("$api/indexer").objects()
+        val toPause = all.any { it.optBoolean("enable") && it.optInt("id") in failing }
+        // the tag is made only when there's something to pause
+        val tag = arr("$api/tag").objects().firstOrNull { it.optString("label") == PAUSED }?.optInt("id")
+            ?: if (toPause) JSONObject(ok("POST", "$api/tag", JSONObject().put("label", PAUSED))).optInt("id") else return emptyList<String>() to emptyList()
+        val paused = mutableListOf<String>(); val back = mutableListOf<String>()
+        for (ix in all) {
+            val tags = ix.optJSONArray("tags")?.let { t -> (0 until t.length()).map { t.optInt(it) } }.orEmpty()
+            val id = ix.optInt("id")
+            if (ix.optBoolean("enable") && id in failing) {
+                ix.put("enable", false).put("tags", JSONArray(tags + tag))
+                // (forceSave: Prowlarr would otherwise try the dead site before saving, and refuse)
+                runCatching { ok("PUT", "$api/indexer/$id?forceSave=true", ix) }.onSuccess { paused += ix.optString("name") }
+            } else if (!ix.optBoolean("enable") && tag in tags) {
+                val on = JSONObject(ix.toString()).put("enable", true).put("tags", JSONArray(tags - tag))
+                // a site can take a while to answer a test
+                if (patient.send("POST", "$api/indexer/test", on).code in 200..299)
+                    runCatching { ok("PUT", "$api/indexer/$id", on) }.onSuccess { back += ix.optString("name") }
+            }
+        }
+        return paused to back
+    }
+
     /** One of Radarr's films: its [id], TMDB id, and whether it has the file (as of its last look at the disk). */
     data class Film(val id: Int, val tmdbId: Int, val hasFile: Boolean)
 
@@ -371,6 +416,9 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
 
     companion object {
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
+        /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */
+        const val PAUSED = "sykino-paused"
+
         internal fun reason(text: String): String? = runCatching {
             val t = text.trim()
             if (t.startsWith("[")) JSONArray(t).objects().firstNotNullOfOrNull { it.optString("errorMessage").ifBlank { null } }

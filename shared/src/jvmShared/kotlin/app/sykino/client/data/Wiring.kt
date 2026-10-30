@@ -65,8 +65,8 @@ class Wiring(
 
     /**
      * For services that were already there and only got connected to Sykino: Radarr and Sonarr get the download
-     * program, and Prowlarr gets Radarr and Sonarr, so sources added in Prowlarr reach both. Folders, naming and
-     * quality are left as the person set them. Returns the problems in words (empty = all connected).
+     * program and rename what comes in ([ArrClient.keepRenaming]), and Prowlarr gets Radarr and Sonarr, so sources added
+     * in Prowlarr reach both. Folders, name patterns and quality are left as the person set them. Returns the problems in words (empty = all connected).
      */
     suspend fun link(serverHost: String? = null): List<String> {
         // addresses typed into Sykino (127.0.0.1, the PC's name) aren't how the services see each other (Docker names):
@@ -79,9 +79,9 @@ class Wiring(
             say(what)
             try { block() } catch (e: Exception) { problems += "$what: ${e.message ?: e::class.simpleName}" }
         }
-        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); ArrClient(r).keepDeletedGone() } }
-        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); ArrClient(s).keepDeletedGone() } }
-        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
+        link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); ArrClient(r).keepDeletedGone(); ArrClient(r).keepRenaming() } }
+        link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); ArrClient(s).keepDeletedGone(); ArrClient(s).keepRenaming() } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)); runCatching { ArrClient(p).restFailingSources() } } }
         for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
             runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
         }
