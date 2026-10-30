@@ -269,6 +269,15 @@ class WindowsAutomationInstaller(
         have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
     }
 
+    override suspend fun restart(s: Service): String? = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext "Sykino didn't set ${s.label} up on this PC, so it can't restart it."
+        if (!dockerUp()) return@withContext "Docker Desktop isn't running. Open it, then try again."
+        val keys = recorded()
+        val order = if (s == Service.QBittorrent && keys[Service.Vpn] != null) listOf(Service.Vpn, s) else listOf(s)
+        for (x in order) if (docker("restart", AutomationStack.container(x, prefix), seconds = 120) != 0) return@withContext "${x.label} couldn't be restarted."
+        null
+    }
+
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
         val setup = runCatching { JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
         val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))

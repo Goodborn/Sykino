@@ -112,7 +112,7 @@ suspend fun Jellyfin.setMissingIgnored(all: Set<String>) =
     saveForAdmins(MISSING_PREFS, "sykino-missing", JSONObject().put("ignored", all.toList().takeLast(2000).joinToString(",")))
 
 /** Saves [custom] under the display preferences [path] ("…?userId=%s…") of every admin, so all their devices agree. */
-private suspend fun Jellyfin.saveForAdmins(path: String, id: String, custom: JSONObject) {
+internal suspend fun Jellyfin.saveForAdmins(path: String, id: String, custom: JSONObject) {
     val body = JSONObject().put("Id", id).put("Client", id)
         .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
         .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal")

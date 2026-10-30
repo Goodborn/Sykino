@@ -101,6 +101,9 @@ interface AutomationInstaller {
      * answers, and put back when it doesn't. Null when all went well, else what happened in words.
      */
     suspend fun update(progress: SetupProgress): String? = null
+
+    /** Starts [s] again (stopped or stuck), when Sykino put it on this PC. Null when it answers again, else what's wrong. */
+    suspend fun restart(s: Service): String? = "Only the server's own computer can restart it."
     /** The folders it was set up with (null: not set up here, or before Sykino kept them). */
     fun folders(): AutoFolders? = null
     /** Adds Usenet downloads (SABnzbd, with [provider]) next to the others: how to reach it, or the problem in words. */
@@ -318,9 +321,10 @@ object AutomationStack {
     }
 
     /**
-     * The VPN's container: its own network, which qBittorrent then shares, with qBittorrent's page ([qbitPort]) and
-     * the VPN's control page ([controlPort], locked with [key]) reachable from this PC only. [homeNetworks] stay
-     * reachable for qBittorrent (the home network isn't sent through the VPN).
+     * The VPN's container: its own network, which qBittorrent then shares, with qBittorrent's page ([qbitPort]) on the
+     * home network too (so an admin's phone can pause and resume downloads) and the VPN's control page ([controlPort],
+     * locked with [key]) reachable from this PC only. [homeNetworks] stay reachable for qBittorrent (the home network
+     * isn't sent through the VPN).
      */
     fun vpnRun(vpn: VpnSettings, qbitPort: Int, controlPort: Int, key: String, homeNetworks: List<String>, timeZone: String,
                prefix: String = NAME_PREFIX, label: String = LABEL, image: String = images.getValue(Service.Vpn),
@@ -330,7 +334,7 @@ object AutomationStack {
         addAll(listOf("docker", "run", "-d", "--name", container(Service.Vpn, prefix), "--label", "$label=yes", "--restart", "unless-stopped"))
         if (desktop) addAll(listOf("--network", DesktopDocker.NETWORK, "--network-alias", container(Service.QBittorrent, prefix)))
         addAll(listOf("--cap-add", "NET_ADMIN", "--device", "/dev/net/tun"))
-        addAll(listOf("-p", "127.0.0.1:$qbitPort:$qbitPort", "-p", "127.0.0.1:$controlPort:8000"))
+        addAll(listOf("-p", "$qbitPort:$qbitPort", "-p", "127.0.0.1:$controlPort:8000"))
         val env = vpn.env() + listOf("FIREWALL_INPUT_PORTS" to "$qbitPort", "HTTP_CONTROL_SERVER_ADDRESS" to ":8000",
             "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE" to """{"auth":"apikey","apikey":"$key"}""", "TZ" to timeZone) +
             (if (homeNetworks.isEmpty()) emptyList() else listOf("FIREWALL_OUTBOUND_SUBNETS" to homeNetworks.joinToString(",")))

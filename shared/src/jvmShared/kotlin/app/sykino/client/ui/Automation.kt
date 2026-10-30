@@ -808,9 +808,15 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         }
     }
     keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
+    val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() }
+    val scope = rememberCoroutineScope()
+    var restarting by remember { mutableStateOf<Service?>(null) }
+    var restarted by remember { mutableStateOf<Pair<Service, String?>?>(null) }
     GroupCard {
-        list.sortedBy { it.link.service.step }.forEachIndexed { i, h ->
+        // what's broken first, so it's the first thing seen; then the usual order
+        list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step })).forEachIndexed { i, h ->
             if (i > 0) RowLine()
+            val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -818,11 +824,22 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
                         Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
                         Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok || h.onlyOnServer) Jb.textFaint else bad, maxLines = 2)
                     }
-                    StatusChip(if (h.ok) "Working" else if (h.onlyOnServer) "On the server" else "Not working", if (h.ok) Color(0xFF8FD2B0) else if (h.onlyOnServer) Jb.textFaint else bad)
+                    // answering, but with something of its own to look at: not plain "Working"
+                    StatusChip(when { !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
+                        when { !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
                 }
-                // the service's own warnings, minus the one about Allowed Hosts (it's on the home network only)
-                h.notes.filter { it.level != "ok" && "Allowed Hosts" !in it.message }.forEach { n ->
-                    Text("• ${n.message}", fontSize = 12.5.sp, color = if (n.level == "error") bad else Jb.textDim, lineHeight = 17.sp)
+                notes.forEach { (text, error) -> Text("• $text", fontSize = 12.5.sp, color = if (error) bad else Jb.textDim, lineHeight = 17.sp) }
+                if (!h.ok && !h.onlyOnServer) {
+                    val said = restarted?.takeIf { it.first == h.link.service }
+                    if (installer != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassButton("Restart it", JbIcons.refresh, {
+                            if (restarting != null) return@GlassButton
+                            restarting = h.link.service
+                            scope.launch { val err = installer.restart(h.link.service); restarted = h.link.service to err; restarting = null }
+                        }, small = true)
+                        if (restarting == h.link.service) Spinner(18.dp)
+                    } else Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+                    said?.let { (_, err) -> Text(err ?: "Restarted. It shows as working here within a minute.", fontSize = 12.5.sp, color = if (err == null) Jb.textDim else bad, lineHeight = 17.sp) }
                 }
             }
         }
@@ -830,6 +847,26 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton("Change connections", JbIcons.gear, onEdit)
         if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
+    }
+}
+
+/**
+ * A service's own warning in a few plain words, or null when it isn't worth showing: update notices (Sykino updates
+ * what it set up itself), the Allowed Hosts one (it's on the home network only), and "no sources" when the To finish
+ * setting up card says so already.
+ */
+internal fun plainNote(message: String, sources: List<Indexer>?): String? {
+    val m = message.lowercase()
+    return when {
+        "update" in m && "available" in m -> null
+        "allowed hosts" in m -> null
+        "indexer" in m -> if (sources != null && sources.isEmpty()) null else "Some download sources aren't working, so searches find less"
+        "unable to communicate with" in m || ("download client" in m && "unavailable" in m) ->
+            Regex("(?i)unable to communicate with ([\\w ]+?)[.,]").find(message)?.groupValues?.get(1)?.let { "Can't reach $it, so it can't start downloads" }
+                ?: "Can't reach the download program, so it can't start downloads"
+        "root folder" in m && ("missing" in m || "does not exist" in m) -> "A films or shows folder it uses is missing (a drive unplugged?)"
+        "disk space" in m || "free space" in m -> "The drive is nearly full"
+        else -> message
     }
 }
 

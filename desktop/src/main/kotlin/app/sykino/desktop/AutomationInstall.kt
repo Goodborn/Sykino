@@ -201,6 +201,17 @@ class LinuxAutomationInstaller(
         have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
     }
 
+    override suspend fun restart(s: Service): String? = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext "Sykino didn't set ${s.label} up on this PC, so it can't restart it."
+        val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        // qBittorrent behind the VPN goes with it: the VPN first
+        val names = (if (s == Service.QBittorrent && keys[Service.Vpn] != null) listOf(Service.Vpn, s) else listOf(s))
+            .joinToString(" ") { AutomationStack.container(it, prefix) }
+        docker("docker restart $names >/dev/null\n", server.facts().dockerMine, object : SetupProgress { override fun step(s: SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} })?.let { return@withContext it }
+        val l = keys[s] ?: return@withContext null
+        if (waitFor(s, l.url, l.key, l.user, l.password) == null) "${s.label} didn't come back. Restarting the computer usually sorts it out." else null
+    }
+
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
         val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
         val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))

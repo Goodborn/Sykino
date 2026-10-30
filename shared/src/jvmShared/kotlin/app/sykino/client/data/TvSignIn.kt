@@ -57,12 +57,19 @@ object TvAsks {
 suspend fun Jellyfin.quickConnectOn(): Boolean =
     runCatching { call("GET", session.serverUrl + "/QuickConnect/Enabled").trim() == "true" }.getOrDefault(false)
 
-/** An admin's app switches Quick Connect on, so TVs can be signed in with a phone. */
+private const val QC_PREFS = "/DisplayPreferences/sykino-quick-connect?userId=%s&client=sykino-quick-connect"
+
+/**
+ * An admin's app switches Quick Connect on, so TVs can be signed in with a phone (a new Jellyfin has it off). Once per
+ * server: it's noted on the server for every admin, so one who turns it off again in Jellyfin keeps it off.
+ */
 suspend fun Jellyfin.switchQuickConnectOn() {
-    if (!session.isAdmin || quickConnectOn()) return
+    if (!session.isAdmin) return
+    val done = runCatching { getObj(QC_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("switchedOn") == "true" }.getOrDefault(false)
+    if (done) return
     runCatching {
-        val config = getObj("/System/Configuration")
-        post("/System/Configuration", config.put("QuickConnectAvailable", true))
+        if (!quickConnectOn()) post("/System/Configuration", getObj("/System/Configuration").put("QuickConnectAvailable", true))
+        saveForAdmins(QC_PREFS, "sykino-quick-connect", JSONObject().put("switchedOn", "true"))
     }
 }
 

@@ -46,8 +46,11 @@ class Board(val keys: AutomationKeys) {
 
     /** Every linked service: up (its version) or not (why), with its warnings. */
     suspend fun health(): List<ServiceHealth> = coroutineScope {
-        keys.links.map { l ->
-            async {
+        // a second look after a moment before anything is called broken: one slow answer isn't a problem
+        keys.links.map { l -> async { check(l).let { h -> if (h.ok || h.onlyOnServer) h else { kotlinx.coroutines.delay(1500); check(l) } } } }.awaitAll()
+    }
+
+    private suspend fun check(l: ServiceLink): ServiceHealth =
                 try {
                     when (l.service) {
                         Service.Radarr, Service.Sonarr, Service.Prowlarr -> {
@@ -84,9 +87,6 @@ class Board(val keys: AutomationKeys) {
                 } catch (e: Exception) {
                     ServiceHealth(l, null, "Answered something unexpected")
                 }
-            }
-        }.awaitAll()
-    }
 
     private suspend fun bazarrVersion(l: ServiceLink): String {
         val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }

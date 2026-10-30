@@ -81,6 +81,15 @@ data class ServiceLink(val service: Service, val url: String, val key: String = 
      * As a device other than the server reaches it: Sykino's own setup keeps "http://127.0.0.1:7878" (the services sit
      * on the server's computer), which on a phone or TV is the phone itself, so they go by the server's [host] there.
      */
+    /** Typed as Jellyfin's own address ([host]): kept as "127.0.0.1", which each device reads as wherever Jellyfin is ([seenFrom]). */
+    fun onJellyfinsComputer(host: String): ServiceLink {
+        if (savedAs != null) return this
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
+        if (!u.host.trim('[', ']').equals(host, ignoreCase = true)) return this
+        val local = runCatching { java.net.URI(u.scheme, u.userInfo, "127.0.0.1", u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+        return copy(savedAs = local)
+    }
+
     fun seenFrom(host: String): ServiceLink {
         val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
         if (u.host !in LOOPBACK) return this
@@ -221,7 +230,11 @@ private fun isThisDevice(host: String): Boolean = runCatching {
  * Saves [keys] for every admin on the server, so any admin's devices can look after the downloads (only an
  * admin can do this; Jellyfin refuses one person's preferences to anyone else, tested on 12.2).
  */
-suspend fun Jellyfin.saveAutomationKeys(keys: AutomationKeys) {
+suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
+    // services on Jellyfin's own computer are kept as "127.0.0.1", so every device finds them by Jellyfin's address,
+    // even after the router gives that computer a new one
+    val host = runCatching { java.net.URI(session.serverUrl).host }.getOrNull()?.trim('[', ']')
+    val keys = if (host == null || host in LOOPBACK) given else given.copy(links = given.links.map { it.onJellyfinsComputer(host) })
     val custom = JSONObject().put(KEYS_FIELD, keys.toJson())
     val body = JSONObject().put("Id", "sykino-automation").put("Client", "sykino-automation")
         .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
