@@ -162,23 +162,9 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         fun chatPic(show: Int, corner: Int, size: Int): @Composable (Int, Modifier) -> Unit = { i, m -> ChatPicture(i == 1, show, corner, size, scene, m) }
         // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
         val groups = listOf(
-            Group("Home", JbIcons.home, listOf(
-                Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
-                    listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
-                Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
-                    listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
-            )),
             Group("Film pages", JbIcons.film, listOf(
-                Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
-                    listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
                 Setting("Hide spoilers", "On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden", JbIcons.eyeOff,
                     listOf("Off", "On"), yes(settings.hideSpoilers), pic(Look.Spoilers), switch = true) { settings.hideSpoilers = it == 1 },
-            )),
-            Group("Player", JbIcons.playLine, listOf(
-                Setting("Play buttons", "Where play, pause and skip sit in the player", JbIcons.playLine,
-                    Settings.ControlsAt.entries.map { it.short }, settings.controlsAt.ordinal, pic(Look.Controls)) { settings.controlsAt = Settings.ControlsAt.entries[it] },
-                Setting("Player buttons", "How the buttons around the film look. Play, pause and skip stay the same", JbIcons.palette,
-                    Settings.PlayerButtons.entries.map { it.short }, settings.playerButtons.ordinal, pic(Look.Buttons)) { settings.playerButtons = Settings.PlayerButtons.entries[it] },
             )),
             Group("Everywhere", JbIcons.spark, listOfNotNull(
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
@@ -223,6 +209,17 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                         labels, homeLit.coerceIn(0, order.lastIndex), { i, m -> HomeRowsPicture(order, i, scene, m) },
                         answering = { RowOrder(labels, homeLit.coerceIn(0, order.lastIndex), small = short, vertical = short, onLit = { homeLit = it }, onMove = ::move) }) { homeLit = it }
                 },
+            )),
+            // the rest, set once if ever: under More, out of the way
+            Group("More", JbIcons.gear, listOf(
+                Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
+                    listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
+                Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
+                    listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
+                Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
+                    listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
+                Setting("Play buttons", "Where play, pause and skip sit in the player", JbIcons.playLine,
+                    Settings.ControlsAt.entries.map { it.short }, settings.controlsAt.ordinal, pic(Look.Controls)) { settings.controlsAt = Settings.ControlsAt.entries[it] },
             )),
         )
         if (app.sykino.client.TourProbe.on) androidx.compose.runtime.DisposableEffect(Unit) {

@@ -94,8 +94,8 @@ internal fun parseSrt(text: String): List<Line> {
 }
 
 /**
- * App features the admin switches on or off for everyone (Server admin → Features). A feature switched off
- * gets a marker in the person's Jellyfin policy, among its blocked tags ("sykino-off:find-a-line"): only an
+ * App features. All are on for everyone; only asking for films is switched per person (Server admin → People),
+ * off for Kids. A feature switched off gets a marker in the person's Jellyfin policy, among its blocked tags ("sykino-off:find-a-line"): only an
  * admin can change a policy (the server refuses anyone else, whatever app or tool they use), while the
  * person's own app can still read it, so nobody can switch a feature back on for themselves. No film carries
  * such a tag, so the marker hides nothing. Missing means on.
@@ -158,11 +158,12 @@ suspend fun Jellyfin.loadFeatures(into: Features) {
     }.getOrNull()?.also { session.rememberFeaturesOff(it) } ?: session.featuresOff()
     val custom = storedPrefs(session.userId)?.optJSONObject("CustomPrefs")
     fun on(key: String) = Features.marker(key) !in off && custom?.optString(key) != "false"
-    into.findLine = on(Features.FIND_LINE)
-    into.storySearch = on(Features.STORY_SEARCH)
-    into.skipIntro = on(Features.SKIP_INTRO)
-    into.chapterPictures = on(Features.CHAPTER_PICTURES)
-    into.smoother = on(Features.SMOOTHER)
+    // every other feature is on for everyone, whatever was switched before
+    into.findLine = true
+    into.storySearch = true
+    into.skipIntro = true
+    into.chapterPictures = true
+    into.smoother = true
     into.requests = on(Features.REQUESTS)
 }
 
@@ -199,12 +200,29 @@ suspend fun Jellyfin.markOldFeatureSwitches(): Boolean = runCatching {
     for (u in getArr("/Users").objects()) {
         val id = u.getString("Id")
         val custom = prefsToChange(id).optJSONObject("CustomPrefs") ?: continue
-        val off = Features.KEYS.filter { custom.optString(it) == "false" }.map(Features::marker)
+        val off = listOf(Features.REQUESTS).filter { custom.optString(it) == "false" }.map(Features::marker)
         val has = u.optJSONObject("Policy")?.optJSONArray("BlockedTags").strings()
         if (off.any { it !in has }) changePolicy(id) { p ->
             p.put("BlockedTags", JSONArray((p.optJSONArray("BlockedTags").strings() + off).distinct()))
         }
     }
+}.isSuccess
+
+/**
+ * Every feature on for everyone, once per server from an admin's app: the old switches' markers go (asking for
+ * films stays as set per person), chapter pictures are made, and every profile but the admins' gets watch party
+ * chat. True when it all went through.
+ */
+suspend fun Jellyfin.turnEveryFeatureOn(admin: Admin): Boolean = runCatching {
+    val gone = (Features.KEYS - Features.REQUESTS).map(Features::marker).toSet()
+    for (u in getArr("/Users").objects()) {
+        val id = u.getString("Id")
+        if (u.optJSONObject("Policy")?.optJSONArray("BlockedTags").strings().any { it in gone })
+            changePolicy(id) { p -> p.put("BlockedTags", JSONArray(p.optJSONArray("BlockedTags").strings().filter { it !in gone })) }
+        if (u.optJSONObject("Policy")?.optBoolean("IsAdministrator") != true && u.optJSONObject("Policy")?.optBoolean("EnableRemoteControlOfOtherUsers") != true)
+            setPartyChat(id, true)
+    }
+    if (admin.setup().chapterPictures.not()) admin.setChapterPictures(true)
 }.isSuccess
 
 /** Next up episodes taken off Home (kept with the person on the server, so every device agrees). */

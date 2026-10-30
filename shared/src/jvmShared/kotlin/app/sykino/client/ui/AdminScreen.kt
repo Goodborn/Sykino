@@ -102,11 +102,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var serverOffset by remember { mutableStateOf<Int?>(null) }
     var savingHours by remember { mutableStateOf(false) }
     LaunchedEffect(hoursFor != null) { if (hoursFor != null && serverOffset == null) serverOffset = admin.serverUtcOffsetMin() }
-    // what the server has for two of the features, and chapter pictures being switched on
-    var setup by remember { mutableStateOf<Admin.Setup?>(null) }
-    var turning by remember { mutableStateOf(false) }
-    LaunchedEffect(refresh) { setup = runCatching { admin.setup() }.getOrNull() }
-    // Films & shows: the libraries, and the server taking films in
+    // Library Folders: the libraries, and the server taking films in
     val scan = remember { app.sykino.client.data.LibraryScan(api) }
     var libraries by remember { mutableStateOf<List<Admin.Library>?>(null) }
     LaunchedEffect(refresh) { libraries = runCatching { admin.libraries() }.getOrNull() }
@@ -130,7 +126,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // connecting services that already run somewhere (over everything, like the set-up)
     var connecting by remember { mutableStateOf(false) }
     var addingSource by remember { mutableStateOf(false) }
-    // the Films & shows page's popups (folder picker, naming, removing), drawn here so they cover the screen
+    // the Library Folders page's popups (folder picker, naming, removing), drawn here so they cover the screen
     val librariesPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
@@ -193,76 +189,6 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                     }
                 }
             }
-            // Features: a card each, with a little picture of what it does
-            3 -> {
-                val features = app.sykino.client.LocalFeatures.current
-                fun everyone(key: String, on: Boolean) = scope.launch {
-                    all.forEach { p -> runCatching { api.setFeature(p.id, key, on) } }
-                }
-                val s0 = setup
-                val plugin = s0?.introMarkers == true
-                val skipOn = plugin && features.skipIntro
-                val picturesOn = s0?.chapterPictures == true && features.chapterPictures
-                val watching = "While watching"
-                val grownUps = all.filter { !it.admin }
-                val chatOn = grownUps.isNotEmpty() && grownUps.all { it.chat }
-                FeatureList(listOf(
-                    FeatureTile(watching, "Skip intro", "Skip buttons for intros, recaps and credits",
-                        "A Skip button shows while an intro, a recap or the credits play. It never skips by itself. " +
-                            "The server finds those parts with the Intro Skipper plugin.",
-                        JbIcons.forward, Color(0xFFB08A5A), Color(0xFFDDB98A), skipOn,
-                        when { s0 == null -> "Checking…"; !plugin -> "Needs a plugin"; else -> null }, skipPicture) {
-                        if (s0 != null && !plugin) ask = Ask("Skip intro needs a plugin",
-                            "In Jellyfin: Dashboard → Plugins → Repositories → add https://intro-skipper.org/manifest.json, " +
-                                "then install Intro Skipper from the Catalog and restart Jellyfin.", "Got it") {}
-                        else if (plugin) { features.skipIntro = !skipOn; everyone(Features.SKIP_INTRO, !skipOn) } },
-                    FeatureTile(watching, "Chapter pictures", "A picture for each chapter, also while you drag",
-                        "Films with named chapters get a picture for each one, in the Chapters row and above the seek bar while you drag. " +
-                            "The server takes one picture per chapter, usually within minutes.",
-                        JbIcons.chapters, Color(0xFF5E9FB0), Color(0xFF8CC7D2), picturesOn,
-                        if (turning) "Switching…" else null, chapterPicture) {
-                        if (turning || s0 == null) return@FeatureTile
-                        val go: suspend () -> Unit = {
-                            turning = true
-                            runCatching { admin.setChapterPictures(!picturesOn) }
-                            features.chapterPictures = !picturesOn; everyone(Features.CHAPTER_PICTURES, !picturesOn)
-                            turning = false
-                        }
-                        // turning it on sets the server to work for a while, so it asks first
-                        if (picturesOn) scope.launch { go(); refresh++ }
-                        else ask = Ask("Turn on chapter pictures?", "The server takes one picture for each chapter of every film that has chapters. " +
-                            "It does this once, usually in a few minutes; new films get theirs when they're added.", "Turn on", action = go) },
-                    FeatureTile(watching, "Find a line", "Type a quote, jump to that moment",
-                        "Type a few words someone says and the film jumps to that line. It reads the film's text subtitles, so it works on films that have them.",
-                        JbIcons.subtitlesLine, Color(0xFFC9974A), Color(0xFFE8C27E), features.findLine, null, findLinePicture) {
-                        features.findLine = !features.findLine; everyone(Features.FIND_LINE, features.findLine) },
-                    FeatureTile(watching, "Smoother playback", "Offers the server's help when a film stutters",
-                        "When a film keeps stopping to load, the player offers to let the server convert it to something lighter. " +
-                            "Nothing changes unless someone says yes.",
-                        JbIcons.playLine, Color(0xFF5FAF8E), Color(0xFF8FD2B0), features.smoother, null, smootherPicture) {
-                        features.smoother = !features.smoother; everyone(Features.SMOOTHER, features.smoother) },
-                    FeatureTile("Watching together", "Watch party chat", "Everyone in a watch party can write to each other",
-                        "A chat button by the watch party's, and new lines faded over the film for a few seconds; each person picks where and how big in their Settings. " +
-                            "Jellyfin only passes chat on between profiles allowed to control other people's devices, so this switches that on for everyone. " +
-                            "With it, a profile could also pause or stop anyone's film from Jellyfin's own web page or apps. Sykino only uses it for chat.",
-                        JbIcons.message, Color(0xFFB0708F), Color(0xFFD9A0BC), chatOn, if (turning) "Switching…" else null, chatPicture) {
-                        if (turning || people == null) return@FeatureTile
-                        val go: suspend () -> Unit = {
-                            turning = true
-                            grownUps.forEach { p -> runCatching { api.setPartyChat(p.id, !chatOn) } }
-                            turning = false
-                        }
-                        if (chatOn) scope.launch { go(); refresh++ }
-                        else ask = Ask("Turn on watch party chat?",
-                            "Jellyfin passes chat on only between profiles allowed to control other people's devices, so everyone gets that. " +
-                                "It means a profile could also pause or stop anyone's film from Jellyfin's own web page or apps, not just in a watch party. " +
-                                "Sykino only uses it for chat. You can switch it off here any time.", "Turn on", action = go) },
-                    FeatureTile("Finding films", "Story search", "Find films by their story or an actor",
-                        "Search also looks through what films are about and who's in them, so \"heist in Paris\" or an actor's name finds the right film.",
-                        JbIcons.search, Color(0xFF6F8FD6), Color(0xFF8FB5E6), features.storySearch, null, storySearchPicture) {
-                        features.storySearch = !features.storySearch; everyone(Features.STORY_SEARCH, features.storySearch) },
-                ), compact)
-            }
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
             5 -> androidx.compose.runtime.key(automationRound) {
                 AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true }, onRemoved = { automationRound++ },
@@ -270,11 +196,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             }
         }
     }
-    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 3 features, 4 films & shows, 5 automation); Watching now first
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation; 3 was App features,
+    // gone now every feature is on for everyone); Watching now first
     var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
-    val features = app.sykino.client.LocalFeatures.current
-    val featuresOn = listOf(features.findLine, features.storySearch, features.smoother, setup?.introMarkers == true && features.skipIntro,
-        setup?.chapterPictures == true && features.chapterPictures, people.orEmpty().filter { !it.admin }.let { g -> g.isNotEmpty() && g.all { it.chat } }).count { it }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
     val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
@@ -282,12 +206,12 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             JbIcons.playLine, films.size.takeIf { watching != null }?.toString()),
         AdminPart("People", "Everyone with a profile on $server · $online online", JbIcons.peopleLine, people?.let { all.size.toString() }),
         AdminPart("Devices", "Phones, TVs and computers signed in to $server", JbIcons.devices, devices?.let { connected.toString() }),
-        AdminPart("App features", "Switch them on or off for everyone on $server", JbIcons.spark, "$featuresOn on"),
-        AdminPart("Films & shows", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
+        AdminPart("", "", JbIcons.spark, null),  // was App features: not in the rail
+        AdminPart("Library Folders", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
         AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 3, 4), "New films" to listOf(5))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4), "New films" to listOf(5))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"
@@ -420,7 +344,6 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             problem?.let { Text(it, color = bad, fontSize = 14.sp) }
         }
     }
-    val currentFeatures = app.sykino.client.LocalFeatures.current
     val requests = LocalRequests.current
     Leaving(adding) { kids ->
         var name by remember { mutableStateOf("") }
@@ -431,7 +354,6 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             onConfirm = {
                 val n = name.trim().ifEmpty { if (kids) "Kids" else "" }
                 if (busy) return@RailDialog
-                val chatForNew = all.filter { !it.admin }.let { g -> g.isNotEmpty() && g.all { it.chat } }
                 if (n.isEmpty()) { problem = "Type a name first."; return@RailDialog }
                 busy = true
                 scope.launch {
@@ -440,16 +362,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                     if (problem == null) {
                         // a new adult gets their own sign-in for asking for films straight away
                         if (!kids) requests?.let { r -> app.sykino.client.data.Requests.background.launch { r.giveSignIns() } }
-                        // the new profile gets the current feature switches
-                        val features = currentFeatures
+                        // every feature is on for everyone: the new profile gets watch party chat too
                         runCatching { admin.people().firstOrNull { it.name.equals(n, true) } }.getOrNull()?.let { p ->
-                            runCatching { api.setFeature(p.id, Features.FIND_LINE, features.findLine) }
-                            runCatching { api.setFeature(p.id, Features.STORY_SEARCH, features.storySearch) }
-                            runCatching { api.setFeature(p.id, Features.SKIP_INTRO, features.skipIntro) }
-                            runCatching { api.setFeature(p.id, Features.CHAPTER_PICTURES, features.chapterPictures) }
-                            runCatching { api.setFeature(p.id, Features.SMOOTHER, features.smoother) }
-                            // and chat, when everyone else has it
-                            if (chatForNew) runCatching { api.setPartyChat(p.id, true) }
+                            runCatching { api.setPartyChat(p.id, true) }
                         }
                         adding = null; refresh++
                     }

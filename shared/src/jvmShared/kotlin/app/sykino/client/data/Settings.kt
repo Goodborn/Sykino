@@ -67,11 +67,6 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         Middle("Middle of the screen", "Middle"), Left("Bottom left", "Left"), Center("Bottom middle", "Centre"), Right("Bottom right", "Right")
     }
 
-    /** How the player's tool buttons look (play, pause and the skips always stay the same). */
-    enum class PlayerButtons(val label: String, val short: String) {
-        Champagne("Champagne", "Champagne"), Capsules("Glass capsules", "Capsules"), Ticket("Ticket", "Ticket"), Dock("One dock", "Dock")
-    }
-
     /** The first start's "looking for your server" was shown (it plays once, then the plain list is the way in). */
     var firstFindShown: Boolean
         get() = prefs.getBoolean("firstFindShown", false)
@@ -114,12 +109,6 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
     var homeOrder: List<HomeRowKind>
         get() = _homeOrder.value
         set(v) { _homeOrder.value = readHomeOrder(v.joinToString(",") { it.name }); prefs.putString("homeOrder", _homeOrder.value.joinToString(",") { it.name }) }
-
-    private val _playerButtons = mutableStateOf(runCatching { PlayerButtons.valueOf(prefs.getString("playerButtons", null) ?: "") }.getOrDefault(PlayerButtons.Champagne))
-
-    var playerButtons: PlayerButtons
-        get() = _playerButtons.value
-        set(v) { _playerButtons.value = v; prefs.putString("playerButtons", v.name) }
 
     private val _controlsAt = mutableStateOf(runCatching { ControlsAt.valueOf(prefs.getString("controlsAt", "Middle")!!) }.getOrDefault(ControlsAt.Middle))
 

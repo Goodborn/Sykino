@@ -53,7 +53,7 @@ import app.sykino.client.res.preview_film
 import app.sykino.client.res.preview_home
 
 /** Which setting a picture shows. */
-internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround, Spoilers }
+internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Names, Motion, Controls, Skip, Volume, SubSize, SubBox, Surround, Spoilers }
 
 /**
  * What the pictures are painted over: [picture] (an address), or with none Big Buck Bunny, which ships with the app.
@@ -148,32 +148,6 @@ private fun Grid.PlayButtons(modifier: Modifier) = Row(modifier, verticalAlignme
     Box(Modifier.size(d(20)).clip(CircleShape).border(d(1.2f), Jb.text.copy(alpha = 0.85f), CircleShape), contentAlignment = Alignment.Center) { Icon(JbIcons.forward, 11) }
 }
 
-/** A few player tools dressed as Settings → Player buttons option [option] (0 Champagne, 1 Capsules, 2 Ticket, 3 Dock); [on] is switched on. */
-@Composable
-private fun Grid.Tools(option: Int, icons: List<ImageVector>, on: Int, modifier: Modifier) {
-    val cream = Color(0xFFF6E7C8)
-    val shape = when (option) { 1 -> CircleShape; 2 -> RoundedCornerShape(d(4)); 3 -> RoundedCornerShape(d(10)); else -> RoundedCornerShape(d(4)) }
-    val group = when (option) {
-        1 -> Modifier.clip(CircleShape).background(Color(0xD017140F)).border(d(0.7f), Jb.accent.copy(alpha = 0.3f), CircleShape).padding(d(2.5f))
-        2 -> Modifier.clip(RoundedCornerShape(d(5))).background(Color(0xE01A160F)).border(d(0.7f), Jb.accent.copy(alpha = 0.45f), RoundedCornerShape(d(5)))
-            .padding(horizontal = d(6), vertical = d(2.5f))
-        3 -> Modifier.clip(RoundedCornerShape(d(9))).background(Color(0xC00E0C0A)).border(d(0.7f), Color(0x1FFFFFFF), RoundedCornerShape(d(9))).padding(horizontal = d(4), vertical = d(2.5f))
-        else -> Modifier
-    }
-    Row(modifier.then(group), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d(if (option == 2) 6 else 2))) {
-        icons.forEachIndexed { i, ic ->
-            if (option == 2 && i > 0) Box(Modifier.width(d(0.7f)).height(d(10)).background(Jb.accent.copy(alpha = 0.4f)))
-            val lit = i == on
-            val bg = when { !lit -> Color.Transparent; option == 1 -> Jb.accent.copy(alpha = 0.22f); else -> Jb.accent }
-            val tint = when { !lit -> cream; option == 1 -> Jb.accent; option == 2 -> Jb.accent; else -> Jb.onAccent }
-            Box(Modifier.size(d(18)).clip(if (option == 0) CircleShape else shape).background(if (option == 2) Color.Transparent else bg)
-                .then(if (option == 2 && lit) Modifier.border(d(0.8f), Jb.accent, shape) else Modifier), contentAlignment = Alignment.Center) {
-                Icon(ic, 9, tint = tint)
-            }
-        }
-    }
-}
-
 @Composable
 private fun Grid.ProgressBar(modifier: Modifier, done: Float = 0.38f) = Box(modifier.fillMaxWidth().height(d(2.5f)).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
     Box(Modifier.fillMaxHeight().fillMaxWidth(done).background(Jb.text))
@@ -205,20 +179,6 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
             val at = when (option) { 0 -> Alignment.Center; 1 -> Alignment.BottomStart; 2 -> Alignment.BottomCenter; else -> Alignment.BottomEnd }
             PlayButtons(Modifier.align(at).padding(start = d(14), end = d(14), bottom = if (option == 0) 0.dp else d(22)))
             ProgressBar(Modifier.align(Alignment.BottomCenter).padding(start = d(14), end = d(14), bottom = d(12)))
-        }
-        Look.Buttons -> {
-            Box(Modifier.fillMaxSize().background(Color(0x59070910)))
-            PlayButtons(Modifier.align(Alignment.Center))
-            val top = listOf(JbIcons.sun, JbIcons.moon, JbIcons.info)
-            val bottom = listOf(JbIcons.audio, JbIcons.subtitles, JbIcons.aspect, JbIcons.gear)
-            if (option == 3) Tools(3, top + bottom, 1, Modifier.align(Alignment.BottomCenter).padding(bottom = d(6)))
-            else {
-                Tools(option, top, 1, Modifier.align(Alignment.TopEnd).padding(top = d(10), end = d(10)))
-                Tools(option, bottom, -1, Modifier.align(Alignment.BottomEnd).padding(bottom = d(6), end = d(10)))
-            }
-            Box(Modifier.align(Alignment.BottomCenter).padding(start = d(14), end = d(14), bottom = d(32)).fillMaxWidth().height(d(2.5f)).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(0.38f).background(Jb.accent))
-            }
         }
         Look.Skip -> {
             val secs = listOf(5, 10, 15, 20, 30).getOrElse(option) { 10 }

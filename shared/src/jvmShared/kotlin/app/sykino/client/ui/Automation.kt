@@ -403,7 +403,17 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
         }
     }
     if (recent.isNotEmpty()) {
-        Eyebrow("Lately", Modifier.padding(top = 6.dp))
+        // films already here and requests said no to can be cleared off the list (the films stay)
+        val done = recent.filter { it.state == 3 || it.wanted == app.sykino.client.data.Wanted.Here }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow("Lately", Modifier.weight(1f))
+            if (done.isNotEmpty()) GlassButton("Clear list", JbIcons.close, { scope.launch {
+                var failed = 0
+                done.forEach { r -> runCatching { board.seerr?.forgetRequest(r.id) }.onFailure { failed++ } }
+                if (failed == 0) tell("Cleared ${done.size} from the list", false) else tell("Couldn't clear $failed of them", true)
+                changed()
+            } }, small = true)
+        }
         GroupCard {
             recent.forEachIndexed { i, r ->
                 if (i > 0) RowLine()

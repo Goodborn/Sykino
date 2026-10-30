@@ -235,6 +235,11 @@ class Session(private val prefs: Prefs) {
         get() = prefs.getBoolean("featureMarkers-$serverId", false)
         set(v) = prefs.putBoolean("featureMarkers-$serverId", v)
 
+    /** This device (signed in as an admin) has switched every feature on for everyone on this server. */
+    var everyFeatureOn: Boolean
+        get() = prefs.getBoolean("everyFeatureOn-$serverId", false)
+        set(v) = prefs.putBoolean("everyFeatureOn-$serverId", v)
+
     fun setUser(token: String, userId: String, userName: String) {
         if (token.isEmpty()) markAdmin(false)
         this.token = token

@@ -340,6 +340,9 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
     suspend fun decline(id: Int) { ok("POST", "/api/v1/request/$id/decline") }
 
+    /** Takes request [id] off Seerr's list; the film itself (on the server or not) is left as it is. */
+    suspend fun forgetRequest(id: Int) { ok("DELETE", "/api/v1/request/$id") }
+
     /** The Radarr (Sonarr when [tv]) profile new requests download with: Seerr's default server's; null when it has none. */
     suspend fun defaultProfile(tv: Boolean): String? =
         JSONArray(ok("GET", "/api/v1/settings/${if (tv) "sonarr" else "radarr"}")).objects()

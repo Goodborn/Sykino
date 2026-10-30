@@ -140,7 +140,7 @@ private fun ChatPanel(sp: SyncPlay, settings: Settings) {
             items(sp.chat, key = { it.at }) { ChatRow(it, k) }
         }
         if (sp.canChat == false) Text(
-            "You can read along. To write, the server's owner switches on Watch party chat in Server admin → App features.",
+            "You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.",
             fontSize = 12.sp * k, lineHeight = 16.sp * k, color = Jb.textDim, modifier = Modifier.padding(horizontal = 14.dp),
         ) else {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -92,7 +92,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     var chatOpen by mutableStateOf(false)
     /**
      * Whether this profile may send: Jellyfin only lets a profile reach other profiles' devices when the server
-     * allows it (Server admin → App features → Watch party chat). Null until known. Anyone can read.
+     * allows it (on for everyone but admins). Null until known. Anyone can read.
      */
     var canChat by mutableStateOf<Boolean?>(null)
         private set

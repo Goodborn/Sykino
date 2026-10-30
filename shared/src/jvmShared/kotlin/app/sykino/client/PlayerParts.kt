@@ -156,77 +156,10 @@ private val playerInk = Color(0xFF0D0D0D)
 private val playerCream = Color(0xFFF6E7C8)
 private val champagneLight = Color(0xFFF5DFB2)
 
-/** How the tool buttons look (Settings → Player buttons); Controls provides it. */
-val LocalPlayerLook = androidx.compose.runtime.compositionLocalOf { Settings.PlayerButtons.Champagne }
-
-/** A cinema ticket: rounded corners with a round notch bitten out of each end. */
-private val TicketShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
-    val r = size.height * 0.16f
-    val corner = size.height * 0.2f
-    val body = androidx.compose.ui.graphics.Path().apply {
-        addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(corner)))
-    }
-    val notches = androidx.compose.ui.graphics.Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(0f, size.height / 2), r))
-        addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(size.width, size.height / 2), r))
-    }
-    addPath(androidx.compose.ui.graphics.Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, body, notches))
-}
-
-/**
- * A group of tool buttons, dressed the way [LocalPlayerLook] says: loose on the film (Champagne), in a
- * smoked-glass pill (Capsules), on a ticket with dashed tear lines between them (Ticket) or in one bar (Dock).
- */
+/** A group of tool buttons, loose on the film in champagne. */
 @Composable
-fun ToolGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    when (LocalPlayerLook.current) {
-        Settings.PlayerButtons.Champagne -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-        Settings.PlayerButtons.Capsules -> Row(
-            modifier.shadow(10.dp, CircleShape).clip(CircleShape).background(Color(0xD017140F)).border(1.dp, Color(0x48E8C27E), CircleShape).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-        Settings.PlayerButtons.Dock -> Row(
-            modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xC00E0C0A)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(18.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-        Settings.PlayerButtons.Ticket -> {
-            // the tear lines sit halfway between neighbours; worked out while placing them
-            val cuts = remember { mutableListOf<Float>() }
-            val gap = 12.dp
-            androidx.compose.ui.layout.Layout(content,
-                modifier.clip(TicketShape).background(Color(0xE01A160F)).border(1.dp, Color(0x70E8C27E), TicketShape)
-                    .drawBehind {
-                        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                        for (x in cuts) drawLine(Color(0x66E8C27E), androidx.compose.ui.geometry.Offset(x, size.height * 0.22f),
-                            androidx.compose.ui.geometry.Offset(x, size.height * 0.78f), 1.dp.toPx(), pathEffect = dash)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-            ) { measurables, constraints ->
-                val loose = constraints.copy(minWidth = 0, minHeight = 0)
-                val placeables = measurables.map { it.measure(loose) }
-                val g = gap.roundToPx()
-                val w = placeables.sumOf { it.width } + g * (placeables.size - 1).coerceAtLeast(0)
-                val h = placeables.maxOfOrNull { it.height } ?: 0
-                val pad = 14.dp.roundToPx()
-                layout(w, h) {
-                    cuts.clear()
-                    var x = 0
-                    placeables.forEachIndexed { i, pl ->
-                        if (i > 0) cuts += (pad + x - g / 2).toFloat()
-                        pl.place(x, (h - pl.height) / 2); x += pl.width + g
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A thin line between two sets of tools in one group (Capsules and Dock; a ticket has its tear lines). */
-@Composable
-fun ToolDivider() {
-    val look = LocalPlayerLook.current
-    if (look == Settings.PlayerButtons.Capsules || look == Settings.PlayerButtons.Dock)
-        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(if (look == Settings.PlayerButtons.Dock) Color(0x26FFFFFF) else Color(0x40E8C27E)))
-}
+fun ToolGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 
 /**
  * A round icon button on the film: see-through until the mouse (or a remote's focus) lights it;
@@ -248,55 +181,30 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
     val k = if (LocalIsTv.current && size < 60.dp) 1.3f else 1f
     val size = size * k
     val iconSize = iconSize * k
-    val look = if (classic || solid) null else LocalPlayerLook.current
-    val bgTarget = when (look) {
-        null -> when {
-            white && lit -> Color(0xFFE6E6E6)
-            white -> Color.White
-            lit -> Color.White.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = 0f)
-        }
-        // on: champagne; under the mouse or remote: a champagne glow (Champagne, Dock) or solid champagne
-        Settings.PlayerButtons.Champagne, Settings.PlayerButtons.Dock -> when {
-            on -> if (lit) champagneLight else Jb.accent
-            lit -> Jb.accent.copy(alpha = 0.2f)
-            else -> Jb.accent.copy(alpha = 0f)
-        }
-        Settings.PlayerButtons.Capsules, Settings.PlayerButtons.Ticket -> when {
-            lit -> Jb.accent
-            on && look == Settings.PlayerButtons.Capsules -> Jb.accent.copy(alpha = 0.22f)
-            else -> Jb.accent.copy(alpha = 0f)
-        }
+    // the tools are champagne; play, pause and the skips keep the white look
+    val champagne = !(classic || solid)
+    val bgTarget = if (!champagne) when {
+        white && lit -> Color(0xFFE6E6E6)
+        white -> Color.White
+        lit -> Color.White.copy(alpha = 0.16f)
+        else -> Color.White.copy(alpha = 0f)
+    } else when {
+        // on: champagne; under the mouse or remote: a champagne glow
+        on -> if (lit) champagneLight else Jb.accent
+        lit -> Jb.accent.copy(alpha = 0.2f)
+        else -> Jb.accent.copy(alpha = 0f)
     }
     val bg by androidx.compose.animation.animateColorAsState(bgTarget, tween(160), label = "bg")
-    val ink = when (look) {
-        null -> if (white) playerInk else Color.White
-        Settings.PlayerButtons.Champagne, Settings.PlayerButtons.Dock -> if (on) Jb.onAccent else if (lit) champagneLight else playerCream
-        Settings.PlayerButtons.Capsules, Settings.PlayerButtons.Ticket -> if (lit) Jb.onAccent else if (on) Jb.accent else playerCream
-    }
-    val grows = look == null || look == Settings.PlayerButtons.Champagne
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else if (lit && grows) 1.06f else 1f, tween(180), label = "scale")
+    val ink = if (!champagne) (if (white) playerInk else Color.White) else if (on) Jb.onAccent else if (lit) champagneLight else playerCream
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else if (lit) 1.06f else 1f, tween(180), label = "scale")
     val hint = app.sykino.client.ui.rememberHint()
-    val shape = when {
-        look == Settings.PlayerButtons.Ticket -> RoundedCornerShape(8.dp * k)
-        look == Settings.PlayerButtons.Dock -> RoundedCornerShape(12.dp * k)
-        label == null -> CircleShape
-        else -> RoundedCornerShape(50)
-    }
-    // what the remote is on: a ring (white today, champagne on Champagne and Dock); Capsules and Ticket fill solid instead
-    val ring = when (look) {
-        null -> if (white) Color(0xFF7A7A7A) else Color.White
-        Settings.PlayerButtons.Champagne -> if (on) champagneLight else Jb.accent
-        Settings.PlayerButtons.Dock -> Jb.accent
-        else -> Color.Transparent
-    }
+    val shape = if (label == null) CircleShape else RoundedCornerShape(50)
+    // what the remote is on: a ring (white, champagne on the tools)
+    val ring = if (!champagne) (if (white) Color(0xFF7A7A7A) else Color.White) else if (on) champagneLight else Jb.accent
     Box(
         modifier.hint(hint).scale(scale)
             .then(if (label == null) Modifier.size(size) else Modifier.height(size))
             .clip(shape).background(bg)
-            // Ticket: a switched-on tool keeps a champagne outline; Dock: a champagne inner edge under the mouse
-            .then(if (look == Settings.PlayerButtons.Ticket && on && !lit) Modifier.border(1.5.dp * k, Jb.accent, shape) else Modifier)
-            .then(if (look == Settings.PlayerButtons.Dock && hovered && !on) Modifier.border(1.5.dp * k, Jb.accent, shape) else Modifier)
             .focusRing(focused, shape, 2.dp * k, ring)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = if (label == null) 0.dp else 14.dp * k),
@@ -376,8 +284,6 @@ fun Controls(
     onCast: (() -> Unit)? = null,
     // the seek bar, for the remote to land on when the controls came up from skipping
     seekFocus: FocusRequester? = null,
-    // how the tool buttons look (Settings → Player buttons)
-    look: Settings.PlayerButtons = Settings.PlayerButtons.Champagne,
     // the film is loading: the loading logo sits in the play button's place, so the button itself steps aside
     loading: Boolean = false,
     // an episode: its button opens the season's episodes under the bar, like the chapters (null: no button,
@@ -385,8 +291,7 @@ fun Controls(
     onEpisodes: ((Boolean) -> Unit)? = null,
     showEpisodes: Boolean = false,
     episodes: @Composable (Modifier) -> Unit = {},
-) = androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLook provides look) {
-    val dock = look == Settings.PlayerButtons.Dock
+) {
     // PC and TV: bigger play buttons, seen from the sofa (phones keep smaller ones)
     val large = LocalPlatform.current.let { it.isTv || it.isPc }
     val compact = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp
@@ -434,11 +339,8 @@ fun Controls(
         PlayerButton(JbIcons.info, "Playback stats", onStats, on = showStats)
         if (onLock != null) PlayerButton(JbIcons.lock, "Lock the player", onLock)
     }
-    // bottom right: the track tools; on One dock every tool, in one bar (sideways scrolling on an upright phone)
-    val trackButtons: @Composable () -> Unit = {
-        if (dock) ToolGroup(if (compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier) { topTools(); ToolDivider(); trackTools() }
-        else ToolGroup { trackTools() }
-    }
+    // bottom right: the track tools
+    val trackButtons: @Composable () -> Unit = { ToolGroup { trackTools() } }
     // the chapters open only from their button (Up out of them closes them)
     val chaptersButton: @Composable () -> Unit = {
         if (chapters.isNotEmpty()) PlayerButton(JbIcons.chapters, "Chapters", {
@@ -469,8 +371,7 @@ fun Controls(
         // only top/bottom safe areas: back arrow, title and the seek bar go right to the side edges
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(top = 14.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (compact) 6.dp else 14.dp, end = if (compact) 6.dp else 14.dp)) {
-                if (look == Settings.PlayerButtons.Capsules) ToolGroup { PlayerButton(JbIcons.back, "Back", onBack) }
-                else PlayerButton(JbIcons.back, "Back", onBack)
+                PlayerButton(JbIcons.back, "Back", onBack)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.title, fontSize = if (compact) 17.sp else tvSp(20f), fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -484,9 +385,8 @@ fun Controls(
                     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (onCast != null && !LocalPlatform.current.isTv) PlayerButton(JbIcons.cast, "Play on a TV", onCast)
                     party?.invoke()
-                    // One dock: the tools are all down in the dock, so only the party button stays up here
-                    if (!dock) ToolGroup {
-                        if (compact) { trackTools(); ToolDivider() }
+                    ToolGroup {
+                        if (compact) trackTools()
                         topTools()
                     }
                 }
@@ -520,18 +420,15 @@ fun Controls(
                                 chaptersButton(); Spacer(Modifier.width(6.dp)); playButtons(false); Spacer(Modifier.width(6.dp)); screenButton()
                             }
                         }
-                        Settings.ControlsAt.Middle -> if (dock) Box(Modifier.align(Alignment.Center)
-                            .padding(horizontal = if (compact) 0.dp else 120.dp).padding(end = if (compact) 46.dp * ((if (chapters.isNotEmpty()) 1 else 0) + (if (onEpisodes != null) 1 else 0)) else 0.dp)) { trackButtons() }
+                        Settings.ControlsAt.Middle -> {}
                     }
                     if (at != Settings.ControlsAt.Right) Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         chaptersButton()
-                        if (!compact && !(dock && at == Settings.ControlsAt.Middle)) trackButtons()
+                        if (!compact) trackButtons()
                         screenButton()
                     }
                 }
-                // an upright phone with the play buttons down here: the dock gets its own line under them
-                if (dock && compact && at != Settings.ControlsAt.Middle) Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { trackButtons() }
                 AnimatedVisibility(showChapters, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     ChapterRow(chapters, position, chapterImage, Modifier.onPreviewKeyEvent { e ->
                         if (e.key == Key.DirectionUp) {

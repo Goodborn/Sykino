@@ -54,7 +54,7 @@ import java.io.File
 private data class NewOne(val path: String, val name: String, val kind: String)
 
 /**
- * Films & shows (Server admin): each library with its folders, a folder added or taken out, a new
+ * Library Folders (Server admin): each library with its folders, a folder added or taken out, a new
  * library from another folder, and "Look for new films". No Jellyfin dashboard; films taken out stay on the disk.
  */
 @Composable

@@ -768,7 +768,6 @@ private fun PlayerBody(
                 showChapters = showChapters,
                 onChapters = { showChapters = it; poke++ },
                 at = settings.controlsAt,
-                look = settings.playerButtons,
                 loading = (!started || reconnecting) && error == null,
                 showStats = showStats,
                 onStats = { showStats = !showStats; poke++ },

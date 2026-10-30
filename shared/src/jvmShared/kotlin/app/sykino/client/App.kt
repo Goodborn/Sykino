@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.loadFeatures
 import app.sykino.client.data.markOldFeatureSwitches
+import app.sykino.client.data.turnEveryFeatureOn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -353,6 +354,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         api.loadFeatures(features)
         // an admin's app gives switches set before the markers existed their markers, once per server
         if (session.isAdmin && !session.featureMarkersMoved && api.markOldFeatureSwitches()) session.featureMarkersMoved = true
+        // and switches every feature on for everyone, once per server
+        if (session.isAdmin && !session.everyFeatureOn && api.turnEveryFeatureOn(app.sykino.client.data.Admin(api))) session.everyFeatureOn = true
     }
     // asking for films that aren't on the server yet, as this person
     val requests = remember(session.serverId, session.userId) { app.sykino.client.data.Requests(api) }

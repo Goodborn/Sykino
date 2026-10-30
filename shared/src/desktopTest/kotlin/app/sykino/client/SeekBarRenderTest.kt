@@ -15,29 +15,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.sykino.client.data.Chapter
-import app.sykino.client.data.Settings
 import app.sykino.client.ui.SykinoTheme
 import java.io.File
 import kotlin.test.Test
 
-/** Paints the player's seek bar, a film with chapters, in every player look; only when JB_RENDER_DIR is set. */
+/** Paints the player's seek bar, a film with chapters, only when JB_RENDER_DIR is set. */
 class SeekBarRenderTest {
     @Test fun oneUnbrokenLine() {
         val dir = System.getenv("JB_RENDER_DIR")?.let(::File) ?: return
         dir.mkdirs()
         val minute = 60_000L
         val chapters = (0 until 8).map { Chapter("Chapter ${it + 1}", it * 15 * minute, null) }
-        for (look in Settings.PlayerButtons.entries) {
+        run {
             val scene = ImageComposeScene(900, 120, Density(1.5f)) {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) { SykinoTheme {
-                    CompositionLocalProvider(LocalPlayerLook provides look) {
+                    run {
                         Box(Modifier.fillMaxSize().background(Color(0xFF15202E)).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                             SeekBar(52 * minute, 120 * minute, chapters, 10_000, {}, {}, {})
                         }
                     }
                 } }
             }
-            File(dir, "seekbar-${look.name}.png").writeBytes(scene.render().encodeToData()!!.bytes)
+            File(dir, "seekbar.png").writeBytes(scene.render().encodeToData()!!.bytes)
             scene.close()
         }
     }
