@@ -288,6 +288,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     var brightness by remember { mutableFloatStateOf(-1f) }   // -1 = the phone's own setting
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var showChapters by remember { mutableStateOf(false) }
+    var showEpisodes by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     val stats = remember { PlaybackStats() }
     var jumpedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }   // start or last seek
@@ -405,6 +407,17 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
 
     fun endedFilm() { ended = true; controls = false }
 
+    // an episode picked from the row under the bar: the one playing stops (its spot kept) and the new one starts
+    // where it was left; in a watch party the host's pick goes to everyone. One switch at a time.
+    fun pickEpisode(ep: Item) {
+        showEpisodes = false
+        if (ep.id == current?.id || switching) return
+        val startMs = if (ep.played) 0L else ep.positionTicks / 10_000
+        switching = true
+        if (inRoom) scope.launch { try { room!!.moveOn(ep.id, startMs) } finally { switching = false } }
+        else { stopReport(); scope.launch { try { play(ep, fromStart = startMs == 0L) } finally { switching = false } } }
+    }
+
     // the version playing now, for starting it again: the one picked on the page belongs to the first
     // episode only, not to the ones after it
     fun playingSource(): String? = restartSource(info?.mediaSourceId, offline, sourceId, current?.id, start.id)
@@ -456,6 +469,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                     scope.launch {
                         val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
                         when {
+                            // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
+                            next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }
                             next != null -> play(next)
                             nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
                             else -> onClose()
@@ -761,8 +776,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     }
 
     // Controls hide after a few seconds while playing
-    LaunchedEffect(poke, isPlaying, menu, showChapters) {
-        if (controls && isPlaying && menu == null && !showChapters) {
+    LaunchedEffect(poke, isPlaying, menu, showChapters, showEpisodes) {
+        if (controls && isPlaying && menu == null && !showChapters && !showEpisodes) {
             delay(4000)
             controls = false
             runCatching { rootFocus.requestFocus() }
@@ -787,7 +802,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         }
     }
     // the chapters closed: back on play
-    LaunchedEffect(showChapters) { if (!showChapters && controls) runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(showChapters, showEpisodes) { if (!showChapters && !showEpisodes && controls) runCatching { playFocus.requestFocus() } }
 
     LaunchedEffect(brightness) {
         val w = (context as? Activity)?.window ?: return@LaunchedEffect
@@ -823,7 +838,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             lock.locked -> lock.poked++
             menu != null -> menu = null
             showChapters && controlsShown() -> showChapters = false
-            controlsShown() && isTv -> { controls = false; showChapters = false }
+            showEpisodes && controlsShown() -> showEpisodes = false
+            controlsShown() && isTv -> { controls = false; showChapters = false; showEpisodes = false }
             else -> onClose()
         }
     }
@@ -833,7 +849,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
 
     // the sleep timer's last minute asks Keep watching: the remote is the card's until it's answered
     val sleepAsking = sleepLeftShown in 1..60_000 && !lock.locked
-    LaunchedEffect(sleepAsking) { if (sleepAsking) { controls = false; menu = null; showChapters = false } }
+    LaunchedEffect(sleepAsking) { if (sleepAsking) { controls = false; menu = null; showChapters = false; showEpisodes = false } }
 
     // never deaf to the remote: should the remote's spot vanish from under it (a button going away, a focus asked for
     // too early), nothing would get the keys; while this window has them (no menu or popup open), it's put back
@@ -1033,7 +1049,11 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 onPoke = { poke++ },
                 // only while subtitles are on: the lines come from them
                 onFindLine = if (features.findLine && textChoices.any { it.selected }) ({ menu = FIND_MENU }) else null,
-                onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
+                onLock = { menu = null; showChapters = false; showEpisodes = false; controls = false; lock.lock() },
+                onEpisodes = (current ?: start).takeIf { it.isEpisode && it.seriesId != null && (!inRoom || room!!.hosting) }
+                    ?.let { { open: Boolean -> showEpisodes = open; poke++ } },
+                showEpisodes = showEpisodes,
+                episodes = { m -> EpisodeRow(api, current ?: start, platform.downloads?.all().orEmpty().filter { it.done }.map { it.item }, m, ::pickEpisode) },
                 party = room?.takeIf { it.room != null }?.let { sp -> { ChatButton(sp, settings) { poke++ }; PartyButton(sp) { poke++ } } },
                 // the film goes on on a TV from here; this player closes once it plays there
                 onCast = if (room?.room == null) ({

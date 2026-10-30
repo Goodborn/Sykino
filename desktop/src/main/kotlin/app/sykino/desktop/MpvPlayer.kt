@@ -237,6 +237,8 @@ private fun PlayerBody(
     var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fill)) }
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var showChapters by remember { mutableStateOf(false) }
+    var showEpisodes by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(System.getenv("JB_TEST_STATS") != null) }
     var nextFilm by remember { mutableStateOf<Item?>(null) }
     var nextDismissed by remember { mutableStateOf(false) }
@@ -325,6 +327,17 @@ private fun PlayerBody(
     }
 
     fun endedFilm() { ended = true; controls = false }
+
+    // an episode picked from the row under the bar: the one playing stops (its spot kept) and the new one starts
+    // where it was left; in a watch party the host's pick goes to everyone. One switch at a time.
+    fun pickEpisode(ep: Item) {
+        showEpisodes = false
+        if (ep.id == current?.id || switching) return
+        val startMs = if (ep.played) 0L else ep.positionTicks / 10_000
+        switching = true
+        if (inRoom) scope.launch { try { room!!.moveOn(ep.id, startMs) } finally { switching = false } }
+        else { stopReport(); scope.launch { try { play(ep, fromStart = startMs == 0L) } finally { switching = false } } }
+    }
 
     // switches to the server's conversion, carrying on from the same moment
     fun smootherNow() {
@@ -479,6 +492,8 @@ private fun PlayerBody(
                 launch {
                     val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
                     when {
+                        // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
+                        next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }
                         next != null -> play(next)
                         nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
                         else -> onClose()
@@ -524,8 +539,8 @@ private fun PlayerBody(
     }
 
     // controls fade after a few seconds without the mouse moving
-    LaunchedEffect(poke, isPlaying, menu, showChapters) {
-        if (controls && isPlaying && menu == null && !showChapters && System.getenv("JB_TEST_CONTROLS") == null) { delay(3000); controls = false }
+    LaunchedEffect(poke, isPlaying, menu, showChapters, showEpisodes) {
+        if (controls && isPlaying && menu == null && !showChapters && !showEpisodes && System.getenv("JB_TEST_CONTROLS") == null) { delay(3000); controls = false }
     }
 
     LaunchedEffect(viewMode) {
@@ -671,6 +686,7 @@ private fun PlayerBody(
             lock.locked -> lock.poked++
             menu != null -> menu = null
             showChapters -> showChapters = false
+            showEpisodes -> showEpisodes = false
             else -> onClose()
         }
     }
@@ -684,7 +700,7 @@ private fun PlayerBody(
             .onPointerEvent(PointerEventType.Scroll) { e ->
                 val dy = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                 // a list that is open (subtitles, audio…) takes the wheel for itself
-                if (menu != null || showChapters || e.changes.any { it.isConsumed }) return@onPointerEvent
+                if (menu != null || showChapters || showEpisodes || e.changes.any { it.isConsumed }) return@onPointerEvent
                 if (lock.locked) lock.poked++ else setVolume(platform.volume + if (dy < 0) 5 else -5)
             }
             .pointerInput(Unit) {
@@ -766,7 +782,11 @@ private fun PlayerBody(
                 // only while subtitles are on: the lines come from them
                 onFindLine = if (features.findLine && tracks.any { it.type == "sub" && it.selected }) ({ menu = app.sykino.client.FIND_MENU }) else null,
                 fullscreen = platform.fullscreen.value,
-                onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
+                onLock = { menu = null; showChapters = false; showEpisodes = false; controls = false; lock.lock() },
+                onEpisodes = (current ?: start).takeIf { it.isEpisode && it.seriesId != null && (!inRoom || room!!.hosting) }
+                    ?.let { { open: Boolean -> showEpisodes = open; poke++ } },
+                showEpisodes = showEpisodes,
+                episodes = { m -> app.sykino.client.EpisodeRow(api, current ?: start, platform.downloads?.all().orEmpty().filter { it.done }.map { it.item }, m, ::pickEpisode) },
                 party = room?.takeIf { it.room != null }?.let { sp -> { app.sykino.client.ChatButton(sp, settings) { poke++ }; PartyButton(sp) { poke++ } } },
                 // the film goes on on a TV from here; this player closes once it plays there
                 onCast = if (room?.room == null) ({

@@ -380,6 +380,11 @@ fun Controls(
     look: Settings.PlayerButtons = Settings.PlayerButtons.Champagne,
     // the film is loading: the loading logo sits in the play button's place, so the button itself steps aside
     loading: Boolean = false,
+    // an episode: its button opens the season's episodes under the bar, like the chapters (null: no button,
+    // a film, or a watch party this device didn't open)
+    onEpisodes: ((Boolean) -> Unit)? = null,
+    showEpisodes: Boolean = false,
+    episodes: @Composable (Modifier) -> Unit = {},
 ) = androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLook provides look) {
     val dock = look == Settings.PlayerButtons.Dock
     // PC and TV: bigger play buttons, seen from the sofa (phones keep smaller ones)
@@ -436,7 +441,15 @@ fun Controls(
     }
     // the chapters open only from their button (Up out of them closes them)
     val chaptersButton: @Composable () -> Unit = {
-        if (chapters.isNotEmpty()) PlayerButton(JbIcons.chapters, "Chapters", { onChapters(!showChapters) }, on = showChapters)
+        if (chapters.isNotEmpty()) PlayerButton(JbIcons.chapters, "Chapters", {
+            if (!showChapters && showEpisodes) onEpisodes?.invoke(false)
+            onChapters(!showChapters)
+        }, on = showChapters)
+        // one row open at a time
+        if (onEpisodes != null) PlayerButton(JbIcons.stack, "Episodes", {
+            if (!showEpisodes && showChapters) onChapters(false)
+            onEpisodes(!showEpisodes)
+        }, on = showEpisodes)
     }
     // PC: full screen on and off, at the far right of the bottom row
     val screenButton: @Composable () -> Unit = {
@@ -447,7 +460,7 @@ fun Controls(
         // a light, short shade top and bottom, just enough for white to read on a bright scene
         Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(
             listOf(Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.18f), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (showChapters) 300.dp else 150.dp)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (showChapters || showEpisodes) 300.dp else 150.dp)
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.62f)))))
 
         // a little below the middle: the eye rests there more easily than dead centre
@@ -508,7 +521,7 @@ fun Controls(
                             }
                         }
                         Settings.ControlsAt.Middle -> if (dock) Box(Modifier.align(Alignment.Center)
-                            .padding(horizontal = if (compact) 0.dp else 120.dp).padding(end = if (compact && chapters.isNotEmpty()) 46.dp else 0.dp)) { trackButtons() }
+                            .padding(horizontal = if (compact) 0.dp else 120.dp).padding(end = if (compact) 46.dp * ((if (chapters.isNotEmpty()) 1 else 0) + (if (onEpisodes != null) 1 else 0)) else 0.dp)) { trackButtons() }
                     }
                     if (at != Settings.ControlsAt.Right) Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -526,6 +539,14 @@ fun Controls(
                             true
                         } else false
                     }) { onSeekTo(it.startMs); onChapters(false) }
+                }
+                AnimatedVisibility(showEpisodes && onEpisodes != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    episodes(Modifier.onPreviewKeyEvent { e ->
+                        if (e.key == Key.DirectionUp) {
+                            if (e.type == KeyEventType.KeyDown) onEpisodes?.invoke(false)
+                            true
+                        } else false
+                    })
                 }
             }
         }
@@ -558,6 +579,89 @@ fun ChapterRow(chapters: List<Chapter>, position: Long, image: (Int, Chapter) ->
                 Text(c.name.ifBlank { "Chapter ${i + 1}" }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (focused) Jb.text else Jb.textDim, modifier = Modifier.padding(top = 5.dp))
                 Text(formatClock(c.startMs), fontSize = 12.sp, color = Jb.textFaint)
+            }
+        }
+    }
+}
+
+/**
+ * The season's episodes under the bar, the playing one ringed. Other seasons are a tap away above them.
+ * [downloaded]: what's on this device, shown when the server can't be reached.
+ */
+@Composable
+fun EpisodeRow(api: Jellyfin, playing: Item, downloaded: List<Item>, modifier: Modifier = Modifier, onPick: (Item) -> Unit) {
+    val seriesId = playing.seriesId
+    var seasons by remember(seriesId) { mutableStateOf<List<Item>>(emptyList()) }
+    var season by remember(seriesId) { mutableStateOf(playing.seasonId) }
+    var eps by remember(seriesId) { mutableStateOf<List<Item>?>(null) }
+    LaunchedEffect(seriesId) {
+        if (seriesId != null) seasons = runCatching { api.seasons(seriesId) }.getOrNull().orEmpty()
+    }
+    LaunchedEffect(seriesId, season) {
+        eps = null
+        val fetched = if (seriesId != null && season != null) runCatching { api.episodes(seriesId, season!!) }.getOrNull() else null
+        eps = fetched?.takeIf { it.isNotEmpty() }
+            ?: downloaded.filter { it.seriesId == seriesId && (season == null || it.seasonId == season) }
+                .sortedWith(compareBy({ it.parentIndexNumber ?: 0 }, { it.indexNumber ?: 0 }))
+    }
+    Column(modifier.padding(top = 12.dp)) {
+        if (seasons.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            seasons.forEach { s ->
+                val source = remember { MutableInteractionSource() }
+                val focused by source.collectIsFocusedAsState()
+                val on = s.id == season
+                Text(s.name, fontSize = 13.sp, color = if (on || focused) Jb.text else Jb.textDim, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                        .border(if (focused) 2.dp else 1.dp, if (focused) Jb.focus else playerEdge, RoundedCornerShape(50))
+                        .clickable(interactionSource = source, indication = null) { season = s.id }
+                        .padding(horizontal = 12.dp, vertical = 5.dp))
+            }
+        }
+        val list = eps
+        when {
+            list == null -> Box(Modifier.height(150.dp))
+            list.isEmpty() -> Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) {
+                Text("No episodes to show right now", color = Jb.textFaint, fontSize = 13.sp)
+            }
+            else -> {
+                val current = list.indexOfFirst { it.id == playing.id }
+                val first = remember { FocusRequester() }
+                val state = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
+                LaunchedEffect(list) { runCatching { first.requestFocus() } }
+                LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.tvRow()) {
+                    itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+                        val source = remember { MutableInteractionSource() }
+                        val focused by source.collectIsFocusedAsState()
+                        val here = i == current
+                        Column(
+                            (if (i == current.coerceAtLeast(0)) Modifier.focusRequester(first) else Modifier).rowEdges(i, list.size).width(160.dp)
+                                // the one playing is already playing: picking it just closes the row
+                                .clickable(interactionSource = source, indication = null) { onPick(e) },
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF161616))
+                                    .border(if (focused) 3.dp else if (here) 2.dp else 1.dp,
+                                        if (focused) Jb.focus else if (here) Jb.focus.copy(alpha = 0.6f) else playerEdge, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(e.indexNumber?.let { "E$it" } ?: "", color = Jb.textFaint, fontSize = 13.sp)
+                                api.wideImage(e, 320)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                                if (here) Text("Playing", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50))
+                                        .background(Jb.focus).padding(horizontal = 7.dp, vertical = 2.dp))
+                                else if (e.played) Text("✓", fontSize = 12.sp, color = Color.White,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                                val seen = if (e.runTimeTicks > 0) (e.positionTicks.toFloat() / e.runTimeTicks).coerceIn(0f, 1f) else 0f
+                                if (!here && seen > 0.01f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(seen).height(3.dp).background(Jb.focus))
+                            }
+                            Text((e.indexNumber?.let { "$it. " } ?: "") + e.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (focused) Jb.text else Jb.textDim, modifier = Modifier.padding(top = 5.dp))
+                            if (e.runTimeTicks > 0) Text("${e.runTimeTicks / 600_000_000} min", fontSize = 12.sp, color = Jb.textFaint)
+                        }
+                    }
+                }
             }
         }
     }

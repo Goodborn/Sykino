@@ -78,6 +78,9 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     /** Diagnostics (the PC app writes these to its player log). */
     var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("syncplay: $it") }
     val queue = MutableStateFlow<Queue?>(null)
+    /** This device opened the room it's in: only the host picks another episode, for everyone. */
+    var hosting by mutableStateOf(false)
+        private set
 
     /** One line of the party's chat. */
     data class ChatLine(val who: String, val text: String, val mine: Boolean, val at: Long = System.nanoTime())
@@ -141,7 +144,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         connection?.cancel(); connection = null
         keepAlive?.cancel()
         socket?.close(1000, null); socket = null
-        room = null; queue.value = null
+        room = null; queue.value = null; hosting = false
     }
 
     private fun handle(text: String) {
@@ -250,7 +253,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
             }
             "UserJoined" -> d.optString("Data").let { notice = Notice("$it joined", it, Notice.Kind.Joined); refreshRoom() }
             "UserLeft" -> d.optString("Data").let { notice = Notice("$it left", it, Notice.Kind.Left); refreshRoom() }
-            "GroupLeft", "NotInGroup", "GroupDoesNotExist" -> { room = null; queue.value = null; chat.clear(); unread = 0 }
+            "GroupLeft", "NotInGroup", "GroupDoesNotExist" -> { room = null; queue.value = null; hosting = false; chat.clear(); unread = 0 }
             "LibraryAccessDenied" -> notice = Notice("Someone in the watch party can't see this film")
             "StateUpdate" -> d.optJSONObject("Data")?.let { s ->
                 room = room?.copy(state = s.optString("State"))
@@ -342,16 +345,18 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         repeat(30) { if (room == null) delay(100) }
         if (room == null) { refreshRooms(); room = rooms.firstOrNull { it.name == name } }
         setQueue(item.id, startMs).getOrThrow()
+        hosting = true
     }.onFailure { log("start room failed: $it") }.isSuccess
 
     suspend fun join(r: Room) = runCatching {
+        hosting = false
         awaitConnected()
         api.post("/SyncPlay/Join", JSONObject().put("GroupId", r.id))
     }.onFailure { log("join failed: $it") }.isSuccess
 
     suspend fun leave() {
         runCatching { api.post("/SyncPlay/Leave", JSONObject()) }
-        room = null; queue.value = null; chat.clear(); unread = 0
+        room = null; queue.value = null; hosting = false; chat.clear(); unread = 0
     }
 
     suspend fun setQueue(itemId: String, startMs: Long) = runCatching {
@@ -360,6 +365,11 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     }
 
     // --- playback requests (the server turns them into commands for everyone) ---------------
+
+    /** Another episode for everyone: only the host's app sends it (a guest's taps and autoplay leave the room be). */
+    suspend fun moveOn(itemId: String, startMs: Long) = hosting && setQueue(itemId, startMs).isSuccess
+    /** A guest at the end of an episode: the host's app starts the next one for everyone. */
+    fun waitingForHost() { notice = Notice("Waiting for the host to start the next episode…") }
 
     fun requestPause() = fire("/SyncPlay/Pause", JSONObject())
     fun requestPlay() = fire("/SyncPlay/Unpause", JSONObject())
