@@ -81,6 +81,9 @@ data class More(
 
 /** Someone in a film or show from TMDB: [type] is Jellyfin's word for it (Actor, Director, Writer, Producer, Creator). */
 data class Credit(val tmdbId: Int, val name: String, val role: String?, val type: String, val photo: String?) {
+    // people and the parts they play are the film's, not Sykino's words
+    init { app.sykino.client.ui.Words.keep(name, role) }
+
     companion object {
         /** The first 20 actors, then the show's creators or the film's directors, a few writers and producers; each person and part once. */
         internal fun credits(o: JSONObject, tv: Boolean): List<Credit> {
@@ -206,13 +209,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
 
     /** A TMDB collection's name and films: TMDB id, title, year, released yet, and Seerr's media status (5: on the server). */
     suspend fun collectionParts(id: Int): Pair<String, List<Part>> = obj("/api/v1/collection/$id").let { c ->
+        app.sykino.client.ui.Words.keep(c.optString("name"))
         c.optString("name") to c.optJSONArray("parts").objects().map { p ->
             val date = p.optString("releaseDate")
             Part(p.optInt("id"), p.optString("title"), date.take(4).toIntOrNull(),
                 date.isNotBlank() && date <= java.time.LocalDate.now().toString(), p.optJSONObject("mediaInfo")?.optInt("status") ?: 1)
         }
     }
-    data class Part(val tmdbId: Int, val title: String, val year: Int?, val released: Boolean, val status: Int)
+    data class Part(val tmdbId: Int, val title: String, val year: Int?, val released: Boolean, val status: Int) {
+        init { app.sykino.client.ui.Words.keep(title) }
+    }
 
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))

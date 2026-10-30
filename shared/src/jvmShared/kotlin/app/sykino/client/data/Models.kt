@@ -25,7 +25,10 @@ fun List<Chapter>.meaningful(): List<Chapter> {
 }
 
 /** A film series: a Jellyfin collection, or films TMDB lists in the same series. */
-data class Franchise(val key: String, val name: String, val films: List<Item>, val collectionId: String? = null, val posterTag: String? = null)
+data class Franchise(val key: String, val name: String, val films: List<Item>, val collectionId: String? = null, val posterTag: String? = null) {
+    // a franchise's name is the server's, in every app language
+    init { app.sykino.client.ui.Words.keep(name) }
+}
 
 /** One file of a film (a film can have several versions, e.g. 4K and 1080p). */
 /** One sound or subtitle track in a file, as Jellyfin describes it. */
