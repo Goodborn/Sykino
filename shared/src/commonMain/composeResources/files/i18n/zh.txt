@@ -1347,3 +1347,6 @@ Looking for {}	正在查找 {}
 Episode {}	第 {} 集
 {} episodes	{} 集
 1 episode	1 集
+Only {} left on the films' drive	电影磁盘只剩 {}
+A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	一部电影约占 2–5 GB。请先释放空间，或仍然同意。
+Couldn't: {}. Answer it in Server admin → Automation.	未能完成：{}。请到 服务器管理 → 自动化 中处理。

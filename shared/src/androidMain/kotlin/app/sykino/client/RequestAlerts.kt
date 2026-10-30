@@ -60,11 +60,13 @@ object RequestAlerts {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
         val p = platform(ctx)
+        app.sykino.client.ui.Words.ready(p.prefs("settings"))
         val session = session(ctx)
         val check = AskCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val api = Jellyfin(session, p.deviceName)
         // the films' drive: downloads pause when it's nearly full (also with Sykino closed), and once a day it says so
-        runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }.getOrNull()?.let { disk ->
+        val drive = runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }.getOrNull()
+        drive?.let { disk ->
             val prefs = p.prefs("ready")
             val last = prefs.getString("disk-told", null)?.toLongOrNull() ?: 0L
             if (disk.low && System.currentTimeMillis() - last > 24 * 60 * 60_000L) {
@@ -73,7 +75,7 @@ object RequestAlerts {
             }
         }
         val fresh = check.fresh(api) ?: return true
-        fresh.take(5).forEach { post(ctx, nm, it) }
+        fresh.take(5).forEach { post(ctx, nm, it, drive?.takeIf { d -> d.low }?.free) }
         check.told(fresh)
         return true
     }
@@ -84,33 +86,35 @@ object RequestAlerts {
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?.let { PendingIntent.getActivity(ctx, 7111, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         nm.notify("disk", 1, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle("Drive nearly full · ${app.sykino.client.data.sizeWords(disk.free)} left")
-            .setContentText(if (disk.paused) "New downloads are paused. Open Sykino to free up space." else "Open Sykino to free up space. Nothing is deleted by itself.")
+            .setContentTitle(t("Drive nearly full · ${app.sykino.client.data.sizeWords(disk.free)} left"))
+            .setContentText(t(if (disk.paused) "New downloads are paused. Open Sykino to free up space." else "Open Sykino to free up space. Nothing is deleted by itself."))
             .setContentIntent(open).setAutoCancel(true).build())
     }
 
     private fun channel(nm: NotificationManager) = nm.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Requests waiting", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "When someone asks for a film or show, or the films' drive fills up (admins)" })
+        NotificationChannel(CHANNEL, t("Requests waiting"), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = t("When someone asks for a film or show, or the films' drive fills up (admins)") })
 
     private fun icon(ctx: Context) =
         ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
 
     /** "Mia asked for Dune (2021)", Yes and No under it; a tap opens Sykino. */
-    private fun post(ctx: Context, nm: NotificationManager, r: FilmRequest) {
+    private fun post(ctx: Context, nm: NotificationManager, r: FilmRequest, lowSpace: Long?) {
         channel(nm)
         fun answer(yes: Boolean) = PendingIntent.getBroadcast(ctx, r.id * 2 + (if (yes) 1 else 0),
             Intent(ctx, RequestAnswer::class.java).putExtra(ID, r.id).putExtra(YES, yes).putExtra(TITLE, r.title),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?.let { PendingIntent.getActivity(ctx, r.id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        val title = r.title.ifBlank { if (r.tv) "A show" else "A film" }
+        val title = r.title.ifBlank { t(if (r.tv) "A show" else "A film") }
         nm.notify(TAG, r.id, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle("${r.who.ifBlank { "Someone" }} asked for $title")
-            .setContentText(if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it")
+            .setContentTitle(t("${r.who.ifBlank { t("Someone") }} asked for $title"))
+            .setContentText(t(if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it") +
+                (lowSpace?.let { "\n" + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: ""))
+            .setStyle(Notification.BigTextStyle())
             .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
-            .addAction(Notification.Action.Builder(null, "Yes", answer(true)).build())
-            .addAction(Notification.Action.Builder(null, "No", answer(false)).build())
+            .addAction(Notification.Action.Builder(null, t("Yes"), answer(true)).build())
+            .addAction(Notification.Action.Builder(null, t("No"), answer(false)).build())
             .build())
     }
 
@@ -119,12 +123,14 @@ object RequestAlerts {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         channel(nm)
         nm.notify(TAG, id, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle(title.ifBlank { "The request" })
-            .setContentText(problem?.let { "Couldn't: $it. Answer it in Server admin → Automation." } ?: if (yes) "Yes · on its way" else "Said no")
+            .setContentTitle(title.ifBlank { t("The request") })
+            .setContentText(problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (yes) "Yes · on its way" else "Said no"))
             .setOnlyAlertOnce(true).setTimeoutAfter(if (problem == null) 6_000 else 60_000).build())
     }
 
     private const val TAG = "ask"
+
+    private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
 }
 
 /** Yes or No pressed on a request's notification: answers it as the admin, with the network, in the few seconds Android allows. */
@@ -138,6 +144,7 @@ class RequestAnswer : android.content.BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val p = AndroidPlatform(ctx, "", 0)
+                app.sykino.client.ui.Words.ready(p.prefs("settings"))
                 // (a list: null inside means it went through, no list means the time ran out)
                 val answer = kotlinx.coroutines.withTimeoutOrNull(9_000) {
                     listOf(Jellyfin(Session(p.prefs("session")), p.deviceName).answerRequest(id, yes))

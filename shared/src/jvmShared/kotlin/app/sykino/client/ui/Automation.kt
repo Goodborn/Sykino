@@ -51,6 +51,8 @@ import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import app.sykino.client.data.autofill
 import app.sykino.client.data.defaultPlace
+import app.sykino.client.data.setMissingIgnored
+import app.sykino.client.data.missingIgnored
 import app.sykino.client.data.keyHint
 import app.sykino.client.data.keyPage
 import app.sykino.client.data.openPage
@@ -230,6 +232,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var seerrProblem by remember { mutableStateOf<String?>(null) }
     // how new requests download (Seerr's default profile)
     var quality by remember { mutableStateOf<Pair<Quality?, String>?>(null) }
+    // bytes left on the films' drive, for the warning over the requests
+    var free by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
@@ -246,6 +250,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             count(waiting?.size)
             waiting?.takeIf { it.isNotEmpty() }?.let { w -> places = w.map { it.tv }.distinct().associateWith { board.places(api, it) } }
             board.quality()?.let { quality = it }
+            free = board.freeBytes()
             health = board.health()
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             delay(60_000)
@@ -277,7 +282,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, onDelete = { r ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
                 ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
                     board.deleteFilm(api, r.tmdbId, r.jellyfinId)?.let { throw IllegalStateException(it) }
                     tell("${r.title} is deleted", false)
@@ -353,7 +358,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 
 @Composable
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
-                        quality: Pair<Quality?, String>?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
+                        quality: Pair<Quality?, String>?, free: Long?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
                         places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (problem != null && waiting == null) {
@@ -387,6 +392,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             }
         }
     }
+    // the films' drive nearly full: said before any yes, with the way to make room
+    if (free != null && free < app.sykino.client.data.DiskGuard.WARN && waiting.isNotEmpty()) LowSpace(free)
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
     else GroupCard {
         waiting.forEachIndexed { i, r ->
@@ -495,6 +502,22 @@ private suspend fun approve(board: Board, r: FilmRequest, place: Place?, tell: (
     }
         .onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
     changed()
+}
+
+/** Over the waiting requests when the films' drive is nearly full: how much is left, and Free up space. */
+@Composable
+private fun LowSpace(free: Long) = GroupCard {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(JbIcons.drive, Color(0xFFE6B36B))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Only ${app.sykino.client.data.sizeWords(free)} left on the films' drive", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (free < app.sykino.client.data.DiskGuard.PAUSE) "New downloads are paused until there's room." else "A film takes about 2 to 5 GB. Free up space first, or say yes anyway.",
+                fontSize = 12.5.sp, color = Jb.textFaint)
+        }
+        Spacer(Modifier.width(10.dp))
+        GlassButton("Free up space", JbIcons.trash, { app.sykino.client.data.HealthLight.freeUp = true }, small = true)
+    }
 }
 
 /** Under a waiting request: the folder its yes sends it to, and, when there are more, Change opens them right below. */
@@ -698,9 +721,18 @@ private fun ComingTab(list: List<Upcoming>?) {
 @Composable
 private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
+    val api = LocalApi.current
+    // what any admin said Ignore to, kept on the server (this device's old ones join them once)
     val prefs = app.sykino.client.LocalPlatform.current.prefs("ready")
-    if (list == null) { Waiting(); return }
     var ignored by remember { mutableStateOf(prefs.getStringSet("missing-ignored")) }
+    LaunchedEffect(api) {
+        val server = api?.let { runCatching { it.missingIgnored() }.getOrNull() } ?: return@LaunchedEffect
+        val mine = prefs.getStringSet("missing-ignored")
+        ignored = server + mine
+        if (mine.isNotEmpty() && !server.containsAll(mine) && runCatching { api.setMissingIgnored(server + mine) }.isSuccess)
+            prefs.putStringSet("missing-ignored", emptySet())
+    }
+    if (list == null) { Waiting(); return }
     var fetched by remember { mutableStateOf(emptySet<String>()) }
     fun key(m: Missing) = "${m.service}:${m.tmdbId ?: m.id}"
     val list = list.filter { key(it) !in ignored && key(it) !in fetched }
@@ -716,11 +748,13 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
                     Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
                 }
-                GlassButton("Ignore", null, {
+                GlassButton("Ignore", null, { scope.launch {
                     ignored = ignored + key(m)
-                    prefs.putStringSet("missing-ignored", ignored)
+                    // on the server for every admin; kept here too when it can't be reached right now
+                    val saved = api?.let { a -> runCatching { a.setMissingIgnored(runCatching { a.missingIgnored() }.getOrDefault(emptySet()) + ignored) }.isSuccess } == true
+                    if (!saved) prefs.putStringSet("missing-ignored", prefs.getStringSet("missing-ignored") + key(m))
                     tell("Ignoring ${m.title}", false)
-                }, small = true)
+                } }, small = true)
                 Spacer(Modifier.width(8.dp))
                 GlassButton("Get it", JbIcons.download, { scope.launch {
                     runCatching { board.getIt(m) }.onSuccess { fetched = fetched + key(m); tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }

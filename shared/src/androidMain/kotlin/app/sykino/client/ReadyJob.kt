@@ -111,6 +111,7 @@ object ReadyAlerts {
         // without permission nothing is marked as told, so the app still says it when it is opened
         if (!nm.areNotificationsEnabled()) return false
         val p = platform(ctx)
+        app.sykino.client.ui.Words.ready(p.prefs("settings"))
         val session = Session(p.prefs("session"))
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val requests = Requests(Jellyfin(session, p.deviceName))
@@ -130,8 +131,8 @@ object ReadyAlerts {
      * poster; a tap opens its page. Several ready at once fold into one.
      */
     private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Your requests", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "When a film or show you asked for is approved or ready to watch" })
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = t("When a film or show you asked for is approved or ready to watch") })
         val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
         fun open(code: Int, item: String?) = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(OPEN_ITEM, it) } }
@@ -139,10 +140,10 @@ object ReadyAlerts {
         fun base(code: Int, item: String?) = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon).setColor(ACCENT)
             .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
         suspend fun note(r: FilmRequest, line: String) = nm.notify(r.id, base(r.id, r.jellyfinId)
-            .setContentTitle(r.title.ifBlank { "Your request" }).setContentText(line)
+            .setContentTitle(r.title.ifBlank { t("Your request") }).setContentText(t(line))
             .apply { poster(r.poster)?.let { setLargeIcon(it) } }.build())
         if (ready.size <= 3) ready.forEach { note(it, "Ready to watch") }
-        else nm.notify(0, base(0, null).setContentTitle("${ready.size} films ready to watch")
+        else nm.notify(0, base(0, null).setContentTitle(t("${ready.size} films ready to watch"))
             .setContentText(ready.joinToString(" · ") { it.title })
             .setStyle(Notification.InboxStyle().also { s -> ready.take(6).forEach { s.addLine(it.title) } }).build())
         approved.take(3).forEach { note(it, "Approved \u00b7 downloading") }
@@ -156,6 +157,8 @@ object ReadyAlerts {
                 .let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
         }.getOrNull()
     }
+
+    private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
 
     /** The intent extra with the Jellyfin id of the film a notification opens. */
     const val OPEN_ITEM = "openItem"

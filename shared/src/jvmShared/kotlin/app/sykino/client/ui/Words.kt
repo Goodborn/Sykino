@@ -66,6 +66,15 @@ object Words {
         language = lang
     }
 
+    /**
+     * The words of the language picked in Settings ([settings]: its prefs), for what's said outside the screens
+     * (notifications, also with Sykino closed). Loads them only when another language is in use.
+     */
+    suspend fun ready(settings: app.sykino.client.Prefs) {
+        val lang = AppLanguage.of(settings.getString("language", null) ?: AppLanguage.ofDevice().code)
+        if (lang != language || (lang != AppLanguage.English && exact.isEmpty())) load(lang)
+    }
+
     /** [en] in the picked language. */
     fun tr(en: String): String {
         if (language == AppLanguage.English || en.isBlank()) return en

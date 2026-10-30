@@ -1347,3 +1347,6 @@ Looking for {}	{} खोज रहे हैं
 Episode {}	एपिसोड {}
 {} episodes	{} एपिसोड
 1 episode	1 एपिसोड
+Only {} left on the films' drive	फ़िल्मों की ड्राइव पर सिर्फ़ {} बाकी
+A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	एक फ़िल्म लगभग 2 से 5 GB लेती है। पहले जगह खाली करें, या फिर भी हाँ कहें।
+Couldn't: {}. Answer it in Server admin → Automation.	नहीं हो सका: {}। सर्वर एडमिन → ऑटोमेशन में जवाब दें।

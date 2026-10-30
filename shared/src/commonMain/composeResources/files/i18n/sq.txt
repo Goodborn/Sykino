@@ -1347,3 +1347,6 @@ Looking for {}	Po kërkohet {}
 Episode {}	Episodi {}
 {} episodes	{} episode
 1 episode	1 episod
+Only {} left on the films' drive	Vetëm {} të mbetura në diskun e filmave
+A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	Një film zë rreth 2 deri 5 GB. Liro hapësirë më parë, ose thuaj po gjithsesi.
+Couldn't: {}. Answer it in Server admin → Automation.	Nuk u bë: {}. Përgjigju te Administrimi i serverit → Automatizimi.

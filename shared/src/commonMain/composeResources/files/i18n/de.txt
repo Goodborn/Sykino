@@ -1347,3 +1347,6 @@ Looking for {}	Suche {}
 Episode {}	Folge {}
 {} episodes	{} Folgen
 1 episode	1 Folge
+Only {} left on the films' drive	Nur noch {} frei auf der Filmfestplatte
+A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	Ein Film braucht etwa 2 bis 5 GB. Schaffe erst Platz oder sag trotzdem Ja.
+Couldn't: {}. Answer it in Server admin → Automation.	Ging nicht: {}. Beantworte es unter Server-Admin → Automatisierung.

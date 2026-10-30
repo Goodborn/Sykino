@@ -82,7 +82,9 @@ fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: 
 
 /** Someone asked for a film or show (admins): its poster, who asked, and Yes (its usual folder), No or Later. */
 @Composable
-fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier,
+            /** Bytes left on the films' drive when it's nearly full, said under the question. */
+            lowSpace: Long? = null) {
     val main = remember { FocusRequester() }
     Row(
         modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
@@ -99,6 +101,7 @@ fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Uni
             Text("ASKED FOR", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Jb.accent)
             Text(r.title.ifBlank { if (r.tv) "A show" else "A film" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${r.who.ifBlank { "Someone" }} would like ${if (r.tv) "this show" else "this film"}.", fontSize = 13.sp, color = Jb.textDim)
+            lowSpace?.let { Text("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive", fontSize = 13.sp, color = Color(0xFFE6B36B)) }
             val first = rememberStartFocus(LocalIsTv.current, r.id)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 JbButton("Later", onLater)

@@ -80,15 +80,29 @@ private const val DISK_PREFS = "/DisplayPreferences/sykino-disk?userId=%s&client
 suspend fun Jellyfin.keepDownloading(): Boolean =
     runCatching { getObj(DISK_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("keepDownloading") == "true" }.getOrDefault(false)
 
-suspend fun Jellyfin.setKeepDownloading(on: Boolean) {
-    val body = JSONObject().put("Id", "sykino-disk").put("Client", "sykino-disk")
+suspend fun Jellyfin.setKeepDownloading(on: Boolean) = saveForAdmins(DISK_PREFS, "sykino-disk", JSONObject().put("keepDownloading", on.toString()))
+
+private const val MISSING_PREFS = "/DisplayPreferences/sykino-missing?userId=%s&client=sykino-missing"
+
+/** What admins said Ignore to under Automation → Missing ("Radarr:603", "Sonarr:1234"), the same on every admin's device. */
+suspend fun Jellyfin.missingIgnored(): Set<String> = runCatching {
+    getObj(MISSING_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("ignored").orEmpty()
+        .split(',').filter { it.isNotBlank() }.toSet()
+}.getOrDefault(emptySet())
+
+suspend fun Jellyfin.setMissingIgnored(all: Set<String>) =
+    saveForAdmins(MISSING_PREFS, "sykino-missing", JSONObject().put("ignored", all.toList().takeLast(2000).joinToString(",")))
+
+/** Saves [custom] under the display preferences [path] ("…?userId=%s…") of every admin, so all their devices agree. */
+private suspend fun Jellyfin.saveForAdmins(path: String, id: String, custom: JSONObject) {
+    val body = JSONObject().put("Id", id).put("Client", id)
         .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
         .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal")
-        .put("CustomPrefs", JSONObject().put("keepDownloading", on.toString()))
+        .put("CustomPrefs", custom)
     val admins = runCatching {
         getArr("/Users").objects().filter { it.optJSONObject("Policy")?.optBoolean("IsAdministrator") == true }.map { it.optString("Id") }
     }.getOrDefault(emptyList())
-    for (id in (listOf(session.userId) + admins).distinct()) post(DISK_PREFS.format(id), body)
+    for (u in (listOf(session.userId) + admins).distinct()) post(path.format(u), body)
 }
 
 /** "42 GB", "1.2 TB". */

@@ -24,6 +24,7 @@ import app.sykino.client.data.answerRequest
 import app.sykino.client.data.setKeepDownloading
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.switchQuickConnectOn
+import app.sykino.client.data.dropAwakeKey
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -403,7 +404,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Later: not again until the next start (or until downloads pause)
     var diskLater by remember { mutableStateOf<Boolean?>(null) }
     var freeingUp by remember { mutableStateOf(false) }
-    var awakeDone by remember { mutableStateOf(false) }
+    var awakeGone by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
@@ -417,8 +418,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             disk = runCatching { diskGuard.look(api) }.getOrNull()
             // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off
             runCatching { api.switchQuickConnectOn() }
-            // the server PC: Keep server awake set up (and kept up to date) once a session
-            if (!awakeDone) awakeDone = runCatching { platform.keepServerAwake(api) }.getOrNull() == null
+            // Keep server awake is gone: its Jellyfin key goes too
+            if (!awakeGone) awakeGone = runCatching { api.dropAwakeKey() }.isSuccess
             // the dot on Home: the automation's health and the drive, in one light
             app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
                 app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)
@@ -530,9 +531,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             go(Screen.SetupWizard())
     }
     // Sykino's own words in the picked language; those who had Sykino before keep theirs until they pick one
+    // the language picker shows once, on a fresh install; later it's Settings → Language
+    var languageShown by remember { mutableStateOf(firstRun && !settings.languageChosen) }
     LaunchedEffect(Unit) { if (!firstRun && !settings.languageChosen) { settings.language = settings.language; settings.languageChosen = true } }
     LaunchedEffect(settings.language) { app.sykino.client.ui.Words.load(settings.language) }
-    var languageShown by remember { mutableStateOf(!settings.languageChosen) }
     val perf = settings.performance
     val tv = app.sykino.client.ui.LocalIsTv.current
 
@@ -770,7 +772,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     val problem = api.answerRequest(shown.id, yes)
                     notice = problem?.let { "Couldn't: $it" } ?: if (yes) "${shown.title.ifBlank { "It" }} is on its way" else "Said no to ${shown.title}"
                 }
-            }, onLater = { asking.remove(shown) }, modifier = Modifier.padding(20.dp))
+            }, onLater = { asking.remove(shown) }, modifier = Modifier.padding(20.dp), lowSpace = disk?.takeIf { it.low }?.free)
         }
     }
     TourProbe.Frames()

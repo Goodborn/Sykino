@@ -1347,3 +1347,6 @@ Looking for {}	Ищем {}
 Episode {}	Серия {}
 {} episodes	Серий: {}
 1 episode	1 серия
+Only {} left on the films' drive	На диске с фильмами осталось только {}
+A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	Фильм занимает около 2–5 ГБ. Сначала освободите место или всё равно скажите «да».
+Couldn't: {}. Answer it in Server admin → Automation.	Не удалось: {}. Ответьте в «Админ сервера → Автоматизация».

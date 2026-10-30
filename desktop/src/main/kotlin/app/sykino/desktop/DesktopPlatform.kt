@@ -13,7 +13,6 @@ import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.answerRequest
 import app.sykino.client.data.automationKeys
-import app.sykino.client.data.awakeKey
 import app.sykino.client.data.Settings
 import app.sykino.client.data.Updater
 import java.io.File
@@ -62,18 +61,6 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         if (Os.windows) null else listOf("/usr/bin/notify-send", "/bin/notify-send", "/usr/local/bin/notify-send").firstOrNull { File(it).canExecute() }
     }
 
-    override suspend fun keepServerAwake(api: Jellyfin): String? = withContext(Dispatchers.IO) {
-        if (!api.session.isAdmin) return@withContext null
-        // only the PC Jellyfin runs on
-        val here = api.probe(serverInstaller.address)?.id?.let { it.isNotEmpty() && it == api.session.serverId } == true
-        if (!here) return@withContext null
-        val key = runCatching { api.awakeKey() }.getOrNull() ?: return@withContext "Jellyfin didn't give a key"
-        val keys = runCatching { api.automationKeys() }.getOrNull()
-        val arr = listOfNotNull(keys?.get(app.sykino.client.data.Service.Radarr), keys?.get(app.sykino.client.data.Service.Sonarr))
-            .filter { it.key.isNotEmpty() }.map { it.base to it.key }
-        KeepAwake.install(serverInstaller.address to key, arr)
-    }
-
     /** Linux: the sign-in screen's ask said on the Wi-Fi with avahi (when it's there); Windows has the QR code and the code. */
     override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? {
         if (Os.windows) return null
@@ -92,18 +79,19 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         val fresh = check.fresh(api) ?: return true
         check.told(fresh)
         for (r in fresh.take(5)) Thread {
-            val title = r.title.ifBlank { if (r.tv) "a show" else "a film" }
+            fun t(en: String) = app.sykino.client.ui.Words.tr(en)
+            val title = r.title.ifBlank { t(if (r.tv) "a show" else "a film") }
             fun note(vararg args: String) = runCatching {
                 ProcessBuilder(listOf(send, "-a", Os.appName) + args).redirectErrorStream(false).start()
                     .let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
             }.getOrNull()
             // notify-send waits for a button (or the notification closing) and says which it was
-            val picked = note("-A", "yes=Yes", "-A", "no=No", "${r.who.ifBlank { "Someone" }} asked for $title",
-                if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it")
+            val picked = note("-A", "yes=${t("Yes")}", "-A", "no=${t("No")}", t("${r.who.ifBlank { t("Someone") }} asked for $title"),
+                t(if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it"))
             if (picked != "yes" && picked != "no") return@Thread
             val problem = kotlinx.coroutines.runBlocking { api.answerRequest(r.id, picked == "yes") }
             note("-t", "6000", title.replaceFirstChar { it.uppercase() },
-                problem?.let { "Couldn't: $it. Answer it in Server admin → Automation." } ?: if (picked == "yes") "Yes · on its way" else "Said no")
+                problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (picked == "yes") "Yes · on its way" else "Said no"))
         }.apply { isDaemon = true }.start()
         return true
     }

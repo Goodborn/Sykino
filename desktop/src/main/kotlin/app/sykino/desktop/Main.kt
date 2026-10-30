@@ -42,6 +42,8 @@ fun main(args: Array<String>) {
     val platform = DesktopPlatform(version.getProperty("versionName", "dev"), version.getProperty("versionCode", "0").toLong())
     // Windows: an update that waited for Sykino to close goes in now
     if (Os.windows) Runtime.getRuntime().addShutdownHook(Thread(WindowsUpdate::onQuit, "update-on-quit"))
+    // Keep server awake is gone: a PC that still has its helper loses it (in the background, once)
+    Thread({ KeepAwake.removeOld() }, "old-helper").apply { isDaemon = true }.start()
     val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
     val settings = Settings(platform.prefs("settings"))
     // sykino --find-servers: prints what the server search sees, then quits
