@@ -1340,3 +1340,7 @@ tomorrow at {}	nesër në {}
 💻  The easy way	💻  Mënyra e lehtë
 🧱  Firewall	🧱  Muri mbrojtës
 🪟  By hand, on Windows	🪟  Me dorë, në Windows
+Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.	Filma që mungojnë nga seritë e tua dhe episode që mungojnë nga serialet. Asgjë nuk shkarkohet vetë: Merre e sjell një.
+Every film of your franchises and every episode of your shows is on your server.	Çdo film i serive të tua dhe çdo episod i serialeve është në serverin tënd.
+Get it	Merre
+Looking for {}	Po kërkohet {}

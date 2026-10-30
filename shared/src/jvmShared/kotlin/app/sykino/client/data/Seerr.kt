@@ -203,6 +203,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         (1..3).flatMap { runCatching { discover("movies", language, page = it) }.getOrDefault(emptyList()) }
             .filter { !it.tv }.distinctBy { it.tmdbId }.take(48)
 
+    /** A TMDB collection's name and films: TMDB id, title, year, released yet, and Seerr's media status (5: on the server). */
+    suspend fun collectionParts(id: Int): Pair<String, List<Part>> = obj("/api/v1/collection/$id").let { c ->
+        c.optString("name") to c.optJSONArray("parts").objects().map { p ->
+            val date = p.optString("releaseDate")
+            Part(p.optInt("id"), p.optString("title"), date.take(4).toIntOrNull(),
+                date.isNotBlank() && date <= java.time.LocalDate.now().toString(), p.optJSONObject("mediaInfo")?.optInt("status") ?: 1)
+        }
+    }
+    data class Part(val tmdbId: Int, val title: String, val year: Int?, val released: Boolean, val status: Int)
+
     suspend fun details(tmdbId: Int, tv: Boolean): Findable? = runCatching {
         Findable.of(obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").put("mediaType", if (tv) "tv" else "movie"))
     }.getOrNull()?.let { relayed(listOf(it)).first() }

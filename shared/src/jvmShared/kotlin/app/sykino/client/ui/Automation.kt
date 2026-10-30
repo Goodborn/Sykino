@@ -98,7 +98,7 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
     Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on."),
     Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now."),
     Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes due in the next two weeks."),
-    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Wanted but not found yet. Search again from here, or ignore what you don't want."),
+    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one."),
     Health("Health", emptyList(), "Whether each app is working, and what it does.");
 
     /** The ones of [apps] this server has, by name ("Radarr · Sonarr", "qBittorrent"); null when it has none. */
@@ -257,7 +257,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             when (tab) {
                 Tab.Downloads -> downloads = board.downloads()
                 Tab.Coming -> coming = board.upcoming()
-                Tab.Missing -> missing = board.missing()
+                Tab.Missing -> missing = board.missing(api)
                 Tab.Sources -> sources = board.indexers() ?: emptyList()
                 else -> {}
             }
@@ -691,33 +691,39 @@ private fun ComingTab(list: List<Upcoming>?) {
     }
 }
 
+/**
+ * The gaps: films missing from franchises the server has, and episodes missing from its shows. Only listed; nothing
+ * downloads by itself. Get it fetches one (a film is asked for in Seerr), Ignore hides it on this device.
+ */
 @Composable
 private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
+    val prefs = app.sykino.client.LocalPlatform.current.prefs("ready")
     if (list == null) { Waiting(); return }
-    var ignored by remember { mutableStateOf(emptySet<Pair<Service, Int>>()) }
-    val list = list.filter { (it.service to it.id) !in ignored }
-    if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Everything you follow that's out is on your server."); return }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("${list.size} out but not here yet", fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.weight(1f))
-        GlassButton("Look for all", JbIcons.search, { scope.launch {
-            runCatching { board.searchAllMissing() }.onSuccess { tell("Looking for all of them", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
-        } }, small = true)
-    }
+    var ignored by remember { mutableStateOf(prefs.getStringSet("missing-ignored")) }
+    var fetched by remember { mutableStateOf(emptySet<String>()) }
+    fun key(m: Missing) = "${m.service}:${m.tmdbId ?: m.id}"
+    val list = list.filter { key(it) !in ignored && key(it) !in fetched }
+    if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Every film of your franchises and every episode of your shows is on your server."); return }
+    Text("${list.size} out but not here yet", fontSize = 14.sp, color = Jb.textDim)
     GroupCard {
-        list.take(100).forEachIndexed { i, m ->
+        list.take(150).forEachIndexed { i, m ->
             if (i > 0) RowLine()
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, Jb.textDim, 32.dp)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
                 }
-                GlassButton("Ignore", null, { scope.launch {
-                    runCatching { board.ignore(m) }.onSuccess { ignored = ignored + (m.service to m.id); tell("Ignoring ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
-                } }, small = true)
+                GlassButton("Ignore", null, {
+                    ignored = ignored + key(m)
+                    prefs.putStringSet("missing-ignored", ignored)
+                    tell("Ignoring ${m.title}", false)
+                }, small = true)
                 Spacer(Modifier.width(8.dp))
-                GlassButton("Look now", null, { scope.launch {
-                    runCatching { board.searchNow(m) }.onSuccess { tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                GlassButton("Get it", JbIcons.download, { scope.launch {
+                    runCatching { board.getIt(m) }.onSuccess { fetched = fetched + key(m); tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                 } }, small = true)
             }
         }

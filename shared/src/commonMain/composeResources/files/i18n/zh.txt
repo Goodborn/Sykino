@@ -1340,3 +1340,7 @@ tomorrow at {}	明天 {}
 💻  The easy way	💻  简单方式
 🧱  Firewall	🧱  防火墙
 🪟  By hand, on Windows	🪟  手动，Windows
+Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.	你的系列中缺少的电影和剧集中缺少的集数。不会自动下载：点“获取”即可下载一个。
+Every film of your franchises and every episode of your shows is on your server.	你的系列中的每部电影和剧集中的每一集都在服务器上。
+Get it	获取
+Looking for {}	正在查找 {}

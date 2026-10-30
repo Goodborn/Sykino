@@ -1138,6 +1138,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         of("Movie") to of("Series")
     } catch (_: Exception) { null }
 
+    /** The TMDB collections the server's films belong to. */
+    suspend fun collectionIds(): List<Int> = try {
+        getObj("/Items?IncludeItemTypes=Movie&Recursive=true&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false")
+            .optJSONArray("Items").objects().mapNotNull { it.optJSONObject("ProviderIds")?.optString("TmdbCollection")?.toIntOrNull() }
+            .distinct()
+    } catch (_: Exception) { emptyList() }
+
     /** The server's film with this TMDB id (films in a collection too); null when it has none or couldn't be asked. */
     suspend fun filmByTmdb(tmdbId: Int): String? = try {
         getObj("/Items?IncludeItemTypes=Movie&Recursive=true&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false")

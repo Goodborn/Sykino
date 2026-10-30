@@ -1340,3 +1340,7 @@ tomorrow at {}	завтра в {}
 💻  The easy way	💻  Простой способ
 🧱  Firewall	🧱  Брандмауэр
 🪟  By hand, on Windows	🪟  Вручную, в Windows
+Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.	Фильмы, которых не хватает во франшизах, и серии, которых не хватает в сериалах. Само ничего не скачивается: «Получить» скачает одно.
+Every film of your franchises and every episode of your shows is on your server.	Все фильмы ваших франшиз и все серии ваших сериалов есть на сервере.
+Get it	Получить
+Looking for {}	Ищем {}

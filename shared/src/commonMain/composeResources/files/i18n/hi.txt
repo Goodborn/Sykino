@@ -1340,3 +1340,7 @@ tomorrow at {}	कल {} बजे
 💻  The easy way	💻  आसान तरीका
 🧱  Firewall	🧱  फ़ायरवॉल
 🪟  By hand, on Windows	🪟  हाथ से, Windows पर
+Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.	आपकी फ़्रैंचाइज़ी से गायब फ़िल्में और आपके शो से गायब एपिसोड। अपने आप कुछ डाउनलोड नहीं होता: "पाएँ" एक लाता है।
+Every film of your franchises and every episode of your shows is on your server.	आपकी फ़्रैंचाइज़ी की हर फ़िल्म और आपके शो का हर एपिसोड आपके सर्वर पर है।
+Get it	पाएँ
+Looking for {}	{} खोज रहे हैं

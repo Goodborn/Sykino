@@ -98,8 +98,33 @@ class Board(val keys: AutomationKeys) {
         listOfNotNull(radarr, sonarr).map { async { runCatching { it.calendar(from) }.getOrDefault(emptyList()) } }.awaitAll().flatten().sortedBy { it.date }
     }
 
-    suspend fun missing(): List<Missing> = coroutineScope {
-        listOfNotNull(radarr, sonarr).map { async { runCatching { it.missing() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+    /**
+     * The gaps: films of franchises the server has some of (released, not on the server, not asked for), and episodes of
+     * shows it has. Only shown: nothing is fetched until the owner asks for one ([getIt]).
+     */
+    suspend fun missing(api: Jellyfin): List<Missing> = coroutineScope {
+        val films = async { runCatching { franchiseGaps(api) }.getOrDefault(emptyList()) }
+        val episodes = async { sonarr?.let { runCatching { it.episodeGaps() }.getOrDefault(emptyList()) }.orEmpty() }
+        films.await() + episodes.await()
+    }
+
+    private suspend fun franchiseGaps(api: Jellyfin): List<Missing> = coroutineScope {
+        val s = seerr ?: return@coroutineScope emptyList()
+        val (have, _) = api.tmdbIds() ?: return@coroutineScope emptyList()
+        api.collectionIds().map { id ->
+            async {
+                val (name, parts) = runCatching { s.collectionParts(id) }.getOrDefault("" to emptyList())
+                // status 1 or 0: nobody asked for it and it isn't there; asked-for ones show under Requests
+                parts.filter { it.released && it.tmdbId !in have && it.status <= 1 }
+                    .map { Missing(Service.Radarr, -it.tmdbId, it.title, listOfNotNull(name.ifBlank { null }, it.year?.toString()).joinToString(" · "), tmdbId = it.tmdbId) }
+            }
+        }.awaitAll().flatten().distinctBy { it.tmdbId }
+    }
+
+    /** Fetches [m] now, as the owner asked: a franchise film is asked for in Seerr, an episode searched for in Sonarr. */
+    suspend fun getIt(m: Missing) {
+        if (m.tmdbId != null) { seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected"); return }
+        searchNow(m)
     }
 
     /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */

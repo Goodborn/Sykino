@@ -26,7 +26,11 @@ data class QueueEntry(
 data class Upcoming(val service: Service, val title: String, val detail: String?, val date: Instant, val has: Boolean, val tmdbId: Int?, val tvdbId: Int?)
 
 /** Wanted but not here yet. [id] is the film's (Radarr) or the episode's (Sonarr), for "Search now". */
-data class Missing(val service: Service, val id: Int, val title: String, val detail: String?)
+/**
+ * A gap: a film of a franchise the server has others of ([tmdbId], not in Radarr until someone asks for it), or an
+ * episode of a show the server has ([id], Sonarr's). Nothing here downloads by itself.
+ */
+data class Missing(val service: Service, val id: Int, val title: String, val detail: String?, val tmdbId: Int? = null)
 
 /**
  * A copy Radarr or Sonarr found for a film or episode ([guid] and [indexerId] fetch it). [usable] when the profile
@@ -367,6 +371,21 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
             if (films) Missing(service, o.optInt("id"), o.optString("title"), o.optInt("year").takeIf { it > 0 }?.toString())
             else Missing(service, o.optInt("id"), o.optJSONObject("series")?.optString("title") ?: o.optString("title"), episodeLabel(o))
         }
+    }
+
+    /**
+     * Episodes not on the disk yet of shows that have some already (aired ones only, wanted or not): the gaps in a
+     * series. Episodes downloading now aren't gaps.
+     */
+    suspend fun episodeGaps(): List<Missing> {
+        val queued = runCatching { queuedIds() }.getOrDefault(emptySet())
+        val started = arr("$api/series").objects()
+            .filter { (it.optJSONObject("statistics")?.optInt("episodeFileCount") ?: 0) > 0 }.map { it.optInt("id") }.toSet()
+        return listOf(true, false).flatMap { m ->
+            runCatching { obj("$api/wanted/missing?page=1&pageSize=250&monitored=$m&includeSeries=true").optJSONArray("records").objects() }.getOrDefault(emptyList())
+        }.filter { it.optInt("seriesId") in started && it.optInt("id") !in queued && it.optInt("seasonNumber") > 0 }
+            .distinctBy { it.optInt("id") }
+            .map { o -> Missing(service, o.optInt("id"), o.optJSONObject("series")?.optString("title") ?: o.optString("title"), episodeLabel(o)) }
     }
 
     /** Stops wanting these [ids] (films for Radarr, episodes for Sonarr): they leave Missing and nothing looks for them. */

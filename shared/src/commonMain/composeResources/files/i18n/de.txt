@@ -1340,3 +1340,7 @@ tomorrow at {}	morgen um {}
 💻  The easy way	💻  Der einfache Weg
 🧱  Firewall	🧱  Firewall
 🪟  By hand, on Windows	🪟  Von Hand, unter Windows
+Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.	Filme, die in deinen Filmreihen fehlen, und Folgen, die in deinen Serien fehlen. Nichts lädt von selbst: Holen lädt eines.
+Every film of your franchises and every episode of your shows is on your server.	Jeder Film deiner Filmreihen und jede Folge deiner Serien ist auf deinem Server.
+Get it	Holen
+Looking for {}	Suche {}
