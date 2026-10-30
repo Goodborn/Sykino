@@ -524,6 +524,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (platform.serverInstaller != null && finder.servers.isEmpty() && session.pinned.isEmpty() && stack.lastOrNull() == Screen.Server)
             go(Screen.SetupWizard())
     }
+    // Sykino's own words in the picked language; those who had Sykino before keep theirs until they pick one
+    LaunchedEffect(Unit) { if (!firstRun && !settings.languageChosen) { settings.language = settings.language; settings.languageChosen = true } }
+    LaunchedEffect(settings.language) { app.sykino.client.ui.Words.load(settings.language) }
+    var languageShown by remember { mutableStateOf(!settings.languageChosen) }
     val perf = settings.performance
     val tv = app.sykino.client.ui.LocalIsTv.current
 
@@ -685,7 +689,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     androidx.compose.animation.AnimatedVisibility(notice != null, enter = fadeIn(), exit = fadeOut(),
         modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
-            androidx.compose.material3.Text(notice.orEmpty(), color = app.sykino.client.ui.Jb.text, fontSize = 15.sp,
+            app.sykino.client.ui.Text(notice.orEmpty(), color = app.sykino.client.ui.Jb.text, fontSize = 15.sp,
                 modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f)).padding(horizontal = 20.dp, vertical = 12.dp))
         }
@@ -765,6 +769,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
     }
     TourProbe.Frames()
+    // the very first screen: the language (the device's own one picked already)
+    if (languageShown && !splash) app.sykino.client.ui.LanguageFirst(settings.language) { l ->
+        settings.language = l; settings.languageChosen = true; languageShown = false
+    }
     if (splash) Splash(quick = perf, holdMs = if (firstRun) 5000 else 0,
         caption = if (firstRun) "Looking for your Jellyfin server…" else null) { splash = false; if (TourProbe.on) TourProbe.report("intro", 3000) }
     }

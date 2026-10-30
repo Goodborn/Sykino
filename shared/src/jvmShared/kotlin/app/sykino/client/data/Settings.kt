@@ -226,6 +226,17 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         get() = _hush.value
         set(v) { _hush.value = v; prefs.putBoolean("hush", v) }
 
+    private val _language = mutableStateOf(app.sykino.client.ui.AppLanguage.of(prefs.getString("language", null) ?: app.sykino.client.ui.AppLanguage.ofDevice().code))
+    /** The language of Sykino's own words (Settings → Language), the device's own one until picked. */
+    var language: app.sykino.client.ui.AppLanguage
+        get() = _language.value
+        set(v) { _language.value = v; prefs.putString("language", v.code) }
+
+    /** The language was picked (on the very first screen, or kept as it was by those who had Sykino before). */
+    var languageChosen: Boolean
+        get() = prefs.getBoolean("languageChosen", false)
+        set(v) = prefs.putBoolean("languageChosen", v)
+
     private val _autoplay = mutableStateOf(prefs.getBoolean("autoplay", true))
     /** Autoplay: the next episode (or the next film of a collection) starts by itself when one ends. */
     var autoplay: Boolean

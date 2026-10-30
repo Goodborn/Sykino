@@ -60,7 +60,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -167,6 +167,8 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     listOf("Off", "On"), yes(settings.hideSpoilers), pic(Look.Spoilers), switch = true) { settings.hideSpoilers = it == 1 },
             )),
             Group("Everywhere", JbIcons.spark, listOfNotNull(
+                Setting("Language", "The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them", JbIcons.message,
+                    AppLanguage.entries.map { it.native }, settings.language.ordinal, { _, m -> LanguagePicture(m) }) { settings.language = AppLanguage.entries[it] },
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
                 Setting("Ready alerts", "Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed", JbIcons.bell,

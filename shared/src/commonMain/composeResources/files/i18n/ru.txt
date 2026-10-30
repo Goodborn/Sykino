@@ -1,0 +1,1342 @@
+# Sykino in ru: English<TAB>words. {} stands for a name or number; {1}, {2} reorder them.
+  (actual pixels)	  (реальные пиксели)
+  (fill the screen, crops edges)	  (на весь экран, края обрезаются)
+  (fill, stretched)	  (на весь экран, растянуто)
+  (whole picture)	  (вся картинка)
+ (TV)	 (ТВ)
+ (recommended)	 (рекомендуется)
+ Or in a terminal:	 Или в терминале:
+ joined the party	 присоединился к просмотру
+ left the party	 покинул просмотр
+ min left	 мин осталось
+1 film in so far	Пока добавлен 1 фильм
+1 film playing right now	Сейчас идёт 1 фильм
+1 hour	1 час
+1 request waiting	1 запрос ждёт
+1 season	1 сезон
+A TV	Телевизор
+A bit of the story	Немного о сюжете
+A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.	Новому Jellyfin один раз нужны первый администратор и папки с фильмами. Сделайте это прямо здесь.
+A child	Ребёнок
+A few minutes	Несколько минут
+A few minutes · {}	Несколько минут · {}
+A few words someone says	Несколько слов, которые кто-то говорит
+A film	Фильм
+A film · Yes downloads it	Фильм · «Да» скачает его
+A show	Сериал
+A show · Yes downloads it	Сериал · «Да» скачает его
+ASKED FOR	ЗАПРОШЕНО
+About	О приложении
+About 10 minutes · {}	Около 10 минут · {}
+About this film	Об этом фильме
+About this show	Об этом сериале
+About {} left	Осталось около {}
+Action	Боевик
+Action & Adventure	Боевик и приключения
+Actor	Актёр
+Add	Добавить
+Add a folder	Добавить папку
+Add a provider	Добавить провайдера
+Add a source	Добавить источник
+Add address (e.g. Tailscale for when you're away)	Добавить адрес (например, Tailscale для поездок)
+Add person	Добавить человека
+Add the folder where your films are, and they show up in a few minutes.	Добавьте папку с фильмами — через несколько минут они появятся.
+Add to favorites	В избранное
+Add where it looks in Downarr's own page (Sources). Only download what you have the right to.	Укажите, где искать, на странице Downarr (Источники). Скачивайте только то, на что у вас есть право.
+Added	Добавлено
+Added as a container	Добавлено как контейнер
+Adding your films	Добавляем ваши фильмы
+Address	Адрес
+Address, e.g. 192.168.1.20 or 100.101.102.103	Адрес, например 192.168.1.20 или 100.101.102.103
+Address, like 10.64.12.34/32	Адрес, например 10.64.12.34/32
+Adds subtitles	Добавляет субтитры
+Admin	Админ
+Administrator	Администратор
+Adults	Взрослые
+Adventure	Приключения
+Afternoon	День
+Again!	Ещё раз!
+Age	Возраст
+All	Все
+All day	Весь день
+All devices	Все устройства
+All set!	Всё готово!
+All set, {}!	Всё готово, {}!
+Allow	Разрешить
+Allow {} again	Снова разрешить {}
+Allow {} again?	Снова разрешить {}?
+Almost ready for this profile. It works once the server's owner opens Sykino.	Почти готово для этого профиля. Заработает, когда владелец сервера откроет Sykino.
+Almost there	Почти готово
+Almost there. Your lines show up in a moment.	Почти готово. Ваши сообщения сейчас появятся.
+Already exists	Уже существует
+Already pinned.	Уже закреплено.
+Also connected	Тоже подключено
+An actor's name	Имя актёра
+An admin can't delete their own profile here	Администратор не может удалить здесь свой профиль
+An adult	Взрослый
+And a password for you	И пароль для вас
+Android blocked the install. Tap Update again, then allow it.	Android заблокировал установку. Нажмите «Обновить» ещё раз и разрешите.
+Animation	Мультфильм
+Anime	Аниме
+Another container is already called {}	Другой контейнер уже называется {}
+Another program uses a port the apps need. Restarting the computer usually sorts it out.	Другая программа занимает нужный порт. Обычно помогает перезагрузка компьютера.
+Answered something unexpected	Ответил что-то неожиданное
+Answered with an error	Ответил ошибкой
+Any age	Любой возраст
+Any moment now	С минуты на минуту
+Any quality	Любое качество
+Any time	В любое время
+Any year	Любой год
+Anyone on this server can join your watch party and watch in step with you.	Любой на этом сервере может присоединиться к вашему просмотру и смотреть синхронно с вами.
+Anything, seen or not	Всё, просмотренное или нет
+Approved	Одобрено
+Approved · downloading	Одобрено · скачивается
+Apr	апр.
+Are you on your home Wi-Fi?	Вы подключены к домашнему Wi-Fi?
+Ascending	По возрастанию
+Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.	Запросите фильм или сериал с телефона или ТВ. Он скачается, разложится по папкам, получит субтитры и появится в Sykino.
+Ask for films that aren't here yet	Запрашивать фильмы, которых ещё нет
+Ask for it	Запросить
+Asked for	Запрошено
+Asked. It comes as soon as the server's owner says yes.	Запрошено. Появится, как только владелец сервера согласится.
+Asking…	Запрашиваем…
+Audio	Звук
+Aug	авг.
+Automation	Автоматизация
+Automation didn't finish: {} Try again in Server admin → Automation.	Автоматизация не завершилась: {} Попробуйте снова в «Админ сервера → Автоматизация».
+Automation is on	Автоматизация включена
+Automation isn't set up on this PC.	Автоматизация на этом ПК не настроена.
+Automation isn't set up.	Автоматизация не настроена.
+Automation removed	Автоматизация удалена
+Autoplay	Автовоспроизведение
+Back	Назад
+Back to profiles	Назад к профилям
+Back {} seconds	Назад на {} с
+Backdrop	Фон
+Badges	Значки
+Badges on the picture	Значки на картинке
+Beautify	Украшения
+Before 1970	До 1970
+Being converted	Конвертируется
+Bigger subtitles	Субтитры крупнее
+Binge mode	Режим марафона
+Biography	Биография
+Bitrate	Битрейт
+Blocks watching until you allow them again	Блокирует просмотр, пока вы снова не разрешите
+Born {}	Родился {}
+Bottom edge	Нижний край
+Bottom left	Внизу слева
+Bottom middle	Внизу по центру
+Bottom right	Внизу справа
+Brightness	Яркость
+CPU (no hardware acceleration)	CPU (без аппаратного ускорения)
+Can ask for films	Может запрашивать фильмы
+Can download films	Может скачивать фильмы
+Can watch from {}	Может смотреть с {}
+Can't be found	Не найдено
+Can't find the requests server	Не удаётся найти сервер запросов
+Can't find your server?	Не можете найти сервер?
+Can't reach Seerr	Seerr недоступен
+Can't reach the requests server right now.	Сервер запросов сейчас недоступен.
+Can't reach the server right now.	Сервер сейчас недоступен.
+Can't reach the server.	Сервер недоступен.
+Can't reach the server. Nothing was changed.	Сервер недоступен. Ничего не изменено.
+Can't reach your server right now. Try again in a moment.	Ваш сервер сейчас недоступен. Попробуйте чуть позже.
+Can't reach {}	{} недоступен
+Can't reach {} right now.	{} сейчас недоступен.
+Cancel	Отмена
+Carry on, it finishes by itself	Продолжайте, всё закончится само
+Cast	В ролях
+Cast & Crew	Актёры и съёмочная группа
+Centre	Центр
+Change	Изменить
+Change answers	Изменить ответы
+Change connections	Изменить подключения
+Change password	Сменить пароль
+Change the title or story. A refresh from the databases won't undo it.	Измените название или сюжет. Обновление из баз данных это не отменит.
+Change your password	Смените пароль
+Changed:	Изменено:
+Channels	Каналы
+Chapter {}	Глава {}
+Chapters	Главы
+Chat corner	Угол чата
+Chat over the film	Чат поверх фильма
+Chat size	Размер чата
+Chat with everyone in a watch party, from the chat button by the party's. Off: no chat at all	Общайтесь со всеми на совместном просмотре через кнопку чата рядом с кнопкой просмотра. Выкл.: чата нет совсем
+Check	Проверить
+Check for updates	Проверить обновления
+Check it shows {}. Let it in as you ({})?	Проверьте, что там {}. Впустить как вас ({})?
+Check your internet connection.	Проверьте подключение к интернету.
+Checking	Проверяем
+Checking your Wi-Fi or network. A few seconds.	Проверяем Wi-Fi или сеть. Несколько секунд.
+Checking…	Проверяем…
+Choose a file from this computer	Выбрать файл на этом компьютере
+Choose a folder	Выбрать папку
+Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Работают Chromecast, Google TV, Android TV и большинство смарт-ТВ (DLNA), а также Sykino, открытый на ТВ.
+Cinephile	Киноман
+Clarity	Чёткость
+Clarity {}: the server sends the picture at that size.	Чёткость {}: сервер передаёт картинку этого размера.
+Clear	Чётко
+Clear list	Очистить список
+Cleared {} from the list	Убрано из списка: {}
+Click one to rename it, or to say it holds TV shows.	Нажмите, чтобы переименовать или указать, что там сериалы.
+Click to see who	Нажмите, чтобы увидеть кто
+Close	Закрыть
+Code	Код
+Code on the TV	Код на ТВ
+Collector	Коллекционер
+Come back to Sykino: it finds Jellyfin on your network and sets it up with you here, no web browser needed.	Вернитесь в Sykino: он найдёт Jellyfin в вашей сети и настроит его вместе с вами прямо здесь, без браузера.
+Comedy	Комедия
+Coming up	Скоро
+Complete automation	Полная автоматизация
+Connect	Подключить
+Connect Seerr on the Health tab to see what your family asks for.	Подключите Seerr на вкладке «Состояние», чтобы видеть запросы семьи.
+Connect those instead, and nothing is installed twice.	Подключите их, и ничего не будет установлено дважды.
+Connect what you have	Подключить то, что есть
+Connect your services	Подключите свои сервисы
+Connected	Подключено
+Connected now	Сейчас подключено
+Connected to	Подключено к
+Connected to each other	Связаны друг с другом
+Connected · tap for profiles	Подключено · нажмите, чтобы выбрать профиль
+Connected: downloads go through it	Подключено: загрузки идут через него
+Connecting them together	Связываем их друг с другом
+Connecting to {}…	Подключаемся к {}…
+Connecting…	Подключаемся…
+Connection help and firewall commands	Помощь с подключением и команды брандмауэра
+Connection lost	Соединение потеряно
+Connections	Подключения
+Continue	Продолжить
+Continue watching	Продолжить просмотр
+Convert	Конвертировать
+Converted	Конвертировано
+Converting	Конвертируется
+Copied	Скопировано
+Copy	Копировать
+Corner	Угол
+Couldn't change it: {}	Не удалось изменить: {}
+Couldn't check for updates right now. Try again in a moment.	Не удалось проверить обновления. Попробуйте чуть позже.
+Couldn't clear {} of them	Не удалось убрать {} из них
+Couldn't connect them	Не удалось их подключить
+Couldn't connect them to each other	Не удалось связать их друг с другом
+Couldn't delete it: {}	Не удалось удалить: {}
+Couldn't delete {} of them	Не удалось удалить {} из них
+Couldn't find another: {}	Не удалось найти другую: {}
+Couldn't finish setting up the profile. Nothing was changed.	Не удалось настроить профиль. Ничего не изменено.
+Couldn't save the connections: {}	Не удалось сохранить подключения: {}
+Couldn't save {}'s hours: {}	Не удалось сохранить часы для {}: {}
+Couldn't send to {}: {}	Не удалось отправить на {}: {}
+Couldn't set it up	Не удалось настроить
+Couldn't sign in. Try again.	Не удалось войти. Попробуйте ещё раз.
+Couldn't {}: {}	Не удалось {}: {}
+Couldn't: {}	Не удалось: {}
+Couldn't: {} Answer it in Server admin → Automation.	Не удалось: {} Ответьте в «Админ сервера → Автоматизация».
+Counting…	Считаем…
+Countries (optional), like Netherlands	Страны (необязательно), например Нидерланды
+Created by	Создатели
+Creator	Создатель
+Credits	Титры
+Crime	Криминал
+Current password	Текущий пароль
+DRIVE NEARLY FULL	ДИСК ПОЧТИ ЗАПОЛНЕН
+Dark box behind text	Тёмная подложка под текстом
+Dec	дек.
+Default	По умолчанию
+Delete	Удалить
+Delete download	Удалить загрузку
+Delete from the server	Удалить с сервера
+Delete {} from the server?	Удалить {} с сервера?
+Delete {} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.	Удалить {} с сервера? Фильм, его субтитры и загрузки удалятся для всех; его можно будет запросить снова.
+Deleted {}, {} freed	Удалено: {}, освобождено {}
+Deleted. It can be asked for again.	Удалено. Можно запросить снова.
+Details	Подробности
+Devices	Устройства
+Direct downloads	Прямые загрузки
+Direct downloads are on. Add your sources in Downarr.	Прямые загрузки включены. Добавьте источники в Downarr.
+Direct downloads off	Прямые загрузки выключены
+Direct downloads through a debrid account	Прямые загрузки через debrid-аккаунт
+Direct play	Прямое воспроизведение
+Director	Режиссёр
+Documentary	Документальный
+Doesn't accept the key or password any more	Больше не принимает ключ или пароль
+Don't add	Не добавлять
+Don't add it	Не добавлять
+Don't have Jellyfin yet?	Ещё нет Jellyfin?
+Done	Готово
+Done, moving it in	Готово, переносим
+Download	Скачать
+Download failed	Ошибка загрузки
+Download failed ({}).	Ошибка загрузки ({}).
+Download failed · retry	Ошибка загрузки · повторить
+Download quality: {}	Качество загрузки: {}
+Download: {}	Загрузка: {}
+Downloaded	Скачано
+Downloaded films keep their subtitles' own timing	Скачанные фильмы сохраняют собственный тайминг субтитров
+Downloading	Скачивается
+Downloading Jellyfin	Скачиваем Jellyfin
+Downloading {}%	Скачивается {}%
+Downloading. You'll hear when it's ready.	Скачивается. Вы узнаете, когда будет готово.
+Downloads	Загрузки
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin.	Загрузки для этого профиля запрещены. Администратор может включить их в «Админ сервера».
+Downloads aren't available for your profile at the moment.	Загрузки сейчас недоступны для вашего профиля.
+Downloads can't be found: Prowlarr isn't answering	Загрузки не находятся: Prowlarr не отвечает
+Downloads carry on	Загрузки продолжаются
+Downloads carry on, as you asked. Nothing is deleted by itself.	Загрузки продолжаются, как вы просили. Само ничего не удаляется.
+Downloads go through your VPN	Загрузки идут через ваш VPN
+Downloads paused: the drive is nearly full ({} left)	Загрузки приостановлены: диск почти заполнен (осталось {})
+Downloads stopped: the VPN isn't connected	Загрузки остановлены: VPN не подключён
+Downloads stopped: {} isn't answering	Загрузки остановлены: {} не отвечает
+Downloads through a VPN	Загрузки через VPN
+Downloads what Radarr and Sonarr pick	Скачивает то, что выбирают Radarr и Sonarr
+Drama	Драма
+Drive nearly full · {} left	Диск почти заполнен · осталось {}
+Each one runs the version this Sykino was tested with.	Каждый работает в той версии, с которой проверялся этот Sykino.
+Earlier	Ранее
+Early-bird	Жаворонок
+Easier to read on bright scenes	Легче читать на светлых сценах
+Edit	Изменить
+Email	Эл. почта
+Encrypted (SSL)	Шифрование (SSL)
+End of episode	Конец серии
+End of film	Конец фильма
+End of this episode	Конец этой серии
+End of this film	Конец этого фильма
+English	Английский
+Enter an address yourself	Ввести адрес вручную
+Episode	Серия
+Episodes	Серии
+Error	Ошибка
+Evening	Вечер
+Every day {}	Каждый день {}
+Every season	Все сезоны
+Everyday	Повседневно
+Everyone with a profile on {} · {} online	Все с профилем на {} · в сети: {}
+Everything you follow that's out is on your server.	Всё, что вы отслеживаете и что уже вышло, есть на сервере.
+Everything's working	Всё работает
+Everywhere	Везде
+Example	Пример
+Experimental	Экспериментально
+Explorer	Исследователь
+External	Внешние
+Failed	Ошибка
+Faint	Слабо
+Family	Семейный
+Family films	Семейные фильмы
+Fantasy	Фэнтези
+Favorites	Избранное
+Feb	февр.
+Fill	Заполнить
+Filled in for you	Заполнено за вас
+Film	Фильм
+Film Pace	Темп фильма
+Film fan	Любитель кино
+Film names	Названия фильмов
+Film or show name	Название фильма или сериала
+Film pages	Страницы фильмов
+Films	Фильмы
+Films and episodes due in the next two weeks.	Фильмы и серии в ближайшие две недели.
+Films and episodes on their way show here, with how long they'll take.	Здесь показаны фильмы и серии в пути и сколько им осталось.
+Films and shows that aren't here yet, when New films by themselves is on	Фильмы и сериалы, которых ещё нет, когда включено «Новые фильмы сами»
+Films everyone has watched to the end. Tick the ones to delete: {} would be freed.	Фильмы, которые все досмотрели. Отметьте те, что удалить: освободится {}.
+Films in 8 genres	Фильмы 8 жанров
+Films over time	Фильмы по времени
+Films stay. This can't be undone.	Фильмы останутся. Это нельзя отменить.
+Films you watch will chart here.	Здесь появится статистика ваших фильмов.
+Find a line	Найти фразу
+Find another copy	Найти другую копию
+Find another server	Найти другой сервер
+Find it for me	Найдите за меня
+Find it in: {}	Найти в: {}
+Finds films and picks the best copy	Находит фильмы и выбирает лучшую копию
+Finished	Завершено
+First aired	Первый показ
+First film	Первый фильм
+Fit	Вписать
+Fix	Исправить
+Flatpak couldn't be put on this PC.	Не удалось установить Flatpak на этот ПК.
+Flatpak is missing on this PC.	На этом ПК нет Flatpak.
+Folders	Папки
+Folders are on the server. Taking one out only takes its films out of Sykino; the files stay.	Папки находятся на сервере. Если убрать папку, её фильмы пропадут только из Sykino; файлы останутся.
+Follows shows and gets new episodes	Следит за сериалами и скачивает новые серии
+For quiet films; very loud can sound distorted	Для тихих фильмов; очень громко может искажаться
+For safety, change it in each app's settings. If you change qBittorrent's, put the new one in Change connections too.	Для безопасности смените его в настройках каждого приложения. Если меняете пароль qBittorrent, укажите новый и в «Изменить подключения».
+Forget	Забыть
+Forget “{}”?	Забыть «{}»?
+Format	Формат
+Format tags	Метки формата
+Format:	Формат:
+Forward {} seconds	Вперёд на {} с
+Found 1 server	Найден 1 сервер
+Found it	Нашёл
+Found {} servers	Найдено серверов: {}
+Four answers.	Четыре ответа.
+Franchises	Франшизы
+Free up space	Освободить место
+From a WireGuard file your provider gives you: its PrivateKey, and its Address.	Из файла WireGuard от вашего провайдера: его PrivateKey и Address.
+From a request to a film, one app for each step	От запроса до фильма — по приложению на каждый шаг
+From start	С начала
+Full	Полностью
+Full screen	Во весь экран
+Full surround from the soundbar	Полный объёмный звук через саундбар
+Genres	Жанры
+Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed	Узнайте сразу, когда запрошенный фильм или сериал готов. На телефоне — также уведомление, даже если Sykino закрыт
+Getting Seerr and the rest	Получаем Seerr и остальное
+Getting ready	Подготовка
+Getting your PC ready	Готовим ваш ПК
+Getting your film ready	Готовим ваш фильм
+Getting your films ready	Готовим ваши фильмы
+Glass	Стекло
+Go on	Дальше
+Go to it	Перейти
+Got it	Понятно
+Graphics	Графика
+Grid	Сетка
+Hang tight, the film will carry on by itself.	Подождите, фильм продолжится сам.
+Hasn't signed in yet	Ещё не входил
+Health	Состояние
+Height	Высота
+Help	Помощь
+Here	Есть
+Hidden	Скрыто
+Hidden till you watch it	Скрыто, пока не посмотрите
+Hide	Скрыть
+Hide details	Скрыть подробности
+Hide password	Скрыть пароль
+Hide spoilers	Скрывать спойлеры
+History	История
+Hold OK to unlock	Удерживайте OK для разблокировки
+Hold the lock to unlock	Удерживайте замок для разблокировки
+Hold the lock, Enter or L to unlock	Удерживайте замок, Enter или L для разблокировки
+Home	Главная
+Home layout	Главная страница
+Home network	Домашняя сеть
+Home posters	Постеры на главной
+Home rows	Ряды главной
+Home's rows, top first. Drag one to where it should go	Ряды главной, сверху вниз. Перетащите ряд на нужное место
+Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down	Ряды главной, сверху вниз. OK — взять, влево/вправо — переместить, OK — отпустить
+Horizontal	По горизонтали
+Horror	Ужасы
+How a film's page shows 4K, Dolby and its languages	Как страница фильма показывает 4K, Dolby и языки
+How big subtitles are. Drag, or press - and +	Размер субтитров. Перетащите или нажмите - и +
+How big the lines over the film are	Размер сообщений поверх фильма
+How chat shows	Как показывается чат
+How far the skip buttons and arrows jump	Насколько перематывают кнопки и стрелки
+How high up the screen they sit	Как высоко на экране они находятся
+How sharp a picture the server sends. Lower for slow Wi-Fi	Насколько чёткую картинку шлёт сервер. Ниже — для медленного Wi-Fi
+Hush	Тише
+I have one	У меня есть
+I've run them myself	Я выполнил их сам
+Identify	Определить
+Ignore	Игнорировать
+Ignoring {}	{} игнорируется
+Images	Изображения
+In Docker	В Docker
+In PowerShell, as administrator	В PowerShell от имени администратора
+In Sykino: a message pops up	В Sykino: всплывает сообщение
+In Tailscale's split tunneling (excluded apps), Sykino must not be left out.	В раздельном туннелировании Tailscale (исключённые приложения) Sykino не должен быть исключён.
+In a terminal	В терминале
+In your Docker	В вашем Docker
+In your library now.	Теперь в вашей библиотеке.
+Include seen ones	Включая просмотренные
+Included in	Входит в
+Install	Установить
+Install Jellyfin	Установить Jellyfin
+Install Jellyfin for you?	Установить Jellyfin за вас?
+Install mpv from your software store, then open Sykino again.	Установите mpv из магазина приложений и снова откройте Sykino.
+Installed, but not everything connected. {}	Установлено, но не всё подключилось. {}
+Installed, but the keys couldn't be saved on the server.	Установлено, но ключи не удалось сохранить на сервере.
+Installing…	Установка…
+Intel graphics (Quick Sync)	Графика Intel (Quick Sync)
+Internet	Интернет
+Intro	Заставка
+Is Jellyfin switched on, and are you on the same Wi-Fi?	Jellyfin включён, и вы в той же сети Wi-Fi?
+Is Tailscale switched on on this device?	Tailscale включён на этом устройстве?
+Is the Docker container running?	Docker-контейнер запущен?
+Is the virtual machine running?	Виртуальная машина запущена?
+It downloads	Скачивает
+It isn't downloading any more	Больше не скачивается
+It isn't in Radarr, Jellyfin or Seerr	Его нет ни в Radarr, ни в Jellyfin, ни в Seerr
+It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Нужно около 1 ГБ памяти и место на диске с фильмами. Позже можно выключить.
+It needs at least {} GB free on your films' drive ({} GB now).	Нужно не меньше {} ГБ свободного места на диске с фильмами (сейчас {} ГБ).
+It pops up on every connected device for a few seconds.	Появится на несколько секунд на каждом подключённом устройстве.
+It pops up on {} for a few seconds.	Появится на {} на несколько секунд.
+It's not on the server just yet. Try again in a minute.	Его ещё нет на сервере. Попробуйте через минуту.
+It's on another server than this phone.	Он на другом сервере, чем этот телефон.
+It's on your server.	Он на вашем сервере.
+It's outside your watching hours right now. Your Administrator can tell you when you can watch again 🙂	Сейчас не время для просмотра. Администратор подскажет, когда снова можно 🙂
+It's removed from this device. You can find it again any time.	Удалено с этого устройства. Его можно найти снова в любое время.
+Its API key	Его API-ключ
+Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk.	Её фильмы и сериалы исчезнут из Sykino у всех вместе с историей просмотра. Файлы останутся на диске.
+Its name in Sykino	Название в Sykino
+Its name in Sykino, and whether it holds films or TV shows.	Название в Sykino и что в ней: фильмы или сериалы.
+Its news server, like news.example.com	Его news-сервер, например news.example.com
+Its web page asks for a name and password only if you set them; leave them empty otherwise	Его веб-страница спрашивает имя и пароль, только если вы их задали; иначе оставьте пустыми
+Jan	янв.
+Jellyfin couldn't be downloaded.	Не удалось скачать Jellyfin.
+Jellyfin couldn't be downloaded. Is the internet on?	Не удалось скачать Jellyfin. Интернет включён?
+Jellyfin couldn't be given that folder.	Не удалось дать Jellyfin эту папку.
+Jellyfin couldn't be given your folders.	Не удалось дать Jellyfin ваши папки.
+Jellyfin couldn't be started in Docker.	Не удалось запустить Jellyfin в Docker.
+Jellyfin couldn't be started.	Не удалось запустить Jellyfin.
+Jellyfin couldn't delete it: {}	Jellyfin не смог удалить: {}
+Jellyfin dashboard	Панель Jellyfin
+Jellyfin didn't give a key	Jellyfin не выдал ключ
+Jellyfin didn't make a key for the automation apps.	Jellyfin не создал ключ для приложений автоматизации.
+Jellyfin in Docker: publish the port on every network, not only localhost.	Jellyfin в Docker: публикуйте порт во всех сетях, а не только на localhost.
+Jellyfin is already on this PC.	Jellyfin уже есть на этом ПК.
+Jellyfin is running on your server (open it in a browser to check).	Jellyfin работает на сервере (откройте в браузере, чтобы проверить).
+Jellyfin uses port 8096. Its address is under Dashboard → Networking, e.g. 192.168.1.20.	Jellyfin использует порт 8096. Адрес — в «Панель → Сеть», например 192.168.1.20.
+Jellyfin was installed but didn't start. Restarting the computer usually sorts it out.	Jellyfin установлен, но не запустился. Обычно помогает перезагрузка.
+Jellyfin's installer stopped with an error.	Установщик Jellyfin завершился с ошибкой.
+Join {}'s watch party in {}	Присоединиться к просмотру {} в «{}»
+Jul	июл.
+Jun	июн.
+Just a moment	Минутку
+Just getting started	Только начало
+Just my films	Только мои фильмы
+Keep downloading anyway	Всё равно продолжать загрузку
+Keep watching	Смотреть дальше
+Keeps the sites downloads are found on	Хранит сайты, где ищутся загрузки
+Key	Ключ
+Kids	Дети
+Kids (G–PG)	Дети (G–PG)
+Labels	Метки
+Language	Язык
+Large	Крупно
+Last seen {}	Был {}
+Last signed in {}	Последний вход {}
+Lately	Недавно
+Later	Позже
+Latest changes	Последние изменения
+Leave full screen	Выйти из полноэкранного режима
+Leave it empty to open {} with one tap, without a password.	Оставьте пустым, чтобы открывать {} одним касанием без пароля.
+Left	Слева
+Less	Меньше
+Let it in	Впустить
+Let it read your films (once per folder)	Разрешите читать ваши фильмы (один раз для каждой папки)
+Let the server convert it	Пусть сервер конвертирует
+Let your family in	Впустите семью
+Libraries	Библиотеки
+Library	Библиотека
+Library Folders	Папки библиотеки
+Lines	Строки
+Lines too early or too late? Nudge them for this film	Субтитры раньше или позже? Сдвиньте их для этого фильма
+Lines too early or too late? Nudge them for this film (Z and X work too)	Субтитры раньше или позже? Сдвиньте их для этого фильма (Z и X тоже работают)
+Link them together	Связать их
+List	Список
+Live	В эфире
+Loading the subtitles…	Загружаем субтитры…
+Loading…	Загрузка…
+Lock the player	Заблокировать плеер
+Locked	Заблокировано
+Log out	Выйти
+Look again	Искать снова
+Look for all	Искать все
+Look for it now	Искать сейчас
+Look for new films	Искать новые фильмы
+Look now	Искать сейчас
+Looking again…	Ищем снова…
+Looking at this PC…	Проверяем этот ПК…
+Looking for TVs…	Ищем телевизоры…
+Looking for a good copy	Ищем хорошую копию
+Looking for all of them	Ищем все
+Looking for another copy	Ищем другую копию
+Looking for another copy of {}…	Ищем другую копию {}…
+Looking for another copy…	Ищем другую копию…
+Looking for films everyone has finished…	Ищем фильмы, которые все досмотрели…
+Looking for servers…	Ищем серверы…
+Looking for your Jellyfin server…	Ищем ваш сервер Jellyfin…
+Looking for your films…	Ищем ваши фильмы…
+Looking for {}	Ищем {}
+Looking next to your server…	Ищем рядом с сервером…
+Looking through your folders…	Просматриваем ваши папки…
+Looking…	Ищем…
+Lost the TV	Связь с ТВ потеряна
+Lost {}.	Связь с {} потеряна.
+Louder	Громче
+Loves {}	Любит {}
+Making you the owner	Делаем вас владельцем
+Manage servers	Управление серверами
+Mar	мар.
+Mark as unwatched	Отметить как непросмотренное
+Mark as watched	Отметить как просмотренное
+May	мая
+Medium	Средне
+Message	Сообщение
+Message everyone	Сообщение всем
+Message {}	Сообщение для {}
+Middle	Середина
+Middle of the screen	Центр экрана
+Missing	Недостающее
+Mixed films and shows	Фильмы и сериалы вперемешку
+Month	Месяц
+More	Ещё
+More info	Подробнее
+More info  ▾	Подробнее  ▾
+Most used	Чаще всего
+Movie	Фильм
+Movie marathon	Киномарафон
+Movie stopped by Administrator, you can resume anytime 🙂	Администратор остановил фильм, можно продолжить в любое время 🙂
+Movies	Фильмы
+Movies & series	Фильмы и сериалы
+Moving	Перемещение
+Music	Музыка
+Musical	Мюзикл
+Mute	Без звука
+Muted	Звук выключен
+Mystery	Детектив
+Name	Имя
+Name (Kids)	Имя (Дети)
+Name, e.g. Movies	Название, например «Фильмы»
+Name, name and year, or a TMDb number	Название, название и год или номер TMDb
+Names under posters. Off keeps Home, Movies and Shows clean	Названия под постерами. Выкл. — главная, фильмы и сериалы без лишнего
+Needs an account	Нужна учётная запись
+Network	Сеть
+Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.	Никогда не отправляются: пароли, ключи, IP-адреса и e-mail. Они удаляются заранее.
+Never signed in	Ни разу не входил
+New Sykino	Новый Sykino
+New downloads are paused until there's room.	Новые загрузки приостановлены, пока не появится место.
+New downloads are paused. Open Sykino to free up space.	Новые загрузки приостановлены. Откройте Sykino, чтобы освободить место.
+New downloads aren't available for your profile at the moment. The ones below still play.	Новые загрузки сейчас недоступны для вашего профиля. Те, что ниже, по-прежнему воспроизводятся.
+New downloads pause below {}. Nothing is deleted by itself.	Новые загрузки приостанавливаются при менее {}. Само ничего не удаляется.
+New episodes	Новые серии
+New episodes and films you follow show here before they come out.	Новые серии и фильмы, которые вы отслеживаете, появятся здесь до выхода.
+New episodes can't come in: Sonarr isn't answering	Новые серии не поступают: Sonarr не отвечает
+New episodes of shows you follow come in by themselves.	Новые серии отслеживаемых сериалов приходят сами.
+New episodes · {}	Новые серии · {}
+New films	Новые фильмы
+New films by themselves	Новые фильмы сами
+New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources.	«Новые фильмы сами» включено. Укажите источники загрузок в «Админ сервера → Автоматизация → Источники».
+New films by themselves?	Новые фильмы сами?
+New films can't come in: Radarr isn't answering	Новые фильмы не поступают: Radarr не отвечает
+New library from a folder	Новая библиотека из папки
+New lines show over the film for a few seconds, then fade. Off keeps them in the chat panel	Новые сообщения появляются поверх фильма на несколько секунд и гаснут. Выкл. — только в панели чата
+New password again	Новый пароль ещё раз
+New password or PIN	Новый пароль или PIN
+New requests download in {}	Новые запросы скачиваются в {}
+New series & episodes	Новые сериалы и серии
+New shows	Новые сериалы
+New:	Новое:
+News	Новости
+Next	Далее
+Night	Ночь
+Night-owl	Сова
+No	Нет
+No Jellyfin answered there. {}	Там не ответил ни один Jellyfin. {}
+No TV shows that code. Check it and try again.	Ни один ТВ не показывает этот код. Проверьте и попробуйте снова.
+No TVs found	Телевизоры не найдены
+No address for {}	Нет адреса для {}
+No connection right now. It sends by itself next time Sykino opens.	Сейчас нет соединения. Отправится само при следующем запуске Sykino.
+No devices connected right now	Сейчас нет подключённых устройств
+No episodes to show right now	Сейчас нет серий для показа
+No favorites yet. Tap ♥ on a film or show to add it.	Пока нет избранного. Нажмите ♥ на фильме или сериале.
+No film has been watched to the end by everyone yet. Nothing is deleted by itself.	Пока нет фильмов, которые досмотрели все. Само ничего не удаляется.
+No film series found yet.	Франшизы пока не найдены.
+No films or shows yet	Пока нет фильмов и сериалов
+No folders in here.	Здесь нет папок.
+No line with those words.	Нет фразы с такими словами.
+No password was given, so nothing was changed.	Пароль не указан, поэтому ничего не изменено.
+No playable file	Нет воспроизводимого файла
+No server found yet	Сервер пока не найден
+No server yet? Sykino sets one up and does the rest.	Ещё нет сервера? Sykino настроит его и сделает остальное.
+No servers saved on this device.	На этом устройстве нет сохранённых серверов.
+No sources yet	Источников пока нет
+No videos in here	Здесь нет видео
+No watching time right now	Сейчас не время просмотра
+Nobody's connected to send it to	Нет подключённых, кому отправить
+Nobody's sharing it right now	Сейчас никто не раздаёт
+Nobody's watching a film right now	Сейчас никто не смотрит фильм
+None	Нет
+None with that name.	Нет с таким названием.
+Not answering. Is it running?	Не отвечает. Он запущен?
+Not connected to the TV	Нет связи с ТВ
+Not connected: downloads wait until it is (check the VPN's details)	Не подключено: загрузки ждут подключения (проверьте данные VPN)
+Not enough free space for the update.	Недостаточно места для обновления.
+Not enough free space for this film.	Недостаточно места для этого фильма.
+Not for these: they're pictures (from a Blu-ray or DVD) with their own outline	Не для этих: это картинки (с Blu-ray или DVD) со своим контуром
+Not found on this network. Is it running?	В этой сети не найдено. Он запущен?
+Not in your Library	Нет в вашей библиотеке
+Not now	Не сейчас
+Not now: only this PC can ask for films	Не сейчас: только этот ПК может запрашивать фильмы
+Not now: only this PC will watch	Не сейчас: смотреть будет только этот ПК
+Not on this device.	Не на этом устройстве.
+Not this day	Не в этот день
+Not working	Не работает
+Nothing can be found until you add where downloads come from. Sykino comes with none.	Ничего не найти, пока вы не добавите источники загрузок. В Sykino их нет.
+Nothing downloaded yet. Tap Download on a film to watch it without a connection.	Пока ничего не скачано. Нажмите «Скачать» у фильма, чтобы смотреть без сети.
+Nothing downloading	Ничего не скачивается
+Nothing found.	Ничего не найдено.
+Nothing found. Try the name alone, or its TMDb number.	Ничего не найдено. Попробуйте только название или номер TMDb.
+Nothing here yet. Add films or shows to your Jellyfin libraries.	Здесь пока пусто. Добавьте фильмы или сериалы в библиотеки Jellyfin.
+Nothing in the next two weeks	Ничего в ближайшие две недели
+Nothing in your Library matches.	В вашей библиотеке ничего не подходит.
+Nothing missing	Ничего не недостаёт
+Nothing playing on the TV	На ТВ ничего не играет
+Nothing pops up. You'd look in Requests yourself.	Ничего не всплывает. Смотрите сами в «Запросах».
+Nothing said yet. Say hi!	Пока тихо. Поздоровайтесь!
+Nothing to pick from with these filters.	С такими фильтрами выбрать нечего.
+Nothing to play here.	Здесь нечего воспроизвести.
+Nothing waiting	Ничего не ждёт
+Nothing with {} on your server yet.	На сервере пока нет ничего с {}.
+Nothing yet {}	Пока ничего {}
+Notifications may come late	Уведомления могут опаздывать
+Nov	нояб.
+Now downloading another copy of {}	Скачиваем другую копию {}
+Oct	окт.
+Off	Выкл.
+Off hours	Нерабочее время
+Offline	Не в сети
+On	Вкл.
+On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden	На странице сериала у непросмотренных серий картинка размыта, а сюжет скрыт
+On its way	В пути
+On its way. It shows up in Sykino by itself when it's here.	В пути. Появится в Sykino сам, когда будет готов.
+On phones: also a notification	На телефонах: ещё и уведомление
+On the TV, pick your profile: it shows a code and a QR code. With Sykino open, your phone usually asks by itself.	На ТВ выберите свой профиль: он покажет код и QR-код. Если Sykino открыт, телефон обычно спросит сам.
+On this PC	На этом ПК
+On this Wi-Fi or network, for a moment	В этой сети Wi-Fi, ненадолго
+On time	Вовремя
+On your server	На вашем сервере
+On {}	На {}
+One sign-in for the apps	Один вход для приложений
+Online	В сети
+Online now	Сейчас в сети
+Online · tap to connect	В сети · нажмите, чтобы подключиться
+Online · tap to switch	В сети · нажмите, чтобы переключиться
+Only an admin can add profiles.	Добавлять профили может только администратор.
+Only at set times	Только в заданное время
+Only download what you have the right to.	Скачивайте только то, на что у вас есть право.
+Only family films, nothing scary	Только семейные фильмы, ничего страшного
+Only films not seen yet	Только непросмотренные фильмы
+Open	Открыть
+Open Sykino on {}	Открыть Sykino на {}
+Open Sykino to free up space. Nothing is deleted by itself.	Откройте Sykino, чтобы освободить место. Само ничего не удаляется.
+Open it	Открыть
+Open its key page	Открыть страницу ключа
+Open phone settings	Открыть настройки телефона
+Open source on GitHub	Открытый код на GitHub
+Open them for me	Откройте за меня
+Open-source licences	Лицензии открытого ПО
+Opening Sykino on {}…	Открываем Sykino на {}…
+Opening qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr or SABnzbd in a browser? They all ask for this. Seerr uses your Jellyfin name and password.	Открываете qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr или SABnzbd в браузере? Все они спросят это. Seerr использует ваше имя и пароль Jellyfin.
+Opens in {}	Откроется через {}
+Or leave it empty for one-tap sign in	Или оставьте пустым для входа одним касанием
+Or scan this, or type the code under Sign in a TV.	Или отсканируйте это, или введите код в «Войти на ТВ».
+Or type the TV's code	Или введите код с ТВ
+Original	Оригинал
+Other	Другое
+Outro	Финальные титры
+Outside these times {} can't sign in or start a film, on any device. A film already playing stops.	Вне этого времени {} не сможет войти или включить фильм ни на одном устройстве. Идущий фильм остановится.
+Over the film	Поверх фильма
+Overview	Обзор
+PARTY CHAT	ЧАТ ПРОСМОТРА
+Pair	Связать
+Pairing…	Связываем…
+Participants	Участники
+Partly here	Частично есть
+Party chat	Чат просмотра
+Password	Пароль
+Password or PIN	Пароль или PIN
+Password or PIN (optional)	Пароль или PIN (необязательно)
+Path	Путь
+Pause	Пауза
+Pause {}	Приостановить {}
+Pause {}?	Приостановить {}?
+Pause?	Приостановить?
+Paused	На паузе
+Paused. Press any button to carry on.	Пауза. Нажмите любую кнопку, чтобы продолжить.
+Paused: the phone casting this film went away. Press play on the remote to carry on 🙂	Пауза: телефон, транслировавший фильм, отключился. Нажмите «воспроизвести» на пульте, чтобы продолжить 🙂
+People	Люди
+People online	Люди в сети
+Phones and TVs at home find it by themselves.	Телефоны и телевизоры дома найдут его сами.
+Phones and TVs at home find it by themselves. If one doesn't, type this address.	Телефоны и телевизоры дома найдут его сами. Если нет — введите этот адрес.
+Phones, TVs and computers signed in to {}	Телефоны, ТВ и компьютеры, вошедшие в {}
+Pick at least one day, or switch set times off.	Выберите хотя бы один день или отключите расписание.
+Pick the right {}. Its name, story, cast and pictures replace the ones now.	Выберите правильный {}. Его название, сюжет, актёры и картинки заменят текущие.
+Pick your Jellyfin server	Выберите сервер Jellyfin
+Pick your profile to start watching	Выберите профиль, чтобы начать просмотр
+Picture	Картинка
+Picture: {}	Картинка: {}
+Pin	Закрепить
+Pin a server	Закрепить сервер
+Pinned	Закреплено
+Plain backdrops, still posters, a banner every 30 s	Простые фоны, неподвижные постеры, баннер каждые 30 с
+Plain sound, works everywhere	Обычный звук, работает везде
+Plain, calm and light	Просто, спокойно и легко
+Play	Смотреть
+Play buttons	Кнопки воспроизведения
+Play here	Смотреть здесь
+Play on a TV	Смотреть на ТВ
+Playback	Воспроизведение
+Playback stats	Статистика воспроизведения
+Played	Просмотрено
+Player	Плеер
+Player: can't be played	Плеер: невозможно воспроизвести
+Playing	Воспроизводится
+Playing on	Воспроизводится на
+Playing the original	Воспроизводится оригинал
+Point at the QR code on the TV	Наведите на QR-код на ТВ
+Port 8096 is added for you.	Порт 8096 добавлен за вас.
+Poster	Постер
+Press any button to carry on. Pausing in {}:{}	Нажмите любую кнопку, чтобы продолжить. Пауза через {}:{}
+Private downloads	Приватные загрузки
+Producer	Продюсер
+Profile	Профиль
+Profile and settings	Профиль и настройки
+Profile, history and favourites	Профиль, история и избранное
+Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.	В Prowlarr пока нет источников. Откройте вкладку «Источники» и добавьте их.
+Prowlarr isn't connected	Prowlarr не подключён
+Prowlarr isn't connected.	Prowlarr не подключён.
+Prowlarr keeps the places films are found. Connect it on the Health tab.	Prowlarr хранит места, где ищутся фильмы. Подключите его на вкладке «Состояние».
+Quality	Качество
+Quality and size show here once the download starts	Качество и размер появятся здесь, когда начнётся загрузка
+Quality labels	Метки качества
+Quick Connect is off on the server. Your Administrator's Sykino turns it on.	Quick Connect на сервере выключен. Его включит Sykino администратора.
+Quieter	Тише
+Quit	Выход
+Quit Sykino, then open it again to start using {}.	Закройте Sykino и откройте снова, чтобы начать пользоваться {}.
+Quit now	Закрыть сейчас
+READY TO WATCH	МОЖНО СМОТРЕТЬ
+Radarr couldn't delete it: {}	Radarr не смог удалить: {}
+Reached through Tailscale, from anywhere	Доступ через Tailscale откуда угодно
+Ready alerts	Оповещения о готовности
+Ready to watch	Можно смотреть
+Reality	Реалити
+Recap	Краткое содержание
+Recent	Недавние
+Recently added	Недавно добавлено
+Recommended	Рекомендуется
+Reconnecting to {}…	Переподключаемся к {}…
+Released	Вышел
+Remove	Удалить
+Remove address	Удалить адрес
+Remove automation	Удалить автоматизацию
+Remove from Continue watching?	Убрать из «Продолжить просмотр»?
+Remove from Next up?	Убрать из «Далее»?
+Remove from favorites	Убрать из избранного
+Remove {}	Удалить {}
+Remove {}?	Удалить {}?
+Removed:	Удалено:
+Removing…	Удаляем…
+Repairing	Восстановление
+Report sent	Отчёт отправлен
+Request	Запросить
+Requests	Запросы
+Requests can't be made: Seerr isn't answering	Запросы невозможны: Seerr не отвечает
+Requests waiting	Запросы ждут
+Reset	Сбросить
+Restart Sykino to start using {}.	Перезапустите Sykino, чтобы начать пользоваться {}.
+Restart now	Перезапустить сейчас
+Resume	Продолжить
+Right	Справа
+Right now	Сейчас
+Role	Роль
+Romance	Мелодрама
+Rows on Home, Continue watching too, show wide pictures or upright posters	Ряды на главной, включая «Продолжить просмотр», показывают широкие картинки или вертикальные постеры
+Run these on the server, once. Pick the one for its system.	Выполните это на сервере один раз. Выберите вариант для его системы.
+Running	Работает
+Runs in a Docker container	Работает в Docker-контейнере
+Said no	Отклонено
+Said no to {}	{} отклонено
+Same as {}	Как {}
+Same times every day	Одинаковое время каждый день
+Save	Сохранить
+Saved for later	Сохранено на потом
+Saved on this device	Сохранено на этом устройстве
+Saved, but not everything connected: {}	Сохранено, но не всё подключилось: {}
+Say something…	Напишите что-нибудь…
+Scan a TV	Сканировать ТВ
+Sci-Fi	Фантастика
+Sci-Fi & Fantasy	Фантастика и фэнтези
+Science Fiction	Научная фантастика
+Screenplay	Сценарий
+Search	Поиск
+Search again	Искать снова
+Search by	Искать по
+Search {} sources	Искать в {} источниках
+Season	Сезон
+Season {}	Сезон {}
+Seeding	Раздаётся
+Seerr couldn't forget it	Seerr не смог его забыть
+Seerr didn't accept that name and password	Seerr не принял это имя и пароль
+Seerr didn't answer	Seerr не ответил
+Seerr doesn't let this person in yet	Seerr пока не пускает этого человека
+Seerr isn't connected	Seerr не подключён
+Seerr, which takes the requests, signs in to your Jellyfin with it once.	Seerr, принимающий запросы, один раз входит с ним в ваш Jellyfin.
+Sees every film and show	Видит все фильмы и сериалы
+Send	Отправить
+Send a problem report	Отправить отчёт о проблеме
+Sending the report…	Отправляем отчёт…
+Sends Dolby and DTS straight to your soundbar; turn off if you hear nothing. Starts with the next film.	Передаёт Dolby и DTS прямо на саундбар; выключите, если нет звука. Действует со следующего фильма.
+Sends downloads through your VPN	Пропускает загрузки через ваш VPN
+Sent to {}	Отправлено на {}
+Sent to {} devices	Отправлено на {} устройств
+Sent, but {} may not show it (update the app there)	Отправлено, но {} может не показать (обновите там приложение)
+Sep	сент.
+Series	Сериалы
+Series binger	Сериаломан
+Series · season {}	Сериал · сезон {}
+Server admin	Админ сервера
+Servers	Серверы
+Set it all up	Настроить всё
+Set it up	Настроить
+Set up	Настроить
+Set up Jellyfin on this PC	Установить Jellyfin на этот ПК
+Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.	Всё настраивается в Sykino на ПК с сервером. Уже есть Seerr, Radarr или Sonarr? Подключите их здесь.
+Setting up qBittorrent	Настраиваем qBittorrent
+Setting up…	Настраиваем…
+Settings	Настройки
+Short	Коротко
+Show	Показать
+Show details	Показать подробности
+Show others what's playing	Показывать другим, что идёт
+Show password	Показать пароль
+Show subtitles earlier	Показывать субтитры раньше
+Show subtitles later	Показывать субтитры позже
+Shows	Сериалы
+Sign in	Войти
+Sign in a TV	Войти на ТВ
+Sign in with another name	Войти под другим именем
+Sign out	Выйти
+Sign out unused ({})	Выйти на неиспользуемых ({})
+Sign out {}?	Выйти на {}?
+Sign-in failed ({}).	Ошибка входа ({}).
+Signed in now on {}	Сейчас вошёл на {}
+Signed in, but “{}” couldn't be added.	Вход выполнен, но «{}» добавить не удалось.
+Signed out {} unused	Выход выполнен на {} неиспользуемых
+Signing in to the apps	Вход в приложения
+Simplest. No Docker.	Проще всего. Без Docker.
+Size	Размер
+Skip by	Перематывать на
+Skip {}	Пропустить {}
+Sleep timer	Таймер сна
+Small	Мелко
+Smaller subtitles	Субтитры мельче
+Smooth	Плавно
+Smoother playback: the server converts the picture to a lighter format.	Плавнее: сервер конвертирует картинку в более лёгкий формат.
+Soft	Мягко
+Softens loud scenes and lifts voices, for late nights	Смягчает громкие сцены и усиливает голоса — для поздних вечеров
+Someone	Кто-то
+Someone in the watch party can't see this film	Кто-то на совместном просмотре не может видеть этот фильм
+Someone is watching	Кто-то смотрит
+Something else on this PC already uses Jellyfin's port (8096).	Порт Jellyfin (8096) на этом ПК уже занят.
+Something else on this PC already uses Jellyfin's port ({}).	Порт Jellyfin ({}) на этом ПК уже занят.
+Something is downloading	Что-то скачивается
+Something not working?	Что-то не работает?
+Sound	Звук
+Sources	Источники
+Spin	Крутить
+Spin again	Крутить ещё
+Sport	Спорт
+Square	Квадрат
+Stability and performance improvements.	Улучшения стабильности и производительности.
+Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones	Звёздное небо, свечение, фильмы за страницами, переходы и новый баннер каждые 10 с. Выкл.: проще и легче, для старых ТВ и телефонов
+Starry skies, glows, rising posters, a banner every 10 s	Звёздное небо, свечение, всплывающие постеры, баннер каждые 10 с
+Start a watch party for {}?	Начать совместный просмотр «{}»?
+Start it	Запустить
+Start party	Начать просмотр
+Start watching	Начать просмотр
+Starting Jellyfin	Запускаем Jellyfin
+Starting on the TV…	Запускаем на ТВ…
+Stereo	Стерео
+Still nothing? The server's firewall may be blocking it; see Firewall below.	Всё ещё ничего? Возможно, мешает брандмауэр сервера; см. «Брандмауэр» ниже.
+Still watching?	Ещё смотрите?
+Stop	Стоп
+Stop casting	Остановить трансляцию
+Stop downloading {}? It can be requested again later.	Остановить загрузку {}? Позже его можно запросить снова.
+Stop {} for {}?	Остановить «{}» для {}?
+Stopped on the TV	Остановлено на ТВ
+Stopped {} on {}	«{}» остановлен на {}
+Stopping in {}:{}	Остановка через {}:{}
+Story	Сюжет
+Story hidden. Show it	Сюжет скрыт. Показать
+Streaming	Стриминг
+Stretch	Растянуть
+Studios	Студии
+Stuttering? The server can convert this film so it plays smoothly.	Тормозит? Сервер может конвертировать фильм для плавного воспроизведения.
+Style:	Стиль:
+Subtitle	Субтитры
+Subtitles	Субтитры
+Subtitles higher	Субтитры выше
+Subtitles lower	Субтитры ниже
+Subtitles ready ✓  Type a few words someone says.	Субтитры готовы ✓  Введите несколько слов, которые кто-то говорит.
+Superhero	Супергерои
+Surround sound to soundbar	Объёмный звук на саундбар
+Switch profile	Сменить профиль
+Switch, pin, or add your Tailscale address	Переключить, закрепить или добавить адрес Tailscale
+Sykino at its prettiest	Sykino во всей красе
+Sykino closes for a moment to finish installing; open it again afterwards.	Sykino ненадолго закроется, чтобы завершить установку; затем откройте его снова.
+Sykino couldn't make the folder {}	Sykino не смог создать папку {}
+Sykino doesn't know how these were set up.	Sykino не знает, как они были настроены.
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino установит и свяжет всё: Seerr, Radarr, Sonarr, Prowlarr, Bazarr и qBittorrent.
+Sykino is open	Sykino открыт
+Sykino needs mpv to play films	Для воспроизведения Sykino нужен mpv
+Sykino on this device	Sykino на этом устройстве
+Sykino plays what's in your folders. Nothing else is installed.	Sykino воспроизводит содержимое ваших папок. Больше ничего не устанавливается.
+Sykino's own, and the parts it's built with	Собственная Sykino и компоненты, из которых он собран
+Sykino's version and this device's name	Версия Sykino и имя этого устройства
+Syncing everyone…	Синхронизируем всех…
+TV Shows	Сериалы
+TV shows	Сериалы
+TV turns it into plain sound	ТВ превратит в обычный звук
+Tailscale · used when you're away	Tailscale · используется вне дома
+Take this folder out	Убрать эту папку
+Takes requests from your family	Принимает запросы от семьи
+Taking a folder out only takes its films out of Sykino. The files stay on this PC.	Если убрать папку, её фильмы пропадут только из Sykino. Файлы останутся на этом ПК.
+Taking a little break	Небольшой перерыв
+Taking films in	Добавляем фильмы
+Talk Show	Ток-шоу
+Tap All devices to see every one that has signed in.	Нажмите «Все устройства», чтобы увидеть все, где выполнен вход.
+Tap again to delete for good	Нажмите ещё раз, чтобы удалить навсегда
+Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.	Нажмите ниже, и Sykino отправит команде Sykino, что происходит. Без паролей и адресов.
+Tap one to connect.	Нажмите, чтобы подключиться.
+Teens (up to PG-13)	Подростки (до PG-13)
+Tested with this Sykino. Each one is checked after it starts; if one doesn't, its old version comes back.	Проверено с этим Sykino. Каждое проверяется после запуска; если не запустится, вернётся старая версия.
+Text	Текст
+Text size	Размер текста
+Thank you! We'll look into it.	Спасибо! Мы разберёмся.
+That code didn't match. There's a new one on the TV.	Код не подошёл. На ТВ новый.
+That didn't work.	Не получилось.
+That isn't a Sykino sign-in code.	Это не код входа Sykino.
+That isn't your current password.	Это не ваш текущий пароль.
+That's the computer where your films and shows are kept. Tap the one to watch from.	Это компьютер, где хранятся фильмы и сериалы. Нажмите на тот, с которого будете смотреть.
+The TV closed the connection	ТВ закрыл соединение
+The TV couldn't jump in this stream	ТВ не смог перемотать этот поток
+The TV couldn't play it	ТВ не смог воспроизвести
+The TV didn't jump	ТВ не перемотал
+The TV didn't open the player	ТВ не открыл плеер
+The TV said {}	ТВ ответил {}
+The TV's remote didn't answer	Пульт ТВ не ответил
+The app on the TV closed	Приложение на ТВ закрылось
+The app on the TV didn't start it	Приложение на ТВ его не запустило
+The automation apps couldn't be installed.	Не удалось установить приложения автоматизации.
+The automation apps couldn't be removed.	Не удалось удалить приложения автоматизации.
+The automation apps couldn't be started in Docker.	Не удалось запустить приложения автоматизации в Docker.
+The databases have no other posters for this one.	В базах нет других постеров для этого.
+The download couldn't start.	Загрузка не смогла начаться.
+The download didn't check out. Try again.	Загрузка не прошла проверку. Попробуйте снова.
+The download was damaged. Try again.	Загрузка повреждена. Попробуйте снова.
+The drive is nearly full: {} left	Диск почти заполнен: осталось {}
+The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.	Фильм и субтитры удалятся для всех вместе с загрузками, и ничего не скачает его снова. Он будет показан как «Запросить», чтобы его можно было запросить снова.
+The film keeps playing on the TV when this {}.	Фильм продолжит идти на ТВ, когда этот {}.
+The folders your films and shows come from	Папки, откуда берутся ваши фильмы и сериалы
+The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them	Язык кнопок, меню и сообщений Sykino. Названия и сюжеты фильмов остаются как на сервере
+The last crash, if there was one	Последний сбой, если он был
+The next episode starts by itself when one ends. Off: the player stops at the end	Следующая серия начинается сама. Выкл.: плеер останавливается в конце
+The ones nobody has used for a month. Anyone using one again just signs in again.	Те, которыми никто не пользовался месяц. Если кто-то снова воспользуется — просто войдёт заново.
+The outlined part changes	Меняется выделенная часть
+The request	Запрос
+The screen switches to the film's own frame rate, so pans glide	Экран переключается на частоту кадров фильма, панорамы идут плавно
+The server can't send this film to a TV	Сервер не может передать этот фильм на ТВ
+The server couldn't convert this file	Сервер не смог конвертировать этот файл
+The server couldn't find a playable file.	Сервер не нашёл воспроизводимый файл.
+The server couldn't make the profile. Nothing was changed.	Сервер не смог создать профиль. Ничего не изменено.
+The server couldn't search just now.	Сервер сейчас не смог выполнить поиск.
+The server didn't accept the setup ({}).	Сервер не принял настройку ({}).
+The server didn't take it out. Nothing was changed.	Сервер не убрал это. Ничего не изменено.
+The server didn't take it. Nothing was changed.	Сервер не принял. Ничего не изменено.
+The server didn't take that folder. Nothing was changed.	Сервер не принял эту папку. Ничего не изменено.
+The server didn't take that one.	Сервер это не принял.
+The server didn't take that picture.	Сервер не принял эту картинку.
+The server didn't take that.	Сервер это не принял.
+The server said no ({}).	Сервер отказал ({}).
+The server stopped answering.	Сервер перестал отвечать.
+The server's own settings, in the browser	Собственные настройки сервера в браузере
+The sites downloads are found on.	Сайты, где ищутся загрузки.
+The two new passwords aren't the same.	Новые пароли не совпадают.
+The update couldn't be downloaded. Try again in a moment.	Не удалось скачать обновление. Попробуйте чуть позже.
+The update couldn't be installed. It'll try again later.	Не удалось установить обновление. Попытка повторится позже.
+The update needs your password to install.	Для установки обновления нужен ваш пароль.
+The whole show downloads in {} from now on.	Весь сериал теперь будет скачиваться в {}.
+Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Их файлы будут удалены с диска для всех, освободится {}. Позже их можно запросить снова.
+Their player closes on {}.	Их плеер закроется на {}.
+Their settings too	И их настройки
+Then	Затем
+Then popcorn.	А потом попкорн.
+There's no watching time left this week. Your Administrator can change that 🙂	На этой неделе время просмотра закончилось. Администратор может это изменить 🙂
+These subtitles are pictures, so their timing can't be changed here	Эти субтитры — картинки, их тайминг здесь не изменить
+They can sign in and watch again	Они снова смогут входить и смотреть
+They can sign in and watch again.	Они снова смогут входить и смотреть.
+They're blocked right away and can't sign in or watch until you allow them again.	Они сразу блокируются и не смогут входить и смотреть, пока вы не разрешите снова.
+This PC can't install Docker by itself. Install Docker, then try again.	Этот ПК не может сам установить Docker. Установите Docker и попробуйте снова.
+This PC can't install Jellyfin by itself.	Этот ПК не может сам установить Jellyfin.
+This PC's disk is full.	Диск этого ПК заполнен.
+This TV wants {}	Этот ТВ хочет {}
+This device can't play its picture format. The server can convert it so it plays.	Это устройство не поддерживает формат картинки. Сервер может конвертировать его.
+This device is on the same Wi-Fi or network as the server.	Это устройство в той же сети, что и сервер.
+This film can't be played	Этот фильм нельзя воспроизвести
+This film has no text subtitles to search.	У этого фильма нет текстовых субтитров для поиска.
+This film plays the copy on this device, at its own size	Этот фильм воспроизводится с копии на устройстве, в её размере
+This folder	Эта папка
+This one can't be found to download right now.	Сейчас его не найти для загрузки.
+This phone's storage isn't available right now.	Память телефона сейчас недоступна.
+This profile can't watch right now. Your Administrator can tell you when 🙂	Этот профиль сейчас не может смотреть. Администратор подскажет, когда 🙂
+This server isn't set up yet	Этот сервер ещё не настроен
+This takes a few minutes for a big collection	Для большой коллекции это займёт несколько минут
+This takes a few seconds. You can start typing, the lines show up once they're in.	Это займёт несколько секунд. Можно начать печатать — строки появятся, когда загрузятся.
+This update doesn't fit the installed app ({}).	Это обновление не подходит к установленному приложению ({}).
+This watch party's film isn't available on this profile.	Фильм этого просмотра недоступен для этого профиля.
+Three answers.	Три ответа.
+Thriller	Триллер
+Time for a break, {}	Время отдохнуть, {}
+Timing	Тайминг
+Tinted glass	Тонированное стекло
+Title	Название
+To finish setting up	Чтобы завершить настройку
+To watch on a phone without internet; off until you allow it	Для просмотра на телефоне без интернета; выключено, пока вы не разрешите
+Top left	Вверху слева
+Top new releases	Лучшие новинки
+Top right	Вверху справа
+Track {}	Дорожка {}
+Trailer	Трейлер
+Try again	Попробовать снова
+Try again, or pick another version on the film's page.	Попробуйте снова или выберите другую версию на странице фильма.
+Try and add	Попробовать добавить
+Try and save	Попробовать сохранить
+Trying an easier format…	Пробуем более простой формат…
+Trying another way…	Пробуем другой способ…
+Trying…	Пробуем…
+Turn off	Выключить
+Turn on	Включить
+Turning off…	Выключаем…
+Two answers.	Два ответа.
+Type	Тип
+Type a name first.	Сначала введите имя.
+Type its name.	Введите название.
+Type your password once, and Sykino remembers it for asking.	Введите пароль один раз, и Sykino запомнит его для запросов.
+Under 5 minutes	Меньше 5 минут
+Under 5 minutes · {} once	Меньше 5 минут · {} однократно
+Under a minute	Меньше минуты
+Unknown	Неизвестно
+Unlocked	Разблокировано
+Unmute	Включить звук
+Unpause	Продолжить
+Unpin	Открепить
+Until then, requests wait.	До тех пор запросы ждут.
+Unwatched	Не просмотрено
+Up	Вверх
+Up next	Далее
+Up next in {} s	Далее через {} с
+Up to 100%	До 100%
+Up to 200%	До 200%
+Up to date	Актуально
+Update failed ({}).	Ошибка обновления ({}).
+Update installed ✓	Обновление установлено ✓
+Update now	Обновить сейчас
+Updated	Обновлено
+Updated to {}	Обновлено до {}
+Updated {}	Обновлено {}
+Updating library	Обновляем библиотеку
+Updating…	Обновляем…
+Upright	Вертикально
+Use Chromecast	Использовать Chromecast
+Use it	Использовать
+Use the ones I have	Использовать мои
+Use this folder	Использовать эту папку
+Use this link	Использовать эту ссылку
+Use your own poster, or choose one the online databases have.	Используйте свой постер или выберите из онлайн-баз.
+Usenet downloads	Загрузки Usenet
+Usenet downloads are on	Загрузки Usenet включены
+User	Пользователь
+User settings	Настройки
+Username	Имя пользователя
+Usual place	Обычное место
+VPN off	VPN выключен
+Verifying	Проверяем
+Version	Версия
+Version  ·  {}	Версия  ·  {}
+Version {}	Версия {}
+Video	Видео
+Videos	Видео
+View	Вид
+View profile	Мой профиль
+Virtual machine	Виртуальная машина
+Volume	Громкость
+Volume above 100%	Громкость выше 100%
+WATCH PARTIES	СОВМЕСТНЫЕ ПРОСМОТРЫ
+WATCH PARTY	СОВМЕСТНЫЙ ПРОСМОТР
+WATCHING HOURS	ЧАСЫ ПРОСМОТРА
+WATCHING NOW	СМОТРЯТ СЕЙЧАС
+Waiting	Ожидание
+Waiting for it to come back. The film carries on right where it stopped.	Ждём восстановления. Фильм продолжится с того же места.
+Waiting for the connection to come back…	Ждём восстановления соединения…
+Waiting for the host to start the next episode…	Ждём, когда ведущий включит следующую серию…
+Waiting for the server's owner to say yes.	Ждём согласия владельца сервера.
+Waiting its turn	Ждёт очереди
+Wanted but not found yet. Search again from here, or ignore what you don't want.	Нужны, но пока не найдены. Ищите снова отсюда или игнорируйте ненужное.
+War	Военный
+War & Politics	Война и политика
+Watch	Смотреть
+Watch now	Смотреть сейчас
+Watch one film	Посмотреть один фильм
+Watch party	Совместный просмотр
+Watched	Просмотрено
+Watched or not	Просмотрено или нет
+Watching hours	Часы просмотра
+Watching hours saved for {}	Часы просмотра сохранены для {}
+Watching now	Смотрят сейчас
+Watching time is over for now. Your place is saved.	Время просмотра пока закончилось. Место сохранено.
+Watching {}	Смотрит {}
+Website	Сайт
+Week	Неделя
+Weekday	Будни
+Weekend	Выходные
+Western	Вестерн
+What Sykino did in the last few minutes	Что Sykino делал последние несколько минут
+What should we call you?	Как вас называть?
+What you watch	Что вы смотрите
+What's downloading right now.	Что скачивается сейчас.
+What's new	Что нового
+What's sent?	Что отправляется?
+What's this?	Что это?
+When	Когда
+When Windows asks whether Jellyfin may use the network, tick Private networks and allow it.	Когда Windows спросит, можно ли Jellyfin использовать сеть, отметьте «Частные сети» и разрешите.
+When a film or show you asked for is approved or ready to watch	Когда запрошенный фильм или сериал одобрен или готов
+When someone asks for a film or show, it waits here for your yes.	Когда кто-то запрашивает фильм или сериал, он ждёт здесь вашего согласия.
+When someone asks for a film or show, or the films' drive fills up (admins)	Когда кто-то запрашивает фильм или сериал или диск с фильмами заполняется (админы)
+When someone starts one, it shows here as a card.	Когда кто-то включит фильм, он появится здесь карточкой.
+Where are we going?	Куда идём?
+Where are your films?	Где ваши фильмы?
+Where on the film the lines show	Где на фильме появляются сообщения
+Where play, pause and skip sit in the player	Где в плеере кнопки воспроизведения, паузы и перемотки
+Where they go	Куда они попадают
+Where your films and shows come from	Откуда берутся ваши фильмы и сериалы
+Whether each app is working, and what it does.	Работает ли каждое приложение и что оно делает.
+Who's watching	Кто смотрит
+Who's watching?	Кто смотрит?
+Wide	Широко
+Width	Ширина
+Windows asks you to allow it	Windows попросит разрешения
+Windows couldn't start the setup.	Windows не смог запустить установку.
+Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows пока не даёт пользоваться Docker. Выйдите из Windows и войдите снова, затем попробуйте.
+Windows wasn't allowed to make the change, so nothing was changed.	Windows не разрешили внести изменение, поэтому ничего не изменено.
+Working	Работает
+Writer	Сценарист
+Writers	Сценаристы
+Wrong	Неверно
+Wrong name or password.	Неверное имя или пароль.
+Wrong password or PIN.	Неверный пароль или PIN.
+Year	Год
+Years	Годы
+Yes	Да
+Yes please	Да, пожалуйста
+Yes · on its way	Да · в пути
+You	Вы
+You add where downloads come from yourself. Only download what you have the right to.	Источники загрузок вы добавляете сами. Скачивайте только то, на что у вас есть право.
+You ask for a film	Вы запрашиваете фильм
+You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Вы можете читать. Чтобы писать, владелец сервера должен один раз открыть Sykino — это включит чат для всех.
+You can watch movies and series again {} 🙂	Снова смотреть фильмы и сериалы можно {} 🙂
+You can't ask for films here	Здесь нельзя запрашивать фильмы
+You have the newest version.	У вас последняя версия.
+You · online	Вы · в сети
+You're signed in as {}. {}'s own phone can let it in.	Вы вошли как {}. Впустить его может телефон {}.
+Your Administrator has paused watching for now. Your place is saved.	Администратор пока приостановил просмотр. Место сохранено.
+Your Administrator has paused watching on this profile for now. It'll be back as soon as they switch it on again 🙂	Администратор пока приостановил просмотр в этом профиле. Всё вернётся, как только он снова включит 🙂
+Your Jellyfin server's version	Версия вашего сервера Jellyfin
+Your PC is busy installing other updates. Tap Install again once they're done.	ПК занят установкой других обновлений. Нажмите «Установить» снова, когда они закончатся.
+Your Sykino password	Ваш пароль Sykino
+Your computer asks for its password	Компьютер спросит свой пароль
+Your connection is slow	Медленное соединение
+Your family asks for films and shows. Say yes or no.	Ваша семья запрашивает фильмы и сериалы. Скажите да или нет.
+Your films are going in	Ваши фильмы добавляются
+Your films are in and ready to watch.	Ваши фильмы добавлены и готовы к просмотру.
+Your films keep going in while you watch; a small bar at the top shows how far.	Фильмы продолжают добавляться, пока вы смотрите; полоска сверху показывает прогресс.
+Your films, and everything already downloaded, stay.	Ваши фильмы и всё уже скачанное останутся.
+Your films, beautifully.	Ваши фильмы — красиво.
+Your library is updated	Библиотека обновлена
+Your name	Ваше имя
+Your name there	Ваше имя там
+Your new Jellyfin needs an owner and your films, once.	Новому Jellyfin один раз нужны владелец и ваши фильмы.
+Your numbers	Ваша статистика
+Your own profile in Radarr	Ваш профиль в Radarr
+Your password	Ваш пароль
+Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)	Телефон ограничивает Sykino, когда он закрыт. В настройках откройте «Батарея» и выберите «Без ограничений»
+Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino	Телефон полностью останавливает Sykino, если смахнуть его из недавних. В настройках включите автозапуск для Sykino
+Your provider	Ваш провайдер
+Your request	Ваш запрос
+Your requests	Ваши запросы
+Your server	Ваш сервер
+a film	фильм
+a show	сериал
+a while ago	некоторое время назад
+about 1 to 4 GB a film. Smallest, fine on phones	примерно 1–4 ГБ на фильм. Меньше всего, хорошо для телефонов
+about 2 to 5 GB a film. Sharp on any TV	примерно 2–5 ГБ на фильм. Чётко на любом ТВ
+about 20 to 60 GB a film. Needs far more disk space and a 4K TV	примерно 20–60 ГБ на фильм. Нужно гораздо больше места и 4K-телевизор
+about 5 to 15 GB a film	примерно 5–15 ГБ на фильм
+all day	весь день
+asked by {}	запросил {}
+at midnight	в полночь
+brb, popcorn	сейчас вернусь, попкорн
+can't reach the server	сервер недоступен
+e.g. 192.168.1.20 or 100.101.102.103	например 192.168.1.20 или 100.101.102.103
+e.g. Dinner's ready!	например: «Ужин готов!»
+e.g. Server restarts in 5 minutes	например: «Сервер перезапустится через 5 минут»
+ends %02d:%02d	закончится в %02d:%02d
+just now	только что
+last month	в прошлом месяце
+last week	на прошлой неделе
+last year	в прошлом году
+less than a minute	меньше минуты
+no answer from the server	нет ответа от сервера
+no connection	нет соединения
+or sign in with your phone	или войдите с телефона
+seconds each press	секунд за нажатие
+this film	этот фильм
+this month	в этом месяце
+this show	этот сериал
+this week	на этой неделе
+this year	в этом году
+tomorrow at {}	завтра в {}
+{} % higher	на {} % выше
+{} % of the way down	на {} % вниз
+{} GB free on that drive	{} ГБ свободно на этом диске
+{} added. Radarr and Sonarr get it within a minute.	{} добавлен. Radarr и Sonarr получат его в течение минуты.
+{} and {} are ready to watch	{} и {} можно смотреть
+{} asked for {}	{} запросил {}
+{} can watch at any time	{} может смотреть в любое время
+{} can watch at any time.	{} может смотреть в любое время.
+{} can't play here, so the server converts the picture.	{} здесь не воспроизводится, поэтому сервер конвертирует картинку.
+{} can't play here, so the server converts the sound. The picture is untouched.	{} здесь не воспроизводится, поэтому сервер конвертирует звук. Картинка без изменений.
+{} can't show these subtitles. Text subtitles work.	{} не может показать эти субтитры. Текстовые работают.
+{} couldn't be downloaded.	Не удалось скачать {}.
+{} couldn't play this. Check that the TV is on and on the same network.	{} не смог воспроизвести. Проверьте, что ТВ включён и в той же сети.
+{} days ago	{} дн. назад
+{} didn't accept the key	{} не принял ключ
+{} downloads in {} from now on.	{} теперь скачивается в {}.
+{} films and shows in so far	Пока добавлено фильмов и сериалов: {}
+{} films playing right now	Сейчас идут фильмы: {}
+{} films ready to watch	Фильмов готово к просмотру: {}
+{} h ago	{} ч назад
+{} h {} min	{} ч {} мин
+{} is deleted	{} удалён
+{} is on its way	{} в пути
+{} is open	{} открыт
+{} is ready to watch	{} можно смотреть
+{} is signing in as {}	{} входит как {}
+{} isn't answering	{} не отвечает
+{} isn't connected	{} не подключён
+{} left for films	Для фильмов осталось {}
+{} min ago	{} мин назад
+{} of 4	{} из 4
+{} of your requests are ready to watch	Готово к просмотру запросов: {}
+{} out but not here yet	{} вышли, но ещё не здесь
+{} requests waiting	Запросов ждёт: {}
+{} sharing it	Раздают: {}
+{} stays on the server; only this phone's copy goes.	{} останется на сервере; удалится только копия на телефоне.
+{} wants to sign in	{} хочет войти
+{} was installed but didn't start. Restarting the computer usually sorts it out.	{} установлен, но не запустился. Обычно помогает перезагрузка.
+{} would like {}.	{} хочет {}.
+{} · Profile and settings	{} · Профиль и настройки
+{} · can't reach it right now, trying again…	{} · сейчас недоступен, пробуем снова…
+{} · in use	{} · используется
+{} · kept on this device	{} · хранится на этом устройстве
+{} · {} watching	{} · смотрят: {}
+{}'s room	Комната {}
+{}'s room · {}	Комната {} · {}
+“{}” leaves Next up. It comes back once you watch more of it.	«{}» уйдёт из «Далее». Вернётся, когда вы продолжите смотреть.
+“{}” will start from the beginning next time.	«{}» в следующий раз начнётся сначала.
+🌍  Away from home (Tailscale)	🌍  Вне дома (Tailscale)
+🏠  At home	🏠  Дома
+🐧  By hand, on any Linux (Flatpak)	🐧  Вручную, на любом Linux (Flatpak)
+💻  The easy way	💻  Простой способ
+🧱  Firewall	🧱  Брандмауэр
+🪟  By hand, on Windows	🪟  Вручную, в Windows

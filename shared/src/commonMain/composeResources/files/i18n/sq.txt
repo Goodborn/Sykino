@@ -1,0 +1,1342 @@
+# Sykino in sq: English<TAB>words. {} stands for a name or number; {1}, {2} reorder them.
+  (actual pixels)	  (piksele reale)
+  (fill the screen, crops edges)	  (mbush ekranin, pret skajet)
+  (fill, stretched)	  (mbushur, i shtrirë)
+  (whole picture)	  (e gjithë fotoja)
+ (TV)	 (TV)
+ (recommended)	 (e rekomanduar)
+ Or in a terminal:	 Ose në një terminal:
+ joined the party	 u bashkua me festën
+ left the party	 u largua nga festa
+ min left	 min mbetur
+1 film in so far	Deri tani 1 film
+1 film playing right now	1 film po luan tani
+1 hour	1 orë
+1 request waiting	1 kërkesë në pritje
+1 season	1 sezon
+A TV	Një televizor
+A bit of the story	Pak nga historia
+A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.	Një Jellyfin krejt i ri ka nevojë një herë për administratorin e parë dhe dosjet e filmave. Bëje këtu.
+A child	Një fëmijë
+A few minutes	Disa minuta
+A few minutes · {}	Disa minuta · {}
+A few words someone says	Disa fjalë që thotë dikush
+A film	Një film
+A film · Yes downloads it	Një film · Po e shkarkon
+A show	Një serial
+A show · Yes downloads it	Një serial · Po e shkarkon
+ASKED FOR	KËRKUAR
+About	Rreth
+About 10 minutes · {}	Rreth 10 minuta · {}
+About this film	Rreth këtij filmi
+About this show	Rreth këtij seriali
+About {} left	Rreth {} mbetur
+Action	Aksion
+Action & Adventure	Aksion dhe aventurë
+Actor	Aktor
+Add	Shto
+Add a folder	Shto një dosje
+Add a provider	Shto një ofrues
+Add a source	Shto një burim
+Add address (e.g. Tailscale for when you're away)	Shto adresë (p.sh. Tailscale për kur je larg)
+Add person	Shto person
+Add the folder where your films are, and they show up in a few minutes.	Shto dosjen ku janë filmat e tu dhe ata shfaqen pas pak minutash.
+Add to favorites	Shto te të preferuarat
+Add where it looks in Downarr's own page (Sources). Only download what you have the right to.	Shto ku kërkon në faqen e vetë Downarr (Burimet). Shkarko vetëm atë që ke të drejtë.
+Added	U shtua
+Added as a container	U shtua si kontejner
+Adding your films	Po shtohen filmat e tu
+Address	Adresa
+Address, e.g. 192.168.1.20 or 100.101.102.103	Adresa, p.sh. 192.168.1.20 ose 100.101.102.103
+Address, like 10.64.12.34/32	Adresa, si 10.64.12.34/32
+Adds subtitles	Shton titra
+Admin	Administrator
+Administrator	Administrator
+Adults	Të rritur
+Adventure	Aventurë
+Afternoon	Pasdite
+Again!	Përsëri!
+Age	Mosha
+All	Të gjitha
+All day	Gjithë ditën
+All devices	Të gjitha pajisjet
+All set!	Gati!
+All set, {}!	Gati, {}!
+Allow	Lejo
+Allow {} again	Lejo përsëri {}
+Allow {} again?	Ta lejosh përsëri {}?
+Almost ready for this profile. It works once the server's owner opens Sykino.	Pothuajse gati për këtë profil. Funksionon sapo pronari i serverit hap Sykino.
+Almost there	Pothuajse
+Almost there. Your lines show up in a moment.	Pothuajse. Rreshtat e tu shfaqen pas pak.
+Already exists	Ekziston tashmë
+Already pinned.	Tashmë i fiksuar.
+Also connected	Gjithashtu i lidhur
+An actor's name	Emri i një aktori
+An admin can't delete their own profile here	Një administrator nuk mund të fshijë profilin e vet këtu
+An adult	Një i rritur
+And a password for you	Dhe një fjalëkalim për ty
+Android blocked the install. Tap Update again, then allow it.	Android e bllokoi instalimin. Prek përsëri Përditëso, pastaj lejoje.
+Animation	Animacion
+Anime	Anime
+Another container is already called {}	Një kontejner tjetër quhet tashmë {}
+Another program uses a port the apps need. Restarting the computer usually sorts it out.	Një program tjetër përdor një portë që u duhet aplikacioneve. Rinisja e kompjuterit zakonisht e zgjidh.
+Answered something unexpected	U përgjigj diçka të papritur
+Answered with an error	U përgjigj me një gabim
+Any age	Çdo moshë
+Any moment now	Çdo çast tani
+Any quality	Çdo cilësi
+Any time	Çdo kohë
+Any year	Çdo vit
+Anyone on this server can join your watch party and watch in step with you.	Kushdo në këtë server mund të bashkohet me festën tënde dhe të shikojë njëkohësisht me ty.
+Anything, seen or not	Çdo gjë, e parë apo jo
+Approved	Miratuar
+Approved · downloading	Miratuar · po shkarkohet
+Apr	Pri
+Are you on your home Wi-Fi?	A je në Wi-Fi-në e shtëpisë?
+Ascending	Në rritje
+Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.	Kërko një film ose serial nga telefoni ose televizori. Shkarkohet, renditet, merr titra dhe shfaqet në Sykino.
+Ask for films that aren't here yet	Kërko filma që nuk janë ende këtu
+Ask for it	Kërkoje
+Asked for	Kërkuar
+Asked. It comes as soon as the server's owner says yes.	U kërkua. Vjen sapo pronari i serverit thotë po.
+Asking…	Po kërkohet…
+Audio	Audio
+Aug	Gus
+Automation	Automatizimi
+Automation didn't finish: {} Try again in Server admin → Automation.	Automatizimi nuk përfundoi: {} Provo përsëri te Administrimi i serverit → Automatizimi.
+Automation is on	Automatizimi është aktiv
+Automation isn't set up on this PC.	Automatizimi nuk është konfiguruar në këtë PC.
+Automation isn't set up.	Automatizimi nuk është konfiguruar.
+Automation removed	Automatizimi u hoq
+Autoplay	Luaj automatikisht
+Back	Kthehu
+Back to profiles	Kthehu te profilet
+Back {} seconds	{} sekonda prapa
+Backdrop	Sfondi
+Badges	Distinktivë
+Badges on the picture	Distinktivë mbi foto
+Beautify	Zbukuro
+Before 1970	Para 1970
+Being converted	Po konvertohet
+Bigger subtitles	Titra më të mëdha
+Binge mode	Modaliteti maratonë
+Biography	Biografi
+Bitrate	Shpejtësia e bitëve
+Blocks watching until you allow them again	Bllokon shikimin derisa t'i lejosh përsëri
+Born {}	Lindur {}
+Bottom edge	Skaji i poshtëm
+Bottom left	Poshtë majtas
+Bottom middle	Poshtë në mes
+Bottom right	Poshtë djathtas
+Brightness	Ndriçimi
+CPU (no hardware acceleration)	CPU (pa përshpejtim harduerik)
+Can ask for films	Mund të kërkojë filma
+Can download films	Mund të shkarkojë filma
+Can watch from {}	Mund të shikojë nga {}
+Can't be found	Nuk gjendet
+Can't find the requests server	Serveri i kërkesave nuk gjendet
+Can't find your server?	Nuk e gjen serverin?
+Can't reach Seerr	Seerr nuk arrihet
+Can't reach the requests server right now.	Serveri i kërkesave nuk arrihet tani.
+Can't reach the server right now.	Serveri nuk arrihet tani.
+Can't reach the server.	Serveri nuk arrihet.
+Can't reach the server. Nothing was changed.	Serveri nuk arrihet. Asgjë nuk u ndryshua.
+Can't reach your server right now. Try again in a moment.	Serveri yt nuk arrihet tani. Provo përsëri pas pak.
+Can't reach {}	{} nuk arrihet
+Can't reach {} right now.	{} nuk arrihet tani.
+Cancel	Anulo
+Carry on, it finishes by itself	Vazhdo, mbaron vetë
+Cast	Aktorët
+Cast & Crew	Aktorët dhe ekipi
+Centre	Qendër
+Change	Ndrysho
+Change answers	Ndrysho përgjigjet
+Change connections	Ndrysho lidhjet
+Change password	Ndrysho fjalëkalimin
+Change the title or story. A refresh from the databases won't undo it.	Ndrysho titullin ose historinë. Një rifreskim nga bazat e të dhënave nuk e zhbën.
+Change your password	Ndrysho fjalëkalimin tënd
+Changed:	Ndryshuar:
+Channels	Kanale
+Chapter {}	Kapitulli {}
+Chapters	Kapituj
+Chat corner	Këndi i bisedës
+Chat over the film	Biseda mbi film
+Chat size	Madhësia e bisedës
+Chat with everyone in a watch party, from the chat button by the party's. Off: no chat at all	Bisedo me të gjithë në festë nga butoni i bisedës pranë atij të festës. Joaktive: pa bisedë fare
+Check	Kontrollo
+Check for updates	Kontrollo për përditësime
+Check it shows {}. Let it in as you ({})?	Kontrollo që tregon {}. Ta lejosh si ti ({})?
+Check your internet connection.	Kontrollo lidhjen me internetin.
+Checking	Po kontrollohet
+Checking your Wi-Fi or network. A few seconds.	Po kontrollohet Wi-Fi ose rrjeti. Disa sekonda.
+Checking…	Po kontrollohet…
+Choose a file from this computer	Zgjidh një skedar nga ky kompjuter
+Choose a folder	Zgjidh një dosje
+Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Funksionojnë Chromecast, Google TV, Android TV dhe shumica e televizorëve smart (DLNA); po ashtu Sykino i hapur në një TV.
+Cinephile	Cinefil
+Clarity	Qartësia
+Clarity {}: the server sends the picture at that size.	Qartësia {}: serveri e dërgon foton në atë madhësi.
+Clear	E qartë
+Clear list	Pastro listën
+Cleared {} from the list	U hoqën {} nga lista
+Click one to rename it, or to say it holds TV shows.	Kliko njërën për ta riemërtuar ose për të thënë se ka seriale.
+Click to see who	Kliko për të parë kush
+Close	Mbyll
+Code	Kodi
+Code on the TV	Kodi në televizor
+Collector	Koleksionist
+Come back to Sykino: it finds Jellyfin on your network and sets it up with you here, no web browser needed.	Kthehu te Sykino: gjen Jellyfin në rrjetin tënd dhe e konfiguron me ty këtu, pa shfletues.
+Comedy	Komedi
+Coming up	Së shpejti
+Complete automation	Automatizim i plotë
+Connect	Lidh
+Connect Seerr on the Health tab to see what your family asks for.	Lidh Seerr te skeda Shëndeti për të parë çfarë kërkon familja jote.
+Connect those instead, and nothing is installed twice.	Lidhi ato në vend të kësaj dhe asgjë nuk instalohet dy herë.
+Connect what you have	Lidh atë që ke
+Connect your services	Lidh shërbimet e tua
+Connected	I lidhur
+Connected now	I lidhur tani
+Connected to	I lidhur me
+Connected to each other	Të lidhur me njëri-tjetrin
+Connected · tap for profiles	I lidhur · prek për profilet
+Connected: downloads go through it	I lidhur: shkarkimet kalojnë përmes tij
+Connecting them together	Po lidhen me njëri-tjetrin
+Connecting to {}…	Po lidhet me {}…
+Connecting…	Po lidhet…
+Connection help and firewall commands	Ndihmë për lidhjen dhe komandat e murit mbrojtës
+Connection lost	Lidhja humbi
+Connections	Lidhjet
+Continue	Vazhdo
+Continue watching	Vazhdo shikimin
+Convert	Konverto
+Converted	Konvertuar
+Converting	Po konvertohet
+Copied	U kopjua
+Copy	Kopjo
+Corner	Këndi
+Couldn't change it: {}	Nuk u ndryshua: {}
+Couldn't check for updates right now. Try again in a moment.	Nuk u kontrollua për përditësime tani. Provo pas pak.
+Couldn't clear {} of them	{} prej tyre nuk u pastruan
+Couldn't connect them	Nuk u lidhën
+Couldn't connect them to each other	Nuk u lidhën me njëri-tjetrin
+Couldn't delete it: {}	Nuk u fshi: {}
+Couldn't delete {} of them	{} prej tyre nuk u fshinë
+Couldn't find another: {}	Nuk u gjet tjetër: {}
+Couldn't finish setting up the profile. Nothing was changed.	Profili nuk u konfigurua plotësisht. Asgjë nuk u ndryshua.
+Couldn't save the connections: {}	Lidhjet nuk u ruajtën: {}
+Couldn't save {}'s hours: {}	Oraret e {} nuk u ruajtën: {}
+Couldn't send to {}: {}	Nuk u dërgua te {}: {}
+Couldn't set it up	Nuk u konfigurua
+Couldn't sign in. Try again.	Hyrja dështoi. Provo përsëri.
+Couldn't {}: {}	Nuk u bë {}: {}
+Couldn't: {}	Nuk u bë: {}
+Couldn't: {} Answer it in Server admin → Automation.	Nuk u bë: {} Përgjigju te Administrimi i serverit → Automatizimi.
+Counting…	Po numërohet…
+Countries (optional), like Netherlands	Vendet (opsionale), si Holanda
+Created by	Krijuar nga
+Creator	Krijuesi
+Credits	Meritat
+Crime	Krim
+Current password	Fjalëkalimi aktual
+DRIVE NEARLY FULL	DISKU POTHUAJSE PLOT
+Dark box behind text	Kuti e errët pas tekstit
+Dec	Dhj
+Default	Parazgjedhje
+Delete	Fshi
+Delete download	Fshi shkarkimin
+Delete from the server	Fshi nga serveri
+Delete {} from the server?	Ta fshish {} nga serveri?
+Delete {} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.	Ta fshish {} nga serveri? Filmi, titrat dhe shkarkimet fshihen për të gjithë; mund të kërkohet përsëri.
+Deleted {}, {} freed	U fshinë {}, u lirua {}
+Deleted. It can be asked for again.	U fshi. Mund të kërkohet përsëri.
+Details	Detajet
+Devices	Pajisjet
+Direct downloads	Shkarkime të drejtpërdrejta
+Direct downloads are on. Add your sources in Downarr.	Shkarkimet e drejtpërdrejta janë aktive. Shto burimet në Downarr.
+Direct downloads off	Shkarkimet e drejtpërdrejta joaktive
+Direct downloads through a debrid account	Shkarkime të drejtpërdrejta përmes një llogarie debrid
+Direct play	Luajtje e drejtpërdrejtë
+Director	Regjisori
+Documentary	Dokumentar
+Doesn't accept the key or password any more	Nuk e pranon më çelësin ose fjalëkalimin
+Don't add	Mos shto
+Don't add it	Mos e shto
+Don't have Jellyfin yet?	Nuk ke ende Jellyfin?
+Done	U krye
+Done, moving it in	U krye, po zhvendoset
+Download	Shkarko
+Download failed	Shkarkimi dështoi
+Download failed ({}).	Shkarkimi dështoi ({}).
+Download failed · retry	Shkarkimi dështoi · provo përsëri
+Download quality: {}	Cilësia e shkarkimit: {}
+Download: {}	Shkarkimi: {}
+Downloaded	Shkarkuar
+Downloaded films keep their subtitles' own timing	Filmat e shkarkuar ruajnë kohën e vetë titrave
+Downloading	Po shkarkohet
+Downloading Jellyfin	Po shkarkohet Jellyfin
+Downloading {}%	Po shkarkohet {}%
+Downloading. You'll hear when it's ready.	Po shkarkohet. Do të njoftohesh kur të jetë gati.
+Downloads	Shkarkimet
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin.	Shkarkimet nuk lejohen për këtë profil. Një administrator mund t'i aktivizojë te Administrimi i serverit.
+Downloads aren't available for your profile at the moment.	Shkarkimet nuk janë të disponueshme për profilin tënd tani.
+Downloads can't be found: Prowlarr isn't answering	Shkarkimet nuk gjenden: Prowlarr nuk përgjigjet
+Downloads carry on	Shkarkimet vazhdojnë
+Downloads carry on, as you asked. Nothing is deleted by itself.	Shkarkimet vazhdojnë, siç kërkove. Asgjë nuk fshihet vetë.
+Downloads go through your VPN	Shkarkimet kalojnë përmes VPN-së tënde
+Downloads paused: the drive is nearly full ({} left)	Shkarkimet u ndalën: disku është pothuajse plot ({} mbetur)
+Downloads stopped: the VPN isn't connected	Shkarkimet u ndalën: VPN-ja nuk është e lidhur
+Downloads stopped: {} isn't answering	Shkarkimet u ndalën: {} nuk përgjigjet
+Downloads through a VPN	Shkarkime përmes një VPN
+Downloads what Radarr and Sonarr pick	Shkarkon atë që zgjedhin Radarr dhe Sonarr
+Drama	Dramë
+Drive nearly full · {} left	Disku pothuajse plot · {} mbetur
+Each one runs the version this Sykino was tested with.	Secili ekzekuton versionin me të cilin u testua ky Sykino.
+Earlier	Më herët
+Early-bird	Zgjohet herët
+Easier to read on bright scenes	Më lehtë për t'u lexuar në skena të ndritshme
+Edit	Ndrysho
+Email	Email
+Encrypted (SSL)	I enkriptuar (SSL)
+End of episode	Fundi i episodit
+End of film	Fundi i filmit
+End of this episode	Fundi i këtij episodi
+End of this film	Fundi i këtij filmi
+English	Anglisht
+Enter an address yourself	Shkruaj vetë një adresë
+Episode	Episodi
+Episodes	Episodet
+Error	Gabim
+Evening	Mbrëmje
+Every day {}	Çdo ditë {}
+Every season	Çdo sezon
+Everyday	Përditë
+Everyone with a profile on {} · {} online	Të gjithë me profil në {} · {} në linjë
+Everything you follow that's out is on your server.	Gjithçka që ndjek dhe ka dalë është në serverin tënd.
+Everything's working	Gjithçka funksionon
+Everywhere	Kudo
+Example	Shembull
+Experimental	Eksperimentale
+Explorer	Eksplorues
+External	E jashtme
+Failed	Dështoi
+Faint	I zbehtë
+Family	Familje
+Family films	Filma familjarë
+Fantasy	Fantazi
+Favorites	Të preferuarat
+Feb	Shk
+Fill	Mbush
+Filled in for you	Plotësuar për ty
+Film	Film
+Film Pace	Ritmi i filmit
+Film fan	Adhurues filmash
+Film names	Emrat e filmave
+Film or show name	Emri i filmit ose serialit
+Film pages	Faqet e filmave
+Films	Filma
+Films and episodes due in the next two weeks.	Filma dhe episode që vijnë në dy javët e ardhshme.
+Films and episodes on their way show here, with how long they'll take.	Filmat dhe episodet në rrugë shfaqen këtu, me sa do të zgjasin.
+Films and shows that aren't here yet, when New films by themselves is on	Filma dhe seriale që nuk janë ende këtu, kur «Filma të rinj vetë» është aktiv
+Films everyone has watched to the end. Tick the ones to delete: {} would be freed.	Filma që të gjithë i kanë parë deri në fund. Shëno ato për t'i fshirë: do të lirohen {}.
+Films in 8 genres	Filma në 8 zhanre
+Films over time	Filmat me kalimin e kohës
+Films stay. This can't be undone.	Filmat mbeten. Kjo nuk zhbëhet.
+Films you watch will chart here.	Filmat që shikon do të shfaqen këtu.
+Find a line	Gjej një replikë
+Find another copy	Gjej një kopje tjetër
+Find another server	Gjej një server tjetër
+Find it for me	Gjeje për mua
+Find it in: {}	Gjeje te: {}
+Finds films and picks the best copy	Gjen filma dhe zgjedh kopjen më të mirë
+Finished	Përfunduar
+First aired	Transmetuar për herë të parë
+First film	Filmi i parë
+Fit	Përshtat
+Fix	Rregullo
+Flatpak couldn't be put on this PC.	Flatpak nuk u vendos dot në këtë PC.
+Flatpak is missing on this PC.	Flatpak mungon në këtë PC.
+Folders	Dosjet
+Folders are on the server. Taking one out only takes its films out of Sykino; the files stay.	Dosjet janë në server. Heqja e njërës heq vetëm filmat e saj nga Sykino; skedarët mbeten.
+Follows shows and gets new episodes	Ndjek seriale dhe merr episode të reja
+For quiet films; very loud can sound distorted	Për filma të qetë; shumë i lartë mund të tingëllojë i shtrembëruar
+For safety, change it in each app's settings. If you change qBittorrent's, put the new one in Change connections too.	Për siguri, ndryshoje në cilësimet e çdo aplikacioni. Nëse ndryshon atë të qBittorrent, vendos të riun edhe te Ndrysho lidhjet.
+Forget	Harro
+Forget “{}”?	Ta harrosh «{}»?
+Format	Formati
+Format tags	Etiketat e formatit
+Format:	Formati:
+Forward {} seconds	{} sekonda përpara
+Found 1 server	U gjet 1 server
+Found it	U gjet
+Found {} servers	U gjetën {} serverë
+Four answers.	Katër përgjigje.
+Franchises	Seritë e filmave
+Free up space	Liro hapësirë
+From a WireGuard file your provider gives you: its PrivateKey, and its Address.	Nga një skedar WireGuard që të jep ofruesi: PrivateKey dhe Address i tij.
+From a request to a film, one app for each step	Nga kërkesa te filmi, një aplikacion për çdo hap
+From start	Nga fillimi
+Full	Plot
+Full screen	Ekran i plotë
+Full surround from the soundbar	Surround i plotë nga soundbar-i
+Genres	Zhanret
+Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed	Njoftohu sapo filmi ose seriali që kërkove është gati. Në telefon merr edhe njoftim kur Sykino është i mbyllur
+Getting Seerr and the rest	Po merren Seerr dhe të tjerat
+Getting ready	Po përgatitet
+Getting your PC ready	Po përgatitet PC-ja jote
+Getting your film ready	Po përgatitet filmi yt
+Getting your films ready	Po përgatiten filmat e tu
+Glass	Xham
+Go on	Vazhdo
+Go to it	Shko te ai
+Got it	Në rregull
+Graphics	Grafika
+Grid	Rrjetë
+Hang tight, the film will carry on by itself.	Prit pak, filmi do të vazhdojë vetë.
+Hasn't signed in yet	Nuk ka hyrë ende
+Health	Shëndeti
+Height	Lartësia
+Help	Ndihmë
+Here	Këtu
+Hidden	E fshehur
+Hidden till you watch it	E fshehur derisa ta shikosh
+Hide	Fshih
+Hide details	Fshih detajet
+Hide password	Fshih fjalëkalimin
+Hide spoilers	Fshih zbulimet
+History	Historiku
+Hold OK to unlock	Mbaj OK për ta zhbllokuar
+Hold the lock to unlock	Mbaj kyçin për ta zhbllokuar
+Hold the lock, Enter or L to unlock	Mbaj kyçin, Enter ose L për ta zhbllokuar
+Home	Kreu
+Home layout	Paraqitja e kreut
+Home network	Rrjeti i shtëpisë
+Home posters	Posterat e kreut
+Home rows	Rreshtat e kreut
+Home's rows, top first. Drag one to where it should go	Rreshtat e kreut, i pari lart. Tërhiqe njërin aty ku duhet
+Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down	Rreshtat e kreut, i pari lart. OK e merr, Majtas dhe Djathtas e lëvizin, OK e lë
+Horizontal	Horizontal
+Horror	Horror
+How a film's page shows 4K, Dolby and its languages	Si i tregon faqja e filmit 4K, Dolby dhe gjuhët
+How big subtitles are. Drag, or press - and +	Sa të mëdha janë titrat. Tërhiq ose shtyp - dhe +
+How big the lines over the film are	Sa të mëdha janë rreshtat mbi film
+How chat shows	Si shfaqet biseda
+How far the skip buttons and arrows jump	Sa larg kërcejnë butonat e kapërcimit dhe shigjetat
+How high up the screen they sit	Sa lart në ekran qëndrojnë
+How sharp a picture the server sends. Lower for slow Wi-Fi	Sa e qartë është fotoja që dërgon serveri. Më e ulët për Wi-Fi të ngadaltë
+Hush	Qetësi
+I have one	Kam një
+I've run them myself	I kam ekzekutuar vetë
+Identify	Identifiko
+Ignore	Shpërfill
+Ignoring {}	Po shpërfillet {}
+Images	Imazhet
+In Docker	Në Docker
+In PowerShell, as administrator	Në PowerShell, si administrator
+In Sykino: a message pops up	Në Sykino: shfaqet një mesazh
+In Tailscale's split tunneling (excluded apps), Sykino must not be left out.	Te split tunneling i Tailscale (aplikacionet e përjashtuara), Sykino nuk duhet të lihet jashtë.
+In a terminal	Në një terminal
+In your Docker	Në Docker-in tënd
+In your library now.	Tani në bibliotekën tënde.
+Include seen ones	Përfshi edhe të parët
+Included in	Përfshirë në
+Install	Instalo
+Install Jellyfin	Instalo Jellyfin
+Install Jellyfin for you?	Ta instaloj Jellyfin për ty?
+Install mpv from your software store, then open Sykino again.	Instalo mpv nga dyqani i programeve, pastaj hap përsëri Sykino.
+Installed, but not everything connected. {}	U instalua, por jo gjithçka u lidh. {}
+Installed, but the keys couldn't be saved on the server.	U instalua, por çelësat nuk u ruajtën në server.
+Installing…	Po instalohet…
+Intel graphics (Quick Sync)	Grafika Intel (Quick Sync)
+Internet	Interneti
+Intro	Hyrja
+Is Jellyfin switched on, and are you on the same Wi-Fi?	A është Jellyfin ndezur dhe a je në të njëjtin Wi-Fi?
+Is Tailscale switched on on this device?	A është Tailscale ndezur në këtë pajisje?
+Is the Docker container running?	A po funksionon kontejneri Docker?
+Is the virtual machine running?	A po funksionon makina virtuale?
+It downloads	Shkarkon
+It isn't downloading any more	Nuk po shkarkon më
+It isn't in Radarr, Jellyfin or Seerr	Nuk është në Radarr, Jellyfin ose Seerr
+It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Ka nevojë për rreth 1 GB më shumë memorie dhe hapësirë në diskun e filmave. Mund ta fikësh më vonë.
+It needs at least {} GB free on your films' drive ({} GB now).	Ka nevojë për të paktën {} GB të lira në diskun e filmave ({} GB tani).
+It pops up on every connected device for a few seconds.	Shfaqet për disa sekonda në çdo pajisje të lidhur.
+It pops up on {} for a few seconds.	Shfaqet për disa sekonda në {}.
+It's not on the server just yet. Try again in a minute.	Nuk është ende në server. Provo pas një minute.
+It's on another server than this phone.	Është në një server tjetër nga ky telefon.
+It's on your server.	Është në serverin tënd.
+It's outside your watching hours right now. Your Administrator can tell you when you can watch again 🙂	Tani je jashtë orarit të shikimit. Administratori yt mund të të thotë kur mund të shikosh përsëri 🙂
+It's removed from this device. You can find it again any time.	U hoq nga kjo pajisje. Mund ta gjesh përsëri në çdo kohë.
+Its API key	Çelësi i tij API
+Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk.	Filmat dhe serialet e saj largohen nga Sykino për të gjithë, me historikun e shikimit. Skedarët mbeten në disk.
+Its name in Sykino	Emri i saj në Sykino
+Its name in Sykino, and whether it holds films or TV shows.	Emri i saj në Sykino dhe nëse përmban filma apo seriale.
+Its news server, like news.example.com	Serveri i tij i lajmeve, si news.example.com
+Its web page asks for a name and password only if you set them; leave them empty otherwise	Faqja e tij në web kërkon emër dhe fjalëkalim vetëm nëse i ke vendosur; përndryshe lëri bosh
+Jan	Jan
+Jellyfin couldn't be downloaded.	Jellyfin nuk u shkarkua dot.
+Jellyfin couldn't be downloaded. Is the internet on?	Jellyfin nuk u shkarkua dot. A ke internet?
+Jellyfin couldn't be given that folder.	Jellyfin nuk mori dot atë dosje.
+Jellyfin couldn't be given your folders.	Jellyfin nuk mori dot dosjet e tua.
+Jellyfin couldn't be started in Docker.	Jellyfin nuk u nis dot në Docker.
+Jellyfin couldn't be started.	Jellyfin nuk u nis dot.
+Jellyfin couldn't delete it: {}	Jellyfin nuk e fshiu dot: {}
+Jellyfin dashboard	Paneli i Jellyfin
+Jellyfin didn't give a key	Jellyfin nuk dha çelës
+Jellyfin didn't make a key for the automation apps.	Jellyfin nuk krijoi çelës për aplikacionet e automatizimit.
+Jellyfin in Docker: publish the port on every network, not only localhost.	Jellyfin në Docker: publiko portën në çdo rrjet, jo vetëm localhost.
+Jellyfin is already on this PC.	Jellyfin është tashmë në këtë PC.
+Jellyfin is running on your server (open it in a browser to check).	Jellyfin po funksionon në serverin tënd (hape në shfletues për ta kontrolluar).
+Jellyfin uses port 8096. Its address is under Dashboard → Networking, e.g. 192.168.1.20.	Jellyfin përdor portën 8096. Adresa e tij është te Paneli → Rrjeti, p.sh. 192.168.1.20.
+Jellyfin was installed but didn't start. Restarting the computer usually sorts it out.	Jellyfin u instalua, por nuk u nis. Rinisja e kompjuterit zakonisht e zgjidh.
+Jellyfin's installer stopped with an error.	Instaluesi i Jellyfin u ndal me një gabim.
+Join {}'s watch party in {}	Bashkohu me festën e {} te {}
+Jul	Kor
+Jun	Qer
+Just a moment	Një çast
+Just getting started	Sapo filloi
+Just my films	Vetëm filmat e mi
+Keep downloading anyway	Vazhdo shkarkimin gjithsesi
+Keep watching	Vazhdo shikimin
+Keeps the sites downloads are found on	Mban faqet ku gjenden shkarkimet
+Key	Çelësi
+Kids	Fëmijë
+Kids (G–PG)	Fëmijë (G–PG)
+Labels	Etiketa
+Language	Gjuha
+Large	E madhe
+Last seen {}	Parë së fundi {}
+Last signed in {}	Hyri së fundi {}
+Lately	Së fundi
+Later	Më vonë
+Latest changes	Ndryshimet e fundit
+Leave full screen	Dil nga ekrani i plotë
+Leave it empty to open {} with one tap, without a password.	Lëre bosh për ta hapur {} me një prekje, pa fjalëkalim.
+Left	Majtas
+Less	Më pak
+Let it in	Lejoje të hyjë
+Let it read your films (once per folder)	Lejoje të lexojë filmat (një herë për dosje)
+Let the server convert it	Lëre serverin ta konvertojë
+Let your family in	Lejo familjen të hyjë
+Libraries	Bibliotekat
+Library	Biblioteka
+Library Folders	Dosjet e bibliotekës
+Lines	Rreshta
+Lines too early or too late? Nudge them for this film	Rreshtat shumë herët ose shumë vonë? Shtyji për këtë film
+Lines too early or too late? Nudge them for this film (Z and X work too)	Rreshtat shumë herët ose shumë vonë? Shtyji për këtë film (edhe Z dhe X funksionojnë)
+Link them together	Lidhi bashkë
+List	Listë
+Live	Drejtpërdrejt
+Loading the subtitles…	Po ngarkohen titrat…
+Loading…	Po ngarkohet…
+Lock the player	Kyç luajtësin
+Locked	I kyçur
+Log out	Dil
+Look again	Kërko përsëri
+Look for all	Kërko të gjitha
+Look for it now	Kërkoje tani
+Look for new films	Kërko filma të rinj
+Look now	Kërko tani
+Looking again…	Po kërkohet përsëri…
+Looking at this PC…	Po shikohet ky PC…
+Looking for TVs…	Po kërkohen televizorë…
+Looking for a good copy	Po kërkohet një kopje e mirë
+Looking for all of them	Po kërkohen të gjitha
+Looking for another copy	Po kërkohet një kopje tjetër
+Looking for another copy of {}…	Po kërkohet një kopje tjetër e {}…
+Looking for another copy…	Po kërkohet një kopje tjetër…
+Looking for films everyone has finished…	Po kërkohen filmat që të gjithë i kanë mbaruar…
+Looking for servers…	Po kërkohen serverë…
+Looking for your Jellyfin server…	Po kërkohet serveri yt Jellyfin…
+Looking for your films…	Po kërkohen filmat e tu…
+Looking for {}	Po kërkohet {}
+Looking next to your server…	Po kërkohet pranë serverit tënd…
+Looking through your folders…	Po shihen dosjet e tua…
+Looking…	Po kërkohet…
+Lost the TV	Televizori humbi
+Lost {}.	{} humbi.
+Louder	Më i lartë
+Loves {}	E do {}
+Making you the owner	Po bëhesh pronar
+Manage servers	Menaxho serverët
+Mar	Mar
+Mark as unwatched	Shëno si të pashikuar
+Mark as watched	Shëno si të parë
+May	Maj
+Medium	Mesatare
+Message	Mesazh
+Message everyone	Mesazh për të gjithë
+Message {}	Mesazh për {}
+Middle	Mes
+Middle of the screen	Mesi i ekranit
+Missing	Mungon
+Mixed films and shows	Filma dhe seriale të përziera
+Month	Muaji
+More	Më shumë
+More info	Më shumë info
+More info  ▾	Më shumë info  ▾
+Most used	Më të përdorurat
+Movie	Film
+Movie marathon	Maratonë filmash
+Movie stopped by Administrator, you can resume anytime 🙂	Filmi u ndal nga administratori, mund ta vazhdosh kur të duash 🙂
+Movies	Filma
+Movies & series	Filma dhe seriale
+Moving	Po zhvendoset
+Music	Muzikë
+Musical	Muzikal
+Mute	Pa zë
+Muted	Pa zë
+Mystery	Mister
+Name	Emri
+Name (Kids)	Emri (Fëmijë)
+Name, e.g. Movies	Emri, p.sh. Filma
+Name, name and year, or a TMDb number	Emri, emri dhe viti, ose një numër TMDb
+Names under posters. Off keeps Home, Movies and Shows clean	Emrat nën postera. Joaktiv i mban Kreun, Filmat dhe Serialet të pastër
+Needs an account	Kërkon llogari
+Network	Rrjeti
+Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.	Nuk dërgohen kurrë: fjalëkalime, çelësa, adresa IP ose email. Hiqen më parë.
+Never signed in	Nuk ka hyrë kurrë
+New Sykino	Sykino i ri
+New downloads are paused until there's room.	Shkarkimet e reja janë ndalur derisa të ketë vend.
+New downloads are paused. Open Sykino to free up space.	Shkarkimet e reja janë ndalur. Hap Sykino për të liruar hapësirë.
+New downloads aren't available for your profile at the moment. The ones below still play.	Shkarkimet e reja nuk janë të disponueshme tani për profilin tënd. Ato më poshtë ende luhen.
+New downloads pause below {}. Nothing is deleted by itself.	Shkarkimet e reja ndalen nën {}. Asgjë nuk fshihet vetë.
+New episodes	Episode të reja
+New episodes and films you follow show here before they come out.	Episodet dhe filmat e rinj që ndjek shfaqen këtu para se të dalin.
+New episodes can't come in: Sonarr isn't answering	Episodet e reja nuk vijnë dot: Sonarr nuk përgjigjet
+New episodes of shows you follow come in by themselves.	Episodet e reja të serialeve që ndjek vijnë vetë.
+New episodes · {}	Episode të reja · {}
+New films	Filma të rinj
+New films by themselves	Filma të rinj vetë
+New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources.	«Filma të rinj vetë» është aktiv. Shto nga vijnë shkarkimet te Administrimi i serverit → Automatizimi → Burimet.
+New films by themselves?	Filma të rinj vetë?
+New films can't come in: Radarr isn't answering	Filmat e rinj nuk vijnë dot: Radarr nuk përgjigjet
+New library from a folder	Bibliotekë e re nga një dosje
+New lines show over the film for a few seconds, then fade. Off keeps them in the chat panel	Rreshtat e rinj shfaqen mbi film për disa sekonda, pastaj zbehen. Joaktiv i mban në panelin e bisedës
+New password again	Fjalëkalimi i ri përsëri
+New password or PIN	Fjalëkalim ose PIN i ri
+New requests download in {}	Kërkesat e reja shkarkohen në {}
+New series & episodes	Seriale dhe episode të reja
+New shows	Seriale të reja
+New:	E re:
+News	Lajme
+Next	Tjetër
+Night	Natë
+Night-owl	Kukuvajkë nate
+No	Jo
+No Jellyfin answered there. {}	Asnjë Jellyfin nuk u përgjigj atje. {}
+No TV shows that code. Check it and try again.	Asnjë televizor nuk e tregon atë kod. Kontrolloje dhe provo përsëri.
+No TVs found	Nuk u gjetën televizorë
+No address for {}	Nuk ka adresë për {}
+No connection right now. It sends by itself next time Sykino opens.	Nuk ka lidhje tani. Dërgohet vetë herën tjetër që hapet Sykino.
+No devices connected right now	Asnjë pajisje e lidhur tani
+No episodes to show right now	Nuk ka episode për të treguar tani
+No favorites yet. Tap ♥ on a film or show to add it.	Ende pa të preferuara. Prek ♥ te një film ose serial për ta shtuar.
+No film has been watched to the end by everyone yet. Nothing is deleted by itself.	Asnjë film nuk është parë ende deri në fund nga të gjithë. Asgjë nuk fshihet vetë.
+No film series found yet.	Nuk u gjetën ende seri filmash.
+No films or shows yet	Ende pa filma ose seriale
+No folders in here.	Nuk ka dosje këtu.
+No line with those words.	Asnjë replikë me ato fjalë.
+No password was given, so nothing was changed.	Nuk u dha fjalëkalim, ndaj asgjë nuk u ndryshua.
+No playable file	Asnjë skedar i luajtshëm
+No server found yet	Ende nuk u gjet server
+No server yet? Sykino sets one up and does the rest.	Ende pa server? Sykino konfiguron një dhe bën pjesën tjetër.
+No servers saved on this device.	Asnjë server i ruajtur në këtë pajisje.
+No sources yet	Ende pa burime
+No videos in here	Nuk ka video këtu
+No watching time right now	Nuk është kohë shikimi tani
+Nobody's connected to send it to	Askush nuk është i lidhur për t'ia dërguar
+Nobody's sharing it right now	Askush nuk po e ndan tani
+Nobody's watching a film right now	Askush nuk po shikon film tani
+None	Asnjë
+None with that name.	Asnjë me atë emër.
+Not answering. Is it running?	Nuk përgjigjet. A po funksionon?
+Not connected to the TV	Jo i lidhur me televizorin
+Not connected: downloads wait until it is (check the VPN's details)	Jo i lidhur: shkarkimet presin derisa të lidhet (kontrollo të dhënat e VPN-së)
+Not enough free space for the update.	Nuk ka hapësirë të mjaftueshme për përditësimin.
+Not enough free space for this film.	Nuk ka hapësirë të mjaftueshme për këtë film.
+Not for these: they're pictures (from a Blu-ray or DVD) with their own outline	Jo për këto: janë fotografi (nga Blu-ray ose DVD) me konturin e tyre
+Not found on this network. Is it running?	Nuk u gjet në këtë rrjet. A po funksionon?
+Not in your Library	Jo në bibliotekën tënde
+Not now	Jo tani
+Not now: only this PC can ask for films	Jo tani: vetëm ky PC mund të kërkojë filma
+Not now: only this PC will watch	Jo tani: vetëm ky PC do të shikojë
+Not on this device.	Jo në këtë pajisje.
+Not this day	Jo këtë ditë
+Not working	Nuk funksionon
+Nothing can be found until you add where downloads come from. Sykino comes with none.	Asgjë nuk gjendet derisa të shtosh nga vijnë shkarkimet. Sykino nuk vjen me asnjë.
+Nothing downloaded yet. Tap Download on a film to watch it without a connection.	Asgjë e shkarkuar ende. Prek Shkarko te një film për ta parë pa lidhje.
+Nothing downloading	Asgjë nuk po shkarkohet
+Nothing found.	Asgjë nuk u gjet.
+Nothing found. Try the name alone, or its TMDb number.	Asgjë nuk u gjet. Provo vetëm emrin ose numrin TMDb.
+Nothing here yet. Add films or shows to your Jellyfin libraries.	Ende asgjë këtu. Shto filma ose seriale te bibliotekat e Jellyfin.
+Nothing in the next two weeks	Asgjë në dy javët e ardhshme
+Nothing in your Library matches.	Asgjë në bibliotekën tënde nuk përputhet.
+Nothing missing	Asgjë nuk mungon
+Nothing playing on the TV	Asgjë nuk po luan në televizor
+Nothing pops up. You'd look in Requests yourself.	Asgjë nuk shfaqet. Do të shikoje vetë te Kërkesat.
+Nothing said yet. Say hi!	Ende asgjë e thënë. Thuaj përshëndetje!
+Nothing to pick from with these filters.	Asgjë për të zgjedhur me këto filtra.
+Nothing to play here.	Asgjë për të luajtur këtu.
+Nothing waiting	Asgjë në pritje
+Nothing with {} on your server yet.	Ende asgjë me {} në serverin tënd.
+Nothing yet {}	Ende asgjë {}
+Notifications may come late	Njoftimet mund të vonohen
+Nov	Nën
+Now downloading another copy of {}	Tani po shkarkohet një kopje tjetër e {}
+Oct	Tet
+Off	Joaktiv
+Off hours	Orë pushimi
+Offline	Jashtë linje
+On	Aktiv
+On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden	Në faqen e një seriali, episodet që nuk i ke parë ende mbajnë foton të turbullt dhe historinë të fshehur
+On its way	Në rrugë
+On its way. It shows up in Sykino by itself when it's here.	Në rrugë. Shfaqet vetë në Sykino kur të vijë.
+On phones: also a notification	Në telefon: edhe një njoftim
+On the TV, pick your profile: it shows a code and a QR code. With Sykino open, your phone usually asks by itself.	Në televizor, zgjidh profilin: tregon një kod dhe një kod QR. Me Sykino të hapur, telefoni zakonisht pyet vetë.
+On this PC	Në këtë PC
+On this Wi-Fi or network, for a moment	Në këtë Wi-Fi ose rrjet, për një çast
+On time	Në kohë
+On your server	Në serverin tënd
+On {}	Në {}
+One sign-in for the apps	Një hyrje për aplikacionet
+Online	Në linjë
+Online now	Në linjë tani
+Online · tap to connect	Në linjë · prek për t'u lidhur
+Online · tap to switch	Në linjë · prek për të ndërruar
+Only an admin can add profiles.	Vetëm një administrator mund të shtojë profile.
+Only at set times	Vetëm në orare të caktuara
+Only download what you have the right to.	Shkarko vetëm atë që ke të drejtë.
+Only family films, nothing scary	Vetëm filma familjarë, asgjë e frikshme
+Only films not seen yet	Vetëm filma që nuk janë parë ende
+Open	Hap
+Open Sykino on {}	Hap Sykino në {}
+Open Sykino to free up space. Nothing is deleted by itself.	Hap Sykino për të liruar hapësirë. Asgjë nuk fshihet vetë.
+Open it	Hape
+Open its key page	Hap faqen e çelësit
+Open phone settings	Hap cilësimet e telefonit
+Open source on GitHub	Burim i hapur në GitHub
+Open them for me	Hapi për mua
+Open-source licences	Licencat me burim të hapur
+Opening Sykino on {}…	Po hapet Sykino në {}…
+Opening qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr or SABnzbd in a browser? They all ask for this. Seerr uses your Jellyfin name and password.	Po hap qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr ose SABnzbd në shfletues? Të gjithë kërkojnë këtë. Seerr përdor emrin dhe fjalëkalimin e Jellyfin.
+Opens in {}	Hapet në {}
+Or leave it empty for one-tap sign in	Ose lëre bosh për hyrje me një prekje
+Or scan this, or type the code under Sign in a TV.	Ose skano këtë, ose shkruaj kodin te «Hyr në një TV».
+Or type the TV's code	Ose shkruaj kodin e televizorit
+Original	Origjinal
+Other	Tjetër
+Outro	Mbyllja
+Outside these times {} can't sign in or start a film, on any device. A film already playing stops.	Jashtë këtyre orareve {} nuk mund të hyjë ose të nisë film në asnjë pajisje. Filmi që po luan ndalet.
+Over the film	Mbi film
+Overview	Përmbledhje
+PARTY CHAT	BISEDA E FESTËS
+Pair	Çifto
+Pairing…	Po çiftohet…
+Participants	Pjesëmarrësit
+Partly here	Pjesërisht këtu
+Party chat	Biseda e festës
+Password	Fjalëkalimi
+Password or PIN	Fjalëkalim ose PIN
+Password or PIN (optional)	Fjalëkalim ose PIN (opsional)
+Path	Shtegu
+Pause	Pauzë
+Pause {}	Pauzo {}
+Pause {}?	Ta pauzosh {}?
+Pause?	Pauzë?
+Paused	Në pauzë
+Paused. Press any button to carry on.	Në pauzë. Shtyp çdo buton për të vazhduar.
+Paused: the phone casting this film went away. Press play on the remote to carry on 🙂	Në pauzë: telefoni që transmetonte këtë film u largua. Shtyp play në telekomandë për të vazhduar 🙂
+People	Njerëzit
+People online	Njerëz në linjë
+Phones and TVs at home find it by themselves.	Telefonat dhe televizorët në shtëpi e gjejnë vetë.
+Phones and TVs at home find it by themselves. If one doesn't, type this address.	Telefonat dhe televizorët në shtëpi e gjejnë vetë. Nëse jo, shkruaj këtë adresë.
+Phones, TVs and computers signed in to {}	Telefona, televizorë dhe kompjuterë të lidhur me {}
+Pick at least one day, or switch set times off.	Zgjidh të paktën një ditë ose fik oraret e caktuara.
+Pick the right {}. Its name, story, cast and pictures replace the ones now.	Zgjidh {} e duhur. Emri, historia, aktorët dhe fotot zëvendësojnë ato të tanishmet.
+Pick your Jellyfin server	Zgjidh serverin tënd Jellyfin
+Pick your profile to start watching	Zgjidh profilin për të nisur shikimin
+Picture	Fotoja
+Picture: {}	Fotoja: {}
+Pin	Fikso
+Pin a server	Fikso një server
+Pinned	I fiksuar
+Plain backdrops, still posters, a banner every 30 s	Sfonde të thjeshta, postera të palëvizshëm, një banner çdo 30 s
+Plain sound, works everywhere	Zë i thjeshtë, funksionon kudo
+Plain, calm and light	E thjeshtë, e qetë dhe e lehtë
+Play	Luaj
+Play buttons	Butonat e luajtjes
+Play here	Luaj këtu
+Play on a TV	Luaj në një televizor
+Playback	Luajtja
+Playback stats	Statistikat e luajtjes
+Played	Parë
+Player	Luajtësi
+Player: can't be played	Luajtësi: nuk mund të luhet
+Playing	Po luhet
+Playing on	Po luhet në
+Playing the original	Po luhet origjinali
+Point at the QR code on the TV	Drejtoje te kodi QR në televizor
+Port 8096 is added for you.	Porta 8096 shtohet për ty.
+Poster	Poster
+Press any button to carry on. Pausing in {}:{}	Shtyp çdo buton për të vazhduar. Pauzë pas {}:{}
+Private downloads	Shkarkime private
+Producer	Producent
+Profile	Profili
+Profile and settings	Profili dhe cilësimet
+Profile, history and favourites	Profili, historiku dhe të preferuarat
+Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.	Prowlarr nuk ka ende burime. Hap skedën Burimet dhe shto nga vijnë shkarkimet.
+Prowlarr isn't connected	Prowlarr nuk është i lidhur
+Prowlarr isn't connected.	Prowlarr nuk është i lidhur.
+Prowlarr keeps the places films are found. Connect it on the Health tab.	Prowlarr mban vendet ku gjenden filmat. Lidhe te skeda Shëndeti.
+Quality	Cilësia
+Quality and size show here once the download starts	Cilësia dhe madhësia shfaqen këtu sapo nis shkarkimi
+Quality labels	Etiketat e cilësisë
+Quick Connect is off on the server. Your Administrator's Sykino turns it on.	Quick Connect është fikur në server. Sykino i administratorit tënd e ndez.
+Quieter	Më i qetë
+Quit	Mbyll
+Quit Sykino, then open it again to start using {}.	Mbyll Sykino, pastaj hape përsëri për të përdorur {}.
+Quit now	Mbyll tani
+READY TO WATCH	GATI PËR T'U PARË
+Radarr couldn't delete it: {}	Radarr nuk e fshiu dot: {}
+Reached through Tailscale, from anywhere	Arrihet përmes Tailscale, nga kudo
+Ready alerts	Njoftime gatishmërie
+Ready to watch	Gati për t'u parë
+Reality	Realiti
+Recap	Përmbledhje
+Recent	Të fundit
+Recently added	Shtuar së fundi
+Recommended	Rekomanduar
+Reconnecting to {}…	Po rilidhet me {}…
+Released	Dalë
+Remove	Hiq
+Remove address	Hiq adresën
+Remove automation	Hiq automatizimin
+Remove from Continue watching?	Ta heqësh nga Vazhdo shikimin?
+Remove from Next up?	Ta heqësh nga Në vazhdim?
+Remove from favorites	Hiq nga të preferuarat
+Remove {}	Hiq {}
+Remove {}?	Ta heqësh {}?
+Removed:	Hequr:
+Removing…	Po hiqet…
+Repairing	Po riparohet
+Report sent	Raporti u dërgua
+Request	Kërko
+Requests	Kërkesat
+Requests can't be made: Seerr isn't answering	Kërkesat nuk bëhen dot: Seerr nuk përgjigjet
+Requests waiting	Kërkesa në pritje
+Reset	Rivendos
+Restart Sykino to start using {}.	Rinis Sykino për të përdorur {}.
+Restart now	Rinis tani
+Resume	Vazhdo
+Right	Djathtas
+Right now	Tani
+Role	Roli
+Romance	Romancë
+Rows on Home, Continue watching too, show wide pictures or upright posters	Rreshtat në Kreu, edhe Vazhdo shikimin, tregojnë foto të gjera ose postera vertikalë
+Run these on the server, once. Pick the one for its system.	Ekzekutoji këto një herë në server. Zgjidh atë për sistemin e tij.
+Running	Po funksionon
+Runs in a Docker container	Funksionon në një kontejner Docker
+Said no	U refuzua
+Said no to {}	U refuzua {}
+Same as {}	Njësoj si {}
+Same times every day	Të njëjtat orare çdo ditë
+Save	Ruaj
+Saved for later	Ruajtur për më vonë
+Saved on this device	Ruajtur në këtë pajisje
+Saved, but not everything connected: {}	U ruajt, por jo gjithçka u lidh: {}
+Say something…	Thuaj diçka…
+Scan a TV	Skano një TV
+Sci-Fi	Fantastiko-shkencor
+Sci-Fi & Fantasy	Fantastiko-shkencor dhe fantazi
+Science Fiction	Fantastiko-shkencor
+Screenplay	Skenari
+Search	Kërko
+Search again	Kërko përsëri
+Search by	Kërko sipas
+Search {} sources	Kërko në {} burime
+Season	Sezoni
+Season {}	Sezoni {}
+Seeding	Po shpërndahet
+Seerr couldn't forget it	Seerr nuk e harroi dot
+Seerr didn't accept that name and password	Seerr nuk e pranoi atë emër dhe fjalëkalim
+Seerr didn't answer	Seerr nuk u përgjigj
+Seerr doesn't let this person in yet	Seerr nuk e lejon ende këtë person
+Seerr isn't connected	Seerr nuk është i lidhur
+Seerr, which takes the requests, signs in to your Jellyfin with it once.	Seerr, që merr kërkesat, hyn me të një herë në Jellyfin-in tënd.
+Sees every film and show	Sheh çdo film dhe serial
+Send	Dërgo
+Send a problem report	Dërgo një raport problemi
+Sending the report…	Po dërgohet raporti…
+Sends Dolby and DTS straight to your soundbar; turn off if you hear nothing. Starts with the next film.	Dërgon Dolby dhe DTS drejt e në soundbar; fike nëse nuk dëgjon asgjë. Fillon me filmin tjetër.
+Sends downloads through your VPN	Dërgon shkarkimet përmes VPN-së tënde
+Sent to {}	U dërgua te {}
+Sent to {} devices	U dërgua te {} pajisje
+Sent, but {} may not show it (update the app there)	U dërgua, por {} mund të mos e tregojë (përditëso aplikacionin atje)
+Sep	Sht
+Series	Seriale
+Series binger	Maratonist serialesh
+Series · season {}	Serial · sezoni {}
+Server admin	Administrimi i serverit
+Servers	Serverët
+Set it all up	Konfiguroji të gjitha
+Set it up	Konfiguroje
+Set up	Konfiguro
+Set up Jellyfin on this PC	Konfiguro Jellyfin në këtë PC
+Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.	Konfigurimi bëhet në Sykino në PC-në ku funksionon serveri yt. Ke tashmë Seerr, Radarr ose Sonarr? Lidhi këtu.
+Setting up qBittorrent	Po konfigurohet qBittorrent
+Setting up…	Po konfigurohet…
+Settings	Cilësimet
+Short	I shkurtër
+Show	Shfaq
+Show details	Shfaq detajet
+Show others what's playing	Tregoju të tjerëve çfarë po luhet
+Show password	Shfaq fjalëkalimin
+Show subtitles earlier	Shfaq titrat më herët
+Show subtitles later	Shfaq titrat më vonë
+Shows	Seriale
+Sign in	Hyr
+Sign in a TV	Hyr në një TV
+Sign in with another name	Hyr me një emër tjetër
+Sign out	Dil
+Sign out unused ({})	Nxirr të papërdorurat ({})
+Sign out {}?	Ta nxjerrësh {}?
+Sign-in failed ({}).	Hyrja dështoi ({}).
+Signed in now on {}	I lidhur tani në {}
+Signed in, but “{}” couldn't be added.	U hy, por «{}» nuk u shtua dot.
+Signed out {} unused	U nxorën {} të papërdorura
+Signing in to the apps	Hyrja në aplikacione
+Simplest. No Docker.	Më e thjeshta. Pa Docker.
+Size	Madhësia
+Skip by	Kapërce me
+Skip {}	Kapërce {}
+Sleep timer	Kohëmatësi i gjumit
+Small	E vogël
+Smaller subtitles	Titra më të vogla
+Smooth	I butë
+Smoother playback: the server converts the picture to a lighter format.	Luajtje më e butë: serveri e konverton foton në një format më të lehtë.
+Soft	I butë
+Softens loud scenes and lifts voices, for late nights	Zbut skenat e zhurmshme dhe ngre zërat, për netët e vona
+Someone	Dikush
+Someone in the watch party can't see this film	Dikush në festë nuk mund ta shohë këtë film
+Someone is watching	Dikush po shikon
+Something else on this PC already uses Jellyfin's port (8096).	Diçka tjetër në këtë PC e përdor tashmë portën e Jellyfin (8096).
+Something else on this PC already uses Jellyfin's port ({}).	Diçka tjetër në këtë PC e përdor tashmë portën e Jellyfin ({}).
+Something is downloading	Diçka po shkarkohet
+Something not working?	Diçka nuk funksionon?
+Sound	Zëri
+Sources	Burimet
+Spin	Rrotullo
+Spin again	Rrotullo përsëri
+Sport	Sport
+Square	Katror
+Stability and performance improvements.	Përmirësime të qëndrueshmërisë dhe performancës.
+Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones	Qiej me yje, shkëlqime, filma pas faqeve, zbehje dhe një banner i ri çdo 10 s. Joaktiv: më i thjeshtë dhe më i lehtë, për televizorë dhe telefona më të vjetër
+Starry skies, glows, rising posters, a banner every 10 s	Qiej me yje, shkëlqime, postera që ngrihen, një banner çdo 10 s
+Start a watch party for {}?	Të nisësh një festë shikimi për {}?
+Start it	Nise
+Start party	Nis festën
+Start watching	Nis shikimin
+Starting Jellyfin	Po niset Jellyfin
+Starting on the TV…	Po niset në televizor…
+Stereo	Stereo
+Still nothing? The server's firewall may be blocking it; see Firewall below.	Ende asgjë? Muri mbrojtës i serverit mund ta bllokojë; shih Muri mbrojtës më poshtë.
+Still watching?	Ende po shikon?
+Stop	Ndalo
+Stop casting	Ndalo transmetimin
+Stop downloading {}? It can be requested again later.	Ta ndalosh shkarkimin e {}? Mund të kërkohet përsëri më vonë.
+Stop {} for {}?	Ta ndalosh {} për {}?
+Stopped on the TV	U ndal në televizor
+Stopped {} on {}	U ndal {} në {}
+Stopping in {}:{}	Ndalet pas {}:{}
+Story	Historia
+Story hidden. Show it	Historia e fshehur. Shfaqe
+Streaming	Transmetim
+Stretch	Shtrij
+Studios	Studiot
+Stuttering? The server can convert this film so it plays smoothly.	Ngec? Serveri mund ta konvertojë këtë film që të luhet butë.
+Style:	Stili:
+Subtitle	Titrat
+Subtitles	Titrat
+Subtitles higher	Titrat më lart
+Subtitles lower	Titrat më poshtë
+Subtitles ready ✓  Type a few words someone says.	Titrat gati ✓  Shkruaj disa fjalë që thotë dikush.
+Superhero	Superhero
+Surround sound to soundbar	Zë surround te soundbar
+Switch profile	Ndërro profilin
+Switch, pin, or add your Tailscale address	Ndërro, fikso ose shto adresën Tailscale
+Sykino at its prettiest	Sykino në më të bukurin e vet
+Sykino closes for a moment to finish installing; open it again afterwards.	Sykino mbyllet për pak për të mbaruar instalimin; hape përsëri më pas.
+Sykino couldn't make the folder {}	Sykino nuk krijoi dot dosjen {}
+Sykino doesn't know how these were set up.	Sykino nuk e di si u konfiguruan këto.
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino instalon dhe lidh gjithçka: Seerr, Radarr, Sonarr, Prowlarr, Bazarr dhe qBittorrent.
+Sykino is open	Sykino është i hapur
+Sykino needs mpv to play films	Sykino ka nevojë për mpv për të luajtur filma
+Sykino on this device	Sykino në këtë pajisje
+Sykino plays what's in your folders. Nothing else is installed.	Sykino luan atë që ka në dosjet e tua. Asgjë tjetër nuk instalohet.
+Sykino's own, and the parts it's built with	Të Sykino-s dhe pjesët me të cilat është ndërtuar
+Sykino's version and this device's name	Versioni i Sykino dhe emri i kësaj pajisjeje
+Syncing everyone…	Po sinkronizohen të gjithë…
+TV Shows	Seriale
+TV shows	Seriale
+TV turns it into plain sound	Televizori e kthen në zë të thjeshtë
+Tailscale · used when you're away	Tailscale · përdoret kur je larg
+Take this folder out	Hiq këtë dosje
+Takes requests from your family	Merr kërkesat nga familja jote
+Taking a folder out only takes its films out of Sykino. The files stay on this PC.	Heqja e një dosjeje heq vetëm filmat e saj nga Sykino. Skedarët mbeten në këtë PC.
+Taking a little break	Një pushim i vogël
+Taking films in	Po merren filmat
+Talk Show	Talk show
+Tap All devices to see every one that has signed in.	Prek Të gjitha pajisjet për të parë çdo pajisje që ka hyrë.
+Tap again to delete for good	Prek përsëri për ta fshirë përgjithmonë
+Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.	Prek më poshtë dhe Sykino i dërgon ekipit të Sykino çfarë po ndodh. Pa fjalëkalime apo adresa.
+Tap one to connect.	Prek njërën për t'u lidhur.
+Teens (up to PG-13)	Adoleshentë (deri PG-13)
+Tested with this Sykino. Each one is checked after it starts; if one doesn't, its old version comes back.	Testuar me këtë Sykino. Secili kontrollohet pasi niset; nëse nuk niset, kthehet versioni i vjetër.
+Text	Teksti
+Text size	Madhësia e tekstit
+Thank you! We'll look into it.	Faleminderit! Do ta shohim.
+That code didn't match. There's a new one on the TV.	Ai kod nuk përputhej. Ka një të ri në televizor.
+That didn't work.	Kjo nuk funksionoi.
+That isn't a Sykino sign-in code.	Ky nuk është kod hyrjeje Sykino.
+That isn't your current password.	Ky nuk është fjalëkalimi yt aktual.
+That's the computer where your films and shows are kept. Tap the one to watch from.	Ky është kompjuteri ku ruhen filmat dhe serialet. Prek atë nga i cili do të shikosh.
+The TV closed the connection	Televizori e mbylli lidhjen
+The TV couldn't jump in this stream	Televizori nuk kërceu dot në këtë transmetim
+The TV couldn't play it	Televizori nuk e luajti dot
+The TV didn't jump	Televizori nuk kërceu
+The TV didn't open the player	Televizori nuk e hapi luajtësin
+The TV said {}	Televizori tha {}
+The TV's remote didn't answer	Telekomanda e televizorit nuk u përgjigj
+The app on the TV closed	Aplikacioni në televizor u mbyll
+The app on the TV didn't start it	Aplikacioni në televizor nuk e nisi
+The automation apps couldn't be installed.	Aplikacionet e automatizimit nuk u instaluan dot.
+The automation apps couldn't be removed.	Aplikacionet e automatizimit nuk u hoqën dot.
+The automation apps couldn't be started in Docker.	Aplikacionet e automatizimit nuk u nisën dot në Docker.
+The databases have no other posters for this one.	Bazat e të dhënave nuk kanë postera të tjerë për këtë.
+The download couldn't start.	Shkarkimi nuk nisi dot.
+The download didn't check out. Try again.	Shkarkimi nuk ishte në rregull. Provo përsëri.
+The download was damaged. Try again.	Shkarkimi ishte i dëmtuar. Provo përsëri.
+The drive is nearly full: {} left	Disku është pothuajse plot: {} mbetur
+The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.	Filmi dhe titrat fshihen për të gjithë, me shkarkimet, dhe asgjë nuk e shkarkon përsëri. Shfaqet si Kërko, që të mund të kërkohet përsëri.
+The film keeps playing on the TV when this {}.	Filmi vazhdon të luhet në televizor kur ky {}.
+The folders your films and shows come from	Dosjet nga vijnë filmat dhe serialet e tua
+The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them	Gjuha e butonave, menyve dhe mesazheve të Sykino. Emrat dhe historitë e filmave mbeten siç i ka serveri
+The last crash, if there was one	Rrëzimi i fundit, nëse ka pasur
+The next episode starts by itself when one ends. Off: the player stops at the end	Episodi tjetër nis vetë kur mbaron një. Joaktiv: luajtësi ndalet në fund
+The ones nobody has used for a month. Anyone using one again just signs in again.	Ato që askush nuk i ka përdorur për një muaj. Kush e përdor përsëri thjesht hyn sërish.
+The outlined part changes	Pjesa e rrethuar ndryshon
+The request	Kërkesa
+The screen switches to the film's own frame rate, so pans glide	Ekrani kalon në shpejtësinë e kuadrove të filmit, që lëvizjet të rrjedhin butë
+The server can't send this film to a TV	Serveri nuk mund ta dërgojë këtë film në televizor
+The server couldn't convert this file	Serveri nuk e konvertoi dot këtë skedar
+The server couldn't find a playable file.	Serveri nuk gjeti skedar të luajtshëm.
+The server couldn't make the profile. Nothing was changed.	Serveri nuk e krijoi dot profilin. Asgjë nuk u ndryshua.
+The server couldn't search just now.	Serveri nuk kërkoi dot tani.
+The server didn't accept the setup ({}).	Serveri nuk e pranoi konfigurimin ({}).
+The server didn't take it out. Nothing was changed.	Serveri nuk e hoqi. Asgjë nuk u ndryshua.
+The server didn't take it. Nothing was changed.	Serveri nuk e pranoi. Asgjë nuk u ndryshua.
+The server didn't take that folder. Nothing was changed.	Serveri nuk e pranoi atë dosje. Asgjë nuk u ndryshua.
+The server didn't take that one.	Serveri nuk e pranoi atë.
+The server didn't take that picture.	Serveri nuk e pranoi atë foto.
+The server didn't take that.	Serveri nuk e pranoi.
+The server said no ({}).	Serveri tha jo ({}).
+The server stopped answering.	Serveri nuk po përgjigjet më.
+The server's own settings, in the browser	Cilësimet e vetë serverit, në shfletues
+The sites downloads are found on.	Faqet ku gjenden shkarkimet.
+The two new passwords aren't the same.	Dy fjalëkalimet e reja nuk janë njësoj.
+The update couldn't be downloaded. Try again in a moment.	Përditësimi nuk u shkarkua dot. Provo pas pak.
+The update couldn't be installed. It'll try again later.	Përditësimi nuk u instalua dot. Do të provojë përsëri më vonë.
+The update needs your password to install.	Përditësimi ka nevojë për fjalëkalimin tënd për t'u instaluar.
+The whole show downloads in {} from now on.	I gjithë seriali shkarkohet tani e tutje në {}.
+Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Skedarët e tyre fshihen nga disku për të gjithë, gjë që liron {}. Mund të kërkohen përsëri më vonë.
+Their player closes on {}.	Luajtësi i tyre mbyllet në {}.
+Their settings too	Edhe cilësimet e tyre
+Then	Pastaj
+Then popcorn.	Pastaj kokoshka.
+There's no watching time left this week. Your Administrator can change that 🙂	Nuk ka mbetur kohë shikimi këtë javë. Administratori yt mund ta ndryshojë 🙂
+These subtitles are pictures, so their timing can't be changed here	Këto titra janë foto, ndaj koha e tyre nuk ndryshohet dot këtu
+They can sign in and watch again	Mund të hyjnë dhe të shikojnë përsëri
+They can sign in and watch again.	Mund të hyjnë dhe të shikojnë përsëri.
+They're blocked right away and can't sign in or watch until you allow them again.	Bllokohen menjëherë dhe nuk mund të hyjnë ose të shikojnë derisa t'i lejosh përsëri.
+This PC can't install Docker by itself. Install Docker, then try again.	Ky PC nuk mund ta instalojë vetë Docker. Instalo Docker, pastaj provo përsëri.
+This PC can't install Jellyfin by itself.	Ky PC nuk mund ta instalojë vetë Jellyfin.
+This PC's disk is full.	Disku i këtij PC është plot.
+This TV wants {}	Ky televizor kërkon {}
+This device can't play its picture format. The server can convert it so it plays.	Kjo pajisje nuk mund ta luajë formatin e fotos. Serveri mund ta konvertojë që të luhet.
+This device is on the same Wi-Fi or network as the server.	Kjo pajisje është në të njëjtin Wi-Fi ose rrjet me serverin.
+This film can't be played	Ky film nuk mund të luhet
+This film has no text subtitles to search.	Ky film nuk ka titra teksti për të kërkuar.
+This film plays the copy on this device, at its own size	Ky film luan kopjen në këtë pajisje, në madhësinë e vet
+This folder	Kjo dosje
+This one can't be found to download right now.	Ky nuk gjendet për ta shkarkuar tani.
+This phone's storage isn't available right now.	Memoria e këtij telefoni nuk është e disponueshme tani.
+This profile can't watch right now. Your Administrator can tell you when 🙂	Ky profil nuk mund të shikojë tani. Administratori yt mund të të thotë kur 🙂
+This server isn't set up yet	Ky server nuk është konfiguruar ende
+This takes a few minutes for a big collection	Kjo zgjat disa minuta për një koleksion të madh
+This takes a few seconds. You can start typing, the lines show up once they're in.	Kjo zgjat disa sekonda. Mund të nisësh të shkruash, rreshtat shfaqen sapo të vijnë.
+This update doesn't fit the installed app ({}).	Ky përditësim nuk i përshtatet aplikacionit të instaluar ({}).
+This watch party's film isn't available on this profile.	Filmi i kësaj feste nuk është i disponueshëm për këtë profil.
+Three answers.	Tre përgjigje.
+Thriller	Triller
+Time for a break, {}	Koha për një pushim, {}
+Timing	Koha
+Tinted glass	Xham i ngjyrosur
+Title	Titulli
+To finish setting up	Për të përfunduar konfigurimin
+To watch on a phone without internet; off until you allow it	Për të parë në telefon pa internet; joaktiv derisa ta lejosh
+Top left	Lart majtas
+Top new releases	Të rejat më të mira
+Top right	Lart djathtas
+Track {}	Pista {}
+Trailer	Treiler
+Try again	Provo përsëri
+Try again, or pick another version on the film's page.	Provo përsëri ose zgjidh një version tjetër në faqen e filmit.
+Try and add	Provo dhe shto
+Try and save	Provo dhe ruaj
+Trying an easier format…	Po provohet një format më i lehtë…
+Trying another way…	Po provohet një mënyrë tjetër…
+Trying…	Po provohet…
+Turn off	Fik
+Turn on	Ndiz
+Turning off…	Po fiket…
+Two answers.	Dy përgjigje.
+Type	Lloji
+Type a name first.	Shkruaj një emër fillimisht.
+Type its name.	Shkruaj emrin.
+Type your password once, and Sykino remembers it for asking.	Shkruaj fjalëkalimin një herë dhe Sykino e mban mend për kërkesat.
+Under 5 minutes	Nën 5 minuta
+Under 5 minutes · {} once	Nën 5 minuta · {} një herë
+Under a minute	Nën një minutë
+Unknown	E panjohur
+Unlocked	I zhbllokuar
+Unmute	Aktivizo zërin
+Unpause	Vazhdo
+Unpin	Hiq fiksimin
+Until then, requests wait.	Deri atëherë, kërkesat presin.
+Unwatched	E pashikuar
+Up	Lart
+Up next	Në vazhdim
+Up next in {} s	Në vazhdim pas {} s
+Up to 100%	Deri 100%
+Up to 200%	Deri 200%
+Up to date	I përditësuar
+Update failed ({}).	Përditësimi dështoi ({}).
+Update installed ✓	Përditësimi u instalua ✓
+Update now	Përditëso tani
+Updated	U përditësua
+Updated to {}	U përditësua në {}
+Updated {}	U përditësua {}
+Updating library	Po përditësohet biblioteka
+Updating…	Po përditësohet…
+Upright	Vertikal
+Use Chromecast	Përdor Chromecast
+Use it	Përdore
+Use the ones I have	Përdor ato që kam
+Use this folder	Përdor këtë dosje
+Use this link	Përdor këtë lidhje
+Use your own poster, or choose one the online databases have.	Përdor posterin tënd ose zgjidh një nga bazat e të dhënave në internet.
+Usenet downloads	Shkarkime Usenet
+Usenet downloads are on	Shkarkimet Usenet janë aktive
+User	Përdoruesi
+User settings	Cilësimet e përdoruesit
+Username	Emri i përdoruesit
+Usual place	Vendi i zakonshëm
+VPN off	VPN joaktive
+Verifying	Po verifikohet
+Version	Versioni
+Version  ·  {}	Versioni  ·  {}
+Version {}	Versioni {}
+Video	Video
+Videos	Video
+View	Pamja
+View profile	Shiko profilin
+Virtual machine	Makinë virtuale
+Volume	Volumi
+Volume above 100%	Volumi mbi 100%
+WATCH PARTIES	FESTA SHIKIMI
+WATCH PARTY	FESTË SHIKIMI
+WATCHING HOURS	ORARET E SHIKIMIT
+WATCHING NOW	PO SHIKON TANI
+Waiting	Në pritje
+Waiting for it to come back. The film carries on right where it stopped.	Po pritet të kthehet. Filmi vazhdon pikërisht aty ku ndaloi.
+Waiting for the connection to come back…	Po pritet të kthehet lidhja…
+Waiting for the host to start the next episode…	Po pritet që mikpritësi të nisë episodin tjetër…
+Waiting for the server's owner to say yes.	Po pritet që pronari i serverit të thotë po.
+Waiting its turn	Pret radhën
+Wanted but not found yet. Search again from here, or ignore what you don't want.	Të dëshiruara por ende të pagjetura. Kërko përsëri nga këtu ose shpërfill atë që nuk do.
+War	Luftë
+War & Politics	Luftë dhe politikë
+Watch	Shiko
+Watch now	Shiko tani
+Watch one film	Shiko një film
+Watch party	Festë shikimi
+Watched	Parë
+Watched or not	Parë apo jo
+Watching hours	Oraret e shikimit
+Watching hours saved for {}	Oraret e shikimit u ruajtën për {}
+Watching now	Po shikon tani
+Watching time is over for now. Your place is saved.	Koha e shikimit mbaroi për tani. Vendi yt është ruajtur.
+Watching {}	Po shikon {}
+Website	Faqja e internetit
+Week	Java
+Weekday	Ditë pune
+Weekend	Fundjavë
+Western	Western
+What Sykino did in the last few minutes	Çfarë bëri Sykino në minutat e fundit
+What should we call you?	Si të të thërrasim?
+What you watch	Çfarë shikon
+What's downloading right now.	Çfarë po shkarkohet tani.
+What's new	Çfarë ka të re
+What's sent?	Çfarë dërgohet?
+What's this?	Çfarë është kjo?
+When	Kur
+When Windows asks whether Jellyfin may use the network, tick Private networks and allow it.	Kur Windows pyet nëse Jellyfin mund të përdorë rrjetin, shëno Rrjetet private dhe lejoje.
+When a film or show you asked for is approved or ready to watch	Kur filmi ose seriali që kërkove miratohet ose është gati
+When someone asks for a film or show, it waits here for your yes.	Kur dikush kërkon një film ose serial, pret këtu për po-në tënde.
+When someone asks for a film or show, or the films' drive fills up (admins)	Kur dikush kërkon një film ose serial, ose disku i filmave mbushet (administratorë)
+When someone starts one, it shows here as a card.	Kur dikush nis një, shfaqet këtu si kartë.
+Where are we going?	Ku po shkojmë?
+Where are your films?	Ku janë filmat e tu?
+Where on the film the lines show	Ku në film shfaqen rreshtat
+Where play, pause and skip sit in the player	Ku qëndrojnë luaj, pauzë dhe kapërce në luajtës
+Where they go	Ku shkojnë
+Where your films and shows come from	Nga vijnë filmat dhe serialet e tua
+Whether each app is working, and what it does.	Nëse çdo aplikacion funksionon dhe çfarë bën.
+Who's watching	Kush po shikon
+Who's watching?	Kush po shikon?
+Wide	E gjerë
+Width	Gjerësia
+Windows asks you to allow it	Windows të kërkon ta lejosh
+Windows couldn't start the setup.	Windows nuk e nisi dot konfigurimin.
+Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows nuk të ka lejuar ende të përdorësh Docker. Dil nga Windows dhe hyr përsëri, pastaj provo.
+Windows wasn't allowed to make the change, so nothing was changed.	Windows nuk u lejua të bëjë ndryshimin, ndaj asgjë nuk u ndryshua.
+Working	Funksionon
+Writer	Shkrimtari
+Writers	Shkrimtarët
+Wrong	Gabim
+Wrong name or password.	Emër ose fjalëkalim i gabuar.
+Wrong password or PIN.	Fjalëkalim ose PIN i gabuar.
+Year	Viti
+Years	Vite
+Yes	Po
+Yes please	Po, të lutem
+Yes · on its way	Po · në rrugë
+You	Ti
+You add where downloads come from yourself. Only download what you have the right to.	Ti vetë shton nga vijnë shkarkimet. Shkarko vetëm atë që ke të drejtë.
+You ask for a film	Ti kërkon një film
+You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Mund të lexosh. Për të shkruar, pronari i serverit duhet të hapë Sykino një herë, gjë që ndez bisedën për të gjithë.
+You can watch movies and series again {} 🙂	Mund të shikosh përsëri filma dhe seriale {} 🙂
+You can't ask for films here	Nuk mund të kërkosh filma këtu
+You have the newest version.	Ke versionin më të ri.
+You · online	Ti · në linjë
+You're signed in as {}. {}'s own phone can let it in.	Ke hyrë si {}. Telefoni i vetë {} mund ta lejojë.
+Your Administrator has paused watching for now. Your place is saved.	Administratori yt e ka ndalur shikimin për tani. Vendi yt është ruajtur.
+Your Administrator has paused watching on this profile for now. It'll be back as soon as they switch it on again 🙂	Administratori yt e ka ndalur shikimin për këtë profil për tani. Do të kthehet sapo ta ndezë përsëri 🙂
+Your Jellyfin server's version	Versioni i serverit tënd Jellyfin
+Your PC is busy installing other updates. Tap Install again once they're done.	PC-ja jote po instalon përditësime të tjera. Prek Instalo përsëri kur të mbarojnë.
+Your Sykino password	Fjalëkalimi yt Sykino
+Your computer asks for its password	Kompjuteri yt kërkon fjalëkalimin e tij
+Your connection is slow	Lidhja jote është e ngadaltë
+Your family asks for films and shows. Say yes or no.	Familja jote kërkon filma dhe seriale. Thuaj po ose jo.
+Your films are going in	Filmat e tu po hyjnë
+Your films are in and ready to watch.	Filmat e tu janë brenda dhe gati për t'u parë.
+Your films keep going in while you watch; a small bar at the top shows how far.	Filmat e tu vazhdojnë të hyjnë ndërsa shikon; një shirit i vogël lart tregon sa ka mbetur.
+Your films, and everything already downloaded, stay.	Filmat e tu dhe gjithçka e shkarkuar mbeten.
+Your films, beautifully.	Filmat e tu, bukur.
+Your library is updated	Biblioteka jote u përditësua
+Your name	Emri yt
+Your name there	Emri yt atje
+Your new Jellyfin needs an owner and your films, once.	Jellyfin-i yt i ri ka nevojë një herë për një pronar dhe për filmat e tu.
+Your numbers	Numrat e tu
+Your own profile in Radarr	Profili yt në Radarr
+Your password	Fjalëkalimi yt
+Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)	Telefoni yt e frenon Sykino kur është i mbyllur. Te cilësimet, hap Bateria dhe zgjidh Pa kufizime
+Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino	Telefoni yt e ndalon Sykino plotësisht kur hiqet nga aplikacionet e fundit. Te cilësimet, ndiz Autostart për Sykino
+Your provider	Ofruesi yt
+Your request	Kërkesa jote
+Your requests	Kërkesat e tua
+Your server	Serveri yt
+a film	një film
+a show	një serial
+a while ago	pak kohë më parë
+about 1 to 4 GB a film. Smallest, fine on phones	rreth 1 deri 4 GB për film. Më i vogli, mirë për telefona
+about 2 to 5 GB a film. Sharp on any TV	rreth 2 deri 5 GB për film. I qartë në çdo televizor
+about 20 to 60 GB a film. Needs far more disk space and a 4K TV	rreth 20 deri 60 GB për film. Kërkon shumë më tepër hapësirë dhe një TV 4K
+about 5 to 15 GB a film	rreth 5 deri 15 GB për film
+all day	gjithë ditën
+asked by {}	kërkuar nga {}
+at midnight	në mesnatë
+brb, popcorn	kthehem shpejt, kokoshka
+can't reach the server	serveri nuk arrihet
+e.g. 192.168.1.20 or 100.101.102.103	p.sh. 192.168.1.20 ose 100.101.102.103
+e.g. Dinner's ready!	p.sh. Darka është gati!
+e.g. Server restarts in 5 minutes	p.sh. Serveri riniset pas 5 minutash
+ends %02d:%02d	mbaron %02d:%02d
+just now	tani
+last month	muajin e kaluar
+last week	javën e kaluar
+last year	vitin e kaluar
+less than a minute	më pak se një minutë
+no answer from the server	asnjë përgjigje nga serveri
+no connection	pa lidhje
+or sign in with your phone	ose hyr me telefonin
+seconds each press	sekonda për çdo shtypje
+this film	këtë film
+this month	këtë muaj
+this show	këtë serial
+this week	këtë javë
+this year	këtë vit
+tomorrow at {}	nesër në {}
+{} % higher	{} % më lart
+{} % of the way down	{} % e rrugës poshtë
+{} GB free on that drive	{} GB të lira në atë disk
+{} added. Radarr and Sonarr get it within a minute.	{} u shtua. Radarr dhe Sonarr e marrin brenda një minute.
+{} and {} are ready to watch	{} dhe {} janë gati për t'u parë
+{} asked for {}	{} kërkoi {}
+{} can watch at any time	{} mund të shikojë në çdo kohë
+{} can watch at any time.	{} mund të shikojë në çdo kohë.
+{} can't play here, so the server converts the picture.	{} nuk luhet këtu, ndaj serveri e konverton foton.
+{} can't play here, so the server converts the sound. The picture is untouched.	{} nuk luhet këtu, ndaj serveri e konverton zërin. Fotoja nuk preket.
+{} can't show these subtitles. Text subtitles work.	{} nuk mund t'i shfaqë këto titra. Titrat me tekst funksionojnë.
+{} couldn't be downloaded.	{} nuk u shkarkua dot.
+{} couldn't play this. Check that the TV is on and on the same network.	{} nuk e luajti dot. Kontrollo që televizori është ndezur dhe në të njëjtin rrjet.
+{} days ago	{} ditë më parë
+{} didn't accept the key	{} nuk e pranoi çelësin
+{} downloads in {} from now on.	{} shkarkohet tani e tutje në {}.
+{} films and shows in so far	Deri tani {} filma dhe seriale
+{} films playing right now	{} filma po luhen tani
+{} films ready to watch	{} filma gati për t'u parë
+{} h ago	{} orë më parë
+{} h {} min	{} orë {} min
+{} is deleted	{} u fshi
+{} is on its way	{} është në rrugë
+{} is open	{} është i hapur
+{} is ready to watch	{} është gati për t'u parë
+{} is signing in as {}	{} po hyn si {}
+{} isn't answering	{} nuk përgjigjet
+{} isn't connected	{} nuk është i lidhur
+{} left for films	{} mbetur për filma
+{} min ago	{} min më parë
+{} of 4	{} nga 4
+{} of your requests are ready to watch	{} nga kërkesat e tua janë gati për t'u parë
+{} out but not here yet	{} kanë dalë, por nuk janë ende këtu
+{} requests waiting	{} kërkesa në pritje
+{} sharing it	{} po e ndajnë
+{} stays on the server; only this phone's copy goes.	{} mbetet në server; hiqet vetëm kopja e këtij telefoni.
+{} wants to sign in	{} dëshiron të hyjë
+{} was installed but didn't start. Restarting the computer usually sorts it out.	{} u instalua, por nuk u nis. Rinisja e kompjuterit zakonisht e zgjidh.
+{} would like {}.	{} do të donte {}.
+{} · Profile and settings	{} · Profili dhe cilësimet
+{} · can't reach it right now, trying again…	{} · nuk arrihet tani, po provohet përsëri…
+{} · in use	{} · në përdorim
+{} · kept on this device	{} · ruajtur në këtë pajisje
+{} · {} watching	{} · {} po shikojnë
+{}'s room	Dhoma e {}
+{}'s room · {}	Dhoma e {} · {}
+“{}” leaves Next up. It comes back once you watch more of it.	«{}» largohet nga Në vazhdim. Kthehet sapo të shikosh më tej.
+“{}” will start from the beginning next time.	«{}» do të nisë nga fillimi herën tjetër.
+🌍  Away from home (Tailscale)	🌍  Larg shtëpisë (Tailscale)
+🏠  At home	🏠  Në shtëpi
+🐧  By hand, on any Linux (Flatpak)	🐧  Me dorë, në çdo Linux (Flatpak)
+💻  The easy way	💻  Mënyra e lehtë
+🧱  Firewall	🧱  Muri mbrojtës
+🪟  By hand, on Windows	🪟  Me dorë, në Windows

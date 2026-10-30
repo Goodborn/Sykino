@@ -1,0 +1,1342 @@
+# Sykino in zh: English<TAB>words. {} stands for a name or number; {1}, {2} reorder them.
+  (actual pixels)	  （实际像素）
+  (fill the screen, crops edges)	  （填满屏幕，裁掉边缘）
+  (fill, stretched)	  （填满，拉伸）
+  (whole picture)	  （完整画面）
+ (TV)	 （电视）
+ (recommended)	 （推荐）
+ Or in a terminal:	 或在终端中：
+ joined the party	 加入了观影派对
+ left the party	 离开了观影派对
+ min left	 分钟剩余
+1 film in so far	目前已有 1 部电影
+1 film playing right now	当前正在播放 1 部电影
+1 hour	1 小时
+1 request waiting	1 个请求等待中
+1 season	1 季
+A TV	一台电视
+A bit of the story	部分剧情
+A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.	全新的 Jellyfin 需要设置一次首位管理员和电影文件夹。就在这里完成。
+A child	儿童
+A few minutes	几分钟
+A few minutes · {}	几分钟 · {}
+A few words someone says	某人说的几个词
+A film	一部电影
+A film · Yes downloads it	电影 · 选“是”即下载
+A show	一部剧集
+A show · Yes downloads it	剧集 · 选“是”即下载
+ASKED FOR	已请求
+About	关于
+About 10 minutes · {}	约 10 分钟 · {}
+About this film	关于这部电影
+About this show	关于这部剧集
+About {} left	约剩 {}
+Action	动作
+Action & Adventure	动作冒险
+Actor	演员
+Add	添加
+Add a folder	添加文件夹
+Add a provider	添加提供商
+Add a source	添加来源
+Add address (e.g. Tailscale for when you're away)	添加地址（例如外出时用的 Tailscale）
+Add person	添加成员
+Add the folder where your films are, and they show up in a few minutes.	添加存放电影的文件夹，几分钟后就会出现。
+Add to favorites	加入收藏
+Add where it looks in Downarr's own page (Sources). Only download what you have the right to.	在 Downarr 自己的页面（来源）里添加搜索位置。只下载你有权下载的内容。
+Added	已添加
+Added as a container	已作为容器添加
+Adding your films	正在添加你的电影
+Address	地址
+Address, e.g. 192.168.1.20 or 100.101.102.103	地址，例如 192.168.1.20 或 100.101.102.103
+Address, like 10.64.12.34/32	地址，例如 10.64.12.34/32
+Adds subtitles	添加字幕
+Admin	管理员
+Administrator	管理员
+Adults	成人
+Adventure	冒险
+Afternoon	下午
+Again!	再来！
+Age	年龄
+All	全部
+All day	全天
+All devices	所有设备
+All set!	一切就绪！
+All set, {}!	一切就绪，{}！
+Allow	允许
+Allow {} again	重新允许 {}
+Allow {} again?	要重新允许 {} 吗？
+Almost ready for this profile. It works once the server's owner opens Sykino.	此资料几乎就绪。服务器所有者打开 Sykino 后即可使用。
+Almost there	快好了
+Almost there. Your lines show up in a moment.	快好了，你的消息马上显示。
+Already exists	已存在
+Already pinned.	已固定。
+Also connected	也已连接
+An actor's name	演员姓名
+An admin can't delete their own profile here	管理员不能在这里删除自己的资料
+An adult	成人
+And a password for you	再为你设个密码
+Android blocked the install. Tap Update again, then allow it.	Android 阻止了安装。再点一次“更新”，然后允许。
+Animation	动画
+Anime	动漫
+Another container is already called {}	已有另一个容器叫 {}
+Another program uses a port the apps need. Restarting the computer usually sorts it out.	另一个程序占用了应用所需的端口。通常重启电脑即可解决。
+Answered something unexpected	返回了意外的内容
+Answered with an error	返回了错误
+Any age	任何年龄
+Any moment now	马上就好
+Any quality	任何画质
+Any time	任何时间
+Any year	任何年份
+Anyone on this server can join your watch party and watch in step with you.	此服务器上的任何人都可以加入你的观影派对，与你同步观看。
+Anything, seen or not	全部，看过或没看过
+Approved	已批准
+Approved · downloading	已批准 · 下载中
+Apr	4月
+Are you on your home Wi-Fi?	你连着家里的 Wi-Fi 吗？
+Ascending	升序
+Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.	在手机或电视上请求电影或剧集。它会自动下载、整理、配上字幕并出现在 Sykino 中。
+Ask for films that aren't here yet	请求还没有的电影
+Ask for it	请求它
+Asked for	已请求
+Asked. It comes as soon as the server's owner says yes.	已请求。服务器所有者同意后就会到来。
+Asking…	正在请求…
+Audio	音频
+Aug	8月
+Automation	自动化
+Automation didn't finish: {} Try again in Server admin → Automation.	自动化未完成：{} 请到 服务器管理 → 自动化 中重试。
+Automation is on	自动化已开启
+Automation isn't set up on this PC.	此电脑上未设置自动化。
+Automation isn't set up.	尚未设置自动化。
+Automation removed	已移除自动化
+Autoplay	自动播放
+Back	返回
+Back to profiles	返回资料选择
+Back {} seconds	后退 {} 秒
+Backdrop	背景图
+Badges	徽标
+Badges on the picture	图片上的徽标
+Beautify	美化
+Before 1970	1970 年以前
+Being converted	正在转换
+Bigger subtitles	更大的字幕
+Binge mode	连看模式
+Biography	传记
+Bitrate	码率
+Blocks watching until you allow them again	在你再次允许之前禁止观看
+Born {}	出生于 {}
+Bottom edge	底部边缘
+Bottom left	左下
+Bottom middle	底部居中
+Bottom right	右下
+Brightness	亮度
+CPU (no hardware acceleration)	CPU（无硬件加速）
+Can ask for films	可请求电影
+Can download films	可下载电影
+Can watch from {}	从 {} 起可观看
+Can't be found	找不到
+Can't find the requests server	找不到请求服务器
+Can't find your server?	找不到服务器？
+Can't reach Seerr	无法连接 Seerr
+Can't reach the requests server right now.	暂时无法连接请求服务器。
+Can't reach the server right now.	暂时无法连接服务器。
+Can't reach the server.	无法连接服务器。
+Can't reach the server. Nothing was changed.	无法连接服务器，未做任何更改。
+Can't reach your server right now. Try again in a moment.	暂时无法连接你的服务器，请稍后再试。
+Can't reach {}	无法连接 {}
+Can't reach {} right now.	暂时无法连接 {}。
+Cancel	取消
+Carry on, it finishes by itself	继续吧，它会自动完成
+Cast	演员
+Cast & Crew	演职人员
+Centre	居中
+Change	更改
+Change answers	更改答案
+Change connections	更改连接
+Change password	更改密码
+Change the title or story. A refresh from the databases won't undo it.	修改标题或简介。从数据库刷新不会撤销。
+Change your password	更改你的密码
+Changed:	更改：
+Channels	声道
+Chapter {}	第 {} 章
+Chapters	章节
+Chat corner	聊天位置
+Chat over the film	在影片上显示聊天
+Chat size	聊天大小
+Chat with everyone in a watch party, from the chat button by the party's. Off: no chat at all	在观影派对中通过派对按钮旁的聊天按钮与大家聊天。关闭：完全不聊天
+Check	检查
+Check for updates	检查更新
+Check it shows {}. Let it in as you ({})?	请确认它显示 {}。以你（{}）的身份让它登录？
+Check your internet connection.	请检查网络连接。
+Checking	检查中
+Checking your Wi-Fi or network. A few seconds.	正在检查 Wi-Fi 或网络，稍等几秒。
+Checking…	检查中…
+Choose a file from this computer	从此电脑选择文件
+Choose a folder	选择文件夹
+Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	支持 Chromecast、Google TV、Android TV 和大多数智能电视（DLNA），在电视上打开的 Sykino 也可以。
+Cinephile	影迷
+Clarity	清晰度
+Clarity {}: the server sends the picture at that size.	清晰度 {}：服务器按此尺寸传送画面。
+Clear	清晰
+Clear list	清空列表
+Cleared {} from the list	已从列表移除 {} 项
+Click one to rename it, or to say it holds TV shows.	点击可重命名，或标记为电视剧。
+Click to see who	点击查看是谁
+Close	关闭
+Code	代码
+Code on the TV	电视上的代码
+Collector	收藏家
+Come back to Sykino: it finds Jellyfin on your network and sets it up with you here, no web browser needed.	回到 Sykino：它会在你的网络中找到 Jellyfin，并在这里和你一起完成设置，无需浏览器。
+Comedy	喜剧
+Coming up	即将推出
+Complete automation	完整自动化
+Connect	连接
+Connect Seerr on the Health tab to see what your family asks for.	在“状态”标签页连接 Seerr，即可查看家人的请求。
+Connect those instead, and nothing is installed twice.	改为连接它们，就不会重复安装。
+Connect what you have	连接已有的服务
+Connect your services	连接你的服务
+Connected	已连接
+Connected now	当前已连接
+Connected to	已连接到
+Connected to each other	已相互连接
+Connected · tap for profiles	已连接 · 点按选择资料
+Connected: downloads go through it	已连接：下载经由它进行
+Connecting them together	正在将它们相互连接
+Connecting to {}…	正在连接 {}…
+Connecting…	连接中…
+Connection help and firewall commands	连接帮助和防火墙命令
+Connection lost	连接已断开
+Connections	连接
+Continue	继续
+Continue watching	继续观看
+Convert	转换
+Converted	已转换
+Converting	转换中
+Copied	已复制
+Copy	复制
+Corner	角落
+Couldn't change it: {}	无法更改：{}
+Couldn't check for updates right now. Try again in a moment.	暂时无法检查更新，请稍后再试。
+Couldn't clear {} of them	有 {} 项无法清除
+Couldn't connect them	无法连接它们
+Couldn't connect them to each other	无法将它们相互连接
+Couldn't delete it: {}	无法删除：{}
+Couldn't delete {} of them	有 {} 项无法删除
+Couldn't find another: {}	找不到其他的：{}
+Couldn't finish setting up the profile. Nothing was changed.	无法完成资料设置，未做任何更改。
+Couldn't save the connections: {}	无法保存连接：{}
+Couldn't save {}'s hours: {}	无法保存 {} 的时段：{}
+Couldn't send to {}: {}	无法发送到 {}：{}
+Couldn't set it up	无法设置
+Couldn't sign in. Try again.	登录失败，请重试。
+Couldn't {}: {}	无法{}：{}
+Couldn't: {}	未能完成：{}
+Couldn't: {} Answer it in Server admin → Automation.	未能完成：{} 请到 服务器管理 → 自动化 中处理。
+Counting…	统计中…
+Countries (optional), like Netherlands	国家（可选），例如荷兰
+Created by	创作者
+Creator	创作者
+Credits	致谢
+Crime	犯罪
+Current password	当前密码
+DRIVE NEARLY FULL	磁盘快满了
+Dark box behind text	文字后加深色底框
+Dec	12月
+Default	默认
+Delete	删除
+Delete download	删除下载
+Delete from the server	从服务器删除
+Delete {} from the server?	要从服务器删除 {} 吗？
+Delete {} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.	要从服务器删除 {} 吗？影片、字幕和下载将对所有人删除，之后可再次请求。
+Deleted {}, {} freed	已删除 {} 部，释放 {}
+Deleted. It can be asked for again.	已删除，可再次请求。
+Details	详情
+Devices	设备
+Direct downloads	直接下载
+Direct downloads are on. Add your sources in Downarr.	直接下载已开启。请在 Downarr 中添加来源。
+Direct downloads off	直接下载已关闭
+Direct downloads through a debrid account	通过 debrid 账户直接下载
+Direct play	直接播放
+Director	导演
+Documentary	纪录片
+Doesn't accept the key or password any more	不再接受密钥或密码
+Don't add	不添加
+Don't add it	不添加
+Don't have Jellyfin yet?	还没有 Jellyfin？
+Done	完成
+Done, moving it in	完成，正在移入
+Download	下载
+Download failed	下载失败
+Download failed ({}).	下载失败（{}）。
+Download failed · retry	下载失败 · 重试
+Download quality: {}	下载画质：{}
+Download: {}	下载：{}
+Downloaded	已下载
+Downloaded films keep their subtitles' own timing	已下载的电影保留字幕原有的时间轴
+Downloading	下载中
+Downloading Jellyfin	正在下载 Jellyfin
+Downloading {}%	下载中 {}%
+Downloading. You'll hear when it's ready.	下载中，准备好后会通知你。
+Downloads	下载
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin.	此资料不允许下载。管理员可在“服务器管理”中开启。
+Downloads aren't available for your profile at the moment.	你的资料目前无法下载。
+Downloads can't be found: Prowlarr isn't answering	找不到下载：Prowlarr 无响应
+Downloads carry on	下载继续
+Downloads carry on, as you asked. Nothing is deleted by itself.	下载按你的要求继续。不会自动删除任何内容。
+Downloads go through your VPN	下载经由你的 VPN
+Downloads paused: the drive is nearly full ({} left)	下载已暂停：磁盘快满了（剩余 {}）
+Downloads stopped: the VPN isn't connected	下载已停止：VPN 未连接
+Downloads stopped: {} isn't answering	下载已停止：{} 无响应
+Downloads through a VPN	通过 VPN 下载
+Downloads what Radarr and Sonarr pick	下载 Radarr 和 Sonarr 选中的内容
+Drama	剧情
+Drive nearly full · {} left	磁盘快满了 · 剩余 {}
+Each one runs the version this Sykino was tested with.	每个都运行此 Sykino 测试过的版本。
+Earlier	更早
+Early-bird	早起的鸟儿
+Easier to read on bright scenes	亮场景下更易阅读
+Edit	编辑
+Email	电子邮件
+Encrypted (SSL)	加密（SSL）
+End of episode	本集结束
+End of film	影片结束
+End of this episode	本集结束时
+End of this film	本片结束时
+English	英语
+Enter an address yourself	自行输入地址
+Episode	集
+Episodes	剧集列表
+Error	错误
+Evening	晚上
+Every day {}	每天 {}
+Every season	每一季
+Everyday	日常
+Everyone with a profile on {} · {} online	{} 上所有资料 · {} 在线
+Everything you follow that's out is on your server.	你关注的已上映内容都在服务器上了。
+Everything's working	一切正常
+Everywhere	全局
+Example	示例
+Experimental	实验性
+Explorer	探索者
+External	外部
+Failed	失败
+Faint	淡
+Family	家庭
+Family films	家庭电影
+Fantasy	奇幻
+Favorites	收藏
+Feb	2月
+Fill	填充
+Filled in for you	已为你填好
+Film	电影
+Film Pace	影片节奏
+Film fan	电影迷
+Film names	影片名称
+Film or show name	电影或剧集名称
+Film pages	影片页面
+Films	电影
+Films and episodes due in the next two weeks.	未来两周将上线的电影和剧集。
+Films and episodes on their way show here, with how long they'll take.	正在路上的电影和剧集会显示在这里，并附预计用时。
+Films and shows that aren't here yet, when New films by themselves is on	尚未入库的电影和剧集（开启“自动获取新片”时）
+Films everyone has watched to the end. Tick the ones to delete: {} would be freed.	所有人都看完的电影。勾选要删除的：将释放 {}。
+Films in 8 genres	8 种类型的电影
+Films over time	观影随时间变化
+Films stay. This can't be undone.	电影会保留。此操作无法撤销。
+Films you watch will chart here.	你看过的电影会显示在这里。
+Find a line	查找台词
+Find another copy	查找其他版本
+Find another server	查找其他服务器
+Find it for me	帮我找
+Find it in: {}	在此查找：{}
+Finds films and picks the best copy	查找电影并挑选最佳版本
+Finished	已完成
+First aired	首播
+First film	第一部电影
+Fit	适应
+Fix	修复
+Flatpak couldn't be put on this PC.	无法在此电脑上安装 Flatpak。
+Flatpak is missing on this PC.	此电脑缺少 Flatpak。
+Folders	文件夹
+Folders are on the server. Taking one out only takes its films out of Sykino; the files stay.	文件夹在服务器上。移除文件夹只会把其中的电影从 Sykino 移除，文件仍保留。
+Follows shows and gets new episodes	追踪剧集并获取新集
+For quiet films; very loud can sound distorted	适合声音小的影片；音量过大可能失真
+For safety, change it in each app's settings. If you change qBittorrent's, put the new one in Change connections too.	为安全起见，请在各应用的设置中修改。若修改了 qBittorrent 的密码，也请在“更改连接”中填入新密码。
+Forget	忘记
+Forget “{}”?	要忘记“{}”吗？
+Format	格式
+Format tags	格式标签
+Format:	格式：
+Forward {} seconds	快进 {} 秒
+Found 1 server	找到 1 台服务器
+Found it	找到了
+Found {} servers	找到 {} 台服务器
+Four answers.	四个选项。
+Franchises	系列
+Free up space	释放空间
+From a WireGuard file your provider gives you: its PrivateKey, and its Address.	来自提供商给你的 WireGuard 文件：其中的 PrivateKey 和 Address。
+From a request to a film, one app for each step	从请求到影片，每一步一个应用
+From start	从头开始
+Full	完整
+Full screen	全屏
+Full surround from the soundbar	由回音壁输出完整环绕声
+Genres	类型
+Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed	你请求的电影或剧集一就绪就会通知你。手机上即使 Sykino 关闭也会收到通知
+Getting Seerr and the rest	正在获取 Seerr 等应用
+Getting ready	准备中
+Getting your PC ready	正在准备你的电脑
+Getting your film ready	正在准备你的影片
+Getting your films ready	正在准备你的电影
+Glass	玻璃
+Go on	继续
+Go to it	前往
+Got it	知道了
+Graphics	显卡
+Grid	网格
+Hang tight, the film will carry on by itself.	稍等，影片会自动继续。
+Hasn't signed in yet	尚未登录
+Health	状态
+Height	高度
+Help	帮助
+Here	已入库
+Hidden	已隐藏
+Hidden till you watch it	观看前隐藏
+Hide	隐藏
+Hide details	隐藏详情
+Hide password	隐藏密码
+Hide spoilers	隐藏剧透
+History	历史
+Hold OK to unlock	长按 OK 解锁
+Hold the lock to unlock	长按锁图标解锁
+Hold the lock, Enter or L to unlock	长按锁图标、Enter 或 L 解锁
+Home	首页
+Home layout	首页布局
+Home network	家庭网络
+Home posters	首页海报
+Home rows	首页行
+Home's rows, top first. Drag one to where it should go	首页各行，从上到下。拖动到想要的位置
+Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down	首页各行，从上到下。按 OK 拿起，左右移动，再按 OK 放下
+Horizontal	水平
+Horror	恐怖
+How a film's page shows 4K, Dolby and its languages	影片页面如何显示 4K、杜比和语言
+How big subtitles are. Drag, or press - and +	字幕大小。拖动，或按 - 和 +
+How big the lines over the film are	影片上消息的大小
+How chat shows	聊天显示方式
+How far the skip buttons and arrows jump	跳转按钮和方向键跳多远
+How high up the screen they sit	在屏幕上的高度
+How sharp a picture the server sends. Lower for slow Wi-Fi	服务器发送的画面清晰度。Wi-Fi 慢时调低
+Hush	静音模式
+I have one	我已有
+I've run them myself	我已自行运行
+Identify	识别
+Ignore	忽略
+Ignoring {}	正在忽略 {}
+Images	图片
+In Docker	在 Docker 中
+In PowerShell, as administrator	在 PowerShell 中（以管理员身份）
+In Sykino: a message pops up	在 Sykino 中：弹出消息
+In Tailscale's split tunneling (excluded apps), Sykino must not be left out.	在 Tailscale 的分流（排除的应用）中，不能排除 Sykino。
+In a terminal	在终端中
+In your Docker	在你的 Docker 中
+In your library now.	已在你的媒体库中。
+Include seen ones	包含已看过的
+Included in	包含于
+Install	安装
+Install Jellyfin	安装 Jellyfin
+Install Jellyfin for you?	要为你安装 Jellyfin 吗？
+Install mpv from your software store, then open Sykino again.	请从软件商店安装 mpv，然后重新打开 Sykino。
+Installed, but not everything connected. {}	已安装，但并未全部连接。{}
+Installed, but the keys couldn't be saved on the server.	已安装，但无法在服务器上保存密钥。
+Installing…	安装中…
+Intel graphics (Quick Sync)	Intel 显卡（Quick Sync）
+Internet	互联网
+Intro	片头
+Is Jellyfin switched on, and are you on the same Wi-Fi?	Jellyfin 是否已开启？你是否连着同一个 Wi-Fi？
+Is Tailscale switched on on this device?	此设备上的 Tailscale 是否已开启？
+Is the Docker container running?	Docker 容器是否在运行？
+Is the virtual machine running?	虚拟机是否在运行？
+It downloads	负责下载
+It isn't downloading any more	已不再下载
+It isn't in Radarr, Jellyfin or Seerr	它不在 Radarr、Jellyfin 或 Seerr 中
+It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	大约需要额外 1 GB 内存以及电影磁盘空间。之后可以关闭。
+It needs at least {} GB free on your films' drive ({} GB now).	电影磁盘至少需要 {} GB 可用空间（当前 {} GB）。
+It pops up on every connected device for a few seconds.	会在每台已连接设备上弹出几秒钟。
+It pops up on {} for a few seconds.	会在 {} 上弹出几秒钟。
+It's not on the server just yet. Try again in a minute.	它还没上传到服务器，请一分钟后再试。
+It's on another server than this phone.	它与此手机不在同一台服务器上。
+It's on your server.	它在你的服务器上。
+It's outside your watching hours right now. Your Administrator can tell you when you can watch again 🙂	现在不在你的观看时段内。管理员可以告诉你何时可以再看 🙂
+It's removed from this device. You can find it again any time.	已从此设备移除，随时可以重新找到。
+Its API key	它的 API 密钥
+Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk.	其中的电影和剧集将对所有人从 Sykino 移除，包括观看记录。文件仍保留在磁盘上。
+Its name in Sykino	在 Sykino 中的名称
+Its name in Sykino, and whether it holds films or TV shows.	在 Sykino 中的名称，以及包含电影还是电视剧。
+Its news server, like news.example.com	其新闻服务器，例如 news.example.com
+Its web page asks for a name and password only if you set them; leave them empty otherwise	只有在你设置过时其网页才会要求用户名和密码；否则留空
+Jan	1月
+Jellyfin couldn't be downloaded.	无法下载 Jellyfin。
+Jellyfin couldn't be downloaded. Is the internet on?	无法下载 Jellyfin。网络是否已连接？
+Jellyfin couldn't be given that folder.	无法将该文件夹交给 Jellyfin。
+Jellyfin couldn't be given your folders.	无法将你的文件夹交给 Jellyfin。
+Jellyfin couldn't be started in Docker.	无法在 Docker 中启动 Jellyfin。
+Jellyfin couldn't be started.	无法启动 Jellyfin。
+Jellyfin couldn't delete it: {}	Jellyfin 无法删除：{}
+Jellyfin dashboard	Jellyfin 控制台
+Jellyfin didn't give a key	Jellyfin 未提供密钥
+Jellyfin didn't make a key for the automation apps.	Jellyfin 未为自动化应用创建密钥。
+Jellyfin in Docker: publish the port on every network, not only localhost.	Docker 中的 Jellyfin：请在所有网络上发布端口，而不仅是 localhost。
+Jellyfin is already on this PC.	此电脑上已有 Jellyfin。
+Jellyfin is running on your server (open it in a browser to check).	Jellyfin 正在你的服务器上运行（可在浏览器中打开确认）。
+Jellyfin uses port 8096. Its address is under Dashboard → Networking, e.g. 192.168.1.20.	Jellyfin 使用 8096 端口。地址见“控制台 → 网络”，例如 192.168.1.20。
+Jellyfin was installed but didn't start. Restarting the computer usually sorts it out.	Jellyfin 已安装但未启动。通常重启电脑即可解决。
+Jellyfin's installer stopped with an error.	Jellyfin 安装程序出错停止。
+Join {}'s watch party in {}	加入 {} 在《{}》的观影派对
+Jul	7月
+Jun	6月
+Just a moment	稍等
+Just getting started	刚开始
+Just my films	只看我的电影
+Keep downloading anyway	仍然继续下载
+Keep watching	继续观看
+Keeps the sites downloads are found on	管理查找下载的站点
+Key	密钥
+Kids	儿童
+Kids (G–PG)	儿童（G–PG）
+Labels	标签
+Language	语言
+Large	大
+Last seen {}	最后在线 {}
+Last signed in {}	最近登录 {}
+Lately	最近
+Later	稍后
+Latest changes	最新更新
+Leave full screen	退出全屏
+Leave it empty to open {} with one tap, without a password.	留空即可一键打开 {}，无需密码。
+Left	左
+Less	更少
+Let it in	允许登录
+Let it read your films (once per folder)	允许它读取你的电影（每个文件夹一次）
+Let the server convert it	让服务器转换
+Let your family in	让家人加入
+Libraries	媒体库
+Library	媒体库
+Library Folders	媒体库文件夹
+Lines	行
+Lines too early or too late? Nudge them for this film	字幕太早或太晚？为本片微调
+Lines too early or too late? Nudge them for this film (Z and X work too)	字幕太早或太晚？为本片微调（也可用 Z 和 X）
+Link them together	把它们连接起来
+List	列表
+Live	直播
+Loading the subtitles…	正在加载字幕…
+Loading…	加载中…
+Lock the player	锁定播放器
+Locked	已锁定
+Log out	退出登录
+Look again	重新查找
+Look for all	全部查找
+Look for it now	立即查找
+Look for new films	查找新电影
+Look now	立即查找
+Looking again…	正在重新查找…
+Looking at this PC…	正在检查此电脑…
+Looking for TVs…	正在查找电视…
+Looking for a good copy	正在查找好的版本
+Looking for all of them	正在查找全部
+Looking for another copy	正在查找其他版本
+Looking for another copy of {}…	正在查找 {} 的其他版本…
+Looking for another copy…	正在查找其他版本…
+Looking for films everyone has finished…	正在查找所有人都看完的电影…
+Looking for servers…	正在查找服务器…
+Looking for your Jellyfin server…	正在查找你的 Jellyfin 服务器…
+Looking for your films…	正在查找你的电影…
+Looking for {}	正在查找 {}
+Looking next to your server…	正在服务器附近查找…
+Looking through your folders…	正在查看你的文件夹…
+Looking…	查找中…
+Lost the TV	与电视断开
+Lost {}.	与 {} 断开。
+Louder	更大声
+Loves {}	喜欢{}
+Making you the owner	正在将你设为所有者
+Manage servers	管理服务器
+Mar	3月
+Mark as unwatched	标记为未看
+Mark as watched	标记为已看
+May	5月
+Medium	中
+Message	消息
+Message everyone	给所有人发消息
+Message {}	给 {} 发消息
+Middle	中间
+Middle of the screen	屏幕中间
+Missing	缺失
+Mixed films and shows	电影和剧集混合
+Month	月
+More	更多
+More info	更多信息
+More info  ▾	更多信息  ▾
+Most used	最常用
+Movie	电影
+Movie marathon	电影马拉松
+Movie stopped by Administrator, you can resume anytime 🙂	管理员已停止播放，你可以随时继续 🙂
+Movies	电影
+Movies & series	电影和剧集
+Moving	移动中
+Music	音乐
+Musical	音乐剧
+Mute	静音
+Muted	已静音
+Mystery	悬疑
+Name	名称
+Name (Kids)	名称（儿童）
+Name, e.g. Movies	名称，例如“电影”
+Name, name and year, or a TMDb number	名称、名称加年份，或 TMDb 编号
+Names under posters. Off keeps Home, Movies and Shows clean	海报下方显示名称。关闭可让首页、电影和剧集页更简洁
+Needs an account	需要账户
+Network	网络
+Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.	绝不发送：密码、密钥、IP 地址或邮箱，会先被移除。
+Never signed in	从未登录
+New Sykino	新版 Sykino
+New downloads are paused until there's room.	新下载已暂停，直到有足够空间。
+New downloads are paused. Open Sykino to free up space.	新下载已暂停。打开 Sykino 释放空间。
+New downloads aren't available for your profile at the moment. The ones below still play.	你的资料暂时无法新下载，下面已有的仍可播放。
+New downloads pause below {}. Nothing is deleted by itself.	低于 {} 时新下载会暂停。不会自动删除任何内容。
+New episodes	新剧集
+New episodes and films you follow show here before they come out.	你关注的新剧集和电影会在上线前显示在这里。
+New episodes can't come in: Sonarr isn't answering	新剧集无法入库：Sonarr 无响应
+New episodes of shows you follow come in by themselves.	你关注剧集的新集会自动入库。
+New episodes · {}	新剧集 · {}
+New films	新电影
+New films by themselves	自动获取新片
+New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources.	“自动获取新片”已开启。请在 服务器管理 → 自动化 → 来源 中添加下载来源。
+New films by themselves?	自动获取新片？
+New films can't come in: Radarr isn't answering	新电影无法入库：Radarr 无响应
+New library from a folder	从文件夹新建媒体库
+New lines show over the film for a few seconds, then fade. Off keeps them in the chat panel	新消息在影片上显示几秒后淡出。关闭则只显示在聊天面板中
+New password again	再次输入新密码
+New password or PIN	新密码或 PIN
+New requests download in {}	新请求将以 {} 下载
+New series & episodes	新剧集与新集
+New shows	新剧集
+New:	新增：
+News	新闻
+Next	下一步
+Night	夜晚
+Night-owl	夜猫子
+No	否
+No Jellyfin answered there. {}	那里没有 Jellyfin 响应。{}
+No TV shows that code. Check it and try again.	没有电视显示此代码。请检查后重试。
+No TVs found	未找到电视
+No address for {}	{} 没有地址
+No connection right now. It sends by itself next time Sykino opens.	当前没有连接，下次打开 Sykino 时会自动发送。
+No devices connected right now	当前没有已连接的设备
+No episodes to show right now	当前没有可显示的剧集
+No favorites yet. Tap ♥ on a film or show to add it.	还没有收藏。点按电影或剧集上的 ♥ 即可添加。
+No film has been watched to the end by everyone yet. Nothing is deleted by itself.	还没有所有人都看完的电影。不会自动删除任何内容。
+No film series found yet.	尚未找到电影系列。
+No films or shows yet	还没有电影或剧集
+No folders in here.	这里没有文件夹。
+No line with those words.	没有包含这些词的台词。
+No password was given, so nothing was changed.	未提供密码，因此未做任何更改。
+No playable file	没有可播放的文件
+No server found yet	尚未找到服务器
+No server yet? Sykino sets one up and does the rest.	还没有服务器？Sykino 会帮你搭建并完成其余工作。
+No servers saved on this device.	此设备上没有保存的服务器。
+No sources yet	还没有来源
+No videos in here	这里没有视频
+No watching time right now	当前不在观看时段
+Nobody's connected to send it to	没有可发送的已连接对象
+Nobody's sharing it right now	当前没有人在分享
+Nobody's watching a film right now	当前没人在看电影
+None	无
+None with that name.	没有这个名称的。
+Not answering. Is it running?	无响应。它在运行吗？
+Not connected to the TV	未连接到电视
+Not connected: downloads wait until it is (check the VPN's details)	未连接：下载将等待连接（请检查 VPN 信息）
+Not enough free space for the update.	空间不足，无法更新。
+Not enough free space for this film.	空间不足，无法保存此影片。
+Not for these: they're pictures (from a Blu-ray or DVD) with their own outline	不适用于这些：它们是自带描边的图片字幕（来自蓝光或 DVD）
+Not found on this network. Is it running?	在此网络中未找到。它在运行吗？
+Not in your Library	不在你的媒体库中
+Not now	暂不
+Not now: only this PC can ask for films	暂不：只有此电脑可以请求电影
+Not now: only this PC will watch	暂不：只有此电脑观看
+Not on this device.	不在此设备上。
+Not this day	这天不行
+Not working	无法使用
+Nothing can be found until you add where downloads come from. Sykino comes with none.	在添加下载来源之前找不到任何内容。Sykino 不自带来源。
+Nothing downloaded yet. Tap Download on a film to watch it without a connection.	还没有下载内容。点按电影的“下载”即可离线观看。
+Nothing downloading	没有正在下载的内容
+Nothing found.	未找到任何内容。
+Nothing found. Try the name alone, or its TMDb number.	未找到。试试只输名称，或其 TMDb 编号。
+Nothing here yet. Add films or shows to your Jellyfin libraries.	这里还没有内容。请在 Jellyfin 媒体库中添加电影或剧集。
+Nothing in the next two weeks	未来两周没有内容
+Nothing in your Library matches.	媒体库中没有匹配项。
+Nothing missing	没有缺失
+Nothing playing on the TV	电视上没有在播放
+Nothing pops up. You'd look in Requests yourself.	不会弹出提示，需自己到“请求”中查看。
+Nothing said yet. Say hi!	还没人说话，打个招呼吧！
+Nothing to pick from with these filters.	在这些筛选条件下没有可选的内容。
+Nothing to play here.	这里没有可播放的内容。
+Nothing waiting	没有待处理的
+Nothing with {} on your server yet.	服务器上还没有与 {} 相关的内容。
+Nothing yet {}	暂无 {}
+Notifications may come late	通知可能会延迟
+Nov	11月
+Now downloading another copy of {}	正在下载 {} 的其他版本
+Oct	10月
+Off	关
+Off hours	非观看时段
+Offline	离线
+On	开
+On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden	在剧集页面上，未看过的集会模糊图片并隐藏简介
+On its way	正在路上
+On its way. It shows up in Sykino by itself when it's here.	正在路上，到了后会自动出现在 Sykino 中。
+On phones: also a notification	在手机上：还会收到通知
+On the TV, pick your profile: it shows a code and a QR code. With Sykino open, your phone usually asks by itself.	在电视上选择你的资料：会显示一个代码和二维码。打开 Sykino 时，手机通常会自动询问。
+On this PC	在此电脑上
+On this Wi-Fi or network, for a moment	在此 Wi-Fi 或网络中，片刻即可
+On time	准时
+On your server	在你的服务器上
+On {}	在 {} 上
+One sign-in for the apps	各应用通用登录
+Online	在线
+Online now	当前在线
+Online · tap to connect	在线 · 点按连接
+Online · tap to switch	在线 · 点按切换
+Only an admin can add profiles.	只有管理员可以添加资料。
+Only at set times	仅限设定时段
+Only download what you have the right to.	只下载你有权下载的内容。
+Only family films, nothing scary	只看家庭电影，没有恐怖内容
+Only films not seen yet	只看未看过的电影
+Open	打开
+Open Sykino on {}	在 {} 上打开 Sykino
+Open Sykino to free up space. Nothing is deleted by itself.	打开 Sykino 释放空间。不会自动删除任何内容。
+Open it	打开它
+Open its key page	打开其密钥页面
+Open phone settings	打开手机设置
+Open source on GitHub	在 GitHub 上开源
+Open them for me	帮我打开
+Open-source licences	开源许可
+Opening Sykino on {}…	正在 {} 上打开 Sykino…
+Opening qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr or SABnzbd in a browser? They all ask for this. Seerr uses your Jellyfin name and password.	要在浏览器中打开 qBittorrent、Radarr、Sonarr、Prowlarr、Bazarr 或 SABnzbd？它们都会要求这个。Seerr 使用你的 Jellyfin 用户名和密码。
+Opens in {}	{} 后打开
+Or leave it empty for one-tap sign in	或留空以一键登录
+Or scan this, or type the code under Sign in a TV.	或扫描此码，或在“登录电视”中输入代码。
+Or type the TV's code	或输入电视上的代码
+Original	原始
+Other	其他
+Outro	片尾
+Outside these times {} can't sign in or start a film, on any device. A film already playing stops.	在这些时段之外，{} 无法在任何设备上登录或开始播放。正在播放的影片会停止。
+Over the film	在影片上方
+Overview	概览
+PARTY CHAT	派对聊天
+Pair	配对
+Pairing…	配对中…
+Participants	参与者
+Partly here	部分已入库
+Party chat	派对聊天
+Password	密码
+Password or PIN	密码或 PIN
+Password or PIN (optional)	密码或 PIN（可选）
+Path	路径
+Pause	暂停
+Pause {}	暂停 {}
+Pause {}?	要暂停 {} 吗？
+Pause?	暂停？
+Paused	已暂停
+Paused. Press any button to carry on.	已暂停。按任意键继续。
+Paused: the phone casting this film went away. Press play on the remote to carry on 🙂	已暂停：投屏此影片的手机已断开。按遥控器上的播放键继续 🙂
+People	成员
+People online	在线成员
+Phones and TVs at home find it by themselves.	家里的手机和电视会自动找到它。
+Phones and TVs at home find it by themselves. If one doesn't, type this address.	家里的手机和电视会自动找到它。若没找到，请输入此地址。
+Phones, TVs and computers signed in to {}	已登录 {} 的手机、电视和电脑
+Pick at least one day, or switch set times off.	至少选择一天，或关闭设定时段。
+Pick the right {}. Its name, story, cast and pictures replace the ones now.	选择正确的{}。其名称、简介、演员和图片将替换当前内容。
+Pick your Jellyfin server	选择你的 Jellyfin 服务器
+Pick your profile to start watching	选择你的资料开始观看
+Picture	画面
+Picture: {}	画面：{}
+Pin	固定
+Pin a server	固定服务器
+Pinned	已固定
+Plain backdrops, still posters, a banner every 30 s	简洁背景、静态海报、每 30 秒换一次横幅
+Plain sound, works everywhere	普通音频，处处可用
+Plain, calm and light	简洁、安静、轻量
+Play	播放
+Play buttons	播放按钮
+Play here	在此播放
+Play on a TV	在电视上播放
+Playback	播放
+Playback stats	播放统计
+Played	已看
+Player	播放器
+Player: can't be played	播放器：无法播放
+Playing	正在播放
+Playing on	正在播放于
+Playing the original	正在播放原始文件
+Point at the QR code on the TV	对准电视上的二维码
+Port 8096 is added for you.	已为你添加 8096 端口。
+Poster	海报
+Press any button to carry on. Pausing in {}:{}	按任意键继续。{}:{} 后暂停
+Private downloads	私密下载
+Producer	制片人
+Profile	资料
+Profile and settings	资料与设置
+Profile, history and favourites	资料、历史与收藏
+Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.	Prowlarr 还没有来源。打开“来源”标签页添加下载来源。
+Prowlarr isn't connected	Prowlarr 未连接
+Prowlarr isn't connected.	Prowlarr 未连接。
+Prowlarr keeps the places films are found. Connect it on the Health tab.	Prowlarr 管理查找电影的站点。请在“状态”标签页连接它。
+Quality	画质
+Quality and size show here once the download starts	下载开始后会在此显示画质和大小
+Quality labels	画质标签
+Quick Connect is off on the server. Your Administrator's Sykino turns it on.	服务器上的 Quick Connect 已关闭。管理员的 Sykino 会将其开启。
+Quieter	更小声
+Quit	退出
+Quit Sykino, then open it again to start using {}.	退出 Sykino 后重新打开即可开始使用 {}。
+Quit now	立即退出
+READY TO WATCH	可以观看了
+Radarr couldn't delete it: {}	Radarr 无法删除：{}
+Reached through Tailscale, from anywhere	可通过 Tailscale 从任何地方访问
+Ready alerts	就绪提醒
+Ready to watch	可以观看了
+Reality	真人秀
+Recap	前情回顾
+Recent	最近
+Recently added	最近添加
+Recommended	推荐
+Reconnecting to {}…	正在重新连接 {}…
+Released	已上映
+Remove	移除
+Remove address	移除地址
+Remove automation	移除自动化
+Remove from Continue watching?	从“继续观看”中移除？
+Remove from Next up?	从“接下来”中移除？
+Remove from favorites	从收藏中移除
+Remove {}	移除 {}
+Remove {}?	要移除 {} 吗？
+Removed:	移除：
+Removing…	移除中…
+Repairing	修复中
+Report sent	报告已发送
+Request	请求
+Requests	请求
+Requests can't be made: Seerr isn't answering	无法提交请求：Seerr 无响应
+Requests waiting	待处理请求
+Reset	重置
+Restart Sykino to start using {}.	重启 Sykino 即可开始使用 {}。
+Restart now	立即重启
+Resume	继续播放
+Right	右
+Right now	当前
+Role	角色
+Romance	爱情
+Rows on Home, Continue watching too, show wide pictures or upright posters	首页各行（包括“继续观看”）显示横图或竖版海报
+Run these on the server, once. Pick the one for its system.	在服务器上运行一次，按其系统选择对应命令。
+Running	运行中
+Runs in a Docker container	在 Docker 容器中运行
+Said no	已拒绝
+Said no to {}	已拒绝 {}
+Same as {}	与 {} 相同
+Same times every day	每天相同时段
+Save	保存
+Saved for later	已保存稍后看
+Saved on this device	已保存在此设备
+Saved, but not everything connected: {}	已保存，但并未全部连接：{}
+Say something…	说点什么…
+Scan a TV	扫描电视
+Sci-Fi	科幻
+Sci-Fi & Fantasy	科幻与奇幻
+Science Fiction	科幻
+Screenplay	编剧
+Search	搜索
+Search again	重新搜索
+Search by	搜索方式
+Search {} sources	在 {} 个来源中搜索
+Season	季
+Season {}	第 {} 季
+Seeding	做种中
+Seerr couldn't forget it	Seerr 无法忘记它
+Seerr didn't accept that name and password	Seerr 不接受该用户名和密码
+Seerr didn't answer	Seerr 无响应
+Seerr doesn't let this person in yet	Seerr 暂不允许此人进入
+Seerr isn't connected	Seerr 未连接
+Seerr, which takes the requests, signs in to your Jellyfin with it once.	负责接收请求的 Seerr 会用它登录一次你的 Jellyfin。
+Sees every film and show	可看全部电影和剧集
+Send	发送
+Send a problem report	发送问题报告
+Sending the report…	正在发送报告…
+Sends Dolby and DTS straight to your soundbar; turn off if you hear nothing. Starts with the next film.	将杜比和 DTS 直接送到回音壁；若没声音请关闭。从下一部影片开始生效。
+Sends downloads through your VPN	让下载经由你的 VPN
+Sent to {}	已发送到 {}
+Sent to {} devices	已发送到 {} 台设备
+Sent, but {} may not show it (update the app there)	已发送，但 {} 可能不显示（请更新该设备上的应用）
+Sep	9月
+Series	剧集
+Series binger	追剧达人
+Series · season {}	剧集 · 第 {} 季
+Server admin	服务器管理
+Servers	服务器
+Set it all up	全部设置
+Set it up	设置
+Set up	设置
+Set up Jellyfin on this PC	在此电脑上设置 Jellyfin
+Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.	一切设置都在运行服务器的那台电脑上的 Sykino 中完成。已经在用 Seerr、Radarr 或 Sonarr？在这里连接它们。
+Setting up qBittorrent	正在设置 qBittorrent
+Setting up…	设置中…
+Settings	设置
+Short	短
+Show	显示
+Show details	显示详情
+Show others what's playing	让他人看到正在播放的内容
+Show password	显示密码
+Show subtitles earlier	字幕提前
+Show subtitles later	字幕延后
+Shows	剧集
+Sign in	登录
+Sign in a TV	登录电视
+Sign in with another name	用其他用户名登录
+Sign out	退出
+Sign out unused ({})	注销未使用的（{}）
+Sign out {}?	要注销 {} 吗？
+Sign-in failed ({}).	登录失败（{}）。
+Signed in now on {}	当前在 {} 上登录
+Signed in, but “{}” couldn't be added.	已登录，但无法添加“{}”。
+Signed out {} unused	已注销 {} 个未使用的
+Signing in to the apps	登录各应用
+Simplest. No Docker.	最简单，无需 Docker。
+Size	大小
+Skip by	跳过
+Skip {}	跳过 {}
+Sleep timer	睡眠定时
+Small	小
+Smaller subtitles	更小的字幕
+Smooth	流畅
+Smoother playback: the server converts the picture to a lighter format.	更流畅：服务器会将画面转换为更轻量的格式。
+Soft	柔和
+Softens loud scenes and lifts voices, for late nights	压低响亮场景、突出人声，适合深夜
+Someone	某人
+Someone in the watch party can't see this film	观影派对中有人无法观看此影片
+Someone is watching	有人正在观看
+Something else on this PC already uses Jellyfin's port (8096).	此电脑上已有其他程序占用 Jellyfin 端口（8096）。
+Something else on this PC already uses Jellyfin's port ({}).	此电脑上已有其他程序占用 Jellyfin 端口（{}）。
+Something is downloading	有内容正在下载
+Something not working?	有问题？
+Sound	声音
+Sources	来源
+Spin	转一转
+Spin again	再转一次
+Sport	运动
+Square	方形
+Stability and performance improvements.	稳定性和性能改进。
+Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones	星空、光晕、页面背后的影片、渐变和每 10 秒换新横幅。关闭：更简洁轻量，适合旧电视和手机
+Starry skies, glows, rising posters, a banner every 10 s	星空、光晕、浮起的海报、每 10 秒换横幅
+Start a watch party for {}?	要为《{}》开始观影派对吗？
+Start it	启动
+Start party	开始派对
+Start watching	开始观看
+Starting Jellyfin	正在启动 Jellyfin
+Starting on the TV…	正在电视上启动…
+Stereo	立体声
+Still nothing? The server's firewall may be blocking it; see Firewall below.	还是不行？可能被服务器防火墙拦截，请看下方“防火墙”。
+Still watching?	还在看吗？
+Stop	停止
+Stop casting	停止投屏
+Stop downloading {}? It can be requested again later.	要停止下载 {} 吗？之后可以再次请求。
+Stop {} for {}?	要为 {2} 停止《{1}》吗？
+Stopped on the TV	已在电视上停止
+Stopped {} on {}	已在 {2} 上停止《{1}》
+Stopping in {}:{}	{}:{} 后停止
+Story	剧情
+Story hidden. Show it	剧情已隐藏，点击显示
+Streaming	串流
+Stretch	拉伸
+Studios	制片公司
+Stuttering? The server can convert this film so it plays smoothly.	卡顿？服务器可以转换此影片以流畅播放。
+Style:	样式：
+Subtitle	字幕
+Subtitles	字幕
+Subtitles higher	字幕上移
+Subtitles lower	字幕下移
+Subtitles ready ✓  Type a few words someone says.	字幕已就绪 ✓  输入某人说的几个词。
+Superhero	超级英雄
+Surround sound to soundbar	环绕声输出到回音壁
+Switch profile	切换资料
+Switch, pin, or add your Tailscale address	切换、固定或添加你的 Tailscale 地址
+Sykino at its prettiest	最美的 Sykino
+Sykino closes for a moment to finish installing; open it again afterwards.	Sykino 会短暂关闭以完成安装，之后请重新打开。
+Sykino couldn't make the folder {}	Sykino 无法创建文件夹 {}
+Sykino doesn't know how these were set up.	Sykino 不清楚这些是如何设置的。
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino 会安装并连接一切：Seerr、Radarr、Sonarr、Prowlarr、Bazarr 和 qBittorrent。
+Sykino is open	Sykino 已打开
+Sykino needs mpv to play films	Sykino 需要 mpv 才能播放影片
+Sykino on this device	此设备上的 Sykino
+Sykino plays what's in your folders. Nothing else is installed.	Sykino 播放你文件夹中的内容，不会安装其他东西。
+Sykino's own, and the parts it's built with	Sykino 自身及其使用的组件
+Sykino's version and this device's name	Sykino 版本和此设备名称
+Syncing everyone…	正在同步所有人…
+TV Shows	电视剧
+TV shows	电视剧
+TV turns it into plain sound	电视将其转为普通音频
+Tailscale · used when you're away	Tailscale · 外出时使用
+Take this folder out	移除此文件夹
+Takes requests from your family	接收家人的请求
+Taking a folder out only takes its films out of Sykino. The files stay on this PC.	移除文件夹只会把其中的电影从 Sykino 移除，文件仍保留在此电脑上。
+Taking a little break	小憩一下
+Taking films in	正在导入电影
+Talk Show	脱口秀
+Tap All devices to see every one that has signed in.	点按“所有设备”查看所有登录过的设备。
+Tap again to delete for good	再点一次永久删除
+Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.	点按下方，Sykino 会把当前情况发送给 Sykino 团队，不含密码或地址。
+Tap one to connect.	点按一个进行连接。
+Teens (up to PG-13)	青少年（最高 PG-13）
+Tested with this Sykino. Each one is checked after it starts; if one doesn't, its old version comes back.	已与此 Sykino 一起测试。每个启动后都会检查；若启动失败，会恢复旧版本。
+Text	文字
+Text size	文字大小
+Thank you! We'll look into it.	谢谢！我们会处理的。
+That code didn't match. There's a new one on the TV.	代码不匹配，电视上已显示新代码。
+That didn't work.	没有成功。
+That isn't a Sykino sign-in code.	这不是 Sykino 登录码。
+That isn't your current password.	这不是你当前的密码。
+That's the computer where your films and shows are kept. Tap the one to watch from.	这是存放你电影和剧集的电脑。点按要观看的那台。
+The TV closed the connection	电视关闭了连接
+The TV couldn't jump in this stream	电视无法在此串流中跳转
+The TV couldn't play it	电视无法播放
+The TV didn't jump	电视没有跳转
+The TV didn't open the player	电视没有打开播放器
+The TV said {}	电视返回 {}
+The TV's remote didn't answer	电视遥控服务无响应
+The app on the TV closed	电视上的应用已关闭
+The app on the TV didn't start it	电视上的应用没有开始播放
+The automation apps couldn't be installed.	无法安装自动化应用。
+The automation apps couldn't be removed.	无法移除自动化应用。
+The automation apps couldn't be started in Docker.	无法在 Docker 中启动自动化应用。
+The databases have no other posters for this one.	数据库中没有它的其他海报。
+The download couldn't start.	下载无法开始。
+The download didn't check out. Try again.	下载校验失败，请重试。
+The download was damaged. Try again.	下载已损坏，请重试。
+The drive is nearly full: {} left	磁盘快满了：剩余 {}
+The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.	影片及字幕将对所有人删除，包括下载，且不会再次自动下载。它会显示为“请求”，以便再次请求。
+The film keeps playing on the TV when this {}.	当此{}时，影片会继续在电视上播放。
+The folders your films and shows come from	你的电影和剧集所在的文件夹
+The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them	Sykino 按钮、菜单和消息的语言。影片名称和简介保持服务器上的原样
+The last crash, if there was one	最近一次崩溃（如有）
+The next episode starts by itself when one ends. Off: the player stops at the end	一集结束后自动播放下一集。关闭：播放结束即停止
+The ones nobody has used for a month. Anyone using one again just signs in again.	一个月内无人使用的设备。再次使用时重新登录即可。
+The outlined part changes	框出的部分会改变
+The request	该请求
+The screen switches to the film's own frame rate, so pans glide	屏幕切换到影片自身帧率，镜头平移更顺滑
+The server can't send this film to a TV	服务器无法将此影片发送到电视
+The server couldn't convert this file	服务器无法转换此文件
+The server couldn't find a playable file.	服务器找不到可播放的文件。
+The server couldn't make the profile. Nothing was changed.	服务器无法创建资料，未做任何更改。
+The server couldn't search just now.	服务器暂时无法搜索。
+The server didn't accept the setup ({}).	服务器未接受设置（{}）。
+The server didn't take it out. Nothing was changed.	服务器未移除，未做任何更改。
+The server didn't take it. Nothing was changed.	服务器未接受，未做任何更改。
+The server didn't take that folder. Nothing was changed.	服务器未接受该文件夹，未做任何更改。
+The server didn't take that one.	服务器未接受。
+The server didn't take that picture.	服务器未接受该图片。
+The server didn't take that.	服务器未接受。
+The server said no ({}).	服务器拒绝了（{}）。
+The server stopped answering.	服务器停止响应。
+The server's own settings, in the browser	服务器自身的设置（在浏览器中）
+The sites downloads are found on.	查找下载的站点。
+The two new passwords aren't the same.	两次输入的新密码不一致。
+The update couldn't be downloaded. Try again in a moment.	无法下载更新，请稍后再试。
+The update couldn't be installed. It'll try again later.	无法安装更新，稍后会再次尝试。
+The update needs your password to install.	安装更新需要你的密码。
+The whole show downloads in {} from now on.	从现在起整部剧将以 {} 下载。
+Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	这些文件将对所有人从磁盘删除，可释放 {}。之后可以再次请求。
+Their player closes on {}.	{} 上的播放器将关闭。
+Their settings too	连同其设置
+Then	然后
+Then popcorn.	然后来点爆米花。
+There's no watching time left this week. Your Administrator can change that 🙂	本周观看时间已用完。管理员可以修改 🙂
+These subtitles are pictures, so their timing can't be changed here	这些字幕是图片，无法在此调整时间
+They can sign in and watch again	可以再次登录和观看
+They can sign in and watch again.	可以再次登录和观看。
+They're blocked right away and can't sign in or watch until you allow them again.	将立即被禁用，在你再次允许前无法登录或观看。
+This PC can't install Docker by itself. Install Docker, then try again.	此电脑无法自行安装 Docker。请安装 Docker 后重试。
+This PC can't install Jellyfin by itself.	此电脑无法自行安装 Jellyfin。
+This PC's disk is full.	此电脑的磁盘已满。
+This TV wants {}	这台电视想要 {}
+This device can't play its picture format. The server can convert it so it plays.	此设备无法播放该画面格式。服务器可以转换后播放。
+This device is on the same Wi-Fi or network as the server.	此设备与服务器在同一 Wi-Fi 或网络中。
+This film can't be played	此影片无法播放
+This film has no text subtitles to search.	此影片没有可搜索的文字字幕。
+This film plays the copy on this device, at its own size	此影片播放本设备上的副本，保持原尺寸
+This folder	此文件夹
+This one can't be found to download right now.	暂时找不到可下载的版本。
+This phone's storage isn't available right now.	此手机存储暂时不可用。
+This profile can't watch right now. Your Administrator can tell you when 🙂	此资料现在无法观看。管理员可以告诉你何时可以 🙂
+This server isn't set up yet	此服务器尚未设置
+This takes a few minutes for a big collection	大型收藏需要几分钟
+This takes a few seconds. You can start typing, the lines show up once they're in.	需要几秒钟。你可以开始输入，台词加载后就会显示。
+This update doesn't fit the installed app ({}).	此更新与已安装的应用不匹配（{}）。
+This watch party's film isn't available on this profile.	此观影派对的影片对此资料不可用。
+Three answers.	三个选项。
+Thriller	惊悚
+Time for a break, {}	该休息一下了，{}
+Timing	时间轴
+Tinted glass	有色玻璃
+Title	标题
+To finish setting up	完成设置
+To watch on a phone without internet; off until you allow it	用于在手机上离线观看；你允许前保持关闭
+Top left	左上
+Top new releases	热门新片
+Top right	右上
+Track {}	轨道 {}
+Trailer	预告片
+Try again	重试
+Try again, or pick another version on the film's page.	请重试，或在影片页面选择其他版本。
+Try and add	尝试并添加
+Try and save	尝试并保存
+Trying an easier format…	正在尝试更简单的格式…
+Trying another way…	正在尝试其他方式…
+Trying…	尝试中…
+Turn off	关闭
+Turn on	开启
+Turning off…	正在关闭…
+Two answers.	两个选项。
+Type	类型
+Type a name first.	请先输入名称。
+Type its name.	输入其名称。
+Type your password once, and Sykino remembers it for asking.	输入一次密码，Sykino 会记住以便请求。
+Under 5 minutes	不到 5 分钟
+Under 5 minutes · {} once	不到 5 分钟 · 一次性 {}
+Under a minute	不到一分钟
+Unknown	未知
+Unlocked	已解锁
+Unmute	取消静音
+Unpause	继续
+Unpin	取消固定
+Until then, requests wait.	在此之前，请求会等待。
+Unwatched	未看
+Up	上
+Up next	接下来
+Up next in {} s	{} 秒后播放下一个
+Up to 100%	最高 100%
+Up to 200%	最高 200%
+Up to date	已是最新
+Update failed ({}).	更新失败（{}）。
+Update installed ✓	更新已安装 ✓
+Update now	立即更新
+Updated	已更新
+Updated to {}	已更新到 {}
+Updated {}	更新于 {}
+Updating library	正在更新媒体库
+Updating…	更新中…
+Upright	竖版
+Use Chromecast	使用 Chromecast
+Use it	使用
+Use the ones I have	使用已有的
+Use this folder	使用此文件夹
+Use this link	使用此链接
+Use your own poster, or choose one the online databases have.	使用你自己的海报，或从在线数据库中选择。
+Usenet downloads	Usenet 下载
+Usenet downloads are on	Usenet 下载已开启
+User	用户
+User settings	用户设置
+Username	用户名
+Usual place	常用位置
+VPN off	VPN 已关闭
+Verifying	验证中
+Version	版本
+Version  ·  {}	版本  ·  {}
+Version {}	版本 {}
+Video	视频
+Videos	视频
+View	视图
+View profile	查看资料
+Virtual machine	虚拟机
+Volume	音量
+Volume above 100%	音量超过 100%
+WATCH PARTIES	观影派对
+WATCH PARTY	观影派对
+WATCHING HOURS	观看时段
+WATCHING NOW	正在观看
+Waiting	等待中
+Waiting for it to come back. The film carries on right where it stopped.	等待恢复，影片会从停止处继续。
+Waiting for the connection to come back…	等待连接恢复…
+Waiting for the host to start the next episode…	等待主持人开始下一集…
+Waiting for the server's owner to say yes.	等待服务器所有者同意。
+Waiting its turn	排队中
+Wanted but not found yet. Search again from here, or ignore what you don't want.	想要但还没找到。可在此重新搜索，或忽略不需要的。
+War	战争
+War & Politics	战争与政治
+Watch	观看
+Watch now	立即观看
+Watch one film	看一部电影
+Watch party	观影派对
+Watched	已看
+Watched or not	已看或未看
+Watching hours	观看时段
+Watching hours saved for {}	已为 {} 保存观看时段
+Watching now	正在观看
+Watching time is over for now. Your place is saved.	观看时间暂时结束，进度已保存。
+Watching {}	正在观看 {}
+Website	网站
+Week	周
+Weekday	工作日
+Weekend	周末
+Western	西部
+What Sykino did in the last few minutes	Sykino 最近几分钟的操作
+What should we call you?	我们该怎么称呼你？
+What you watch	你看的内容
+What's downloading right now.	当前正在下载的内容。
+What's new	新功能
+What's sent?	会发送什么？
+What's this?	这是什么？
+When	何时
+When Windows asks whether Jellyfin may use the network, tick Private networks and allow it.	当 Windows 询问是否允许 Jellyfin 使用网络时，勾选“专用网络”并允许。
+When a film or show you asked for is approved or ready to watch	你请求的电影或剧集被批准或可以观看时
+When someone asks for a film or show, it waits here for your yes.	有人请求电影或剧集时，会在这里等你同意。
+When someone asks for a film or show, or the films' drive fills up (admins)	有人请求电影或剧集，或电影磁盘快满时（管理员）
+When someone starts one, it shows here as a card.	有人开始观看时，会以卡片形式显示在这里。
+Where are we going?	我们去哪儿？
+Where are your films?	你的电影在哪里？
+Where on the film the lines show	消息在影片上的显示位置
+Where play, pause and skip sit in the player	播放、暂停和跳转按钮在播放器中的位置
+Where they go	存放位置
+Where your films and shows come from	你的电影和剧集来源
+Whether each app is working, and what it does.	每个应用是否正常，以及它的作用。
+Who's watching	谁在看
+Who's watching?	谁在看？
+Wide	横版
+Width	宽度
+Windows asks you to allow it	Windows 会请你允许
+Windows couldn't start the setup.	Windows 无法启动安装。
+Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows 暂不允许你使用 Docker。请注销 Windows 后重新登录再试。
+Windows wasn't allowed to make the change, so nothing was changed.	Windows 未获准更改，因此未做任何更改。
+Working	正常
+Writer	编剧
+Writers	编剧
+Wrong	错误
+Wrong name or password.	用户名或密码错误。
+Wrong password or PIN.	密码或 PIN 错误。
+Year	年份
+Years	年代
+Yes	是
+Yes please	好的
+Yes · on its way	已同意 · 正在路上
+You	你
+You add where downloads come from yourself. Only download what you have the right to.	下载来源由你自己添加。只下载你有权下载的内容。
+You ask for a film	你请求一部电影
+You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	你可以阅读。服务器所有者打开一次 Sykino 后，所有人即可发言。
+You can watch movies and series again {} 🙂	你可以在 {} 再次观看电影和剧集 🙂
+You can't ask for films here	你不能在这里请求电影
+You have the newest version.	你已是最新版本。
+You · online	你 · 在线
+You're signed in as {}. {}'s own phone can let it in.	你以 {} 登录。只有 {} 自己的手机可以让它登录。
+Your Administrator has paused watching for now. Your place is saved.	管理员暂时暂停了观看，进度已保存。
+Your Administrator has paused watching on this profile for now. It'll be back as soon as they switch it on again 🙂	管理员暂时暂停了此资料的观看，重新开启后即可恢复 🙂
+Your Jellyfin server's version	你的 Jellyfin 服务器版本
+Your PC is busy installing other updates. Tap Install again once they're done.	你的电脑正在安装其他更新，完成后请再点“安装”。
+Your Sykino password	你的 Sykino 密码
+Your computer asks for its password	电脑会要求输入密码
+Your connection is slow	你的网络较慢
+Your family asks for films and shows. Say yes or no.	家人请求电影和剧集，由你同意或拒绝。
+Your films are going in	你的电影正在入库
+Your films are in and ready to watch.	你的电影已入库，可以观看了。
+Your films keep going in while you watch; a small bar at the top shows how far.	观看时电影会继续入库，顶部的小进度条显示进度。
+Your films, and everything already downloaded, stay.	你的电影和已下载的内容都会保留。
+Your films, beautifully.	你的电影，美好呈现。
+Your library is updated	媒体库已更新
+Your name	你的名字
+Your name there	你在那里的名字
+Your new Jellyfin needs an owner and your films, once.	新的 Jellyfin 需要设置一次所有者和你的电影。
+Your numbers	你的数据
+Your own profile in Radarr	你在 Radarr 中的配置
+Your password	你的密码
+Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)	手机在 Sykino 关闭时限制了它。请在设置中打开“电池”，选择“无限制”
+Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino	从最近应用中划掉后，手机会彻底停止 Sykino。请在设置中为 Sykino 开启自启动
+Your provider	你的提供商
+Your request	你的请求
+Your requests	你的请求
+Your server	你的服务器
+a film	一部电影
+a show	一部剧集
+a while ago	不久前
+about 1 to 4 GB a film. Smallest, fine on phones	每部约 1–4 GB。最小，适合手机
+about 2 to 5 GB a film. Sharp on any TV	每部约 2–5 GB。任何电视都清晰
+about 20 to 60 GB a film. Needs far more disk space and a 4K TV	每部约 20–60 GB。需要更多磁盘空间和 4K 电视
+about 5 to 15 GB a film	每部约 5–15 GB
+all day	全天
+asked by {}	由 {} 请求
+at midnight	在午夜
+brb, popcorn	马上回来，拿爆米花
+can't reach the server	无法连接服务器
+e.g. 192.168.1.20 or 100.101.102.103	例如 192.168.1.20 或 100.101.102.103
+e.g. Dinner's ready!	例如：开饭啦！
+e.g. Server restarts in 5 minutes	例如：服务器 5 分钟后重启
+ends %02d:%02d	%02d:%02d 结束
+just now	刚刚
+last month	上个月
+last week	上周
+last year	去年
+less than a minute	不到一分钟
+no answer from the server	服务器无响应
+no connection	无连接
+or sign in with your phone	或用手机登录
+seconds each press	每按一次的秒数
+this film	这部电影
+this month	本月
+this show	这部剧集
+this week	本周
+this year	今年
+tomorrow at {}	明天 {}
+{} % higher	高 {}%
+{} % of the way down	从上往下 {}%
+{} GB free on that drive	该磁盘可用 {} GB
+{} added. Radarr and Sonarr get it within a minute.	已添加 {}。Radarr 和 Sonarr 会在一分钟内收到。
+{} and {} are ready to watch	{} 和 {} 可以观看了
+{} asked for {}	{} 请求了 {}
+{} can watch at any time	{} 可以随时观看
+{} can watch at any time.	{} 可以随时观看。
+{} can't play here, so the server converts the picture.	{} 无法在此播放，因此服务器会转换画面。
+{} can't play here, so the server converts the sound. The picture is untouched.	{} 无法在此播放，因此服务器会转换音频，画面不变。
+{} can't show these subtitles. Text subtitles work.	{} 无法显示这些字幕，文字字幕可以。
+{} couldn't be downloaded.	无法下载 {}。
+{} couldn't play this. Check that the TV is on and on the same network.	{} 无法播放。请检查电视已开启且在同一网络。
+{} days ago	{} 天前
+{} didn't accept the key	{} 不接受该密钥
+{} downloads in {} from now on.	{} 从现在起以 {} 下载。
+{} films and shows in so far	目前已有 {} 部电影和剧集
+{} films playing right now	当前正在播放 {} 部电影
+{} films ready to watch	{} 部电影可以观看了
+{} h ago	{} 小时前
+{} h {} min	{} 小时 {} 分钟
+{} is deleted	{} 已删除
+{} is on its way	{} 正在路上
+{} is open	{} 已打开
+{} is ready to watch	{} 可以观看了
+{} is signing in as {}	{} 正在以 {} 登录
+{} isn't answering	{} 无响应
+{} isn't connected	{} 未连接
+{} left for films	剩余 {} 可存电影
+{} min ago	{} 分钟前
+{} of 4	第 {} / 4
+{} of your requests are ready to watch	你的 {} 个请求可以观看了
+{} out but not here yet	{} 已上映但尚未入库
+{} requests waiting	{} 个请求等待中
+{} sharing it	{} 个在分享
+{} stays on the server; only this phone's copy goes.	{} 仍保留在服务器上，只删除此手机上的副本。
+{} wants to sign in	{} 想要登录
+{} was installed but didn't start. Restarting the computer usually sorts it out.	{} 已安装但未启动。通常重启电脑即可解决。
+{} would like {}.	{} 想看{}。
+{} · Profile and settings	{} · 资料与设置
+{} · can't reach it right now, trying again…	{} · 暂时无法连接，正在重试…
+{} · in use	{} · 使用中
+{} · kept on this device	{} · 保存在此设备
+{} · {} watching	{} · {} 人在看
+{}'s room	{} 的房间
+{}'s room · {}	{} 的房间 · {}
+“{}” leaves Next up. It comes back once you watch more of it.	“{}”将从“接下来”中移除，继续观看后会重新出现。
+“{}” will start from the beginning next time.	“{}”下次将从头播放。
+🌍  Away from home (Tailscale)	🌍  外出时（Tailscale）
+🏠  At home	🏠  在家
+🐧  By hand, on any Linux (Flatpak)	🐧  手动，任意 Linux（Flatpak）
+💻  The easy way	💻  简单方式
+🧱  Firewall	🧱  防火墙
+🪟  By hand, on Windows	🪟  手动，Windows

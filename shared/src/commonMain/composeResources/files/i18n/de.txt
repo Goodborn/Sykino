@@ -1,0 +1,1342 @@
+# Sykino in de: English<TAB>words. {} stands for a name or number; {1}, {2} reorder them.
+  (actual pixels)	  (echte Pixel)
+  (fill the screen, crops edges)	  (füllt den Bildschirm, schneidet Ränder ab)
+  (fill, stretched)	  (füllen, gestreckt)
+  (whole picture)	  (ganzes Bild)
+ (TV)	 (TV)
+ (recommended)	 (empfohlen)
+ Or in a terminal:	 Oder in einem Terminal:
+ joined the party	 ist der Party beigetreten
+ left the party	 hat die Party verlassen
+ min left	 Min. übrig
+1 film in so far	Bisher 1 Film drin
+1 film playing right now	Gerade läuft 1 Film
+1 hour	1 Stunde
+1 request waiting	1 Anfrage wartet
+1 season	1 Staffel
+A TV	Ein Fernseher
+A bit of the story	Ein Stück der Handlung
+A brand-new Jellyfin needs its first admin and its film folders, once. Do it right here.	Ein ganz neues Jellyfin braucht einmalig seinen ersten Admin und seine Filmordner. Gleich hier erledigen.
+A child	Ein Kind
+A few minutes	Ein paar Minuten
+A few minutes · {}	Ein paar Minuten · {}
+A few words someone says	Ein paar Worte, die jemand sagt
+A film	Ein Film
+A film · Yes downloads it	Ein Film · Ja lädt ihn herunter
+A show	Eine Serie
+A show · Yes downloads it	Eine Serie · Ja lädt sie herunter
+ASKED FOR	ANGEFRAGT
+About	Über
+About 10 minutes · {}	Etwa 10 Minuten · {}
+About this film	Über diesen Film
+About this show	Über diese Serie
+About {} left	Noch etwa {}
+Action	Action
+Action & Adventure	Action & Abenteuer
+Actor	Schauspieler
+Add	Hinzufügen
+Add a folder	Ordner hinzufügen
+Add a provider	Anbieter hinzufügen
+Add a source	Quelle hinzufügen
+Add address (e.g. Tailscale for when you're away)	Adresse hinzufügen (z. B. Tailscale für unterwegs)
+Add person	Person hinzufügen
+Add the folder where your films are, and they show up in a few minutes.	Füge den Ordner mit deinen Filmen hinzu, dann erscheinen sie in ein paar Minuten.
+Add to favorites	Zu Favoriten hinzufügen
+Add where it looks in Downarr's own page (Sources). Only download what you have the right to.	Lege auf Downarrs eigener Seite (Quellen) fest, wo es sucht. Lade nur herunter, was du darfst.
+Added	Hinzugefügt
+Added as a container	Als Container hinzugefügt
+Adding your films	Deine Filme werden hinzugefügt
+Address	Adresse
+Address, e.g. 192.168.1.20 or 100.101.102.103	Adresse, z. B. 192.168.1.20 oder 100.101.102.103
+Address, like 10.64.12.34/32	Adresse, etwa 10.64.12.34/32
+Adds subtitles	Fügt Untertitel hinzu
+Admin	Admin
+Administrator	Administrator
+Adults	Erwachsene
+Adventure	Abenteuer
+Afternoon	Nachmittag
+Again!	Nochmal!
+Age	Alter
+All	Alle
+All day	Den ganzen Tag
+All devices	Alle Geräte
+All set!	Alles bereit!
+All set, {}!	Alles bereit, {}!
+Allow	Erlauben
+Allow {} again	{} wieder erlauben
+Allow {} again?	{} wieder erlauben?
+Almost ready for this profile. It works once the server's owner opens Sykino.	Fast bereit für dieses Profil. Es klappt, sobald der Besitzer des Servers Sykino öffnet.
+Almost there	Fast geschafft
+Almost there. Your lines show up in a moment.	Fast geschafft. Deine Zeilen erscheinen gleich.
+Already exists	Gibt es schon
+Already pinned.	Schon angeheftet.
+Also connected	Auch verbunden
+An actor's name	Name eines Schauspielers
+An admin can't delete their own profile here	Ein Admin kann sein eigenes Profil hier nicht löschen
+An adult	Ein Erwachsener
+And a password for you	Und ein Passwort für dich
+Android blocked the install. Tap Update again, then allow it.	Android hat die Installation blockiert. Tippe noch einmal auf Aktualisieren und erlaube es dann.
+Animation	Animation
+Anime	Anime
+Another container is already called {}	Ein anderer Container heißt schon {}
+Another program uses a port the apps need. Restarting the computer usually sorts it out.	Ein anderes Programm nutzt einen Port, den die Apps brauchen. Ein Neustart des Computers behebt das meistens.
+Answered something unexpected	Hat etwas Unerwartetes geantwortet
+Answered with an error	Hat mit einem Fehler geantwortet
+Any age	Jedes Alter
+Any moment now	Jeden Moment
+Any quality	Jede Qualität
+Any time	Jederzeit
+Any year	Jedes Jahr
+Anyone on this server can join your watch party and watch in step with you.	Jeder auf diesem Server kann deiner Watch-Party beitreten und im Gleichtakt mit dir schauen.
+Anything, seen or not	Alles, gesehen oder nicht
+Approved	Genehmigt
+Approved · downloading	Genehmigt · wird geladen
+Apr	Apr.
+Are you on your home Wi-Fi?	Bist du in deinem WLAN zu Hause?
+Ascending	Aufsteigend
+Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.	Frag am Handy oder Fernseher nach einem Film oder einer Serie. Er wird geladen, einsortiert, bekommt Untertitel und erscheint in Sykino.
+Ask for films that aren't here yet	Nach Filmen fragen, die noch nicht da sind
+Ask for it	Anfragen
+Asked for	Angefragt
+Asked. It comes as soon as the server's owner says yes.	Angefragt. Es kommt, sobald der Besitzer des Servers zustimmt.
+Asking…	Wird angefragt…
+Audio	Ton
+Aug	Aug.
+Automation	Automatisierung
+Automation didn't finish: {} Try again in Server admin → Automation.	Automatisierung wurde nicht fertig: {} Versuch es nochmal unter Server-Admin → Automatisierung.
+Automation is on	Automatisierung ist an
+Automation isn't set up on this PC.	Automatisierung ist auf diesem PC nicht eingerichtet.
+Automation isn't set up.	Automatisierung ist nicht eingerichtet.
+Automation removed	Automatisierung entfernt
+Autoplay	Automatisch weiter
+Back	Zurück
+Back to profiles	Zurück zu den Profilen
+Back {} seconds	{} Sekunden zurück
+Backdrop	Hintergrundbild
+Badges	Abzeichen
+Badges on the picture	Abzeichen auf dem Bild
+Beautify	Verschönern
+Before 1970	Vor 1970
+Being converted	Wird umgewandelt
+Bigger subtitles	Größere Untertitel
+Binge mode	Binge-Modus
+Biography	Biografie
+Bitrate	Bitrate
+Blocks watching until you allow them again	Sperrt das Schauen, bis du es wieder erlaubst
+Born {}	Geboren {}
+Bottom edge	Unterer Rand
+Bottom left	Unten links
+Bottom middle	Unten Mitte
+Bottom right	Unten rechts
+Brightness	Helligkeit
+CPU (no hardware acceleration)	CPU (keine Hardwarebeschleunigung)
+Can ask for films	Darf Filme anfragen
+Can download films	Darf Filme herunterladen
+Can watch from {}	Darf ab {} schauen
+Can't be found	Nicht zu finden
+Can't find the requests server	Der Anfrage-Server ist nicht zu finden
+Can't find your server?	Server nicht gefunden?
+Can't reach Seerr	Seerr nicht erreichbar
+Can't reach the requests server right now.	Der Anfrage-Server ist gerade nicht erreichbar.
+Can't reach the server right now.	Der Server ist gerade nicht erreichbar.
+Can't reach the server.	Server nicht erreichbar.
+Can't reach the server. Nothing was changed.	Server nicht erreichbar. Nichts wurde geändert.
+Can't reach your server right now. Try again in a moment.	Dein Server ist gerade nicht erreichbar. Versuch es gleich nochmal.
+Can't reach {}	{} nicht erreichbar
+Can't reach {} right now.	{} ist gerade nicht erreichbar.
+Cancel	Abbrechen
+Carry on, it finishes by itself	Mach weiter, es wird von selbst fertig
+Cast	Besetzung
+Cast & Crew	Besetzung & Team
+Centre	Mitte
+Change	Ändern
+Change answers	Antworten ändern
+Change connections	Verbindungen ändern
+Change password	Passwort ändern
+Change the title or story. A refresh from the databases won't undo it.	Ändere Titel oder Handlung. Ein Aktualisieren aus den Datenbanken macht das nicht rückgängig.
+Change your password	Ändere dein Passwort
+Changed:	Geändert:
+Channels	Kanäle
+Chapter {}	Kapitel {}
+Chapters	Kapitel
+Chat corner	Chat-Ecke
+Chat over the film	Chat über dem Film
+Chat size	Chat-Größe
+Chat with everyone in a watch party, from the chat button by the party's. Off: no chat at all	Chatte mit allen in einer Watch-Party über den Chat-Knopf neben dem Party-Knopf. Aus: gar kein Chat
+Check	Prüfen
+Check for updates	Nach Updates suchen
+Check it shows {}. Let it in as you ({})?	Prüfe, ob er {} zeigt. Als dich ({}) reinlassen?
+Check your internet connection.	Prüfe deine Internetverbindung.
+Checking	Wird geprüft
+Checking your Wi-Fi or network. A few seconds.	Dein WLAN oder Netzwerk wird geprüft. Ein paar Sekunden.
+Checking…	Wird geprüft…
+Choose a file from this computer	Datei auf diesem Computer auswählen
+Choose a folder	Ordner auswählen
+Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Chromecast, Google TV, Android TV und die meisten Smart-TVs (DLNA) funktionieren, ebenso Sykino auf einem Fernseher.
+Cinephile	Cineast
+Clarity	Schärfe
+Clarity {}: the server sends the picture at that size.	Schärfe {}: Der Server schickt das Bild in dieser Größe.
+Clear	Klar
+Clear list	Liste leeren
+Cleared {} from the list	{} von der Liste entfernt
+Click one to rename it, or to say it holds TV shows.	Klick auf einen, um ihn umzubenennen oder anzugeben, dass er Serien enthält.
+Click to see who	Klick, um zu sehen, wer
+Close	Schließen
+Code	Code
+Code on the TV	Code auf dem Fernseher
+Collector	Sammler
+Come back to Sykino: it finds Jellyfin on your network and sets it up with you here, no web browser needed.	Komm zurück zu Sykino: Es findet Jellyfin in deinem Netzwerk und richtet es hier mit dir ein, ganz ohne Browser.
+Comedy	Komödie
+Coming up	Demnächst
+Complete automation	Komplette Automatisierung
+Connect	Verbinden
+Connect Seerr on the Health tab to see what your family asks for.	Verbinde Seerr im Tab Zustand, um zu sehen, was deine Familie anfragt.
+Connect those instead, and nothing is installed twice.	Verbinde lieber diese, dann wird nichts doppelt installiert.
+Connect what you have	Verbinde, was du hast
+Connect your services	Verbinde deine Dienste
+Connected	Verbunden
+Connected now	Jetzt verbunden
+Connected to	Verbunden mit
+Connected to each other	Miteinander verbunden
+Connected · tap for profiles	Verbunden · Tippen für Profile
+Connected: downloads go through it	Verbunden: Downloads laufen darüber
+Connecting them together	Sie werden miteinander verbunden
+Connecting to {}…	Verbinde mit {}…
+Connecting…	Verbinde…
+Connection help and firewall commands	Hilfe zur Verbindung und Firewall-Befehle
+Connection lost	Verbindung verloren
+Connections	Verbindungen
+Continue	Weiter
+Continue watching	Weiterschauen
+Convert	Umwandeln
+Converted	Umgewandelt
+Converting	Wird umgewandelt
+Copied	Kopiert
+Copy	Kopieren
+Corner	Ecke
+Couldn't change it: {}	Konnte es nicht ändern: {}
+Couldn't check for updates right now. Try again in a moment.	Konnte gerade nicht nach Updates suchen. Versuch es gleich nochmal.
+Couldn't clear {} of them	{} davon konnten nicht entfernt werden
+Couldn't connect them	Konnte sie nicht verbinden
+Couldn't connect them to each other	Konnte sie nicht miteinander verbinden
+Couldn't delete it: {}	Konnte es nicht löschen: {}
+Couldn't delete {} of them	{} davon konnten nicht gelöscht werden
+Couldn't find another: {}	Konnte keine andere finden: {}
+Couldn't finish setting up the profile. Nothing was changed.	Konnte das Profil nicht fertig einrichten. Nichts wurde geändert.
+Couldn't save the connections: {}	Konnte die Verbindungen nicht speichern: {}
+Couldn't save {}'s hours: {}	Konnte die Zeiten von {} nicht speichern: {}
+Couldn't send to {}: {}	Konnte nicht an {} senden: {}
+Couldn't set it up	Konnte es nicht einrichten
+Couldn't sign in. Try again.	Anmeldung fehlgeschlagen. Versuch es nochmal.
+Couldn't {}: {}	Konnte nicht {}: {}
+Couldn't: {}	Ging nicht: {}
+Couldn't: {} Answer it in Server admin → Automation.	Ging nicht: {} Beantworte es unter Server-Admin → Automatisierung.
+Counting…	Wird gezählt…
+Countries (optional), like Netherlands	Länder (optional), etwa Niederlande
+Created by	Erstellt von
+Creator	Schöpfer
+Credits	Mitwirkende
+Crime	Krimi
+Current password	Aktuelles Passwort
+DRIVE NEARLY FULL	FESTPLATTE FAST VOLL
+Dark box behind text	Dunkler Kasten hinter dem Text
+Dec	Dez.
+Default	Standard
+Delete	Löschen
+Delete download	Download löschen
+Delete from the server	Vom Server löschen
+Delete {} from the server?	{} vom Server löschen?
+Delete {} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.	{} vom Server löschen? Der Film, seine Untertitel und Downloads werden für alle gelöscht; er kann neu angefragt werden.
+Deleted {}, {} freed	{} gelöscht, {} frei
+Deleted. It can be asked for again.	Gelöscht. Es kann neu angefragt werden.
+Details	Details
+Devices	Geräte
+Direct downloads	Direkte Downloads
+Direct downloads are on. Add your sources in Downarr.	Direkte Downloads sind an. Füge deine Quellen in Downarr hinzu.
+Direct downloads off	Direkte Downloads aus
+Direct downloads through a debrid account	Direkte Downloads über ein Debrid-Konto
+Direct play	Direktwiedergabe
+Director	Regie
+Documentary	Dokumentation
+Doesn't accept the key or password any more	Akzeptiert den Schlüssel oder das Passwort nicht mehr
+Don't add	Nicht hinzufügen
+Don't add it	Nicht hinzufügen
+Don't have Jellyfin yet?	Noch kein Jellyfin?
+Done	Fertig
+Done, moving it in	Fertig, wird einsortiert
+Download	Herunterladen
+Download failed	Download fehlgeschlagen
+Download failed ({}).	Download fehlgeschlagen ({}).
+Download failed · retry	Download fehlgeschlagen · erneut versuchen
+Download quality: {}	Download-Qualität: {}
+Download: {}	Download: {}
+Downloaded	Heruntergeladen
+Downloaded films keep their subtitles' own timing	Heruntergeladene Filme behalten das eigene Timing ihrer Untertitel
+Downloading	Wird geladen
+Downloading Jellyfin	Jellyfin wird geladen
+Downloading {}%	Lädt {} %
+Downloading. You'll hear when it's ready.	Wird geladen. Du erfährst es, wenn es fertig ist.
+Downloads	Downloads
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin.	Downloads sind für dieses Profil nicht erlaubt. Ein Admin kann sie unter Server-Admin einschalten.
+Downloads aren't available for your profile at the moment.	Downloads sind für dein Profil gerade nicht verfügbar.
+Downloads can't be found: Prowlarr isn't answering	Downloads können nicht gefunden werden: Prowlarr antwortet nicht
+Downloads carry on	Downloads laufen weiter
+Downloads carry on, as you asked. Nothing is deleted by itself.	Downloads laufen weiter, wie gewünscht. Nichts wird von selbst gelöscht.
+Downloads go through your VPN	Downloads laufen über dein VPN
+Downloads paused: the drive is nearly full ({} left)	Downloads pausiert: Die Festplatte ist fast voll ({} frei)
+Downloads stopped: the VPN isn't connected	Downloads gestoppt: Das VPN ist nicht verbunden
+Downloads stopped: {} isn't answering	Downloads gestoppt: {} antwortet nicht
+Downloads through a VPN	Downloads über ein VPN
+Downloads what Radarr and Sonarr pick	Lädt herunter, was Radarr und Sonarr auswählen
+Drama	Drama
+Drive nearly full · {} left	Festplatte fast voll · {} frei
+Each one runs the version this Sykino was tested with.	Jeder läuft in der Version, mit der dieses Sykino getestet wurde.
+Earlier	Früher
+Early-bird	Frühaufsteher
+Easier to read on bright scenes	Auf hellen Szenen besser lesbar
+Edit	Bearbeiten
+Email	E-Mail
+Encrypted (SSL)	Verschlüsselt (SSL)
+End of episode	Ende der Folge
+End of film	Ende des Films
+End of this episode	Ende dieser Folge
+End of this film	Ende dieses Films
+English	Englisch
+Enter an address yourself	Adresse selbst eingeben
+Episode	Folge
+Episodes	Folgen
+Error	Fehler
+Evening	Abend
+Every day {}	Jeden Tag {}
+Every season	Jede Staffel
+Everyday	Alltag
+Everyone with a profile on {} · {} online	Alle mit einem Profil auf {} · {} online
+Everything you follow that's out is on your server.	Alles, was du verfolgst und schon erschienen ist, ist auf deinem Server.
+Everything's working	Alles funktioniert
+Everywhere	Überall
+Example	Beispiel
+Experimental	Experimentell
+Explorer	Entdecker
+External	Extern
+Failed	Fehlgeschlagen
+Faint	Schwach
+Family	Familie
+Family films	Familienfilme
+Fantasy	Fantasy
+Favorites	Favoriten
+Feb	Feb.
+Fill	Füllen
+Filled in for you	Für dich ausgefüllt
+Film	Film
+Film Pace	Filmtempo
+Film fan	Filmfan
+Film names	Filmnamen
+Film or show name	Name von Film oder Serie
+Film pages	Filmseiten
+Films	Filme
+Films and episodes due in the next two weeks.	Filme und Folgen der nächsten zwei Wochen.
+Films and episodes on their way show here, with how long they'll take.	Filme und Folgen, die unterwegs sind, erscheinen hier, mit der Restzeit.
+Films and shows that aren't here yet, when New films by themselves is on	Filme und Serien, die noch nicht da sind, wenn „Neue Filme von selbst“ an ist
+Films everyone has watched to the end. Tick the ones to delete: {} would be freed.	Filme, die alle zu Ende geschaut haben. Hake die zu löschenden an: {} würden frei.
+Films in 8 genres	Filme in 8 Genres
+Films over time	Filme im Lauf der Zeit
+Films stay. This can't be undone.	Die Filme bleiben. Das lässt sich nicht rückgängig machen.
+Films you watch will chart here.	Hier erscheinen die Filme, die du schaust.
+Find a line	Eine Zeile finden
+Find another copy	Andere Kopie finden
+Find another server	Anderen Server finden
+Find it for me	Für mich finden
+Find it in: {}	Zu finden in: {}
+Finds films and picks the best copy	Findet Filme und wählt die beste Kopie
+Finished	Fertig
+First aired	Erstausstrahlung
+First film	Erster Film
+Fit	Einpassen
+Fix	Beheben
+Flatpak couldn't be put on this PC.	Flatpak konnte auf diesem PC nicht installiert werden.
+Flatpak is missing on this PC.	Flatpak fehlt auf diesem PC.
+Folders	Ordner
+Folders are on the server. Taking one out only takes its films out of Sykino; the files stay.	Die Ordner liegen auf dem Server. Einen herausnehmen nimmt nur seine Filme aus Sykino; die Dateien bleiben.
+Follows shows and gets new episodes	Verfolgt Serien und holt neue Folgen
+For quiet films; very loud can sound distorted	Für leise Filme; sehr laut kann verzerrt klingen
+For safety, change it in each app's settings. If you change qBittorrent's, put the new one in Change connections too.	Ändere es zur Sicherheit in den Einstellungen jeder App. Wenn du das von qBittorrent änderst, trag das neue auch unter Verbindungen ändern ein.
+Forget	Vergessen
+Forget “{}”?	„{}“ vergessen?
+Format	Format
+Format tags	Format-Etiketten
+Format:	Format:
+Forward {} seconds	{} Sekunden vor
+Found 1 server	1 Server gefunden
+Found it	Gefunden
+Found {} servers	{} Server gefunden
+Four answers.	Vier Antworten.
+Franchises	Filmreihen
+Free up space	Platz schaffen
+From a WireGuard file your provider gives you: its PrivateKey, and its Address.	Aus einer WireGuard-Datei deines Anbieters: ihr PrivateKey und ihre Address.
+From a request to a film, one app for each step	Von der Anfrage bis zum Film, eine App für jeden Schritt
+From start	Von vorn
+Full	Voll
+Full screen	Vollbild
+Full surround from the soundbar	Voller Surround von der Soundbar
+Genres	Genres
+Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed	Erfahre sofort, wenn ein angefragter Film oder eine Serie bereit ist. Auf Handys auch als Mitteilung, wenn Sykino geschlossen ist
+Getting Seerr and the rest	Seerr und der Rest werden geholt
+Getting ready	Wird vorbereitet
+Getting your PC ready	Dein PC wird vorbereitet
+Getting your film ready	Dein Film wird vorbereitet
+Getting your films ready	Deine Filme werden vorbereitet
+Glass	Glas
+Go on	Weiter
+Go to it	Hingehen
+Got it	Verstanden
+Graphics	Grafik
+Grid	Raster
+Hang tight, the film will carry on by itself.	Einen Moment, der Film läuft von selbst weiter.
+Hasn't signed in yet	Noch nicht angemeldet
+Health	Zustand
+Height	Höhe
+Help	Hilfe
+Here	Da
+Hidden	Versteckt
+Hidden till you watch it	Versteckt, bis du es schaust
+Hide	Ausblenden
+Hide details	Details ausblenden
+Hide password	Passwort verbergen
+Hide spoilers	Spoiler verbergen
+History	Verlauf
+Hold OK to unlock	OK gedrückt halten zum Entsperren
+Hold the lock to unlock	Schloss gedrückt halten zum Entsperren
+Hold the lock, Enter or L to unlock	Schloss, Enter oder L gedrückt halten zum Entsperren
+Home	Start
+Home layout	Startseite
+Home network	Heimnetz
+Home posters	Poster auf der Startseite
+Home rows	Zeilen der Startseite
+Home's rows, top first. Drag one to where it should go	Zeilen der Startseite, oberste zuerst. Zieh eine dorthin, wo sie hin soll
+Home's rows, top first. OK picks one up, Left and Right move it, OK puts it down	Zeilen der Startseite, oberste zuerst. OK nimmt eine auf, Links und Rechts verschieben, OK legt sie ab
+Horizontal	Waagerecht
+Horror	Horror
+How a film's page shows 4K, Dolby and its languages	Wie eine Filmseite 4K, Dolby und die Sprachen zeigt
+How big subtitles are. Drag, or press - and +	Wie groß Untertitel sind. Ziehen oder - und + drücken
+How big the lines over the film are	Wie groß die Zeilen über dem Film sind
+How chat shows	Wie der Chat erscheint
+How far the skip buttons and arrows jump	Wie weit Sprungtasten und Pfeile springen
+How high up the screen they sit	Wie hoch auf dem Bildschirm sie sitzen
+How sharp a picture the server sends. Lower for slow Wi-Fi	Wie scharf das Bild ist, das der Server schickt. Niedriger bei langsamem WLAN
+Hush	Leiser
+I have one	Ich habe einen
+I've run them myself	Ich habe sie selbst ausgeführt
+Identify	Erkennen
+Ignore	Ignorieren
+Ignoring {}	{} wird ignoriert
+Images	Bilder
+In Docker	In Docker
+In PowerShell, as administrator	In PowerShell, als Administrator
+In Sykino: a message pops up	In Sykino: Eine Nachricht erscheint
+In Tailscale's split tunneling (excluded apps), Sykino must not be left out.	In Tailscales Split-Tunneling (ausgeschlossene Apps) darf Sykino nicht ausgenommen sein.
+In a terminal	In einem Terminal
+In your Docker	In deinem Docker
+In your library now.	Jetzt in deiner Mediathek.
+Include seen ones	Gesehene einbeziehen
+Included in	Enthalten in
+Install	Installieren
+Install Jellyfin	Jellyfin installieren
+Install Jellyfin for you?	Jellyfin für dich installieren?
+Install mpv from your software store, then open Sykino again.	Installiere mpv aus deinem Software-Store und öffne Sykino dann erneut.
+Installed, but not everything connected. {}	Installiert, aber nicht alles verbunden. {}
+Installed, but the keys couldn't be saved on the server.	Installiert, aber die Schlüssel konnten nicht auf dem Server gespeichert werden.
+Installing…	Wird installiert…
+Intel graphics (Quick Sync)	Intel-Grafik (Quick Sync)
+Internet	Internet
+Intro	Intro
+Is Jellyfin switched on, and are you on the same Wi-Fi?	Ist Jellyfin an und bist du im selben WLAN?
+Is Tailscale switched on on this device?	Ist Tailscale auf diesem Gerät an?
+Is the Docker container running?	Läuft der Docker-Container?
+Is the virtual machine running?	Läuft die virtuelle Maschine?
+It downloads	Es lädt herunter
+It isn't downloading any more	Es lädt nicht mehr herunter
+It isn't in Radarr, Jellyfin or Seerr	Es ist nicht in Radarr, Jellyfin oder Seerr
+It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Es braucht etwa 1 GB mehr Arbeitsspeicher und Platz auf der Filmfestplatte. Du kannst es später abschalten.
+It needs at least {} GB free on your films' drive ({} GB now).	Es braucht mindestens {} GB frei auf der Filmfestplatte (jetzt {} GB).
+It pops up on every connected device for a few seconds.	Es erscheint ein paar Sekunden auf jedem verbundenen Gerät.
+It pops up on {} for a few seconds.	Es erscheint ein paar Sekunden auf {}.
+It's not on the server just yet. Try again in a minute.	Es ist noch nicht auf dem Server. Versuch es in einer Minute nochmal.
+It's on another server than this phone.	Es ist auf einem anderen Server als dieses Handy.
+It's on your server.	Es ist auf deinem Server.
+It's outside your watching hours right now. Your Administrator can tell you when you can watch again 🙂	Gerade ist keine Schauzeit. Dein Administrator kann dir sagen, wann du wieder schauen kannst 🙂
+It's removed from this device. You can find it again any time.	Es wurde von diesem Gerät entfernt. Du findest es jederzeit wieder.
+Its API key	Sein API-Schlüssel
+Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk.	Seine Filme und Serien verschwinden für alle aus Sykino, samt Verlauf. Die Dateien bleiben auf der Festplatte.
+Its name in Sykino	Sein Name in Sykino
+Its name in Sykino, and whether it holds films or TV shows.	Sein Name in Sykino, und ob er Filme oder Serien enthält.
+Its news server, like news.example.com	Sein News-Server, etwa news.example.com
+Its web page asks for a name and password only if you set them; leave them empty otherwise	Seine Webseite fragt nur nach Name und Passwort, wenn du sie gesetzt hast; sonst leer lassen
+Jan	Jan.
+Jellyfin couldn't be downloaded.	Jellyfin konnte nicht geladen werden.
+Jellyfin couldn't be downloaded. Is the internet on?	Jellyfin konnte nicht geladen werden. Ist das Internet an?
+Jellyfin couldn't be given that folder.	Jellyfin konnte dieser Ordner nicht gegeben werden.
+Jellyfin couldn't be given your folders.	Jellyfin konnten deine Ordner nicht gegeben werden.
+Jellyfin couldn't be started in Docker.	Jellyfin konnte in Docker nicht gestartet werden.
+Jellyfin couldn't be started.	Jellyfin konnte nicht gestartet werden.
+Jellyfin couldn't delete it: {}	Jellyfin konnte es nicht löschen: {}
+Jellyfin dashboard	Jellyfin-Dashboard
+Jellyfin didn't give a key	Jellyfin hat keinen Schlüssel gegeben
+Jellyfin didn't make a key for the automation apps.	Jellyfin hat keinen Schlüssel für die Automatisierungs-Apps erstellt.
+Jellyfin in Docker: publish the port on every network, not only localhost.	Jellyfin in Docker: Veröffentliche den Port in jedem Netzwerk, nicht nur auf localhost.
+Jellyfin is already on this PC.	Jellyfin ist schon auf diesem PC.
+Jellyfin is running on your server (open it in a browser to check).	Jellyfin läuft auf deinem Server (zum Prüfen im Browser öffnen).
+Jellyfin uses port 8096. Its address is under Dashboard → Networking, e.g. 192.168.1.20.	Jellyfin nutzt Port 8096. Seine Adresse steht unter Dashboard → Netzwerk, z. B. 192.168.1.20.
+Jellyfin was installed but didn't start. Restarting the computer usually sorts it out.	Jellyfin wurde installiert, startete aber nicht. Ein Neustart des Computers behebt das meistens.
+Jellyfin's installer stopped with an error.	Der Jellyfin-Installer brach mit einem Fehler ab.
+Join {}'s watch party in {}	Der Watch-Party von {} in {} beitreten
+Jul	Juli
+Jun	Juni
+Just a moment	Einen Moment
+Just getting started	Gerade erst angefangen
+Just my films	Nur meine Filme
+Keep downloading anyway	Trotzdem weiterladen
+Keep watching	Weiterschauen
+Keeps the sites downloads are found on	Verwaltet die Seiten, auf denen Downloads gefunden werden
+Key	Schlüssel
+Kids	Kinder
+Kids (G–PG)	Kinder (G–PG)
+Labels	Etiketten
+Language	Sprache
+Large	Groß
+Last seen {}	Zuletzt gesehen {}
+Last signed in {}	Zuletzt angemeldet {}
+Lately	Zuletzt
+Later	Später
+Latest changes	Neueste Änderungen
+Leave full screen	Vollbild verlassen
+Leave it empty to open {} with one tap, without a password.	Leer lassen, um {} mit einem Tippen ohne Passwort zu öffnen.
+Left	Links
+Less	Weniger
+Let it in	Reinlassen
+Let it read your films (once per folder)	Lass es deine Filme lesen (einmal pro Ordner)
+Let the server convert it	Den Server umwandeln lassen
+Let your family in	Lass deine Familie rein
+Libraries	Mediatheken
+Library	Mediathek
+Library Folders	Mediathek-Ordner
+Lines	Zeilen
+Lines too early or too late? Nudge them for this film	Zeilen zu früh oder zu spät? Für diesen Film verschieben
+Lines too early or too late? Nudge them for this film (Z and X work too)	Zeilen zu früh oder zu spät? Für diesen Film verschieben (Z und X gehen auch)
+Link them together	Miteinander verbinden
+List	Liste
+Live	Live
+Loading the subtitles…	Untertitel werden geladen…
+Loading…	Wird geladen…
+Lock the player	Player sperren
+Locked	Gesperrt
+Log out	Abmelden
+Look again	Nochmal suchen
+Look for all	Nach allen suchen
+Look for it now	Jetzt danach suchen
+Look for new films	Nach neuen Filmen suchen
+Look now	Jetzt suchen
+Looking again…	Suche erneut…
+Looking at this PC…	Dieser PC wird geprüft…
+Looking for TVs…	Suche Fernseher…
+Looking for a good copy	Suche eine gute Kopie
+Looking for all of them	Suche nach allen
+Looking for another copy	Suche eine andere Kopie
+Looking for another copy of {}…	Suche eine andere Kopie von {}…
+Looking for another copy…	Suche eine andere Kopie…
+Looking for films everyone has finished…	Suche Filme, die alle zu Ende geschaut haben…
+Looking for servers…	Suche Server…
+Looking for your Jellyfin server…	Suche deinen Jellyfin-Server…
+Looking for your films…	Suche deine Filme…
+Looking for {}	Suche {}
+Looking next to your server…	Suche neben deinem Server…
+Looking through your folders…	Deine Ordner werden durchsucht…
+Looking…	Suche…
+Lost the TV	Fernseher verloren
+Lost {}.	{} verloren.
+Louder	Lauter
+Loves {}	Liebt {}
+Making you the owner	Du wirst zum Besitzer gemacht
+Manage servers	Server verwalten
+Mar	März
+Mark as unwatched	Als nicht gesehen markieren
+Mark as watched	Als gesehen markieren
+May	Mai
+Medium	Mittel
+Message	Nachricht
+Message everyone	Allen eine Nachricht
+Message {}	Nachricht an {}
+Middle	Mitte
+Middle of the screen	Bildschirmmitte
+Missing	Fehlend
+Mixed films and shows	Gemischt Filme und Serien
+Month	Monat
+More	Mehr
+More info	Mehr Infos
+More info  ▾	Mehr Infos  ▾
+Most used	Am meisten genutzt
+Movie	Film
+Movie marathon	Filmmarathon
+Movie stopped by Administrator, you can resume anytime 🙂	Film vom Administrator gestoppt, du kannst jederzeit weiterschauen 🙂
+Movies	Filme
+Movies & series	Filme & Serien
+Moving	Wird verschoben
+Music	Musik
+Musical	Musical
+Mute	Stumm
+Muted	Stumm
+Mystery	Mystery
+Name	Name
+Name (Kids)	Name (Kinder)
+Name, e.g. Movies	Name, z. B. Filme
+Name, name and year, or a TMDb number	Name, Name und Jahr oder eine TMDb-Nummer
+Names under posters. Off keeps Home, Movies and Shows clean	Namen unter den Postern. Aus hält Start, Filme und Serien aufgeräumt
+Needs an account	Braucht ein Konto
+Network	Netzwerk
+Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.	Nie gesendet: Passwörter, Schlüssel, IP-Adressen oder E-Mails. Sie werden vorher entfernt.
+Never signed in	Nie angemeldet
+New Sykino	Neues Sykino
+New downloads are paused until there's room.	Neue Downloads sind pausiert, bis wieder Platz ist.
+New downloads are paused. Open Sykino to free up space.	Neue Downloads sind pausiert. Öffne Sykino, um Platz zu schaffen.
+New downloads aren't available for your profile at the moment. The ones below still play.	Neue Downloads sind für dein Profil gerade nicht verfügbar. Die unten laufen noch.
+New downloads pause below {}. Nothing is deleted by itself.	Neue Downloads pausieren unter {}. Nichts wird von selbst gelöscht.
+New episodes	Neue Folgen
+New episodes and films you follow show here before they come out.	Neue Folgen und Filme, die du verfolgst, erscheinen hier vor ihrem Start.
+New episodes can't come in: Sonarr isn't answering	Neue Folgen können nicht kommen: Sonarr antwortet nicht
+New episodes of shows you follow come in by themselves.	Neue Folgen von Serien, die du verfolgst, kommen von selbst.
+New episodes · {}	Neue Folgen · {}
+New films	Neue Filme
+New films by themselves	Neue Filme von selbst
+New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources.	„Neue Filme von selbst“ ist an. Lege unter Server-Admin → Automatisierung → Quellen fest, woher Downloads kommen.
+New films by themselves?	Neue Filme von selbst?
+New films can't come in: Radarr isn't answering	Neue Filme können nicht kommen: Radarr antwortet nicht
+New library from a folder	Neue Mediathek aus einem Ordner
+New lines show over the film for a few seconds, then fade. Off keeps them in the chat panel	Neue Zeilen erscheinen ein paar Sekunden über dem Film und verblassen. Aus lässt sie im Chatfenster
+New password again	Neues Passwort wiederholen
+New password or PIN	Neues Passwort oder PIN
+New requests download in {}	Neue Anfragen laden in {}
+New series & episodes	Neue Serien & Folgen
+New shows	Neue Serien
+New:	Neu:
+News	Nachrichten
+Next	Weiter
+Night	Nacht
+Night-owl	Nachteule
+No	Nein
+No Jellyfin answered there. {}	Dort hat kein Jellyfin geantwortet. {}
+No TV shows that code. Check it and try again.	Kein Fernseher zeigt diesen Code. Prüfe ihn und versuch es nochmal.
+No TVs found	Keine Fernseher gefunden
+No address for {}	Keine Adresse für {}
+No connection right now. It sends by itself next time Sykino opens.	Gerade keine Verbindung. Es wird beim nächsten Öffnen von Sykino von selbst gesendet.
+No devices connected right now	Gerade keine Geräte verbunden
+No episodes to show right now	Gerade keine Folgen zu zeigen
+No favorites yet. Tap ♥ on a film or show to add it.	Noch keine Favoriten. Tippe auf ♥ bei einem Film oder einer Serie.
+No film has been watched to the end by everyone yet. Nothing is deleted by itself.	Noch kein Film wurde von allen zu Ende geschaut. Nichts wird von selbst gelöscht.
+No film series found yet.	Noch keine Filmreihen gefunden.
+No films or shows yet	Noch keine Filme oder Serien
+No folders in here.	Hier sind keine Ordner.
+No line with those words.	Keine Zeile mit diesen Worten.
+No password was given, so nothing was changed.	Es wurde kein Passwort angegeben, also wurde nichts geändert.
+No playable file	Keine abspielbare Datei
+No server found yet	Noch kein Server gefunden
+No server yet? Sykino sets one up and does the rest.	Noch kein Server? Sykino richtet einen ein und erledigt den Rest.
+No servers saved on this device.	Keine Server auf diesem Gerät gespeichert.
+No sources yet	Noch keine Quellen
+No videos in here	Hier sind keine Videos
+No watching time right now	Gerade keine Schauzeit
+Nobody's connected to send it to	Niemand ist verbunden, an den es gehen könnte
+Nobody's sharing it right now	Gerade teilt es niemand
+Nobody's watching a film right now	Gerade schaut niemand einen Film
+None	Keine
+None with that name.	Keiner mit diesem Namen.
+Not answering. Is it running?	Antwortet nicht. Läuft es?
+Not connected to the TV	Nicht mit dem Fernseher verbunden
+Not connected: downloads wait until it is (check the VPN's details)	Nicht verbunden: Downloads warten, bis es so weit ist (prüfe die VPN-Angaben)
+Not enough free space for the update.	Nicht genug freier Platz für das Update.
+Not enough free space for this film.	Nicht genug freier Platz für diesen Film.
+Not for these: they're pictures (from a Blu-ray or DVD) with their own outline	Nicht für diese: Es sind Bilder (von Blu-ray oder DVD) mit eigenem Rand
+Not found on this network. Is it running?	In diesem Netzwerk nicht gefunden. Läuft es?
+Not in your Library	Nicht in deiner Mediathek
+Not now	Nicht jetzt
+Not now: only this PC can ask for films	Nicht jetzt: Nur dieser PC kann Filme anfragen
+Not now: only this PC will watch	Nicht jetzt: Nur dieser PC schaut
+Not on this device.	Nicht auf diesem Gerät.
+Not this day	Nicht an diesem Tag
+Not working	Funktioniert nicht
+Nothing can be found until you add where downloads come from. Sykino comes with none.	Nichts kann gefunden werden, bis du festlegst, woher Downloads kommen. Sykino bringt keine mit.
+Nothing downloaded yet. Tap Download on a film to watch it without a connection.	Noch nichts heruntergeladen. Tippe bei einem Film auf Herunterladen, um ihn ohne Verbindung zu schauen.
+Nothing downloading	Nichts wird geladen
+Nothing found.	Nichts gefunden.
+Nothing found. Try the name alone, or its TMDb number.	Nichts gefunden. Versuch nur den Namen oder die TMDb-Nummer.
+Nothing here yet. Add films or shows to your Jellyfin libraries.	Hier ist noch nichts. Füge Filme oder Serien zu deinen Jellyfin-Mediatheken hinzu.
+Nothing in the next two weeks	Nichts in den nächsten zwei Wochen
+Nothing in your Library matches.	Nichts in deiner Mediathek passt.
+Nothing missing	Nichts fehlt
+Nothing playing on the TV	Auf dem Fernseher läuft nichts
+Nothing pops up. You'd look in Requests yourself.	Nichts erscheint. Du schaust selbst unter Anfragen nach.
+Nothing said yet. Say hi!	Noch nichts gesagt. Sag Hallo!
+Nothing to pick from with these filters.	Mit diesen Filtern gibt es nichts zur Auswahl.
+Nothing to play here.	Hier gibt es nichts abzuspielen.
+Nothing waiting	Nichts wartet
+Nothing with {} on your server yet.	Noch nichts mit {} auf deinem Server.
+Nothing yet {}	Noch nichts {}
+Notifications may come late	Mitteilungen kommen evtl. verspätet
+Nov	Nov.
+Now downloading another copy of {}	Jetzt wird eine andere Kopie von {} geladen
+Oct	Okt.
+Off	Aus
+Off hours	Ruhezeit
+Offline	Offline
+On	An
+On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden	Auf einer Serienseite bleiben nicht gesehene Folgen mit verschwommenem Bild und verborgener Handlung
+On its way	Unterwegs
+On its way. It shows up in Sykino by itself when it's here.	Unterwegs. Es erscheint von selbst in Sykino, wenn es da ist.
+On phones: also a notification	Auf Handys auch eine Mitteilung
+On the TV, pick your profile: it shows a code and a QR code. With Sykino open, your phone usually asks by itself.	Wähle am Fernseher dein Profil: Er zeigt einen Code und einen QR-Code. Bei geöffnetem Sykino fragt dein Handy meist von selbst.
+On this PC	Auf diesem PC
+On this Wi-Fi or network, for a moment	In diesem WLAN oder Netzwerk, kurz
+On time	Pünktlich
+On your server	Auf deinem Server
+On {}	Auf {}
+One sign-in for the apps	Eine Anmeldung für die Apps
+Online	Online
+Online now	Jetzt online
+Online · tap to connect	Online · Tippen zum Verbinden
+Online · tap to switch	Online · Tippen zum Wechseln
+Only an admin can add profiles.	Nur ein Admin kann Profile hinzufügen.
+Only at set times	Nur zu festen Zeiten
+Only download what you have the right to.	Lade nur herunter, was du darfst.
+Only family films, nothing scary	Nur Familienfilme, nichts Gruseliges
+Only films not seen yet	Nur noch nicht gesehene Filme
+Open	Öffnen
+Open Sykino on {}	Sykino auf {} öffnen
+Open Sykino to free up space. Nothing is deleted by itself.	Öffne Sykino, um Platz zu schaffen. Nichts wird von selbst gelöscht.
+Open it	Öffnen
+Open its key page	Seine Schlüsselseite öffnen
+Open phone settings	Handy-Einstellungen öffnen
+Open source on GitHub	Open Source auf GitHub
+Open them for me	Für mich öffnen
+Open-source licences	Open-Source-Lizenzen
+Opening Sykino on {}…	Sykino wird auf {} geöffnet…
+Opening qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr or SABnzbd in a browser? They all ask for this. Seerr uses your Jellyfin name and password.	qBittorrent, Radarr, Sonarr, Prowlarr, Bazarr oder SABnzbd im Browser öffnen? Alle fragen danach. Seerr nutzt deinen Jellyfin-Namen und dein Passwort.
+Opens in {}	Öffnet in {}
+Or leave it empty for one-tap sign in	Oder leer lassen für Anmeldung mit einem Tippen
+Or scan this, or type the code under Sign in a TV.	Oder scanne dies, oder gib den Code unter „Fernseher anmelden“ ein.
+Or type the TV's code	Oder gib den Code des Fernsehers ein
+Original	Original
+Other	Andere
+Outro	Abspann
+Outside these times {} can't sign in or start a film, on any device. A film already playing stops.	Außerhalb dieser Zeiten kann sich {} auf keinem Gerät anmelden oder einen Film starten. Ein laufender Film stoppt.
+Over the film	Über dem Film
+Overview	Übersicht
+PARTY CHAT	PARTY-CHAT
+Pair	Koppeln
+Pairing…	Wird gekoppelt…
+Participants	Teilnehmer
+Partly here	Teilweise da
+Party chat	Party-Chat
+Password	Passwort
+Password or PIN	Passwort oder PIN
+Password or PIN (optional)	Passwort oder PIN (optional)
+Path	Pfad
+Pause	Pause
+Pause {}	{} pausieren
+Pause {}?	{} pausieren?
+Pause?	Pausieren?
+Paused	Pausiert
+Paused. Press any button to carry on.	Pausiert. Drück eine beliebige Taste zum Weiterschauen.
+Paused: the phone casting this film went away. Press play on the remote to carry on 🙂	Pausiert: Das Handy, das diesen Film streamt, ist weg. Drück Play auf der Fernbedienung, um weiterzuschauen 🙂
+People	Personen
+People online	Personen online
+Phones and TVs at home find it by themselves.	Handys und Fernseher zu Hause finden ihn von selbst.
+Phones and TVs at home find it by themselves. If one doesn't, type this address.	Handys und Fernseher zu Hause finden ihn von selbst. Wenn nicht, gib diese Adresse ein.
+Phones, TVs and computers signed in to {}	Handys, Fernseher und Computer, die bei {} angemeldet sind
+Pick at least one day, or switch set times off.	Wähle mindestens einen Tag oder schalte feste Zeiten aus.
+Pick the right {}. Its name, story, cast and pictures replace the ones now.	Wähle das richtige {}. Name, Handlung, Besetzung und Bilder ersetzen die jetzigen.
+Pick your Jellyfin server	Wähle deinen Jellyfin-Server
+Pick your profile to start watching	Wähle dein Profil, um loszulegen
+Picture	Bild
+Picture: {}	Bild: {}
+Pin	Anheften
+Pin a server	Server anheften
+Pinned	Angeheftet
+Plain backdrops, still posters, a banner every 30 s	Schlichte Hintergründe, ruhige Poster, alle 30 s ein Banner
+Plain sound, works everywhere	Einfacher Ton, funktioniert überall
+Plain, calm and light	Schlicht, ruhig und leicht
+Play	Abspielen
+Play buttons	Wiedergabetasten
+Play here	Hier abspielen
+Play on a TV	Auf einem Fernseher abspielen
+Playback	Wiedergabe
+Playback stats	Wiedergabestatistik
+Played	Gesehen
+Player	Player
+Player: can't be played	Player: kann nicht abgespielt werden
+Playing	Läuft
+Playing on	Läuft auf
+Playing the original	Original wird abgespielt
+Point at the QR code on the TV	Auf den QR-Code am Fernseher richten
+Port 8096 is added for you.	Port 8096 wird für dich hinzugefügt.
+Poster	Poster
+Press any button to carry on. Pausing in {}:{}	Drück eine beliebige Taste zum Weiterschauen. Pause in {}:{}
+Private downloads	Private Downloads
+Producer	Produzent
+Profile	Profil
+Profile and settings	Profil und Einstellungen
+Profile, history and favourites	Profil, Verlauf und Favoriten
+Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.	Prowlarr hat noch keine Quellen. Öffne den Tab Quellen und lege fest, woher Downloads kommen.
+Prowlarr isn't connected	Prowlarr ist nicht verbunden
+Prowlarr isn't connected.	Prowlarr ist nicht verbunden.
+Prowlarr keeps the places films are found. Connect it on the Health tab.	Prowlarr verwaltet die Orte, an denen Filme gefunden werden. Verbinde es im Tab Zustand.
+Quality	Qualität
+Quality and size show here once the download starts	Qualität und Größe erscheinen hier, sobald der Download startet
+Quality labels	Qualitätsangaben
+Quick Connect is off on the server. Your Administrator's Sykino turns it on.	Quick Connect ist auf dem Server aus. Das Sykino deines Administrators schaltet es ein.
+Quieter	Leiser
+Quit	Beenden
+Quit Sykino, then open it again to start using {}.	Beende Sykino und öffne es erneut, um {} zu nutzen.
+Quit now	Jetzt beenden
+READY TO WATCH	BEREIT ZUM SCHAUEN
+Radarr couldn't delete it: {}	Radarr konnte es nicht löschen: {}
+Reached through Tailscale, from anywhere	Über Tailscale erreichbar, von überall
+Ready alerts	Bereit-Hinweise
+Ready to watch	Bereit zum Schauen
+Reality	Reality
+Recap	Rückblick
+Recent	Neu
+Recently added	Neu hinzugefügt
+Recommended	Empfohlen
+Reconnecting to {}…	Verbinde erneut mit {}…
+Released	Erschienen
+Remove	Entfernen
+Remove address	Adresse entfernen
+Remove automation	Automatisierung entfernen
+Remove from Continue watching?	Aus Weiterschauen entfernen?
+Remove from Next up?	Aus Als Nächstes entfernen?
+Remove from favorites	Aus Favoriten entfernen
+Remove {}	{} entfernen
+Remove {}?	{} entfernen?
+Removed:	Entfernt:
+Removing…	Wird entfernt…
+Repairing	Wird repariert
+Report sent	Bericht gesendet
+Request	Anfragen
+Requests	Anfragen
+Requests can't be made: Seerr isn't answering	Anfragen sind nicht möglich: Seerr antwortet nicht
+Requests waiting	Wartende Anfragen
+Reset	Zurücksetzen
+Restart Sykino to start using {}.	Starte Sykino neu, um {} zu nutzen.
+Restart now	Jetzt neu starten
+Resume	Fortsetzen
+Right	Rechts
+Right now	Gerade
+Role	Rolle
+Romance	Liebesfilm
+Rows on Home, Continue watching too, show wide pictures or upright posters	Zeilen auf der Startseite, auch Weiterschauen, zeigen breite Bilder oder hochkante Poster
+Run these on the server, once. Pick the one for its system.	Führe diese einmal auf dem Server aus. Wähle die für sein System.
+Running	Läuft
+Runs in a Docker container	Läuft in einem Docker-Container
+Said no	Abgelehnt
+Said no to {}	{} abgelehnt
+Same as {}	Wie {}
+Same times every day	Jeden Tag dieselben Zeiten
+Save	Speichern
+Saved for later	Für später gespeichert
+Saved on this device	Auf diesem Gerät gespeichert
+Saved, but not everything connected: {}	Gespeichert, aber nicht alles verbunden: {}
+Say something…	Sag etwas…
+Scan a TV	Fernseher scannen
+Sci-Fi	Sci-Fi
+Sci-Fi & Fantasy	Sci-Fi & Fantasy
+Science Fiction	Science-Fiction
+Screenplay	Drehbuch
+Search	Suche
+Search again	Erneut suchen
+Search by	Suchen nach
+Search {} sources	{} Quellen durchsuchen
+Season	Staffel
+Season {}	Staffel {}
+Seeding	Wird geteilt
+Seerr couldn't forget it	Seerr konnte es nicht vergessen
+Seerr didn't accept that name and password	Seerr hat diesen Namen und dieses Passwort nicht akzeptiert
+Seerr didn't answer	Seerr hat nicht geantwortet
+Seerr doesn't let this person in yet	Seerr lässt diese Person noch nicht rein
+Seerr isn't connected	Seerr ist nicht verbunden
+Seerr, which takes the requests, signs in to your Jellyfin with it once.	Seerr, das die Anfragen annimmt, meldet sich damit einmal bei deinem Jellyfin an.
+Sees every film and show	Sieht alle Filme und Serien
+Send	Senden
+Send a problem report	Problembericht senden
+Sending the report…	Bericht wird gesendet…
+Sends Dolby and DTS straight to your soundbar; turn off if you hear nothing. Starts with the next film.	Schickt Dolby und DTS direkt an deine Soundbar; abschalten, wenn du nichts hörst. Gilt ab dem nächsten Film.
+Sends downloads through your VPN	Schickt Downloads über dein VPN
+Sent to {}	An {} gesendet
+Sent to {} devices	An {} Geräte gesendet
+Sent, but {} may not show it (update the app there)	Gesendet, aber {} zeigt es evtl. nicht (dort die App aktualisieren)
+Sep	Sept.
+Series	Serien
+Series binger	Serienjunkie
+Series · season {}	Serie · Staffel {}
+Server admin	Server-Admin
+Servers	Server
+Set it all up	Alles einrichten
+Set it up	Einrichten
+Set up	Einrichten
+Set up Jellyfin on this PC	Jellyfin auf diesem PC einrichten
+Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.	Eingerichtet wird alles in Sykino auf dem PC, auf dem dein Server läuft. Hast du schon Seerr, Radarr oder Sonarr? Verbinde sie hier.
+Setting up qBittorrent	qBittorrent wird eingerichtet
+Setting up…	Wird eingerichtet…
+Settings	Einstellungen
+Short	Kurz
+Show	Anzeigen
+Show details	Details anzeigen
+Show others what's playing	Anderen zeigen, was läuft
+Show password	Passwort anzeigen
+Show subtitles earlier	Untertitel früher zeigen
+Show subtitles later	Untertitel später zeigen
+Shows	Serien
+Sign in	Anmelden
+Sign in a TV	Fernseher anmelden
+Sign in with another name	Mit anderem Namen anmelden
+Sign out	Abmelden
+Sign out unused ({})	Unbenutzte abmelden ({})
+Sign out {}?	{} abmelden?
+Sign-in failed ({}).	Anmeldung fehlgeschlagen ({}).
+Signed in now on {}	Jetzt angemeldet auf {}
+Signed in, but “{}” couldn't be added.	Angemeldet, aber „{}“ konnte nicht hinzugefügt werden.
+Signed out {} unused	{} unbenutzte abgemeldet
+Signing in to the apps	Anmeldung bei den Apps
+Simplest. No Docker.	Am einfachsten. Ohne Docker.
+Size	Größe
+Skip by	Springen um
+Skip {}	{} überspringen
+Sleep timer	Sleep-Timer
+Small	Klein
+Smaller subtitles	Kleinere Untertitel
+Smooth	Flüssig
+Smoother playback: the server converts the picture to a lighter format.	Flüssigere Wiedergabe: Der Server wandelt das Bild in ein leichteres Format um.
+Soft	Sanft
+Softens loud scenes and lifts voices, for late nights	Dämpft laute Szenen und hebt Stimmen an, für späte Abende
+Someone	Jemand
+Someone in the watch party can't see this film	Jemand in der Watch-Party kann diesen Film nicht sehen
+Someone is watching	Jemand schaut gerade
+Something else on this PC already uses Jellyfin's port (8096).	Etwas anderes auf diesem PC nutzt schon Jellyfins Port (8096).
+Something else on this PC already uses Jellyfin's port ({}).	Etwas anderes auf diesem PC nutzt schon Jellyfins Port ({}).
+Something is downloading	Etwas wird heruntergeladen
+Something not working?	Funktioniert etwas nicht?
+Sound	Ton
+Sources	Quellen
+Spin	Drehen
+Spin again	Nochmal drehen
+Sport	Sport
+Square	Quadratisch
+Stability and performance improvements.	Verbesserungen bei Stabilität und Leistung.
+Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones	Sternenhimmel, Leuchten, Filme hinter Seiten, Überblendungen und alle 10 s ein neues Banner. Aus: schlichter und leichter, für ältere Fernseher und Handys
+Starry skies, glows, rising posters, a banner every 10 s	Sternenhimmel, Leuchten, aufsteigende Poster, alle 10 s ein Banner
+Start a watch party for {}?	Eine Watch-Party für {} starten?
+Start it	Starten
+Start party	Party starten
+Start watching	Losschauen
+Starting Jellyfin	Jellyfin wird gestartet
+Starting on the TV…	Startet auf dem Fernseher…
+Stereo	Stereo
+Still nothing? The server's firewall may be blocking it; see Firewall below.	Immer noch nichts? Die Firewall des Servers blockiert es vielleicht; siehe Firewall unten.
+Still watching?	Schaust du noch?
+Stop	Stopp
+Stop casting	Streaming beenden
+Stop downloading {}? It can be requested again later.	Download von {} stoppen? Er kann später neu angefragt werden.
+Stop {} for {}?	{} für {} stoppen?
+Stopped on the TV	Auf dem Fernseher gestoppt
+Stopped {} on {}	{} auf {} gestoppt
+Stopping in {}:{}	Stoppt in {}:{}
+Story	Handlung
+Story hidden. Show it	Handlung verborgen. Anzeigen
+Streaming	Streamen
+Stretch	Strecken
+Studios	Studios
+Stuttering? The server can convert this film so it plays smoothly.	Ruckelt es? Der Server kann diesen Film umwandeln, damit er flüssig läuft.
+Style:	Stil:
+Subtitle	Untertitel
+Subtitles	Untertitel
+Subtitles higher	Untertitel höher
+Subtitles lower	Untertitel tiefer
+Subtitles ready ✓  Type a few words someone says.	Untertitel bereit ✓  Tippe ein paar Worte, die jemand sagt.
+Superhero	Superhelden
+Surround sound to soundbar	Surround-Ton an Soundbar
+Switch profile	Profil wechseln
+Switch, pin, or add your Tailscale address	Wechseln, anheften oder deine Tailscale-Adresse hinzufügen
+Sykino at its prettiest	Sykino in seiner schönsten Form
+Sykino closes for a moment to finish installing; open it again afterwards.	Sykino schließt sich kurz, um die Installation abzuschließen; öffne es danach wieder.
+Sykino couldn't make the folder {}	Sykino konnte den Ordner {} nicht anlegen
+Sykino doesn't know how these were set up.	Sykino weiß nicht, wie diese eingerichtet wurden.
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino installiert und verbindet alles: Seerr, Radarr, Sonarr, Prowlarr, Bazarr und qBittorrent.
+Sykino is open	Sykino ist geöffnet
+Sykino needs mpv to play films	Sykino braucht mpv, um Filme abzuspielen
+Sykino on this device	Sykino auf diesem Gerät
+Sykino plays what's in your folders. Nothing else is installed.	Sykino spielt ab, was in deinen Ordnern ist. Sonst wird nichts installiert.
+Sykino's own, and the parts it's built with	Sykinos eigene und die Teile, aus denen es gebaut ist
+Sykino's version and this device's name	Sykinos Version und der Name dieses Geräts
+Syncing everyone…	Alle werden synchronisiert…
+TV Shows	Serien
+TV shows	Serien
+TV turns it into plain sound	Fernseher macht daraus einfachen Ton
+Tailscale · used when you're away	Tailscale · genutzt, wenn du unterwegs bist
+Take this folder out	Diesen Ordner herausnehmen
+Takes requests from your family	Nimmt Anfragen deiner Familie an
+Taking a folder out only takes its films out of Sykino. The files stay on this PC.	Einen Ordner herauszunehmen nimmt nur seine Filme aus Sykino. Die Dateien bleiben auf diesem PC.
+Taking a little break	Eine kleine Pause
+Taking films in	Filme werden aufgenommen
+Talk Show	Talkshow
+Tap All devices to see every one that has signed in.	Tippe auf Alle Geräte, um jedes angemeldete zu sehen.
+Tap again to delete for good	Nochmal tippen, um endgültig zu löschen
+Tap below and Sykino sends what's going on to the Sykino team. No passwords or addresses.	Tippe unten und Sykino schickt dem Sykino-Team, was los ist. Ohne Passwörter oder Adressen.
+Tap one to connect.	Tippe auf einen zum Verbinden.
+Teens (up to PG-13)	Jugendliche (bis PG-13)
+Tested with this Sykino. Each one is checked after it starts; if one doesn't, its old version comes back.	Mit diesem Sykino getestet. Jede wird nach dem Start geprüft; startet eine nicht, kommt ihre alte Version zurück.
+Text	Text
+Text size	Textgröße
+Thank you! We'll look into it.	Danke! Wir sehen es uns an.
+That code didn't match. There's a new one on the TV.	Der Code passte nicht. Auf dem Fernseher steht ein neuer.
+That didn't work.	Das hat nicht geklappt.
+That isn't a Sykino sign-in code.	Das ist kein Sykino-Anmeldecode.
+That isn't your current password.	Das ist nicht dein aktuelles Passwort.
+That's the computer where your films and shows are kept. Tap the one to watch from.	Das ist der Computer, auf dem deine Filme und Serien liegen. Tippe auf den, von dem du schauen willst.
+The TV closed the connection	Der Fernseher hat die Verbindung beendet
+The TV couldn't jump in this stream	Der Fernseher konnte in diesem Stream nicht springen
+The TV couldn't play it	Der Fernseher konnte es nicht abspielen
+The TV didn't jump	Der Fernseher ist nicht gesprungen
+The TV didn't open the player	Der Fernseher hat den Player nicht geöffnet
+The TV said {}	Der Fernseher meldete {}
+The TV's remote didn't answer	Die Fernbedienung des Fernsehers hat nicht geantwortet
+The app on the TV closed	Die App auf dem Fernseher wurde geschlossen
+The app on the TV didn't start it	Die App auf dem Fernseher hat es nicht gestartet
+The automation apps couldn't be installed.	Die Automatisierungs-Apps konnten nicht installiert werden.
+The automation apps couldn't be removed.	Die Automatisierungs-Apps konnten nicht entfernt werden.
+The automation apps couldn't be started in Docker.	Die Automatisierungs-Apps konnten in Docker nicht gestartet werden.
+The databases have no other posters for this one.	Die Datenbanken haben keine anderen Poster dafür.
+The download couldn't start.	Der Download konnte nicht starten.
+The download didn't check out. Try again.	Der Download war fehlerhaft. Versuch es nochmal.
+The download was damaged. Try again.	Der Download war beschädigt. Versuch es nochmal.
+The drive is nearly full: {} left	Die Festplatte ist fast voll: {} frei
+The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.	Film und Untertitel werden für alle gelöscht, samt Downloads, und nichts lädt ihn erneut. Er erscheint als Anfragen und kann neu angefragt werden.
+The film keeps playing on the TV when this {}.	Der Film läuft auf dem Fernseher weiter, wenn dieses {}.
+The folders your films and shows come from	Die Ordner, aus denen deine Filme und Serien kommen
+The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them	Die Sprache von Sykinos Tasten, Menüs und Meldungen. Filmnamen und Handlungen bleiben, wie der Server sie hat
+The last crash, if there was one	Der letzte Absturz, falls es einen gab
+The next episode starts by itself when one ends. Off: the player stops at the end	Die nächste Folge startet von selbst, wenn eine endet. Aus: Der Player stoppt am Ende
+The ones nobody has used for a month. Anyone using one again just signs in again.	Die, die seit einem Monat niemand benutzt hat. Wer eines wieder nutzt, meldet sich einfach neu an.
+The outlined part changes	Der umrandete Teil ändert sich
+The request	Die Anfrage
+The screen switches to the film's own frame rate, so pans glide	Der Bildschirm wechselt auf die eigene Bildrate des Films, damit Schwenks gleiten
+The server can't send this film to a TV	Der Server kann diesen Film nicht an einen Fernseher senden
+The server couldn't convert this file	Der Server konnte diese Datei nicht umwandeln
+The server couldn't find a playable file.	Der Server fand keine abspielbare Datei.
+The server couldn't make the profile. Nothing was changed.	Der Server konnte das Profil nicht anlegen. Nichts wurde geändert.
+The server couldn't search just now.	Der Server konnte gerade nicht suchen.
+The server didn't accept the setup ({}).	Der Server hat die Einrichtung nicht angenommen ({}).
+The server didn't take it out. Nothing was changed.	Der Server hat es nicht herausgenommen. Nichts wurde geändert.
+The server didn't take it. Nothing was changed.	Der Server hat es nicht angenommen. Nichts wurde geändert.
+The server didn't take that folder. Nothing was changed.	Der Server hat diesen Ordner nicht angenommen. Nichts wurde geändert.
+The server didn't take that one.	Der Server hat das nicht angenommen.
+The server didn't take that picture.	Der Server hat dieses Bild nicht angenommen.
+The server didn't take that.	Der Server hat das nicht angenommen.
+The server said no ({}).	Der Server hat abgelehnt ({}).
+The server stopped answering.	Der Server antwortet nicht mehr.
+The server's own settings, in the browser	Die eigenen Einstellungen des Servers, im Browser
+The sites downloads are found on.	Die Seiten, auf denen Downloads gefunden werden.
+The two new passwords aren't the same.	Die beiden neuen Passwörter sind nicht gleich.
+The update couldn't be downloaded. Try again in a moment.	Das Update konnte nicht geladen werden. Versuch es gleich nochmal.
+The update couldn't be installed. It'll try again later.	Das Update konnte nicht installiert werden. Es wird später erneut versucht.
+The update needs your password to install.	Das Update braucht zum Installieren dein Passwort.
+The whole show downloads in {} from now on.	Die ganze Serie lädt ab jetzt in {}.
+Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Ihre Dateien werden für alle von der Festplatte gelöscht, das macht {} frei. Sie können später neu angefragt werden.
+Their player closes on {}.	Ihr Player schließt sich auf {}.
+Their settings too	Auch ihre Einstellungen
+Then	Dann
+Then popcorn.	Dann Popcorn.
+There's no watching time left this week. Your Administrator can change that 🙂	Diese Woche ist keine Schauzeit mehr übrig. Dein Administrator kann das ändern 🙂
+These subtitles are pictures, so their timing can't be changed here	Diese Untertitel sind Bilder, deshalb lässt sich ihr Timing hier nicht ändern
+They can sign in and watch again	Sie können sich wieder anmelden und schauen
+They can sign in and watch again.	Sie können sich wieder anmelden und schauen.
+They're blocked right away and can't sign in or watch until you allow them again.	Sie werden sofort gesperrt und können sich erst wieder anmelden oder schauen, wenn du es erlaubst.
+This PC can't install Docker by itself. Install Docker, then try again.	Dieser PC kann Docker nicht selbst installieren. Installiere Docker und versuch es dann nochmal.
+This PC can't install Jellyfin by itself.	Dieser PC kann Jellyfin nicht selbst installieren.
+This PC's disk is full.	Die Festplatte dieses PCs ist voll.
+This TV wants {}	Dieser Fernseher möchte {}
+This device can't play its picture format. The server can convert it so it plays.	Dieses Gerät kann sein Bildformat nicht abspielen. Der Server kann es umwandeln, damit es läuft.
+This device is on the same Wi-Fi or network as the server.	Dieses Gerät ist im selben WLAN oder Netzwerk wie der Server.
+This film can't be played	Dieser Film kann nicht abgespielt werden
+This film has no text subtitles to search.	Dieser Film hat keine Textuntertitel zum Durchsuchen.
+This film plays the copy on this device, at its own size	Dieser Film spielt die Kopie auf diesem Gerät, in ihrer eigenen Größe
+This folder	Dieser Ordner
+This one can't be found to download right now.	Dafür ist gerade kein Download zu finden.
+This phone's storage isn't available right now.	Der Speicher dieses Handys ist gerade nicht verfügbar.
+This profile can't watch right now. Your Administrator can tell you when 🙂	Dieses Profil kann gerade nicht schauen. Dein Administrator kann dir sagen, wann 🙂
+This server isn't set up yet	Dieser Server ist noch nicht eingerichtet
+This takes a few minutes for a big collection	Bei einer großen Sammlung dauert das ein paar Minuten
+This takes a few seconds. You can start typing, the lines show up once they're in.	Das dauert ein paar Sekunden. Du kannst schon tippen, die Zeilen erscheinen, sobald sie da sind.
+This update doesn't fit the installed app ({}).	Dieses Update passt nicht zur installierten App ({}).
+This watch party's film isn't available on this profile.	Der Film dieser Watch-Party ist für dieses Profil nicht verfügbar.
+Three answers.	Drei Antworten.
+Thriller	Thriller
+Time for a break, {}	Zeit für eine Pause, {}
+Timing	Timing
+Tinted glass	Getöntes Glas
+Title	Titel
+To finish setting up	Um die Einrichtung abzuschließen
+To watch on a phone without internet; off until you allow it	Zum Schauen am Handy ohne Internet; aus, bis du es erlaubst
+Top left	Oben links
+Top new releases	Top-Neuerscheinungen
+Top right	Oben rechts
+Track {}	Spur {}
+Trailer	Trailer
+Try again	Erneut versuchen
+Try again, or pick another version on the film's page.	Versuch es nochmal oder wähle auf der Filmseite eine andere Version.
+Try and add	Versuchen und hinzufügen
+Try and save	Versuchen und speichern
+Trying an easier format…	Versuche ein einfacheres Format…
+Trying another way…	Versuche einen anderen Weg…
+Trying…	Versuche…
+Turn off	Ausschalten
+Turn on	Einschalten
+Turning off…	Wird ausgeschaltet…
+Two answers.	Zwei Antworten.
+Type	Typ
+Type a name first.	Gib zuerst einen Namen ein.
+Type its name.	Gib seinen Namen ein.
+Type your password once, and Sykino remembers it for asking.	Gib dein Passwort einmal ein, Sykino merkt es sich für Anfragen.
+Under 5 minutes	Unter 5 Minuten
+Under 5 minutes · {} once	Unter 5 Minuten · {} einmalig
+Under a minute	Unter einer Minute
+Unknown	Unbekannt
+Unlocked	Entsperrt
+Unmute	Ton an
+Unpause	Fortsetzen
+Unpin	Lösen
+Until then, requests wait.	Bis dahin warten Anfragen.
+Unwatched	Nicht gesehen
+Up	Hoch
+Up next	Als Nächstes
+Up next in {} s	Als Nächstes in {} s
+Up to 100%	Bis 100 %
+Up to 200%	Bis 200 %
+Up to date	Aktuell
+Update failed ({}).	Update fehlgeschlagen ({}).
+Update installed ✓	Update installiert ✓
+Update now	Jetzt aktualisieren
+Updated	Aktualisiert
+Updated to {}	Aktualisiert auf {}
+Updated {}	Aktualisiert {}
+Updating library	Mediathek wird aktualisiert
+Updating…	Wird aktualisiert…
+Upright	Hochkant
+Use Chromecast	Chromecast nutzen
+Use it	Verwenden
+Use the ones I have	Die vorhandenen nutzen
+Use this folder	Diesen Ordner verwenden
+Use this link	Diesen Link verwenden
+Use your own poster, or choose one the online databases have.	Nutze dein eigenes Poster oder wähle eines aus den Online-Datenbanken.
+Usenet downloads	Usenet-Downloads
+Usenet downloads are on	Usenet-Downloads sind an
+User	Benutzer
+User settings	Einstellungen
+Username	Benutzername
+Usual place	Üblicher Ort
+VPN off	VPN aus
+Verifying	Wird geprüft
+Version	Version
+Version  ·  {}	Version  ·  {}
+Version {}	Version {}
+Video	Video
+Videos	Videos
+View	Ansicht
+View profile	Profil ansehen
+Virtual machine	Virtuelle Maschine
+Volume	Lautstärke
+Volume above 100%	Lautstärke über 100 %
+WATCH PARTIES	WATCH-PARTYS
+WATCH PARTY	WATCH-PARTY
+WATCHING HOURS	SCHAUZEITEN
+WATCHING NOW	SCHAUT GERADE
+Waiting	Wartet
+Waiting for it to come back. The film carries on right where it stopped.	Warte, bis es wieder da ist. Der Film läuft genau dort weiter, wo er stoppte.
+Waiting for the connection to come back…	Warte auf die Verbindung…
+Waiting for the host to start the next episode…	Warte, bis der Gastgeber die nächste Folge startet…
+Waiting for the server's owner to say yes.	Warte auf die Zustimmung des Server-Besitzers.
+Waiting its turn	Wartet, bis es dran ist
+Wanted but not found yet. Search again from here, or ignore what you don't want.	Gewünscht, aber noch nicht gefunden. Such hier erneut oder ignoriere, was du nicht willst.
+War	Krieg
+War & Politics	Krieg & Politik
+Watch	Schauen
+Watch now	Jetzt schauen
+Watch one film	Einen Film schauen
+Watch party	Watch-Party
+Watched	Gesehen
+Watched or not	Gesehen oder nicht
+Watching hours	Schauzeiten
+Watching hours saved for {}	Schauzeiten für {} gespeichert
+Watching now	Schaut gerade
+Watching time is over for now. Your place is saved.	Die Schauzeit ist vorerst vorbei. Deine Stelle ist gespeichert.
+Watching {}	Schaut {}
+Website	Webseite
+Week	Woche
+Weekday	Wochentag
+Weekend	Wochenende
+Western	Western
+What Sykino did in the last few minutes	Was Sykino in den letzten Minuten getan hat
+What should we call you?	Wie sollen wir dich nennen?
+What you watch	Was du schaust
+What's downloading right now.	Was gerade heruntergeladen wird.
+What's new	Was ist neu
+What's sent?	Was wird gesendet?
+What's this?	Was ist das?
+When	Wann
+When Windows asks whether Jellyfin may use the network, tick Private networks and allow it.	Wenn Windows fragt, ob Jellyfin das Netzwerk nutzen darf, hake Private Netzwerke an und erlaube es.
+When a film or show you asked for is approved or ready to watch	Wenn ein angefragter Film oder eine Serie genehmigt oder bereit ist
+When someone asks for a film or show, it waits here for your yes.	Wenn jemand einen Film oder eine Serie anfragt, wartet es hier auf dein Ja.
+When someone asks for a film or show, or the films' drive fills up (admins)	Wenn jemand einen Film oder eine Serie anfragt oder die Filmfestplatte voll wird (Admins)
+When someone starts one, it shows here as a card.	Wenn jemand einen startet, erscheint er hier als Karte.
+Where are we going?	Wohin geht's?
+Where are your films?	Wo sind deine Filme?
+Where on the film the lines show	Wo auf dem Film die Zeilen erscheinen
+Where play, pause and skip sit in the player	Wo Play, Pause und Springen im Player sitzen
+Where they go	Wohin sie gehen
+Where your films and shows come from	Woher deine Filme und Serien kommen
+Whether each app is working, and what it does.	Ob jede App funktioniert und was sie tut.
+Who's watching	Wer schaut
+Who's watching?	Wer schaut?
+Wide	Breit
+Width	Breite
+Windows asks you to allow it	Windows bittet dich, es zu erlauben
+Windows couldn't start the setup.	Windows konnte die Einrichtung nicht starten.
+Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows lässt dich Docker noch nicht nutzen. Melde dich bei Windows ab und wieder an und versuch es dann nochmal.
+Windows wasn't allowed to make the change, so nothing was changed.	Windows durfte die Änderung nicht vornehmen, also wurde nichts geändert.
+Working	Funktioniert
+Writer	Autor
+Writers	Autoren
+Wrong	Falsch
+Wrong name or password.	Falscher Name oder falsches Passwort.
+Wrong password or PIN.	Falsches Passwort oder falsche PIN.
+Year	Jahr
+Years	Jahre
+Yes	Ja
+Yes please	Ja, bitte
+Yes · on its way	Ja · unterwegs
+You	Du
+You add where downloads come from yourself. Only download what you have the right to.	Woher Downloads kommen, legst du selbst fest. Lade nur herunter, was du darfst.
+You ask for a film	Du fragst nach einem Film
+You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Du kannst mitlesen. Zum Schreiben muss der Server-Besitzer Sykino einmal öffnen, dann ist der Chat für alle an.
+You can watch movies and series again {} 🙂	Du kannst {} wieder Filme und Serien schauen 🙂
+You can't ask for films here	Du kannst hier keine Filme anfragen
+You have the newest version.	Du hast die neueste Version.
+You · online	Du · online
+You're signed in as {}. {}'s own phone can let it in.	Du bist als {} angemeldet. Das Handy von {} kann ihn reinlassen.
+Your Administrator has paused watching for now. Your place is saved.	Dein Administrator hat das Schauen vorerst pausiert. Deine Stelle ist gespeichert.
+Your Administrator has paused watching on this profile for now. It'll be back as soon as they switch it on again 🙂	Dein Administrator hat das Schauen für dieses Profil vorerst pausiert. Es geht weiter, sobald er es wieder einschaltet 🙂
+Your Jellyfin server's version	Version deines Jellyfin-Servers
+Your PC is busy installing other updates. Tap Install again once they're done.	Dein PC installiert gerade andere Updates. Tippe danach nochmal auf Installieren.
+Your Sykino password	Dein Sykino-Passwort
+Your computer asks for its password	Dein Computer fragt nach seinem Passwort
+Your connection is slow	Deine Verbindung ist langsam
+Your family asks for films and shows. Say yes or no.	Deine Familie fragt nach Filmen und Serien. Sag ja oder nein.
+Your films are going in	Deine Filme werden aufgenommen
+Your films are in and ready to watch.	Deine Filme sind drin und bereit zum Schauen.
+Your films keep going in while you watch; a small bar at the top shows how far.	Deine Filme werden weiter aufgenommen, während du schaust; ein kleiner Balken oben zeigt den Fortschritt.
+Your films, and everything already downloaded, stay.	Deine Filme und alles bereits Heruntergeladene bleiben.
+Your films, beautifully.	Deine Filme, wunderschön.
+Your library is updated	Deine Mediathek ist aktualisiert
+Your name	Dein Name
+Your name there	Dein Name dort
+Your new Jellyfin needs an owner and your films, once.	Dein neues Jellyfin braucht einmalig einen Besitzer und deine Filme.
+Your numbers	Deine Zahlen
+Your own profile in Radarr	Dein eigenes Profil in Radarr
+Your password	Dein Passwort
+Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)	Dein Handy bremst Sykino, wenn es geschlossen ist. Öffne in den Einstellungen Akku und wähle Keine Einschränkungen (oder Uneingeschränkt)
+Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino	Dein Handy beendet Sykino endgültig, wenn es aus den letzten Apps gewischt wird. Schalte in den Einstellungen Autostart für Sykino ein
+Your provider	Dein Anbieter
+Your request	Deine Anfrage
+Your requests	Deine Anfragen
+Your server	Dein Server
+a film	ein Film
+a show	eine Serie
+a while ago	vor einer Weile
+about 1 to 4 GB a film. Smallest, fine on phones	etwa 1 bis 4 GB pro Film. Am kleinsten, gut für Handys
+about 2 to 5 GB a film. Sharp on any TV	etwa 2 bis 5 GB pro Film. Scharf auf jedem Fernseher
+about 20 to 60 GB a film. Needs far more disk space and a 4K TV	etwa 20 bis 60 GB pro Film. Braucht viel mehr Speicherplatz und einen 4K-Fernseher
+about 5 to 15 GB a film	etwa 5 bis 15 GB pro Film
+all day	den ganzen Tag
+asked by {}	angefragt von {}
+at midnight	um Mitternacht
+brb, popcorn	bin gleich zurück, Popcorn
+can't reach the server	Server nicht erreichbar
+e.g. 192.168.1.20 or 100.101.102.103	z. B. 192.168.1.20 oder 100.101.102.103
+e.g. Dinner's ready!	z. B. Essen ist fertig!
+e.g. Server restarts in 5 minutes	z. B. Server startet in 5 Minuten neu
+ends %02d:%02d	endet %02d:%02d
+just now	gerade eben
+last month	letzten Monat
+last week	letzte Woche
+last year	letztes Jahr
+less than a minute	weniger als eine Minute
+no answer from the server	keine Antwort vom Server
+no connection	keine Verbindung
+or sign in with your phone	oder mit dem Handy anmelden
+seconds each press	Sekunden pro Druck
+this film	diesen Film
+this month	diesen Monat
+this show	diese Serie
+this week	diese Woche
+this year	dieses Jahr
+tomorrow at {}	morgen um {}
+{} % higher	{} % höher
+{} % of the way down	{} % von oben
+{} GB free on that drive	{} GB frei auf dieser Festplatte
+{} added. Radarr and Sonarr get it within a minute.	{} hinzugefügt. Radarr und Sonarr bekommen es innerhalb einer Minute.
+{} and {} are ready to watch	{} und {} sind bereit zum Schauen
+{} asked for {}	{} hat {} angefragt
+{} can watch at any time	{} kann jederzeit schauen
+{} can watch at any time.	{} kann jederzeit schauen.
+{} can't play here, so the server converts the picture.	{} lässt sich hier nicht abspielen, deshalb wandelt der Server das Bild um.
+{} can't play here, so the server converts the sound. The picture is untouched.	{} lässt sich hier nicht abspielen, deshalb wandelt der Server den Ton um. Das Bild bleibt unverändert.
+{} can't show these subtitles. Text subtitles work.	{} kann diese Untertitel nicht zeigen. Textuntertitel funktionieren.
+{} couldn't be downloaded.	{} konnte nicht geladen werden.
+{} couldn't play this. Check that the TV is on and on the same network.	{} konnte das nicht abspielen. Prüfe, ob der Fernseher an und im selben Netzwerk ist.
+{} days ago	vor {} Tagen
+{} didn't accept the key	{} hat den Schlüssel nicht akzeptiert
+{} downloads in {} from now on.	{} lädt ab jetzt in {}.
+{} films and shows in so far	Bisher {} Filme und Serien drin
+{} films playing right now	Gerade laufen {} Filme
+{} films ready to watch	{} Filme bereit zum Schauen
+{} h ago	vor {} Std.
+{} h {} min	{} Std. {} Min.
+{} is deleted	{} ist gelöscht
+{} is on its way	{} ist unterwegs
+{} is open	{} ist geöffnet
+{} is ready to watch	{} ist bereit zum Schauen
+{} is signing in as {}	{} meldet sich als {} an
+{} isn't answering	{} antwortet nicht
+{} isn't connected	{} ist nicht verbunden
+{} left for films	{} frei für Filme
+{} min ago	vor {} Min.
+{} of 4	{} von 4
+{} of your requests are ready to watch	{} deiner Anfragen sind bereit zum Schauen
+{} out but not here yet	{} erschienen, aber noch nicht da
+{} requests waiting	{} Anfragen warten
+{} sharing it	{} teilen es
+{} stays on the server; only this phone's copy goes.	{} bleibt auf dem Server; nur die Kopie auf diesem Handy wird entfernt.
+{} wants to sign in	{} möchte sich anmelden
+{} was installed but didn't start. Restarting the computer usually sorts it out.	{} wurde installiert, startete aber nicht. Ein Neustart des Computers behebt das meistens.
+{} would like {}.	{} hätte gern {}.
+{} · Profile and settings	{} · Profil und Einstellungen
+{} · can't reach it right now, trying again…	{} · gerade nicht erreichbar, versuche es erneut…
+{} · in use	{} · in Benutzung
+{} · kept on this device	{} · auf diesem Gerät gespeichert
+{} · {} watching	{} · {} schauen
+{}'s room	Raum von {}
+{}'s room · {}	Raum von {} · {}
+“{}” leaves Next up. It comes back once you watch more of it.	„{}“ verschwindet aus Als Nächstes. Es kommt zurück, wenn du weiterschaust.
+“{}” will start from the beginning next time.	„{}“ startet beim nächsten Mal von vorn.
+🌍  Away from home (Tailscale)	🌍  Unterwegs (Tailscale)
+🏠  At home	🏠  Zu Hause
+🐧  By hand, on any Linux (Flatpak)	🐧  Von Hand, auf jedem Linux (Flatpak)
+💻  The easy way	💻  Der einfache Weg
+🧱  Firewall	🧱  Firewall
+🪟  By hand, on Windows	🪟  Von Hand, unter Windows
