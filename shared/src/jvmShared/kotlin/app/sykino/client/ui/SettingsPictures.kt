@@ -627,3 +627,35 @@ private fun Grid.ReadyPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxS
         }
     }
 }
+
+/**
+ * Party chat over a film: a few lines in [corner], at [size], as clear as [show] (Settings.ChatShow's order); with [on]
+ * false, or shown Off, only the chat button up top (chat stays in its panel), or nothing at all.
+ */
+@Composable
+internal fun ChatPicture(on: Boolean, show: Int, corner: Int, size: Int, scene: Scene, modifier: Modifier = Modifier, frame: Dp = 0.dp) =
+    PictureFrame(scene, modifier, frame) {
+        Box(Modifier.fillMaxSize()) {
+            Subtitle(1f, false, Modifier.align(Alignment.BottomCenter).padding(bottom = d(14)))
+            if (on) Box(Modifier.align(Alignment.TopEnd).padding(d(8)).size(d(18)).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center) { Icon(JbIcons.message, 10) }
+            val alpha = listOf(0f, 0.45f, 0.7f, 0.95f)[show.coerceIn(0, 3)]
+            if (on && alpha > 0f) {
+                val top = corner < 2
+                val left = corner % 2 == 0
+                val k = listOf(0.8f, 1f, 1.3f)[size.coerceIn(0, 2)]
+                Column(
+                    Modifier.align(if (top) { if (left) Alignment.TopStart else Alignment.TopEnd } else { if (left) Alignment.BottomStart else Alignment.BottomEnd })
+                        .padding(start = d(12), end = d(12), top = d(if (top) 32 else 0), bottom = d(if (top) 0 else 12)).graphicsLayer { this.alpha = alpha },
+                    verticalArrangement = Arrangement.spacedBy(d(3)), horizontalAlignment = if (left) Alignment.Start else Alignment.End,
+                ) {
+                    listOf("Mia" to "this part!!", "Alex" to "told you", "Sam" to "brb, popcorn").forEach { (who, t) ->
+                        Row(Modifier.clip(RoundedCornerShape(d(4))).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = d(5), vertical = d(2.5f))) {
+                            Label(who, 6.5f * k, color = Jb.accent, weight = FontWeight.Bold)
+                            Label("  $t", 6.5f * k, weight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }

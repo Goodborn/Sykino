@@ -159,6 +159,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         BackHandler(onBack = onBack)
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
         fun yes(on: Boolean) = if (on) 1 else 0
+        fun chatPic(show: Int, corner: Int, size: Int): @Composable (Int, Modifier) -> Unit = { i, m -> ChatPicture(i == 1, show, corner, size, scene, m) }
         // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
         val groups = listOf(
             Group("Home", JbIcons.home, listOf(
@@ -190,6 +191,20 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     else "Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)",
                     JbIcons.bell, emptyList(), 0, { _, m -> Box(m.background(Jb.surface)) },
                     answering = { GlassButton("Open phone settings", JbIcons.gear, { platform.openBackgroundSettings() }) }) {} else null,
+            )),
+            Group("Watch party", JbIcons.peopleLine, listOfNotNull(
+                Setting("Party chat", "Chat with everyone in a watch party, from the chat button by the party's. Off: no chat at all", JbIcons.message,
+                    listOf("Off", "On"), yes(settings.partyChat), chatPic(settings.chatShow.ordinal, settings.chatCorner.ordinal, settings.chatSize.ordinal),
+                    switch = true) { settings.partyChat = it == 1 },
+                if (settings.partyChat) Setting("Chat over the film", "New lines show over the film for a few seconds, then fade. Off keeps them in the chat panel", JbIcons.eye,
+                    Settings.ChatShow.entries.map { it.label }, settings.chatShow.ordinal,
+                    { i, m -> ChatPicture(true, i, settings.chatCorner.ordinal, settings.chatSize.ordinal, scene, m) }) { settings.chatShow = Settings.ChatShow.entries[it] } else null,
+                if (settings.partyChat) Setting("Chat corner", "Where on the film the lines show", JbIcons.aspect,
+                    Settings.ChatCorner.entries.map { it.label }, settings.chatCorner.ordinal,
+                    { i, m -> ChatPicture(true, settings.chatShow.ordinal.coerceAtLeast(2), i, settings.chatSize.ordinal, scene, m) }) { settings.chatCorner = Settings.ChatCorner.entries[it] } else null,
+                if (settings.partyChat) Setting("Chat size", "How big the lines over the film are", JbIcons.stack,
+                    Settings.ChatSize.entries.map { it.label }, settings.chatSize.ordinal,
+                    { i, m -> ChatPicture(true, settings.chatShow.ordinal.coerceAtLeast(2), settings.chatCorner.ordinal, i, scene, m) }) { settings.chatSize = Settings.ChatSize.entries[it] } else null,
             )),
             // the order of Home's rows, last of all (set once and left alone)
             Group("Home layout", JbIcons.rows, listOf(

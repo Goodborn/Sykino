@@ -183,6 +183,14 @@ suspend fun Jellyfin.setFeature(userId: String, key: String, on: Boolean) {
 }
 
 /**
+ * Watch party chat for [userId]: Jellyfin only lets a profile send something to another profile's device with
+ * "remote control of other users" allowed, so chat switches that. (It also lets them pause or stop anyone's film
+ * from Jellyfin's own apps; Sykino only uses it for chat.)
+ */
+suspend fun Jellyfin.setPartyChat(userId: String, on: Boolean) =
+    changePolicy(userId) { it.put("EnableRemoteControlOfOtherUsers", on) }
+
+/**
  * Switches turned off before the markers existed (only in each person's display preferences, which they
  * could change themselves) get their markers. Done by an admin's app, as only an admin can; true once
  * everyone's were looked at (a person whose preferences couldn't be read is tried again next time).

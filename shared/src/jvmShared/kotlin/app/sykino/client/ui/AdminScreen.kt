@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Admin
 import app.sykino.client.data.Features
 import app.sykino.client.data.setFeature
+import app.sykino.client.data.setPartyChat
 import app.sykino.client.data.Jellyfin
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -203,6 +204,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 val skipOn = plugin && features.skipIntro
                 val picturesOn = s0?.chapterPictures == true && features.chapterPictures
                 val watching = "While watching"
+                val grownUps = all.filter { !it.admin }
+                val chatOn = grownUps.isNotEmpty() && grownUps.all { it.chat }
                 FeatureList(listOf(
                     FeatureTile(watching, "Skip intro", "Skip buttons for intros, recaps and credits",
                         "A Skip button shows while an intro, a recap or the credits play. It never skips by itself. " +
@@ -238,6 +241,22 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                             "Nothing changes unless someone says yes.",
                         JbIcons.playLine, Color(0xFF5FAF8E), Color(0xFF8FD2B0), features.smoother, null, smootherPicture) {
                         features.smoother = !features.smoother; everyone(Features.SMOOTHER, features.smoother) },
+                    FeatureTile("Watching together", "Watch party chat", "Everyone in a watch party can write to each other",
+                        "A chat button by the watch party's, and new lines faded over the film for a few seconds; each person picks where and how big in their Settings. " +
+                            "Jellyfin only passes chat on between profiles allowed to control other people's devices, so this switches that on for everyone. " +
+                            "With it, a profile could also pause or stop anyone's film from Jellyfin's own web page or apps. Sykino only uses it for chat.",
+                        JbIcons.message, Color(0xFFB0708F), Color(0xFFD9A0BC), chatOn, if (turning) "Switching…" else null, chatPicture) {
+                        if (turning || people == null) return@FeatureTile
+                        val go: suspend () -> Unit = {
+                            turning = true
+                            grownUps.forEach { p -> runCatching { api.setPartyChat(p.id, !chatOn) } }
+                            turning = false
+                        }
+                        if (chatOn) scope.launch { go(); refresh++ }
+                        else ask = Ask("Turn on watch party chat?",
+                            "Jellyfin passes chat on only between profiles allowed to control other people's devices, so everyone gets that. " +
+                                "It means a profile could also pause or stop anyone's film from Jellyfin's own web page or apps, not just in a watch party. " +
+                                "Sykino only uses it for chat. You can switch it off here any time.", "Turn on", action = go) },
                     FeatureTile("Finding films", "Story search", "Find films by their story or an actor",
                         "Search also looks through what films are about and who's in them, so \"heist in Paris\" or an actor's name finds the right film.",
                         JbIcons.search, Color(0xFF6F8FD6), Color(0xFF8FB5E6), features.storySearch, null, storySearchPicture) {
@@ -255,7 +274,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
     val features = app.sykino.client.LocalFeatures.current
     val featuresOn = listOf(features.findLine, features.storySearch, features.smoother, setup?.introMarkers == true && features.skipIntro,
-        setup?.chapterPictures == true && features.chapterPictures).count { it }
+        setup?.chapterPictures == true && features.chapterPictures, people.orEmpty().filter { !it.admin }.let { g -> g.isNotEmpty() && g.all { it.chat } }).count { it }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
     val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
@@ -412,6 +431,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             onConfirm = {
                 val n = name.trim().ifEmpty { if (kids) "Kids" else "" }
                 if (busy) return@RailDialog
+                val chatForNew = all.filter { !it.admin }.let { g -> g.isNotEmpty() && g.all { it.chat } }
                 if (n.isEmpty()) { problem = "Type a name first."; return@RailDialog }
                 busy = true
                 scope.launch {
@@ -428,6 +448,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                             runCatching { api.setFeature(p.id, Features.SKIP_INTRO, features.skipIntro) }
                             runCatching { api.setFeature(p.id, Features.CHAPTER_PICTURES, features.chapterPictures) }
                             runCatching { api.setFeature(p.id, Features.SMOOTHER, features.smoother) }
+                            // and chat, when everyone else has it
+                            if (chatForNew) runCatching { api.setPartyChat(p.id, true) }
                         }
                         adding = null; refresh++
                     }

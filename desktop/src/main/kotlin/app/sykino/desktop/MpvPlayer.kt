@@ -714,6 +714,7 @@ private fun PlayerBody(
             Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
 
 
+        if (room != null) app.sykino.client.ChatOverlay(room, settings, controls && error == null && !ended)
         if (room != null) RoomNotices(room, Modifier.align(Alignment.TopEnd).padding(top = if (controls) 72.dp else 16.dp))
 
         if (showStats) Stats(engine, info, when {
@@ -766,7 +767,7 @@ private fun PlayerBody(
                 onFindLine = if (features.findLine && tracks.any { it.type == "sub" && it.selected }) ({ menu = app.sykino.client.FIND_MENU }) else null,
                 fullscreen = platform.fullscreen.value,
                 onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
-                party = room?.takeIf { it.room != null }?.let { sp -> { PartyButton(sp) { poke++ } } },
+                party = room?.takeIf { it.room != null }?.let { sp -> { app.sykino.client.ChatButton(sp, settings) { poke++ }; PartyButton(sp) { poke++ } } },
                 // the film goes on on a TV from here; this player closes once it plays there
                 onCast = if (room?.room == null) ({
                     app.sykino.client.ui.CastUi.request = app.sykino.client.ui.CastRequest(current ?: start, position, info?.mediaSourceId, fromPlayer = true)

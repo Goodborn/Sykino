@@ -253,7 +253,7 @@ fun PartyButton(sp: SyncPlay, onPoke: () -> Unit) {
 
 /** Fades and drops in a touch from its button, with a springy settle. */
 @Composable
-private fun Appear(content: @Composable () -> Unit) {
+internal fun Appear(content: @Composable () -> Unit) {
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) { t.animateTo(1f, spring(0.75f, 420f)) }
     Box(Modifier.padding(start = 24.dp, bottom = 24.dp, end = 4.dp).graphicsLayer {
@@ -265,7 +265,7 @@ private fun Appear(content: @Composable () -> Unit) {
 }
 
 /** Under the button, its right edge lined up with the button's; never off the window. */
-private class BelowRight(private val gap: Int) : PopupPositionProvider {
+internal class BelowRight(private val gap: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         // the content carries a little room for its shadow on the right (4dp) and bottom
         val x = (anchorBounds.right - popupContentSize.width + gap / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
@@ -373,7 +373,7 @@ private fun NoticePill(n: SyncPlay.Notice, modifier: Modifier) {
 
 /** Their smiley from Who's watching (the same person, the same face). */
 @Composable
-private fun Initial(name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+internal fun Initial(name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     app.sykino.client.ui.GenericAvatars.Face(app.sykino.client.ui.GenericAvatars.slotFor(null, name),
         app.sykino.client.ui.GenericAvatars.isKids(name), modifier.size(size).clip(CircleShape))
 }

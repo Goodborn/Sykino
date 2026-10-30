@@ -243,6 +243,36 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         get() = _autoplay.value
         set(v) { _autoplay.value = v; prefs.putBoolean("autoplay", v) }
 
+    /** How clearly party chat shows over the film: [alpha] is how see-through its lines are (Off: only in the chat panel). */
+    enum class ChatShow(val label: String, val alpha: Float) { Off("Off", 0f), Faint("Faint", 0.45f), Soft("Soft", 0.7f), Clear("Clear", 0.95f) }
+    /** Which corner of the film party chat sits in. */
+    enum class ChatCorner(val label: String, val top: Boolean, val left: Boolean) {
+        TopLeft("Top left", true, true), TopRight("Top right", true, false), BottomLeft("Bottom left", false, true), BottomRight("Bottom right", false, false)
+    }
+    /** How big party chat is over the film: its width and its words, in dp and sp (a TV adds its own bit). */
+    enum class ChatSize(val label: String, val width: Int, val text: Float) { Small("Small", 240, 12.5f), Medium("Medium", 320, 14.5f), Large("Large", 420, 17f) }
+
+    private val _partyChat = mutableStateOf(prefs.getBoolean("partyChat", true))
+    /** Watch party chat: the chat button in the player and lines from the others. Off: no chat at all. */
+    var partyChat: Boolean
+        get() = _partyChat.value
+        set(v) { _partyChat.value = v; prefs.putBoolean("partyChat", v) }
+
+    private val _chatShow = mutableStateOf(runCatching { ChatShow.valueOf(prefs.getString("chatShow", null) ?: "") }.getOrDefault(ChatShow.Soft))
+    var chatShow: ChatShow
+        get() = _chatShow.value
+        set(v) { _chatShow.value = v; prefs.putString("chatShow", v.name) }
+
+    private val _chatCorner = mutableStateOf(runCatching { ChatCorner.valueOf(prefs.getString("chatCorner", null) ?: "") }.getOrDefault(ChatCorner.BottomLeft))
+    var chatCorner: ChatCorner
+        get() = _chatCorner.value
+        set(v) { _chatCorner.value = v; prefs.putString("chatCorner", v.name) }
+
+    private val _chatSize = mutableStateOf(runCatching { ChatSize.valueOf(prefs.getString("chatSize", null) ?: "") }.getOrDefault(ChatSize.Medium))
+    var chatSize: ChatSize
+        get() = _chatSize.value
+        set(v) { _chatSize.value = v; prefs.putString("chatSize", v.name) }
+
     /** Names under the posters; off = pictures only. */
     var showTitles: Boolean
         get() = _showTitles.value

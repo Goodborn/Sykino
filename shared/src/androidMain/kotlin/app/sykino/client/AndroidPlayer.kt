@@ -977,6 +977,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         SleepCountdown(sleepLeftShown,
             onKeep = { sleepAt = 0; sleepAfterEpisode = false; sleepLeftShown = Long.MAX_VALUE; show() })
 
+        if (room != null) ChatOverlay(room, settings, controls, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
         if (room != null) RoomNotices(room,
             Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = if (controls) 72.dp else 16.dp))
         androidx.compose.runtime.SideEffect { stats.reconnecting = reconnecting }
@@ -1033,7 +1034,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 // only while subtitles are on: the lines come from them
                 onFindLine = if (features.findLine && textChoices.any { it.selected }) ({ menu = FIND_MENU }) else null,
                 onLock = { menu = null; showChapters = false; controls = false; lock.lock() },
-                party = room?.takeIf { it.room != null }?.let { sp -> { PartyButton(sp) { poke++ } } },
+                party = room?.takeIf { it.room != null }?.let { sp -> { ChatButton(sp, settings) { poke++ }; PartyButton(sp) { poke++ } } },
                 // the film goes on on a TV from here; this player closes once it plays there
                 onCast = if (room?.room == null) ({
                     app.sykino.client.ui.CastUi.request = app.sykino.client.ui.CastRequest(current ?: start, position, playingSource(), fromPlayer = true)

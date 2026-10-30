@@ -436,6 +436,14 @@ internal val smootherPicture: DrawScope.(Color) -> Unit = {
     line(Path().apply { moveTo(50f, 38f); lineTo(56f, 38f); moveTo(53f, 35f); lineTo(56f, 38f); lineTo(53f, 41f) }, Color.White, 1.6f)
     line(Path().apply { moveTo(60f, 38f); cubicTo(72f, 30f, 82f, 46f, 94f, 38f); cubicTo(102f, 33f, 108f, 35f, 110f, 36f) }, Color.White, 3f)
 }
+/** Two chat bubbles over a scene, one each side. */
+internal val chatPicture: DrawScope.(Color) -> Unit = { c ->
+    box(14f, 10f, 92f, 52f, 6f, Color.Black, 0.2f)
+    box(20f, 18f, 46f, 13f, 6f, Color.White, 0.9f)
+    pill(25f, 23f, 30f, 3f, c)
+    box(54f, 36f, 46f, 13f, 6f, c, 0.95f)
+    pill(60f, 41f, 32f, 3f, Color.White)
+}
 /** A scene with the Skip intro button in its corner. */
 internal val skipPicture: DrawScope.(Color) -> Unit = { c ->
     box(14f, 10f, 92f, 52f, 6f, Color.Black, 0.2f)

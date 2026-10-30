@@ -4,6 +4,7 @@
 package app.sykino.client.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.time.Instant
@@ -77,6 +78,21 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     /** Diagnostics (the PC app writes these to its player log). */
     var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("syncplay: $it") }
     val queue = MutableStateFlow<Queue?>(null)
+
+    /** One line of the party's chat. */
+    data class ChatLine(val who: String, val text: String, val mine: Boolean, val at: Long = System.nanoTime())
+    /** The room's chat, oldest first; emptied when the room changes. */
+    val chat = mutableStateListOf<ChatLine>()
+    /** Lines that came while the chat panel was shut (its button's count). */
+    var unread by mutableStateOf(0)
+    /** The chat panel is open: new lines are seen there, not counted or shown over the film. */
+    var chatOpen by mutableStateOf(false)
+    /**
+     * Whether this profile may send: Jellyfin only lets a profile reach other profiles' devices when the server
+     * allows it (Server admin → App features → Watch party chat). Null until known. Anyone can read.
+     */
+    var canChat by mutableStateOf<Boolean?>(null)
+        private set
 
     /** Server clock minus ours, in ms. */
     @Volatile private var offsetMs = 0L
@@ -177,6 +193,9 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                     remote.tryEmit(RemoteCommand(name, value = i))
                     return@let
                 }
+                // a line of party chat from someone else in the room
+                val sent = d.optJSONObject("Arguments")?.optString("String")
+                if (name == "SendString" && sent?.startsWith(CHAT) == true) { heard(sent); return@let }
                 // a Sykino phone casting here says it's still there every few seconds
                 if (name == "SendString" && d.optJSONObject("Arguments")?.optString("String") == CAST_ALIVE) { castAlive(); return@let }
                 if (name != "DisplayMessage") return@let
@@ -222,10 +241,16 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     private fun groupUpdate(d: JSONObject) {
         log("room update: ${d.optString("Type")}")
         when (d.optString("Type")) {
-            "GroupJoined" -> d.optJSONObject("Data")?.let { room = parseRoom(it); scope.launch { syncClock() } }
+            "GroupJoined" -> d.optJSONObject("Data")?.let {
+                val r = parseRoom(it)
+                if (r.id != room?.id) { chat.clear(); unread = 0 }
+                room = r
+                scope.launch { syncClock() }
+                scope.launch { checkChat() }
+            }
             "UserJoined" -> d.optString("Data").let { notice = Notice("$it joined", it, Notice.Kind.Joined); refreshRoom() }
             "UserLeft" -> d.optString("Data").let { notice = Notice("$it left", it, Notice.Kind.Left); refreshRoom() }
-            "GroupLeft", "NotInGroup", "GroupDoesNotExist" -> { room = null; queue.value = null }
+            "GroupLeft", "NotInGroup", "GroupDoesNotExist" -> { room = null; queue.value = null; chat.clear(); unread = 0 }
             "LibraryAccessDenied" -> notice = Notice("Someone in the watch party can't see this film")
             "StateUpdate" -> d.optJSONObject("Data")?.let { s ->
                 room = room?.copy(state = s.optString("State"))
@@ -284,6 +309,10 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         val TRACKS = listOf("SetSubtitleStreamIndex", "SetAudioStreamIndex")
         /** A casting phone's "still here" (a SendString command), sent every [CAST_ALIVE_EVERY_MS]. */
         const val CAST_ALIVE = "sykino-cast-alive"
+        /** What starts a line of party chat sent as a "SendString" command. */
+        const val CHAT = "sykino-chat:"
+        const val CHAT_MAX = 300
+        private const val CHAT_KEPT = 200
         const val CAST_ALIVE_EVERY_MS = 3000L
         const val CAST_QUIET_MS = 15_000L
     }
@@ -322,7 +351,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
 
     suspend fun leave() {
         runCatching { api.post("/SyncPlay/Leave", JSONObject()) }
-        room = null; queue.value = null
+        room = null; queue.value = null; chat.clear(); unread = 0
     }
 
     suspend fun setQueue(itemId: String, startMs: Long) = runCatching {
@@ -351,4 +380,52 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     }
 
     fun clearNotice() { notice = null }
+
+    // --- party chat -------------------------------------------------------------------------
+    // Jellyfin has no chat of its own: each line goes to every Sykino in the room as a "SendString" command,
+    // which the server only passes on for profiles allowed to reach other profiles' devices.
+
+    private suspend fun checkChat() {
+        canChat = api.session.isAdmin || runCatching {
+            api.getObj("/Users/Me").optJSONObject("Policy")?.optBoolean("EnableRemoteControlOfOtherUsers") == true
+        }.getOrDefault(canChat ?: false)
+    }
+
+    private fun heard(s: String) {
+        val o = runCatching { JSONObject(s.removePrefix(CHAT)) }.getOrNull() ?: return
+        if (o.optString("r") != room?.id) return
+        val text = o.optString("t").trim().take(CHAT_MAX).ifEmpty { return }
+        log("chat from ${o.optString("w")}")
+        add(ChatLine(o.optString("w").ifBlank { "Someone" }, text, mine = false))
+        if (!chatOpen) unread++
+    }
+
+    private fun add(line: ChatLine) {
+        chat += line
+        if (chat.size > CHAT_KEPT) chat.removeRange(0, chat.size - CHAT_KEPT)
+    }
+
+    /** Says [text] to everyone in the room (it shows here at once). */
+    fun say(text: String) {
+        val r = room ?: return
+        val t = text.trim().take(CHAT_MAX).ifEmpty { return }
+        val me = api.session.userName
+        add(ChatLine(me, t, mine = true))
+        val line = CHAT + JSONObject().put("r", r.id).put("w", me).put("t", t)
+        scope.launch {
+            // every Sykino of the room's people but this one (their other devices too: they ignore other rooms' lines)
+            val to = runCatching {
+                api.getArr("/Sessions?controllableByUserId=${api.session.userId}&activeWithinSeconds=900").objects().filter { s ->
+                    s.optString("UserName") in r.people && s.optString("DeviceId") != api.session.deviceId &&
+                        s.optString("Client").startsWith("Sykino") && "SendString" in s.optJSONArray("SupportedCommands").strings()
+                }.map { it.optString("Id") }
+            }.onFailure { log("chat: no sessions: $it") }.getOrDefault(emptyList())
+            for (id in to) runCatching {
+                api.post("/Sessions/$id/Command", JSONObject().put("Name", "SendString").put("Arguments", JSONObject().put("String", line)))
+            }.onFailure {
+                log("chat to $id failed: $it")
+                if ((it as? ApiException)?.status == 403) canChat = false
+            }
+        }
+    }
 }
