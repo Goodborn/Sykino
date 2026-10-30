@@ -398,6 +398,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Later: not again until the next start (or until downloads pause)
     var diskLater by remember { mutableStateOf<Boolean?>(null) }
     var freeingUp by remember { mutableStateOf(false) }
+    var awakeDone by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
@@ -411,6 +412,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             disk = runCatching { diskGuard.look(api) }.getOrNull()
             // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off
             runCatching { api.switchQuickConnectOn() }
+            // the server PC: Keep server awake set up (and kept up to date) once a session
+            if (!awakeDone) awakeDone = runCatching { platform.keepServerAwake(api) }.getOrNull() == null
             // the dot on Home: the automation's health and the drive, in one light
             app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
                 app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)

@@ -12,6 +12,8 @@ import app.sykino.client.Prefs
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.answerRequest
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.awakeKey
 import app.sykino.client.data.Settings
 import app.sykino.client.data.Updater
 import java.io.File
@@ -58,6 +60,18 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     /** The desktop's own notifications with buttons (notify-send on Linux); Windows shows the app's card instead. */
     private val notifySend: String? by lazy {
         if (Os.windows) null else listOf("/usr/bin/notify-send", "/bin/notify-send", "/usr/local/bin/notify-send").firstOrNull { File(it).canExecute() }
+    }
+
+    override suspend fun keepServerAwake(api: Jellyfin): String? = withContext(Dispatchers.IO) {
+        if (!api.session.isAdmin) return@withContext null
+        // only the PC Jellyfin runs on
+        val here = api.probe(serverInstaller.address)?.id?.let { it.isNotEmpty() && it == api.session.serverId } == true
+        if (!here) return@withContext null
+        val key = runCatching { api.awakeKey() }.getOrNull() ?: return@withContext "Jellyfin didn't give a key"
+        val keys = runCatching { api.automationKeys() }.getOrNull()
+        val arr = listOfNotNull(keys?.get(app.sykino.client.data.Service.Radarr), keys?.get(app.sykino.client.data.Service.Sonarr))
+            .filter { it.key.isNotEmpty() }.map { it.base to it.key }
+        KeepAwake.install(serverInstaller.address to key, arr)
     }
 
     /** Linux: the sign-in screen's ask said on the Wi-Fi with avahi (when it's there); Windows has the QR code and the code. */

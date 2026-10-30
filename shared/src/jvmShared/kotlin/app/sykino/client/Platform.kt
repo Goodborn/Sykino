@@ -101,6 +101,12 @@ interface Platform {
     /** Opens the scanner; the text of the QR code it read, or null when it was closed. */
     suspend fun scanQr(): String? = null
 
+    /**
+     * The server PC (the PC app, signed in as an admin, on the PC Jellyfin runs on): sets up Keep server awake, which
+     * holds sleep off while someone watches or something downloads. Null when done or not this PC's job.
+     */
+    suspend fun keepServerAwake(api: Jellyfin): String? = null
+
     fun canInstallUpdates(): Boolean
     fun requestInstallPermission()
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */

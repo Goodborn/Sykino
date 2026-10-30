@@ -87,3 +87,12 @@ suspend fun Jellyfin.letTvIn(code: String): String? = try {
 } catch (e: Exception) {
     "Can't reach the server."
 }
+
+/** Jellyfin's key for Keep server awake (made once, under its own name), for asking who's watching. Admins only. */
+suspend fun Jellyfin.awakeKey(): String {
+    val app = "Sykino keep awake"
+    fun find(a: org.json.JSONArray?) = a.objects().firstOrNull { it.optString("AppName") == app }?.optString("AccessToken")
+    find(getObj("/Auth/Keys").optJSONArray("Items"))?.let { return it }
+    post("/Auth/Keys?app=${java.net.URLEncoder.encode(app, "UTF-8").replace("+", "%20")}", JSONObject())
+    return find(getObj("/Auth/Keys").optJSONArray("Items")) ?: error("no key")
+}
