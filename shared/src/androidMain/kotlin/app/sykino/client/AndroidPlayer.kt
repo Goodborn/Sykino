@@ -306,7 +306,11 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
 
     // the lock: a child watching can't stop, skip or leave the film
     val lock = remember { PlayerLock() }
-    fun show() { if (lock.locked) return; controls = true; poke++ }
+    // "Still watching?" after a few episodes in a row with nobody pressing anything
+    val still = remember { StillWatching() }
+    // (never in a watch party: episodes move on there by the host, not by playing on)
+    fun carryOn() { if (still.dimmed) player.play(); still.pressed() }
+    fun show() { if (lock.locked) return; if (still.active) { carryOn(); return }; still.pressed(); controls = true; poke++ }
     // the controls are on screen (not just asked for: the film's end and an error draw no controls)
     fun controlsShown() = controls && error == null && !ended
 
@@ -471,7 +475,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                         when {
                             // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
                             next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }
-                            next != null -> play(next)
+                            next != null -> { still.playedOn(); play(next) }
                             nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
                             else -> onClose()
                         }
@@ -835,6 +839,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
 
     fun goBack() {
         when {
+            still.active -> carryOn()
             lock.locked -> lock.poked++
             menu != null -> menu = null
             showChapters && controlsShown() -> showChapters = false
@@ -873,6 +878,14 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             .focusRequester(rootFocus)
             .focusable()
             .onPreviewKeyEvent { e ->
+                // "Still watching?": any button, Back too, only answers it (volume keys stay the device's)
+                if (still.active) {
+                    val code = e.nativeKeyEvent.keyCode
+                    if (code == AndroidKey.KEYCODE_VOLUME_UP || code == AndroidKey.KEYCODE_VOLUME_DOWN || code == AndroidKey.KEYCODE_VOLUME_MUTE)
+                        return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyUp) carryOn()
+                    return@onPreviewKeyEvent true
+                }
                 if (e.nativeKeyEvent.keyCode == AndroidKey.KEYCODE_BACK) {
                     if (e.type == KeyEventType.KeyUp) goBack()
                     return@onPreviewKeyEvent true
@@ -1207,6 +1220,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             )
         }
         }
+        StillWatchingCard(still, onPause = { player.pause() }, onCarryOn = ::carryOn)
         // over everything: while locked, every touch stops here
         LockLayer(lock)
     }

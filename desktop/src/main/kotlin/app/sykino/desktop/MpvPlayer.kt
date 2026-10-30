@@ -255,7 +255,11 @@ private fun PlayerBody(
 
     // the lock: a child watching can't stop, skip or leave the film
     val lock = remember { app.sykino.client.PlayerLock() }
-    fun show() { if (lock.locked) return; controls = true; poke++ }
+    // "Still watching?" after a few episodes in a row with nobody pressing anything
+    val still = remember { app.sykino.client.StillWatching() }
+    // (never in a watch party: episodes move on there by the host, not by playing on)
+    fun carryOn() { if (still.dimmed) engine.set("pause", "no"); still.pressed() }
+    fun show() { if (lock.locked) return; if (still.active) { carryOn(); return }; still.pressed(); controls = true; poke++ }
     fun withKey(url: String) = if ("api_key=" in url) url else url + (if ('?' in url) "&" else "?") + "api_key=" + api.session.token
 
     fun stopReport() {
@@ -494,7 +498,7 @@ private fun PlayerBody(
                     when {
                         // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
                         next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }
-                        next != null -> play(next)
+                        next != null -> { still.playedOn(); play(next) }
                         nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
                         else -> onClose()
                     }
@@ -639,6 +643,7 @@ private fun PlayerBody(
     val keys = androidx.compose.runtime.rememberUpdatedState { key: Key ->
         // locked: every key is used up doing nothing; Enter or L held opens it
         if (lock.locked) { lock.keyDown(key == Key.Enter || key == Key.NumPadEnter || key == Key.L); return@rememberUpdatedState true }
+        if (still.active) { carryOn(); return@rememberUpdatedState true }
         if (menu != null) return@rememberUpdatedState false
         when (key) {
             Key.Spacebar, Key.K -> { togglePause(); show(); true }
@@ -683,6 +688,7 @@ private fun PlayerBody(
 
     BackHandler {
         when {
+            still.active -> carryOn()
             lock.locked -> lock.poked++
             menu != null -> menu = null
             showChapters -> showChapters = false
@@ -898,6 +904,7 @@ private fun PlayerBody(
                 )
             }
         } }
+        app.sykino.client.StillWatchingCard(still, onPause = { engine.set("pause", "yes") }, onCarryOn = ::carryOn)
         // over everything: while locked, every click stops here
         app.sykino.client.LockLayer(lock)
     }
