@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Filter
+import app.sykino.client.keepsFocus
+import app.sykino.client.swallowsTaps
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import coil3.compose.AsyncImage
@@ -98,19 +100,23 @@ fun RandomPick(
     val windowW = cellW * 3 + gap * 2
     // tall enough for the winner at its biggest (zoom 1.18 and the bounce past it), or its frame is cut off top and bottom
     val reelH = cellW * 1.5f * 1.28f + 8.dp
+    // the remote stays inside the popup and sits on what to press next: Spin, then Open once it lands (Close while it loads or spins)
+    val list = pool
+    val target = when { list == null -> "close"; list.isEmpty() -> if (skipSeen) "include" else "close"; !started -> "spin"; landed -> "open"; else -> "close" }
+    val start = rememberStartFocus(LocalIsTv.current, target)
+    fun Modifier.startHere(name: String) = if (target == name) startFocus(start) else this
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.78f)).clickableQuiet(onDismiss),
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.padding(20.dp).clickableQuiet {}) {
+            modifier = Modifier.padding(20.dp).swallowsTaps().keepsFocus()) {
             Row(Modifier.width(windowW), horizontalArrangement = Arrangement.End) {
-                JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.size(40.dp))
+                JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.startHere("close").size(40.dp))
             }
-            val list = pool
             when {
                 list == null -> Box(Modifier.width(windowW).height(reelH), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
                 list.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Nothing to pick from with these filters.", color = Jb.textDim)
-                    if (skipSeen) JbButton("Include seen ones", { skipSeen = false })
+                    if (skipSeen) JbButton("Include seen ones", { skipSeen = false }, Modifier.startHere("include"))
                 }
                 else -> {
                     // still until Spin is pressed; then the reel runs and slows onto the winner
@@ -128,7 +134,7 @@ fun RandomPick(
                         JbButton(null, { skipSeen = !skipSeen }, icon = if (skipSeen) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 22.dp,
                             tint = if (skipSeen) Color(0xFFE8C27E) else null, description = if (skipSeen) "Only films not seen yet" else "Anything, seen or not",
                             modifier = Modifier.size(48.dp))
-                        SpinButton {
+                        SpinButton(Modifier.startHere("spin")) {
                             lead = (-2..2).map { list[Math.floorMod(it, list.size)] }
                             pool = list.shuffled(); started = true
                         }
@@ -141,7 +147,7 @@ fun RandomPick(
                                 Text(win.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                                 Text(win.subtitle, color = Jb.textDim, fontSize = 13.sp)
                                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    JbButton("Open", { onPick(win) }, primary = true, enabled = landed)
+                                    JbButton("Open", { onPick(win) }, Modifier.startHere("open"), primary = true, enabled = landed)
                                     JbButton("Spin again", { started = false }, enabled = landed)
                                 }
                             }
@@ -156,7 +162,7 @@ fun RandomPick(
 
 /** A big round champagne button with a ring that breathes out of it. */
 @Composable
-private fun SpinButton(onClick: () -> Unit) {
+private fun SpinButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val champagne = Jb.accent
     val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "spinHint").animateFloat(0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearOutSlowInEasing)), label = "ring")
@@ -166,7 +172,7 @@ private fun SpinButton(onClick: () -> Unit) {
     Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(72.dp).graphicsLayer { scaleX = 1f + 0.45f * t; scaleY = scaleX; alpha = 0.55f * (1f - t) }
             .border(2.dp, champagne, RoundedCornerShape(50)))
-        Box(Modifier.size(72.dp).clip(RoundedCornerShape(50)).background(champagne).clickableQuiet(onClick), contentAlignment = Alignment.Center) {
+        Box(modifier.size(72.dp).clip(RoundedCornerShape(50)).background(champagne).clickableQuiet(onClick), contentAlignment = Alignment.Center) {
             Image(JbIcons.refresh, "Spin", Modifier.size(34.dp).graphicsLayer { rotationZ = tilt },
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF2A1F0C)))
         }
