@@ -88,6 +88,11 @@ class Session(private val prefs: Prefs) {
         earlyStops.optJSONObject("$userId/$itemId")?.optLong("ms")?.takeIf { it > 0 }
     }
 
+    /** When it was left early on this device (epoch ms, 0 = not). */
+    fun earlyStopAt(itemId: String): Long = synchronized(earlyStops) {
+        earlyStops.optJSONObject("$userId/$itemId")?.optLong("at") ?: 0
+    }
+
     /** The items left early on this device, newest first (the server's own Continue watching leaves them out). */
     fun earlyStopIds(): List<String> = synchronized(earlyStops) {
         earlyStops.keys().asSequence().filter { it.startsWith("$userId/") }
@@ -1132,7 +1137,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val early = session.earlyStop(item.id) ?: return item
         // watched or further along since (maybe on another device): the server knows better
         if (item.played || item.positionTicks > 0) { session.rememberEarlyStop(item.id, null); return item }
-        return item.copy(positionTicks = early * 10_000)
+        return item.copy(positionTicks = early * 10_000, lastPlayed = maxOf(item.lastPlayed, session.earlyStopAt(item.id)))
     }
 
     /** A series or season plays the episode left half-watched last, else its next episode. */
@@ -1495,7 +1500,9 @@ fun ipOrder(url: String): Long = runCatching { java.net.URI(url).host }.getOrNul
     ?.fold(0L) { acc, p -> acc * 256 + p } ?: Long.MAX_VALUE
 
 /**
- * Continue watching from both lists: the half-watched ones newest first ([started]), then whatever Jellyfin's
- * own list ([listed]) has that they don't, each film or episode once.
+ * Continue watching from both lists: the half-watched ones ([started]) and whatever Jellyfin's own list ([listed])
+ * has that they don't, last played first, each film once and each series once: only its episode played last
+ * (going back to episode 1 replaces episode 5).
  */
-internal fun mergeResume(started: List<Item>, listed: List<Item>): List<Item> = (started + listed).distinctBy { it.id }
+internal fun mergeResume(started: List<Item>, listed: List<Item>): List<Item> =
+    (started + listed).distinctBy { it.id }.sortedByDescending { it.lastPlayed }.distinctBy { it.seriesId ?: it.id }

@@ -130,6 +130,8 @@ data class Item(
     val originalTitle: String? = null,
     /** The film's or show's TMDB id, what Seerr and Radarr know it by. */
     val tmdbId: Int? = null,
+    /** When it was last played (epoch ms, 0 = never). */
+    val lastPlayed: Long = 0,
 ) {
     val isEpisode get() = type == "Episode"
     /** Anime lives on the Anime tab only, never in Movies or Series: tagged Anime by the server (TheTVDB / Sonarr do),
@@ -217,6 +219,7 @@ data class Item(
                 tmdbId = o.optJSONObject("ProviderIds")?.str("Tmdb")?.toIntOrNull(),
                 originalTitle = o.str("OriginalTitle"),
                 sources = o.optJSONArray("MediaSources").objects().map(Source::from),
+                lastPlayed = ud?.str("LastPlayedDate")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
             ).let { it.copy(sources = it.sources.map { s -> s.copy(origin = it.origin) }) }
         }
     }
