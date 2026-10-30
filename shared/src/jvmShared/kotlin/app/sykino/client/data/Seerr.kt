@@ -47,6 +47,7 @@ data class Findable(
             if (type != "movie" && type != "tv") return null
             val tv = type == "tv"
             val info = o.optJSONObject("mediaInfo")
+            app.sykino.client.ui.Words.keep(o.optString(if (tv) "name" else "title"), o.optString("overview"))
             return Findable(o.optInt("id"), tv, o.optString(if (tv) "name" else "title"),
                 o.optString(if (tv) "firstAirDate" else "releaseDate").take(4).ifBlank { null }, o.optString("overview"),
                 o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },

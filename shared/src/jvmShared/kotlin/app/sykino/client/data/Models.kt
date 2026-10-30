@@ -176,6 +176,8 @@ data class Item(
 
     companion object {
         fun from(o: JSONObject): Item {
+            // a film called "Up" stays "Up" in German (seasons' "Season 1" is Jellyfin's own word, so it isn't kept)
+            if (o.optString("Type") != "Season") app.sykino.client.ui.Words.keep(o.optString("Name"), o.optString("SeriesName"), o.optString("Overview"))
             val ud = o.optJSONObject("UserData")
             val tags = o.optJSONObject("ImageTags")
             return Item(

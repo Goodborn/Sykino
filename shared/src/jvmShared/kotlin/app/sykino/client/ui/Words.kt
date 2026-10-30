@@ -42,6 +42,14 @@ object Words {
     private var exact by mutableStateOf<Map<String, String>>(emptyMap())
     private var patterns: List<Pair<Regex, String>> = emptyList()
     private val seen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Names and stories from the server and Seerr ("Up", "Home", "On the Waterfront"): never taken for Sykino's words. */
+    private val names = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Marks film, show and episode names and stories as the server's, so they're shown as they are in every language. */
+    fun keep(vararg said: String?) {
+        if (names.size > 50_000) names.clear()
+        for (s in said) if (!s.isNullOrBlank()) names += s
+    }
     var language by mutableStateOf(AppLanguage.English); private set
 
     /** Loads [lang]'s words (English needs none). */
@@ -77,7 +85,7 @@ object Words {
 
     /** [en] in the picked language. */
     fun tr(en: String): String {
-        if (language == AppLanguage.English || en.isBlank()) return en
+        if (language == AppLanguage.English || en.isBlank() || en in names) return en
         exact[en]?.let { return it }
         seen[en]?.let { return it }
         val out = patterns.firstNotNullOfOrNull { (re, to) ->
