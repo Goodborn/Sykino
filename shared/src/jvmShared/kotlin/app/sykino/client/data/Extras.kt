@@ -210,8 +210,8 @@ suspend fun Jellyfin.markOldFeatureSwitches(): Boolean = runCatching {
 
 /**
  * Every feature on for everyone, once per server from an admin's app: the old switches' markers go (asking for
- * films stays as set per person), chapter pictures are made, and every profile but the admins' gets watch party
- * chat. True when it all went through.
+ * films stays as set per person) and every profile but the admins' gets watch party chat. True when it all went
+ * through.
  */
 suspend fun Jellyfin.turnEveryFeatureOn(admin: Admin): Boolean = runCatching {
     val gone = (Features.KEYS - Features.REQUESTS).map(Features::marker).toSet()
@@ -222,7 +222,8 @@ suspend fun Jellyfin.turnEveryFeatureOn(admin: Admin): Boolean = runCatching {
         if (u.optJSONObject("Policy")?.optBoolean("IsAdministrator") != true && u.optJSONObject("Policy")?.optBoolean("EnableRemoteControlOfOtherUsers") != true)
             setPartyChat(id, true)
     }
-    if (admin.setup().chapterPictures.not()) admin.setChapterPictures(true)
+    // chapter pictures stay as they are: making them is hours of work for a small server, so the admin turns them on
+    // (Server admin → Library Folders), warned
 }.isSuccess
 
 /** Next up episodes taken off Home (kept with the person on the server, so every device agrees). */

@@ -73,6 +73,14 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
     var removing by remember { mutableStateOf<Pair<String, String?>?>(null) }  // library, folder (null: the whole library)
     var busy by remember { mutableStateOf(false) }
     val local = remember { LocalFolders() }
+    // chapter pictures: off unless the admin turns them on (heavy for a small server); null until known
+    var chapters by remember { mutableStateOf<Boolean?>(null) }
+    var askChapters by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { chapters = runCatching { admin.setup().chapterPictures }.getOrNull() }
+    fun setChapters(on: Boolean) {
+        chapters = on
+        scope.launch { if (runCatching { admin.setChapterPictures(on) }.isFailure) { chapters = !on; problem = "The server didn't take that. Nothing was changed." } }
+    }
 
     LaunchedEffect(reload) { libraries = runCatching { admin.libraries() }.getOrNull() ?: libraries.also { problem = "Can't reach the server right now." } }
     LaunchedEffect(Unit) {
@@ -149,6 +157,16 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
             // a finished download is hardlinked into a folder on its own drive, but copied to one on another drive
             Text("Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.",
                 fontSize = 13.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            chapters?.let { on ->
+                GroupCard {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        ToggleRow("Chapter pictures", on) { if (it) askChapters = true else setChapters(false) }
+                        Text("A small picture for each chapter, shown when you jump around a film. Making them takes the server hours " +
+                            "and keeps it busy; leave it off on a NAS or an older computer.",
+                            fontSize = 13.sp, color = Jb.textFaint, lineHeight = 18.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                    }
+                }
+            }
             problem?.let { Text(it, color = bad, fontSize = 14.sp) }
         }
     }
@@ -199,6 +217,11 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
                 },
                 onDismiss = { removing = null })
         }
+        if (askChapters) RailDialog("Make chapter pictures?", "Turn on",
+            detail = "The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or " +
+                "an older computer it can take days and slow films down meanwhile. You can turn it off again here.",
+            onConfirm = { askChapters = false; setChapters(true) },
+            onDismiss = { askChapters = false })
     } }
     androidx.compose.runtime.DisposableEffect(Unit) {
         popups.value = shown
