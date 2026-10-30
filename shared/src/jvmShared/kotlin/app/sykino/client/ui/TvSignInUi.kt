@@ -119,8 +119,11 @@ fun LetTvIn(api: Jellyfin, ask: TvAsk, onDone: (String?) -> Unit) {
     if (wrong) RailDialog("This TV wants ${ask.userName.ifBlank { "another profile" }}", null, {}, onDismiss = { onDone(null) },
         detail = if (ask.serverId.isNotEmpty() && ask.serverId != me.serverId) "It's on another server than this phone."
             else "You're signed in as ${me.userName}. ${ask.userName}'s own phone can let it in.", showCancel = true)
-    else RailDialog(if (ask.device == "A TV") "A TV wants to sign in" else "${ask.device} wants to sign in", "Let it in", busy = busy,
-        detail = "Check it shows $code. Let it in as you${if (me.userName.isNotBlank()) " (${me.userName})" else ""}?",
+    // the name is whatever the asking device says about itself (anyone on the Wi-Fi could pick one): the code on the
+    // screen in front of you is what proves it's yours
+    else RailDialog("A TV wants to sign in", "Let it in", busy = busy,
+        detail = (if (ask.device != "A TV" && ask.device.isNotBlank()) "It calls itself “${ask.device}”. " else "") +
+            "Only let it in if the screen in front of you shows $code. It signs in as you${if (me.userName.isNotBlank()) " (${me.userName})" else ""}.",
         onConfirm = {
             if (busy) return@RailDialog
             busy = true
@@ -150,7 +153,7 @@ fun SignInTv(onScanned: (TvAsk) -> Unit, onDismiss: () -> Unit) {
                 TvAsk.parse(text)?.let(onScanned) ?: run { problem = "That isn't a Sykino sign-in code." }
             }
         })
-        RailField(code, { code = it.filter { c -> c.isDigit() }.take(8); problem = null }, "Or type the TV's code")
+        RailField(code, { code = it.filter { c -> c.isDigit() }.take(8); problem = null }, "Or type the TV's code", digits = true)
         problem?.let { Text(it, color = Jb.danger, fontSize = 13.sp) }
     }
 }

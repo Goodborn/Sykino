@@ -89,6 +89,11 @@ interface Platform {
      */
     suspend fun tellAsks(api: Jellyfin): Boolean = false
 
+    /** This device may not show notifications yet (Android 13 and later ask once). */
+    val notificationsBlocked: Boolean get() = false
+    /** The device's own question: may Sykino show notifications? Asked after Sykino's explainer ([app.sykino.client.ui.NotifyAsk]). */
+    fun askNotifications() {}
+
     /** TV and PC sign-in screens: says [ask] on the Wi-Fi, so that profile's phones pop up. Null when it can't; close() stops it. */
     fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = null
 

@@ -88,11 +88,17 @@ class AndroidPlatform(
     }
 
     override fun readyAlertsChanged(on: Boolean) {
-        // Android 13 and later ask once before an app may show notifications
-        if (on && ReadyAlerts.enabled(context) && Build.VERSION.SDK_INT >= 33 && !isTv &&
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+        // Android 13 and later ask once before an app may show notifications: Sykino says why first
+        if (on && ReadyAlerts.enabled(context) && notificationsBlocked)
+            app.sykino.client.ui.NotifyAsk.ask("When a film you asked for is ready, this phone tells you.")
         ReadyAlerts.sync(context)
+    }
+
+    override val notificationsBlocked: Boolean get() = Build.VERSION.SDK_INT >= 33 && !isTv &&
+        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    override fun askNotifications() {
+        (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
     }
 
     override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
@@ -100,14 +106,10 @@ class AndroidPlatform(
     override suspend fun tellAsks(api: Jellyfin): Boolean {
         RequestAlerts.sync(context)
         if (!RequestAlerts.enabled(context)) return false
-        // Android 13 and later ask once before an app may show notifications
-        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            if (!askedNotifications) { askedNotifications = true; (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 72) }
-            return false
-        }
+        // not allowed yet: the app's own card tells of requests, and Sykino asks (with why) once one waits
+        if (notificationsBlocked) return false
         return RequestAlerts.check(context)
     }
-    private var askedNotifications = false
 
     override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = announceTvSignIn(context.applicationContext, ask)
 

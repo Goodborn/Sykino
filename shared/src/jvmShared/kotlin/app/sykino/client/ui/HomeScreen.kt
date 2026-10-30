@@ -497,8 +497,11 @@ fun HomeScreen(
         // With a remote, start on the first tile (or where we left off).
         LaunchedEffect(rows) {
             if (rows != null && isTv && !restored) {
+                val fresh = state.lastFocus == null
                 delay(50)
                 restored = runCatching { restore.requestFocus() }.isSuccess
+                // first time in: the page stays at the top, the banner's title in full (the first row still shows below it)
+                if (restored && fresh) { delay(50); runCatching { state.listState.scrollToItem(0) } }
             }
         }
 

@@ -564,7 +564,8 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
-            RowImage(it, if (veiled) Modifier.fillMaxSize().blur(14.dp) else Modifier.fillMaxSize())
+            // hidden: a picture 40 pixels wide, stretched, is a smudge already; no blur to draw on every frame
+            RowImage(it, Modifier.fillMaxSize())
         }
         // the words sit on a dark fade at the foot
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(

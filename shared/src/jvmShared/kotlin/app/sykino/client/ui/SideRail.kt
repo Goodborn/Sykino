@@ -162,7 +162,7 @@ fun RoundButton(icon: ImageVector, description: String, size: Dp = 38.dp, tint: 
 /** Small capitals over a group ("PREVIEW", "ALSO CONNECTED"). */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier) =
-    Text(text.uppercase(), fontSize = 12.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp, modifier = modifier)
+    Text(Words.tr(text).uppercase(), fontSize = 12.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp, modifier = modifier)
 
 /** A quiet glass pill button with an icon (the website's secondary button). */
 @Composable
@@ -377,6 +377,8 @@ fun RailDialog(
 fun RailField(
     value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
     password: Boolean = false, onDone: () -> Unit = {},
+    /** Digits only (a code): the number pad. */
+    digits: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
@@ -386,7 +388,7 @@ fun RailField(
         textStyle = TextStyle(fontFamily = Jb.font, color = Jb.text, fontSize = 15.sp),
         cursorBrush = SolidColor(lavender),
         visualTransformation = if (password) PasswordVisualTransformation('•') else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Done,
+        keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.Number else if (password) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Done,
             autoCorrectEnabled = false, showKeyboardOnFocus = !LocalIsTv.current),
         keyboardActions = KeyboardActions(onAny = { onDone() }),
         modifier = modifier.fillMaxWidth(),

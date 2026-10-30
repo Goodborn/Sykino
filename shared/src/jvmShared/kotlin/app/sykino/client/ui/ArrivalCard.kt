@@ -111,3 +111,23 @@ fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Uni
         }
     }
 }
+
+/**
+ * Sykino's own word before the device asks whether it may show notifications: why ([why]), at the moment it matters
+ * (a film just asked for, a request waiting for an admin), never straight after signing in. "Not now" holds it back
+ * for two weeks.
+ */
+object NotifyAsk {
+    var why by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var notBefore = 0L
+
+    fun ask(reason: String) { if (System.currentTimeMillis() >= notBefore && why == null) why = reason }
+
+    fun later(prefs: app.sykino.client.Prefs) {
+        why = null
+        notBefore = System.currentTimeMillis() + 14 * 24 * 60 * 60_000L
+        prefs.putString("notify-later", notBefore.toString())
+    }
+
+    fun load(prefs: app.sykino.client.Prefs) { notBefore = prefs.getString("notify-later", null)?.toLongOrNull() ?: 0L }
+}

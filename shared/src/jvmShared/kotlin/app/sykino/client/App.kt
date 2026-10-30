@@ -405,6 +405,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var diskLater by remember { mutableStateOf<Boolean?>(null) }
     var freeingUp by remember { mutableStateOf(false) }
     var awakeGone by remember { mutableStateOf(false) }
+    var quickConnectChecked by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
@@ -412,19 +413,27 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
         while (true) {
             AppVisibility.awaitVisible()
+            // nothing while a film plays: the checks wait until it's closed
+            while (stack.last() is Screen.Player) kotlinx.coroutines.delay(30_000)
             if (!runCatching { platform.tellAsks(api) }.getOrDefault(false))
-                runCatching { asks.fresh(api) }.getOrNull()?.let { fresh -> asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh) }
+                runCatching { asks.fresh(api) }.getOrNull()?.let { fresh ->
+                    asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh)
+                    // the first request waiting is when a phone that may not notify yet says why it would
+                    if (fresh.isNotEmpty() && platform.notificationsBlocked)
+                        app.sykino.client.ui.NotifyAsk.ask("When someone asks for a film, this phone tells you, with Yes and No right on the notification.")
+                }
             // the films' drive: pauses downloads when it's nearly full, and the card below says so
             disk = runCatching { diskGuard.look(api) }.getOrNull()
-            // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off
-            runCatching { api.switchQuickConnectOn() }
+            // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off (once per server)
+            if (!quickConnectChecked) quickConnectChecked = runCatching { api.switchQuickConnectOn() }.isSuccess
             // Keep server awake is gone: its Jellyfin key goes too
             if (!awakeGone) awakeGone = runCatching { api.dropAwakeKey() }.isSuccess
             // the dot on Home: the automation's health and the drive, in one light
             app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
                 app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)
             }
-            kotlinx.coroutines.delay(60_000)
+            // a TV looks less often: it's the weakest device, and the admin's phone does the telling
+            kotlinx.coroutines.delay(if (platform.isTv) 300_000 else 60_000)
         }
     }
     // a film page asked for from outside (a tap on a phone notification), once signed in
@@ -738,6 +747,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (app.sykino.client.data.HealthLight.freeUp) { app.sykino.client.data.HealthLight.freeUp = false; freeingUp = true }
     }
     app.sykino.client.ui.HealthAsk()
+    LaunchedEffect(Unit) { app.sykino.client.ui.NotifyAsk.load(platform.prefs("settings")) }
+    app.sykino.client.ui.NotifyAsk.why?.let { why ->
+        app.sykino.client.ui.RailDialog("Get notifications on this phone?", "Yes, tell me",
+            detail = "${app.sykino.client.ui.Words.tr(why)} Your phone asks next: tap Allow.",
+            onConfirm = { app.sykino.client.ui.NotifyAsk.why = null; platform.askNotifications() },
+            onDismiss = { app.sykino.client.ui.NotifyAsk.later(platform.prefs("settings")) })
+    }
     if (freeingUp) app.sykino.client.ui.FreeUpSpace(api) { said ->
         freeingUp = false
         said?.let { notice = it }
