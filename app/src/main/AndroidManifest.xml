@@ -57,6 +57,8 @@
 
         <service android:name=".ReadyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".ReadyAlarm" android:exported="false" />
+        <service android:name=".RequestJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".RequestAnswer" android:exported="false" />
 
         <!-- the remote of a film playing on a TV (lock screen, notification, volume keys) -->
         <service

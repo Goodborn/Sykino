@@ -82,6 +82,13 @@ interface Platform {
     /** Phones: a system notification that these films are ready, also while the app is open. */
     fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) {}
 
+    /**
+     * Admins: tells of requests waiting for a yes with the device's own notifications (Yes and No buttons), and
+     * looks for them in the background where it can. False when this device has no such notifications: the app
+     * then shows its own card while it's open.
+     */
+    suspend fun tellAsks(api: Jellyfin): Boolean = false
+
     fun canInstallUpdates(): Boolean
     fun requestInstallPermission()
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */

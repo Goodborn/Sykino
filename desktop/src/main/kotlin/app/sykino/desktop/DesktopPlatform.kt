@@ -11,6 +11,7 @@ import app.sykino.client.Platform
 import app.sykino.client.Prefs
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.answerRequest
 import app.sykino.client.data.Settings
 import app.sykino.client.data.Updater
 import java.io.File
@@ -53,6 +54,34 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override fun prefs(name: String): Prefs = FilePrefs(File(dir, "$name.properties"))
 
     override fun openUrl(url: String) = Os.open(url)
+
+    /** The desktop's own notifications with buttons (notify-send on Linux); Windows shows the app's card instead. */
+    private val notifySend: String? by lazy {
+        if (Os.windows) null else listOf("/usr/bin/notify-send", "/bin/notify-send", "/usr/local/bin/notify-send").firstOrNull { File(it).canExecute() }
+    }
+
+    override suspend fun tellAsks(api: Jellyfin): Boolean {
+        val send = notifySend ?: return false
+        val session = api.session
+        val check = app.sykino.client.data.AskCheck(prefs("ready"), session.serverId, session.userId, "pc")
+        val fresh = check.fresh(api) ?: return true
+        check.told(fresh)
+        for (r in fresh.take(5)) Thread {
+            val title = r.title.ifBlank { if (r.tv) "a show" else "a film" }
+            fun note(vararg args: String) = runCatching {
+                ProcessBuilder(listOf(send, "-a", Os.appName) + args).redirectErrorStream(false).start()
+                    .let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+            }.getOrNull()
+            // notify-send waits for a button (or the notification closing) and says which it was
+            val picked = note("-A", "yes=Yes", "-A", "no=No", "${r.who.ifBlank { "Someone" }} asked for $title",
+                if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it")
+            if (picked != "yes" && picked != "no") return@Thread
+            val problem = kotlinx.coroutines.runBlocking { api.answerRequest(r.id, picked == "yes") }
+            note("-t", "6000", title.replaceFirstChar { it.uppercase() },
+                problem?.let { "Couldn't: $it. Answer it in Server admin → Automation." } ?: if (picked == "yes") "Yes · on its way" else "Said no")
+        }.apply { isDaemon = true }.start()
+        return true
+    }
 
     override val canPickPicture = true
     override suspend fun pickPicture(): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {

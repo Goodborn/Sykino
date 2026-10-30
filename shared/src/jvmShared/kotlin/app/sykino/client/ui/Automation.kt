@@ -50,6 +50,7 @@ import app.sykino.client.LocalPlatform
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import app.sykino.client.data.autofill
+import app.sykino.client.data.defaultPlace
 import app.sykino.client.data.keyHint
 import app.sykino.client.data.keyPage
 import app.sykino.client.data.openPage
@@ -493,12 +494,6 @@ private suspend fun approve(board: Board, r: FilmRequest, place: Place?, tell: (
     }
         .onSuccess { tell("${r.title} is on its way", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
     changed()
-}
-
-/** The folder a request goes to unless the owner picks another: the one Seerr gave it, else one Radarr (Sonarr) has, else the first. */
-internal fun defaultPlace(r: FilmRequest, options: List<Place>): Place? {
-    fun same(a: String, b: String) = a.trimEnd('/', '\\') == b.trimEnd('/', '\\')
-    return options.firstOrNull { p -> r.rootFolder?.let { same(it, p.arrPath) } == true } ?: options.firstOrNull { it.inArr } ?: options.firstOrNull()
 }
 
 /** Under a waiting request: the folder its yes sends it to, and, when there are more, Change opens them right below. */

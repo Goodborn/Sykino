@@ -97,6 +97,18 @@ class AndroidPlatform(
 
     override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
 
+    override suspend fun tellAsks(api: Jellyfin): Boolean {
+        RequestAlerts.sync(context)
+        if (!RequestAlerts.enabled(context)) return false
+        // Android 13 and later ask once before an app may show notifications
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (!askedNotifications) { askedNotifications = true; (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 72) }
+            return false
+        }
+        return RequestAlerts.check(context)
+    }
+    private var askedNotifications = false
+
     override val backgroundLimited: Boolean
         get() = !isTv && Build.VERSION.SDK_INT >= 28 &&
             context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted == true

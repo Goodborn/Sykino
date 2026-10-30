@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
         val settings = Settings(platform.prefs("settings"), tv = platform.isTv)
         ReadyAlerts.sync(this)
+        RequestAlerts.sync(this)
         openFrom(intent)
         // automated test run (debug builds only): am start ... --es server URL --es user NAME --es pass PW --ez play true
         if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }

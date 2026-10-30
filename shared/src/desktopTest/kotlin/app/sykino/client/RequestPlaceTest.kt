@@ -8,7 +8,7 @@ import app.sykino.client.data.Findable
 import app.sykino.client.data.Place
 import app.sykino.client.data.Wanted
 import app.sykino.client.ui.AskedFor
-import app.sykino.client.ui.defaultPlace
+import app.sykino.client.data.defaultPlace
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

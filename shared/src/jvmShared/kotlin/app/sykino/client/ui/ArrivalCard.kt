@@ -79,3 +79,32 @@ fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: 
         }
     }
 }
+
+/** Someone asked for a film or show (admins): its poster, who asked, and Yes (its usual folder), No or Later. */
+@Composable
+fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+    val main = remember { FocusRequester() }
+    Row(
+        modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
+            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("ASKED FOR", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Jb.accent)
+            Text(r.title.ifBlank { if (r.tv) "A show" else "A film" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${r.who.ifBlank { "Someone" }} would like ${if (r.tv) "this show" else "this film"}.", fontSize = 13.sp, color = Jb.textDim)
+            val first = rememberStartFocus(LocalIsTv.current, r.id)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                JbButton("Later", onLater)
+                JbButton("No", { onAnswer(false) })
+                JbButton("Yes", { onAnswer(true) }, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+            }
+        }
+    }
+}

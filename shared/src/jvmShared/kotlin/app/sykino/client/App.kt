@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.data.loadFeatures
 import app.sykino.client.data.markOldFeatureSwitches
 import app.sykino.client.data.turnEveryFeatureOn
+import app.sykino.client.data.answerRequest
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -387,6 +388,19 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.asking) 20_000L else if (look.waiting) 60_000L else 300_000L)
         }
     }
+    // admins: someone asked for a film. The device's own notification with Yes and No where it has one (phones also
+    // look every 15 minutes while Sykino is closed), else a card here; a look every minute while the app is open
+    val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
+    val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
+    LaunchedEffect(asks, signedIn, session.isAdmin) {
+        if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
+        while (true) {
+            AppVisibility.awaitVisible()
+            if (!runCatching { platform.tellAsks(api) }.getOrDefault(false))
+                runCatching { asks.fresh(api) }.getOrNull()?.let { fresh -> asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh) }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     // a film page asked for from outside (a tap on a phone notification), once signed in
     LaunchedEffect(app.sykino.client.ui.Arrivals.open, signedIn) {
         val id = app.sykino.client.ui.Arrivals.open ?: return@LaunchedEffect
@@ -689,6 +703,18 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 arrivals.remove(shown)
                 scope.launch { openRequest(api, shown.request)?.let { go(Screen.Details(it)) } }
             }, onClose = { arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
+        }
+        // a request waiting for the admin's yes, when there's no arrival to show
+        val ask = asking.firstOrNull()?.takeIf { arrival == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        androidx.compose.animation.AnimatedVisibility(ask != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(ask) }.apply { ask?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.AskCard(shown, onAnswer = { yes ->
+                asking.remove(shown)
+                scope.launch {
+                    val problem = api.answerRequest(shown.id, yes)
+                    notice = problem?.let { "Couldn't: $it" } ?: if (yes) "${shown.title.ifBlank { "It" }} is on its way" else "Said no to ${shown.title}"
+                }
+            }, onLater = { asking.remove(shown) }, modifier = Modifier.padding(20.dp))
         }
     }
     TourProbe.Frames()
