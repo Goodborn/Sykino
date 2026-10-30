@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import app.sykino.client.data.isTailscale
@@ -82,6 +83,9 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
     var problem by remember { mutableStateOf<String?>(null) }
     var connectingTo by remember { mutableStateOf<String?>(null) }
     var manual by remember { mutableStateOf(false) }
+    // the button goes once pressed: the box takes the remote (else it's lost, and the next press lands on a server)
+    val addressBox = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(manual) { if (manual) { kotlinx.coroutines.delay(50); runCatching { addressBox.requestFocus() } } }
     var notSetUp by remember { mutableStateOf<ServerInfo?>(null) }
     var intro by remember { mutableStateOf(firstTime && pins.isEmpty() && api.session.serverUrl.isEmpty()) }
     LaunchedEffect(Unit) { if (intro) onFirstShown() }
@@ -167,7 +171,7 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
                             placeholder = "e.g. 192.168.1.20 or 100.101.102.103",
                             keyboardType = KeyboardType.Uri,
                             onDone = { if (address.isNotBlank()) connect(address) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().focusRequester(addressBox),
                         )
                         // for people who've never looked up an address
                         Text(
