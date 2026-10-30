@@ -231,6 +231,12 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         get() = _hush.value
         set(v) { _hush.value = v; prefs.putBoolean("hush", v) }
 
+    private val _autoplay = mutableStateOf(prefs.getBoolean("autoplay", true))
+    /** Autoplay: the next episode (or the next film of a collection) starts by itself when one ends. */
+    var autoplay: Boolean
+        get() = _autoplay.value
+        set(v) { _autoplay.value = v; prefs.putBoolean("autoplay", v) }
+
     /** Names under the posters; off = pictures only. */
     var showTitles: Boolean
         get() = _showTitles.value

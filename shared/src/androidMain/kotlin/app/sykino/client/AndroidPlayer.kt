@@ -454,7 +454,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                     sleepAt = 0   // a timer longer than the film doesn't carry over into the next one
                     val finished = current
                     scope.launch {
-                        val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode }?.let { api.nextEpisode(it) }
+                        val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
                         when {
                             next != null -> play(next)
                             nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
@@ -702,7 +702,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     // "Up next": 10 s after the film ends the next one starts, unless cancelled
     var countdown by remember { mutableIntStateOf(10) }
     LaunchedEffect(ended) {
-        if (!ended) return@LaunchedEffect
+        // Autoplay off: the card waits for Play or Not now
+        if (!ended || !settings.autoplay) return@LaunchedEffect
         for (i in 10 downTo 1) { countdown = i; delay(1000) }
         // its own coroutine: play() resets [ended], which would cancel this one
         nextFilm?.let { scope.launch { play(it) } } ?: onClose()
@@ -1108,7 +1109,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             // above the seek bar while the controls show
             modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(end = 20.dp, bottom = if (controls && !ended) 110.dp else 20.dp)) {
-            if (next != null) UpNextCard(api, next, if (ended) countdown else null,
+            if (next != null) UpNextCard(api, next, if (ended && settings.autoplay) countdown else null,
                 onPlay = { stopReport(); scope.launch { play(next) } },
                 onCancel = { nextDismissed = true; if (ended) onClose() })
         }

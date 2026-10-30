@@ -1148,6 +1148,8 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                             PanelLine("Skip by", "How far the skip buttons and arrows jump") {
                                 Segments(skips.map { "${it}s" }, skips.indexOf(settings.skipSeconds), { settings.skipSeconds = skips[it] })
                             }
+                            PanelSwitch("Autoplay", "The next episode starts by itself when one ends. Off: the player stops at the end",
+                                settings.autoplay) { settings.autoplay = it }
                             PanelSwitch("Hush", "Softens loud scenes and lifts voices, for late nights" +
                                 if (surround) ". Not while surround goes to a soundbar" else "", settings.hush) { settings.hush = it }
                             if (volumeBoost) PanelSwitch("Volume above 100%", "For quiet films; very loud can sound distorted",

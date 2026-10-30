@@ -477,7 +477,7 @@ private fun PlayerBody(
                 sleepAt = 0
                 val finished = current
                 launch {
-                    val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode }?.let { api.nextEpisode(it) }
+                    val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
                     when {
                         next != null -> play(next)
                         nextFilm != null && !nextDismissed && !sleepAfterEpisode -> endedFilm()
@@ -518,7 +518,7 @@ private fun PlayerBody(
     }
 
     LaunchedEffect(ended) {
-        if (!ended || nextFilm == null || nextDismissed) return@LaunchedEffect
+        if (!ended || nextFilm == null || nextDismissed || !settings.autoplay) return@LaunchedEffect
         for (i in 10 downTo 1) { countdown = i; delay(1000) }
         nextFilm?.let { scope.launch { play(it) } } ?: onClose()
     }
@@ -821,7 +821,7 @@ private fun PlayerBody(
         AnimatedVisibility(next != null && !nextDismissed && error == null && (ended || inCredits),
             enter = fadeIn(tween(500)), exit = fadeOut(tween(300)),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (controls && !ended) 110.dp else 20.dp)) {
-            if (next != null) UpNextCard(api, next, if (ended) countdown else null,
+            if (next != null) UpNextCard(api, next, if (ended && settings.autoplay) countdown else null,
                 onPlay = { stopReport(); scope.launch { play(next) } },
                 onCancel = { nextDismissed = true; if (ended) onClose() })
         }
