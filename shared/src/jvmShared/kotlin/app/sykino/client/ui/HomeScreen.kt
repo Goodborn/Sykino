@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -343,7 +344,9 @@ fun HomeScreen(
         val rowGap = if (compact) 12.dp else 20.dp
         val firstTile = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
         val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile + (if (LocalShowTitles.current) 30.dp else 0.dp)
-        val lift = if (isTv || compact) 0.dp else (maxHeight - 14.dp - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * 0.16f)
+        // phones: the row's foot clears the gesture bar too, and a long phone may drop it further
+        val foot = 14.dp + (if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp)
+        val lift = if (isTv) 0.dp else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
         // How far the page has scrolled, in px (items above the first visible one are estimated
