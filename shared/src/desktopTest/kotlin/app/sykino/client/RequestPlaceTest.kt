@@ -15,8 +15,8 @@ import kotlin.test.assertNull
 
 /** A yes always has a folder to go to, and posters move on from "Asked for" once Seerr says yes. */
 class RequestPlaceTest {
-    private fun req(root: String?, tmdb: Int = 1, wanted: Wanted = Wanted.Asked) =
-        FilmRequest(1, 1, tmdb, false, "TV", null, wanted, emptyList(), rootFolder = root)
+    private fun req(root: String?, tmdb: Int = 1, wanted: Wanted = Wanted.Asked, state: Int = 1) =
+        FilmRequest(1, state, tmdb, false, "TV", null, wanted, emptyList(), rootFolder = root)
     private val films = Place("Films", "/media/films", "/movies", inArr = true, free = null)
     private val more = Place("Films", "/media/more", "/more", inArr = false, free = null)
 
@@ -33,5 +33,19 @@ class RequestPlaceTest {
         // their own requests, looked at in the background
         AskedFor.sync(listOf(req(null, 424242, Wanted.Coming)))
         assertEquals(Wanted.Coming, AskedFor.latest(f).wanted)
+    }
+
+    @Test fun posterCanBeAskedAgainAfterANo() {
+        val f = Findable(434343, false, "Film", null, "", null, null, Wanted.None, null)
+        AskedFor.note(f.copy(wanted = Wanted.Asked))
+        // their newest request was said no to (an older one too)
+        AskedFor.sync(listOf(req(null, 434343, Wanted.None, state = 3), req(null, 434343, Wanted.None, state = 3)))
+        assertEquals(Wanted.None, AskedFor.latest(f).wanted)
+        // asked again, and the list says so
+        assertEquals(Wanted.Asked, AskedFor.latest(f.copy(wanted = Wanted.Asked)).wanted)
+        // the owner's No on this device clears it at once
+        AskedFor.note(f.copy(wanted = Wanted.Asked))
+        AskedFor.declined(false, 434343)
+        assertEquals(Wanted.None, AskedFor.latest(f).wanted)
     }
 }

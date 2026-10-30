@@ -101,8 +101,11 @@ data class Credit(val tmdbId: Int, val name: String, val role: String?, val type
 /** A download behind a request ("43% · 12 minutes left"); [size] and [left] in bytes. */
 data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, val left: Long = 0)
 
-/** Where a film or show stands right now: how far its download is ([progress], null when none runs) and, once it's here, its Jellyfin item. */
-data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?)
+/**
+ * Where a film or show stands right now: how far its download is ([progress], null when none runs) and, once it's here, its Jellyfin item.
+ * [declined]: every request for it was said no to, so it can be asked for again.
+ */
+data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?, val declined: Boolean = false)
 
 /** Whether each Seerr (by address) has a picture relay, once known. */
 private val relays = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -279,7 +282,9 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             val eta = d.mapNotNull { it.optString("estimatedCompletionTime").ifBlank { null }?.let { s -> runCatching { Instant.parse(s) }.getOrNull() } }.maxOrNull()
             Progress(if (size > 0) ((size - left).toFloat() / size).coerceIn(0f, 1f) else 0f, eta, size, left)
         }
-        return Standing(Wanted.of(info.optInt("status")), progress, info.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" })
+        val asks = info.optJSONArray("requests").objects()
+        return Standing(Wanted.of(info.optInt("status")), progress, info.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" },
+            asks.isNotEmpty() && asks.all { it.optInt("status") == 3 })
     }
 
     /**

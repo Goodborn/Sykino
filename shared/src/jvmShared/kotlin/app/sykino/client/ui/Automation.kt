@@ -394,7 +394,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             val place = picked[r.id]?.takeIf { it in options } ?: defaultPlace(r, options)
             RequestRow(r, compact) {
                 GlassButton("No", JbIcons.close, { scope.launch {
-                    runCatching { board.seerr.decline(r.id) }.onSuccess { tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                    runCatching { board.seerr.decline(r.id) }.onSuccess { AskedFor.declined(r.tv, r.tmdbId); tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                     changed()
                 } }, small = true)
                 GradientButton("Yes", { onYes(r, place) })

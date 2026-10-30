@@ -74,6 +74,12 @@ internal object AskedFor {
         latest[key(f)] = f
         if (f.wanted == Wanted.None) deletedAt[key(f)] = System.currentTimeMillis() else deletedAt.remove(key(f))
     }
+    /** The owner said no: it can be asked for again (unlike a deletion, a fresher list saying it's asked for again wins). */
+    fun declined(tv: Boolean, tmdbId: Int) {
+        val k = "$tv/$tmdbId"
+        latest[k]?.let { latest[k] = it.copy(wanted = Wanted.None) }
+        deletedAt.remove(k)
+    }
     /**
      * What a tile shows: what a page learned, unless the tile's own (fresher) list is further along, say approved
      * since it was asked for. A deletion stands for a while, as lists still say what was there before it.
@@ -86,9 +92,13 @@ internal object AskedFor {
     }
     /** Their own requests as Seerr has them now ([app.sykino.client.data.ReadyCheck]): tiles noted as asked for move on (approved, on its way, here). */
     fun sync(mine: List<app.sykino.client.data.FilmRequest>) {
+        val seen = mutableSetOf<String>()
+        // newest first: only the latest request for each says where it stands
         for (r in mine) {
             val k = "${r.tv}/${r.tmdbId}"
+            if (!seen.add(k)) continue
             val noted = latest[k] ?: continue
+            if (r.state == 3) { if (noted.wanted == Wanted.Asked) declined(r.tv, r.tmdbId); continue }
             if (r.wanted != Wanted.None && r.wanted != noted.wanted && k !in deletedAt) latest[k] = noted.copy(wanted = r.wanted)
         }
     }
@@ -139,8 +149,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         while (true) {
             app.sykino.client.AppVisibility.awaitVisible()
             runCatching { seerr.standing(start.tmdbId, start.tv) }.getOrNull()?.let { s ->
-                // Seerr says nothing for a moment after a yes: keep what the asking said until it knows more
-                if (s.wanted != Wanted.None || f.wanted == Wanted.None) moved(s.wanted)
+                // Seerr says nothing for a moment after a yes: keep what the asking said until it knows more (or says no)
+                if (s.declined && f.wanted == Wanted.Asked) { f = f.copy(wanted = Wanted.None); AskedFor.declined(f.tv, f.tmdbId) }
+                else if (s.wanted != Wanted.None || f.wanted == Wanted.None) moved(s.wanted)
                 progress = s.progress
                 jellyfinId = s.jellyfinId
             }
