@@ -58,7 +58,9 @@ private data class NewOne(val path: String, val name: String, val kind: String)
  * library from another folder, and "Look for new films". No Jellyfin dashboard; films taken out stay on the disk.
  */
 @Composable
-internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compact: Boolean) {
+internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compact: Boolean,
+                           /** Where its popups go: over the whole admin screen, not at the bottom of the scrolling page. */
+                           popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>) {
     val platform = LocalPlatform.current
     val scope = rememberCoroutineScope()
     var libraries by remember { mutableStateOf<List<Admin.Library>?>(null) }
@@ -148,50 +150,56 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
         }
     }
 
-    choosingFor?.let { forLib ->
-        val source: FolderSource = remember(here) { if (here == true) local else ServerSetup(api, api.session.serverUrl) }
-        FolderChooser(source, onDismiss = { choosingFor = null }) { path, look ->
-            choosingFor = null
-            if (forLib.isNotEmpty()) withFolder(path) { admin.addFolder(forLib, path) }
-            else {
-                val f = File(path)
-                val kind = LocalFolders.kindOf(f.name, look)
-                naming = NewOne(path, LocalFolders.libraryName(f, kind, local.home), kind)
-            }
-        }
-    }
-    Leaving(naming) { n ->
-        RailDialog("Add “${File(n.path).name.ifEmpty { n.path }}”", "Add", busy = busy,
-            onConfirm = {
-                val name = n.name.trim()
-                if (name.isEmpty()) return@RailDialog
-                naming = null
-                withFolder(n.path) { admin.addLibrary(name, n.kind, n.path) }
-            },
-            onDismiss = { naming = null },
-            detail = "Its name in Sykino, and whether it holds films or TV shows.",
-        ) {
-            RailField(n.name, { naming = n.copy(name = it.take(40)) }, "Name, e.g. Movies")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RailPill("Films", n.kind == "movies", JbIcons.film) { naming = n.copy(kind = "movies") }
-                RailPill("TV shows", n.kind == "tvshows", JbIcons.tv) { naming = n.copy(kind = "tvshows") }
-            }
-        }
-    }
-    Leaving(removing) { (lib, folder) ->
-        RailDialog(if (folder == null) "Remove “$lib”?" else "Take this folder out of “$lib”?", "Remove", danger = true,
-            detail = if (folder == null) "Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk."
-                else "$folder\n\nIts films leave Sykino. The files stay on the disk.",
-            onConfirm = {
-                removing = null
-                busy = true
-                scope.launch {
-                    runCatching { if (folder == null) admin.removeLibrary(lib) else admin.removeFolder(lib, folder) }
-                        .onFailure { problem = "The server didn't take it out. Nothing was changed." }
-                    busy = false; reload++
+    val shown: @Composable () -> Unit = remember { {
+        choosingFor?.let { forLib ->
+            val source: FolderSource = remember(here) { if (here == true) local else ServerSetup(api, api.session.serverUrl) }
+            FolderChooser(source, onDismiss = { choosingFor = null }) { path, look ->
+                choosingFor = null
+                if (forLib.isNotEmpty()) withFolder(path) { admin.addFolder(forLib, path) }
+                else {
+                    val f = File(path)
+                    val kind = LocalFolders.kindOf(f.name, look)
+                    naming = NewOne(path, LocalFolders.libraryName(f, kind, local.home), kind)
                 }
-            },
-            onDismiss = { removing = null })
+            }
+        }
+        Leaving(naming) { n ->
+            RailDialog("Add “${File(n.path).name.ifEmpty { n.path }}”", "Add", busy = busy,
+                onConfirm = {
+                    val name = n.name.trim()
+                    if (name.isEmpty()) return@RailDialog
+                    naming = null
+                    withFolder(n.path) { admin.addLibrary(name, n.kind, n.path) }
+                },
+                onDismiss = { naming = null },
+                detail = "Its name in Sykino, and whether it holds films or TV shows.",
+            ) {
+                RailField(n.name, { naming = n.copy(name = it.take(40)) }, "Name, e.g. Movies")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RailPill("Films", n.kind == "movies", JbIcons.film) { naming = n.copy(kind = "movies") }
+                    RailPill("TV shows", n.kind == "tvshows", JbIcons.tv) { naming = n.copy(kind = "tvshows") }
+                }
+            }
+        }
+        Leaving(removing) { (lib, folder) ->
+            RailDialog(if (folder == null) "Remove “$lib”?" else "Take this folder out of “$lib”?", "Remove", danger = true,
+                detail = if (folder == null) "Its films and shows leave Sykino for everyone, with their watch history. The files stay on the disk."
+                    else "$folder\n\nIts films leave Sykino. The files stay on the disk.",
+                onConfirm = {
+                    removing = null
+                    busy = true
+                    scope.launch {
+                        runCatching { if (folder == null) admin.removeLibrary(lib) else admin.removeFolder(lib, folder) }
+                            .onFailure { problem = "The server didn't take it out. Nothing was changed." }
+                        busy = false; reload++
+                    }
+                },
+                onDismiss = { removing = null })
+        }
+    } }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        popups.value = shown
+        onDispose { if (popups.value === shown) popups.value = null }
     }
 }
 

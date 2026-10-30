@@ -129,6 +129,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // connecting services that already run somewhere (over everything, like the set-up)
     var connecting by remember { mutableStateOf(false) }
     var addingSource by remember { mutableStateOf(false) }
+    // the Films & shows page's popups (folder picker, naming, removing), drawn here so they cover the screen
+    val librariesPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
@@ -242,7 +244,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                         features.storySearch = !features.storySearch; everyone(Features.STORY_SEARCH, features.storySearch) },
                 ), compact)
             }
-            4 -> LibrariesPart(api, admin, scan, compact)
+            4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
             5 -> androidx.compose.runtime.key(automationRound) {
                 AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true }, onRemoved = { automationRound++ },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
@@ -318,6 +320,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         }
     }
 
+    librariesPopups.value?.invoke()
     Leaving(settingUp) {
         AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
     }
