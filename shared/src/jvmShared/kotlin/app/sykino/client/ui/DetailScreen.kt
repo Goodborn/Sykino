@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -238,7 +239,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     MetaLine(item, isSeries)
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
-                    if (!compact) item.overview?.let { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) }
+                    if (!compact) item.overview?.let { Unspoiled(item) { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) } }
                     val buttons: @Composable () -> Unit = {
                         val target = if (isSeries) nextUp else item
                         val resume = target != null && target.progress > 0.01f
@@ -355,7 +356,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     if (item.progress > 0.01f && !isSeries) ProgressLine(item.progress, item.runTimeTicks, item.positionTicks)
                     if (compact) item.overview?.let {
-                        ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp)
+                        Unspoiled(item) { ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp) }
                     }
                   }
                   if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv,
@@ -525,12 +526,33 @@ private fun SeasonPill(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** An episode's story with Hide spoilers on and the episode not started: "Show the story" until it's asked for. */
+@Composable
+private fun Unspoiled(item: Item, story: @Composable () -> Unit) {
+    var shown by remember(item.id) { mutableStateOf(false) }
+    val hidden = item.isEpisode && LocalSettings.current?.hideSpoilers == true && !item.played && item.progress <= 0.01f
+    if (!hidden || shown) { story(); return }
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val tint = if (focused) Jb.onAccent else Jb.textDim
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (focused) Jb.accent else Color.White.copy(alpha = 0.08f))
+        .hoverable(source).clickable(interactionSource = source, indication = null) { shown = true }
+        .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.Image(JbIcons.eyeOff, null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint))
+        Text("Story hidden. Show it", color = tint, fontSize = 15.sp)
+    }
+}
+
 @Composable
 private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(400), label = "s")
     val density = LocalDensity.current
+    // hide spoilers: an episode not started yet shows only a blur of its picture (a tiny one, stretched,
+    // so it's soft on every device, even where blur isn't drawn) and none of its story
+    val veiled = LocalSettings.current?.hideSpoilers == true && !ep.played && ep.progress <= 0.01f
     Column(Modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -538,8 +560,12 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
                 .clip(RoundedCornerShape(10.dp)).background(Jb.surface)
                 .focusRing(focused, RoundedCornerShape(10.dp), 3.dp),
         ) {
-            api.wideImage(ep, with(density) { width.roundToPx() })?.let {
-                RowImage(it, Modifier.fillMaxSize())
+            api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
+                RowImage(it, if (veiled) Modifier.fillMaxSize().blur(14.dp) else Modifier.fillMaxSize())
+            }
+            if (veiled) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it", Modifier.size(28.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.75f)))
             }
             if (ep.progress > 0.01f) Box(
                 Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
@@ -553,7 +579,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Text(listOfNotNull(ep.runTimeTicks.takeIf { it > 0 }?.let { formatRuntime(it / 10_000_000) }).joinToString(),
             color = Jb.textFaint, fontSize = 13.sp)
-        ep.overview?.let { Text(it, color = Jb.textFaint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        ep.overview?.takeIf { !veiled }?.let { Text(it, color = Jb.textFaint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp)) }
     }
 }

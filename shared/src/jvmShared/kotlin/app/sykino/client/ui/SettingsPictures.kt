@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -52,7 +53,7 @@ import app.sykino.client.res.preview_film
 import app.sykino.client.res.preview_home
 
 /** Which setting a picture shows. */
-internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround }
+internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Names, Motion, Controls, Buttons, Skip, Volume, SubSize, SubBox, Surround, Spoilers }
 
 /**
  * What the pictures are painted over: [picture] (an address), or with none Big Buck Bunny, which ships with the app.
@@ -197,6 +198,7 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
             ChangesNote()
         }
         Look.Names -> HomePage(1, scene, names = option == 1)
+        Look.Spoilers -> SpoilersPicture(option == 1, scene)
         Look.Motion -> MotionPicture(option == 1, scene)
         Look.Controls -> {
             Box(Modifier.fillMaxSize().background(Color(0x59070910)))
@@ -539,6 +541,32 @@ private fun Grid.HomePage(option: Int, scene: Scene, names: Boolean = false) = B
  * Ready alerts: the story in one picture. A film is asked for, it downloads, and (On) a message pops up
  * when it's ready, with a notification on phones too; Off: nothing comes, you'd look in Requests yourself.
  */
+/** A show's row of episodes: the first one watched; with [on] the two after it blurred, their stories gone. */
+@Composable
+private fun Grid.SpoilersPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Color(0xB8070910)))
+    Row(Modifier.align(Alignment.BottomStart).padding(start = d(14), bottom = d(14)), horizontalArrangement = Arrangement.spacedBy(d(8))) {
+        listOf("Pilot", "The Storm", "Endgame").forEachIndexed { i, name ->
+            val veiled = on && i > 0
+            Column(Modifier.width(d(96))) {
+                Box(Modifier.fillMaxWidth().height(d(54)).clip(RoundedCornerShape(d(5))).background(Jb.surface)) {
+                    FilmBit(scene, i + 2, Modifier.fillMaxSize().then(if (veiled) Modifier.blur(d(6)) else Modifier), wide = true)
+                    if (veiled) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                        Icon(JbIcons.eyeOff, 14, tint = Color.White.copy(alpha = 0.8f))
+                    }
+                    if (i == 0) Label("✓", 6, Modifier.align(Alignment.TopEnd).padding(d(3)).clip(CircleShape).background(Jb.accent)
+                        .padding(horizontal = d(3)), color = Jb.onAccent, weight = FontWeight.Bold)
+                }
+                Label("${i + 1}. $name", 7, Modifier.padding(top = d(4)))
+                // the story, two lines of it, or nothing
+                if (!veiled) repeat(2) { l ->
+                    Box(Modifier.padding(top = d(3)).fillMaxWidth(if (l == 0) 0.95f else 0.6f).height(d(2.5f)).clip(CircleShape).background(Jb.textFaint.copy(alpha = 0.6f)))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Grid.ReadyPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().background(Color(0xB8070910)))

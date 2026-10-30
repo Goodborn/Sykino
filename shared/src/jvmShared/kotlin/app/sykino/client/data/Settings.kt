@@ -191,6 +191,12 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
         get() = _readyAlerts.value
         set(v) { _readyAlerts.value = v; prefs.putBoolean("readyAlerts", v) }
 
+    /** Hide spoilers: a show's episodes not watched yet keep their picture blurred and their story hidden. */
+    private val _hideSpoilers = mutableStateOf(prefs.getBoolean("hideSpoilers", false))
+    var hideSpoilers: Boolean
+        get() = _hideSpoilers.value
+        set(v) { _hideSpoilers.value = v; prefs.putBoolean("hideSpoilers", v) }
+
     /** Watch party: show others which film it's on (in the party's name). */
     var roomShare: Boolean
         get() = _roomShare.value
