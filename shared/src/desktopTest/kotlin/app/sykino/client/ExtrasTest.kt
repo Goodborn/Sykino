@@ -86,16 +86,16 @@ class ExtrasTest {
         val admin = api()
         assertEquals(null, admin.login(adminName, adminPass))
         val person = app.sykino.client.data.Admin(admin).people().first { it.name == user }
-        admin.setFeature(person.id, Features.FIND_LINE, false)
+        admin.setFeature(person.id, Features.REQUESTS, false)
         val them = api()
         assertEquals(null, them.login(user, userPass))
         val f = Features()
         them.loadFeatures(f)
-        assertFalse(f.findLine, "switched off for them")
+        assertFalse(f.requests, "switched off for them")
         assertTrue(f.storySearch, "the other switch untouched")
-        admin.setFeature(person.id, Features.FIND_LINE, true)
+        admin.setFeature(person.id, Features.REQUESTS, true)
         them.loadFeatures(f)
-        assertTrue(f.findLine)
+        assertTrue(f.requests)
         them.logout(); admin.logout()
     }
 
@@ -105,24 +105,24 @@ class ExtrasTest {
         val admin = api()
         assertEquals(null, admin.login(adminName, adminPass))
         val person = app.sykino.client.data.Admin(admin).people().first { it.name == user }
-        admin.setFeature(person.id, Features.FIND_LINE, false)
+        admin.setFeature(person.id, Features.REQUESTS, false)
         try {
             val them = api()
             assertEquals(null, them.login(user, userPass))
             // every way they could try: the switch itself (their policy: the server refuses them)…
-            assertTrue(runCatching { them.setFeature(person.id, Features.FIND_LINE, true) }.isFailure, "the server refuses them")
+            assertTrue(runCatching { them.setFeature(person.id, Features.REQUESTS, true) }.isFailure, "the server refuses them")
             // …and the old place, their own display preferences, which they can still write
             val path = "/DisplayPreferences/sykino?userId=${person.id}&client=sykino"
             val prefs = them.getObj(path)
-            prefs.put("CustomPrefs", (prefs.optJSONObject("CustomPrefs") ?: JSONObject()).put(Features.FIND_LINE, "true"))
+            prefs.put("CustomPrefs", (prefs.optJSONObject("CustomPrefs") ?: JSONObject()).put(Features.REQUESTS, "true"))
             them.post(path, prefs.put("Id", "sykino").put("Client", "sykino"))
             val f = Features()
             them.loadFeatures(f)
-            assertFalse(f.findLine, "still off")
+            assertFalse(f.requests, "still off")
             assertTrue(f.storySearch, "the others untouched")
             them.logout()
         } finally {
-            admin.setFeature(person.id, Features.FIND_LINE, true)
+            admin.setFeature(person.id, Features.REQUESTS, true)
             admin.logout()
         }
     }
@@ -136,19 +136,19 @@ class ExtrasTest {
         // switched off the old way: only in their display preferences
         val path = "/DisplayPreferences/sykino?userId=${person.id}&client=sykino"
         val prefs = admin.getObj(path)
-        prefs.put("CustomPrefs", (prefs.optJSONObject("CustomPrefs") ?: JSONObject()).put(Features.STORY_SEARCH, "false"))
+        prefs.put("CustomPrefs", (prefs.optJSONObject("CustomPrefs") ?: JSONObject()).put(Features.REQUESTS, "false"))
         admin.post(path, prefs.put("Id", "sykino").put("Client", "sykino"))
         try {
             assertTrue(admin.markOldFeatureSwitches())
             val tags = admin.getObj("/Users/${person.id}").getJSONObject("Policy").getJSONArray("BlockedTags")
-            assertTrue((0 until tags.length()).any { tags.getString(it) == "sykino-off:story-search" }, "marked in their policy")
+            assertTrue((0 until tags.length()).any { tags.getString(it) == "sykino-off:requests" }, "marked in their policy")
             // the marker hides nothing: they still see every film
             val them = api()
             assertEquals(null, them.login(user, userPass))
             assertTrue(them.library("Movie,Series", 0).second > 0)
             them.logout()
         } finally {
-            admin.setFeature(person.id, Features.STORY_SEARCH, true)
+            admin.setFeature(person.id, Features.REQUESTS, true)
             admin.logout()
         }
     }

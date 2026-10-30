@@ -78,9 +78,9 @@ class SettingsKeptTest {
             }
         }
         waitForIdle()
-        for (group in listOf("HOME", "FILM PAGES", "PLAYER", "EVERYWHERE"))
+        for (group in listOf("FILM PAGES", "EVERYWHERE", "HOME LAYOUT", "MORE"))
             check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
-        for (name in listOf("Home rows", "Film names", "Quality labels", "Play buttons", "Player buttons", "Beautify"))
+        for (name in listOf("Hide spoilers", "Language", "Beautify", "Home rows", "Film names", "Quality labels", "Play buttons"))
             check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
     }
 
