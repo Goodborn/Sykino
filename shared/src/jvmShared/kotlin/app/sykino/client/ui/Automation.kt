@@ -211,7 +211,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     val scope = rememberCoroutineScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
-    var tab by remember { mutableStateOf(System.getProperty("sykino.automationTab")?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.Requests) }
+    var tab by remember { mutableStateOf((AdminStart.automationTab.also { AdminStart.automationTab = null } ?: System.getProperty("sykino.automationTab"))
+        ?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.Requests) }
     var waiting by remember { mutableStateOf<List<FilmRequest>?>(null) }
     var recent by remember { mutableStateOf<List<FilmRequest>>(emptyList()) }
     var downloads by remember { mutableStateOf<List<Fetching>?>(null) }

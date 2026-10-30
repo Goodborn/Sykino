@@ -283,7 +283,11 @@ private fun PasswordOnce(requests: Requests) {
 }
 
 /** Which Server admin page opens next (once), for links that go straight to one (the requests pill). */
-internal object AdminStart { var tab: Int? = null }
+internal object AdminStart {
+    var tab: Int? = null
+    /** Automation's page to open on (its tab's name, "Health"), once. */
+    var automationTab: String? = null
+}
 
 /** Admins: how many requests wait for their yes (0 for everyone else), looked at once a minute while the app is on screen. */
 @Composable

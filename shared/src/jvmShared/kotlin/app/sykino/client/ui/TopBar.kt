@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -196,6 +197,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.align(Alignment.CenterStart))
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            HealthDot(s, current)
             RequestsButton(s)
             Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
@@ -208,6 +210,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(14.dp))
         }
+        HealthDot(s, current)
         RequestsButton(s)
         // the big PC face hangs past the bar's line of words rather than making it taller
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
@@ -314,6 +317,47 @@ private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> 
             Image(JbIcons.search, "Search", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || current == Section.Search) Jb.text else Jb.text.copy(alpha = 0.85f))))
         }
     }
+}
+
+/**
+ * Admins, on Home: one dot for how the server's downloads are. Green: all fine. Orange or red: one plain sentence
+ * beside it (on wider screens; a phone shows it when the dot is tapped) and Fix, which opens where it's put right.
+ */
+@Composable
+private fun HealthDot(s: BarSizes, current: Section) {
+    val light = app.sykino.client.data.HealthLight.now ?: return
+    if (current != Section.Home) return
+    val open = LocalOpenAdmin.current
+    var asking by remember { mutableStateOf(false) }
+    val level = light.level
+    val color = when (level) {
+        app.sykino.client.data.HealthLight.Level.Green -> Color(0xFF3DDC84)
+        app.sykino.client.data.HealthLight.Level.Orange -> Color(0xFFFFB547)
+        app.sykino.client.data.HealthLight.Level.Red -> Color(0xFFFF4D4D)
+    }
+    fun fix() {
+        asking = false
+        when (light.fix) {
+            app.sykino.client.data.HealthLight.Fix.FreeUp -> app.sykino.client.data.HealthLight.freeUp = true
+            else -> { AdminStart.tab = 5; AdminStart.automationTab = "Health"; open() }
+        }
+    }
+    val sentence = light.sentence
+    BarItem({ if (sentence != null) asking = true }, hint = sentence ?: "Everything's working") { lit ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(s.icon + 18.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(if (lit) 14.dp else 12.dp).clip(CircleShape).background(color))
+            }
+            if (sentence != null && !s.phone) Text(sentence, fontSize = 13.sp, color = Jb.text, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
+        }
+    }
+    if (sentence != null && !s.phone) {
+        Spacer(Modifier.width(8.dp))
+        GlassButton("Fix", JbIcons.gear, ::fix, small = true)
+    }
+    Spacer(Modifier.width(14.dp))
+    if (asking && sentence != null) RailDialog(sentence, "Fix", onConfirm = ::fix, onDismiss = { asking = false })
 }
 
 /** Admins: a bell left of the face with how many requests wait for a yes; it opens them. Nothing when none wait. */

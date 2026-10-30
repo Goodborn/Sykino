@@ -22,6 +22,7 @@ import app.sykino.client.data.markOldFeatureSwitches
 import app.sykino.client.data.turnEveryFeatureOn
 import app.sykino.client.data.answerRequest
 import app.sykino.client.data.setKeepDownloading
+import app.sykino.client.data.automationKeys
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
@@ -399,6 +400,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
+        app.sykino.client.data.HealthLight.now = null
         if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
         while (true) {
             AppVisibility.awaitVisible()
@@ -406,6 +408,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 runCatching { asks.fresh(api) }.getOrNull()?.let { fresh -> asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh) }
             // the films' drive: pauses downloads when it's nearly full, and the card below says so
             disk = runCatching { diskGuard.look(api) }.getOrNull()
+            // the dot on Home: the automation's health and the drive, in one light
+            app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
+                app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)
+            }
             kotlinx.coroutines.delay(60_000)
         }
     }
@@ -701,6 +707,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }, onDismiss = { app.sykino.client.ui.CastUi.request = null })
     }
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
+    // Fix on Home's health light, for the drive
+    LaunchedEffect(app.sykino.client.data.HealthLight.freeUp) {
+        if (app.sykino.client.data.HealthLight.freeUp) { app.sykino.client.data.HealthLight.freeUp = false; freeingUp = true }
+    }
     if (freeingUp) app.sykino.client.ui.FreeUpSpace(api) { said ->
         freeingUp = false
         said?.let { notice = it }
