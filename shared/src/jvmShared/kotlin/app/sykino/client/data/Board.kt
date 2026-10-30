@@ -4,6 +4,7 @@
 package app.sykino.client.data
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
@@ -11,6 +12,15 @@ import java.time.LocalDate
 /** One service as the Health page shows it: its version when it answers, else what's wrong, and its own warnings. */
 data class ServiceHealth(val link: ServiceLink, val version: String?, val problem: String?, val notes: List<HealthNote> = emptyList()) {
     val ok get() = problem == null
+    /**
+     * Not reachable from this device, though it may be fine: one Sykino set up to answer on the server's computer only
+     * (qBittorrent behind the VPN, the VPN's own page). The server's own Sykino sees how it really is.
+     */
+    val onlyOnServer get() = link.savedAs != null && problem == ONLY_ON_SERVER
+
+    companion object {
+        const val ONLY_ON_SERVER = "Only answers on the server's own computer, so it's checked there"
+    }
 }
 
 /**
@@ -64,6 +74,9 @@ class Board(val keys: AutomationKeys) {
                     }
                 } catch (e: ServiceException) {
                     ServiceHealth(l, null, when {
+                        // Sykino's own setup keeps these two on the server's computer only when there's a VPN
+                        e.unreachable && l.savedAs != null && keys[Service.Vpn] != null &&
+                            (l.service == Service.Vpn || l.service == Service.QBittorrent) -> ServiceHealth.ONLY_ON_SERVER
                         e.unreachable -> "Not answering. Is it running?"
                         e.refused -> "Doesn't accept the key or password any more"
                         else -> e.message ?: "Answered with an error"
@@ -111,9 +124,11 @@ class Board(val keys: AutomationKeys) {
     private suspend fun franchiseGaps(api: Jellyfin): List<Missing> = coroutineScope {
         val s = seerr ?: return@coroutineScope emptyList()
         val (have, _) = api.tmdbIds() ?: return@coroutineScope emptyList()
+        // a few at a time: a big library has hundreds of franchises, and Seerr asks TMDB for each
+        val few = kotlinx.coroutines.sync.Semaphore(6)
         api.collectionIds().map { id ->
             async {
-                val (name, parts) = runCatching { s.collectionParts(id) }.getOrDefault("" to emptyList())
+                val (name, parts) = few.withPermit { runCatching { s.collectionParts(id) }.getOrDefault("" to emptyList()) }
                 // status 1 or 0: nobody asked for it and it isn't there; asked-for ones show under Requests
                 parts.filter { it.released && it.tmdbId !in have && it.status <= 1 }
                     .map { Missing(Service.Radarr, -it.tmdbId, it.title, listOfNotNull(name.ifBlank { null }, it.year?.toString()).joinToString(" · "), tmdbId = it.tmdbId) }

@@ -22,9 +22,13 @@ object HealthLight {
     var now by mutableStateOf<Light?>(null)
     /** Fix pressed for the drive: the app opens Free up space. */
     var freeUp by mutableStateOf(false)
+    /** The dot was tapped: its sentence and Fix show over the whole screen (drawn at the app's root, not in the bar). */
+    var asking by mutableStateOf(false)
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
-    fun of(health: List<ServiceHealth>, disk: DiskGuard.State?): Light {
+    fun of(all: List<ServiceHealth>, disk: DiskGuard.State?): Light {
+        // what only the server's own computer can see isn't a fault seen from here
+        val health = all.filter { !it.onlyOnServer }
         fun down(s: Service) = health.firstOrNull { it.link.service == s && !it.ok }
         val downloader = health.firstOrNull { it.link.service.downloads && it.link.service != Service.Vpn && !it.ok }
         return when {

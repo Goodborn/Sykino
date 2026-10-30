@@ -67,11 +67,26 @@ enum class Service(val label: String, val port: Int, val what: String, val sign:
     }
 }
 
-/** Where one service answers and how to get in: [key] or [user] + [password], whichever it uses. */
-data class ServiceLink(val service: Service, val url: String, val key: String = "", val user: String = "", val password: String = "") {
+/**
+ * Where one service answers and how to get in: [key] or [user] + [password], whichever it uses. [savedAs]: the address
+ * as kept on the server, when this device reaches the service by another one ([seenFrom]).
+ */
+data class ServiceLink(val service: Service, val url: String, val key: String = "", val user: String = "", val password: String = "",
+                       val savedAs: String? = null) {
     val base get() = url.trimEnd('/')
 
-    fun toJson(): JSONObject = JSONObject().put("service", service.name).put("url", url).put("key", key).put("user", user).put("password", password)
+    fun toJson(): JSONObject = JSONObject().put("service", service.name).put("url", savedAs ?: url).put("key", key).put("user", user).put("password", password)
+
+    /**
+     * As a device other than the server reaches it: Sykino's own setup keeps "http://127.0.0.1:7878" (the services sit
+     * on the server's computer), which on a phone or TV is the phone itself, so they go by the server's [host] there.
+     */
+    fun seenFrom(host: String): ServiceLink {
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
+        if (u.host !in LOOPBACK) return this
+        val moved = runCatching { java.net.URI(u.scheme, u.userInfo, host, u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+        return copy(url = moved, savedAs = url)
+    }
 
     companion object {
         fun fromJson(o: JSONObject): ServiceLink? = Service.named(o.optString("service"))?.let {
@@ -187,8 +202,20 @@ private const val KEYS_FIELD = "sykino.automation"
 suspend fun Jellyfin.automationKeys(): AutomationKeys? {
     if (!session.isAdmin) return null
     val o = runCatching { getObj(KEYS_PREFS.format(session.userId)) }.getOrNull() ?: return null
-    return AutomationKeys.fromJson(o.optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null }).takeIf { !it.empty }
+    val keys = AutomationKeys.fromJson(o.optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null }).takeIf { !it.empty } ?: return null
+    // on another device than the server, the server's own "127.0.0.1" is the server's address
+    val host = runCatching { java.net.URI(session.serverUrl).host }.getOrNull()?.trim('[', ']')
+    if (host == null || host in LOOPBACK || isThisDevice(host)) return keys
+    return keys.copy(links = keys.links.map { it.seenFrom(host) })
 }
+
+internal val LOOPBACK = setOf("127.0.0.1", "localhost", "::1", "[::1]", "0:0:0:0:0:0:0:1")
+
+/** [host] is one of this device's own addresses (the server's own computer, reached by its home or Tailscale address). */
+private fun isThisDevice(host: String): Boolean = runCatching {
+    java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
+        .any { it.hostAddress.substringBefore('%') == host }
+}.getOrDefault(false)
 
 /**
  * Saves [keys] for every admin on the server, so any admin's devices can look after the downloads (only an

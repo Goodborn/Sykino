@@ -270,7 +270,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
     }
 
-    val problems = health.orEmpty().count { !it.ok }
+    val problems = health.orEmpty().count { !it.ok && !it.onlyOnServer }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tab.entries.forEach { t ->
@@ -816,9 +816,9 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
                     Column(Modifier.weight(1f)) {
                         Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
-                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok) Jb.textFaint else bad, maxLines = 2)
+                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok || h.onlyOnServer) Jb.textFaint else bad, maxLines = 2)
                     }
-                    StatusChip(if (h.ok) "Working" else "Not working", if (h.ok) Color(0xFF8FD2B0) else bad)
+                    StatusChip(if (h.ok) "Working" else if (h.onlyOnServer) "On the server" else "Not working", if (h.ok) Color(0xFF8FD2B0) else if (h.onlyOnServer) Jb.textFaint else bad)
                 }
                 // the service's own warnings, minus the one about Allowed Hosts (it's on the home network only)
                 h.notes.filter { it.level != "ok" && "Allowed Hosts" !in it.message }.forEach { n ->
@@ -1184,14 +1184,14 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
                         links.removeAll { it.service == program }; program = d
                     } }
                 }
-                JbField(l.url, { set(l.copy(url = it.trim())) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
+                JbField(l.url, { set(l.copy(url = it.trim(), savedAs = null)) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
                 if (!looking) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (l.url.isBlank()) GlassButton(if (finding == s) "Looking…" else "Find it for me", null, {
                         if (finding != null) return@GlassButton
                         finding = s
                         scope.launch {
                             val f = findServices(api.session.serverUrl, alsoHere = platform.isPc).firstOrNull { it.service == s }
-                            if (f != null) set(get(s).copy(url = f.url)) else notFound += s
+                            if (f != null) set(get(s).copy(url = f.url, savedAs = null)) else notFound += s
                             finding = null
                         }
                     }, small = true)
@@ -1220,7 +1220,7 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
                 scope.launch {
                     val keep = links.filter { it.url.isNotBlank() && (it.service in shown || it.service == program) }
                     val board = Board(AutomationKeys(keep))
-                    val bad = board.health().filter { !it.ok }
+                    val bad = board.health().filter { !it.ok && !it.onlyOnServer }
                     problems = bad.map { "${it.link.service.label}: ${it.problem}" }
                     trying = false
                     if (bad.isEmpty() && keep.isNotEmpty()) onSave(AutomationKeys(keep, installed = start.installed))
