@@ -1350,3 +1350,4 @@ Episode {}	第 {} 集
 Only {} left on the films' drive	电影磁盘只剩 {}
 A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	一部电影约占 2–5 GB。请先释放空间，或仍然同意。
 Couldn't: {}. Answer it in Server admin → Automation.	未能完成：{}。请到 服务器管理 → 自动化 中处理。
+Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.	保存到与下载不同硬盘上的电影会被复制过去，因此一段时间内会同时占用两个硬盘的空间。在同一硬盘上会立即移动，不占用额外空间。

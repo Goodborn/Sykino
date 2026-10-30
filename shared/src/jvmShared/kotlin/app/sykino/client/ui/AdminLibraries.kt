@@ -146,6 +146,9 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
             Text(if (here == true) "Taking a folder out only takes its films out of Sykino. The files stay on this PC."
                 else "Folders are on the server. Taking one out only takes its films out of Sykino; the files stay.",
                 fontSize = 13.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            // a finished download is hardlinked into a folder on its own drive, but copied to one on another drive
+            Text("Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.",
+                fontSize = 13.sp, color = Jb.textFaint, lineHeight = 18.sp)
             problem?.let { Text(it, color = bad, fontSize = 14.sp) }
         }
     }

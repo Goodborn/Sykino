@@ -1350,3 +1350,4 @@ Episode {}	Folge {}
 Only {} left on the films' drive	Nur noch {} frei auf der Filmfestplatte
 A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	Ein Film braucht etwa 2 bis 5 GB. Schaffe erst Platz oder sag trotzdem Ja.
 Couldn't: {}. Answer it in Server admin → Automation.	Ging nicht: {}. Beantworte es unter Server-Admin → Automatisierung.
+Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.	Filme, die auf einem anderen Laufwerk als deine Downloads gespeichert werden, werden dorthin kopiert und belegen eine Weile auf beiden Laufwerken Platz. Auf demselben Laufwerk werden sie sofort verschoben, ohne zusätzlichen Platz.
