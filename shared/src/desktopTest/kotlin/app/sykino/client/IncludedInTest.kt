@@ -74,7 +74,7 @@ class IncludedInTest {
                         ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()).orEmpty()
                 } ?: "nothing"
                 fun press(k: Key) { onRoot().performKeyInput { pressKey(k) }; mainClock.advanceTimeBy(600); Thread.sleep(120) }
-                waitUntil("the page and its Sound row", 20_000) { onAllNodes(hasText("Sound")).fetchSemanticsNodes().isNotEmpty() }
+                waitUntil("the page and its cast", 20_000) { onAllNodes(hasText("Cast & Crew")).fetchSemanticsNodes().isNotEmpty() }
                 waitUntil("the remote on Play", 5_000) { words().contains("Play") }
                 // down past the sound card and the cast to the collection's tile
                 var steps = 0

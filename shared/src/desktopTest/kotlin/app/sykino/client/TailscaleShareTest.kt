@@ -46,8 +46,9 @@ class TailscaleShareTest {
             admin.learnTailscale()
             val port = java.net.URI(server).port
             assertEquals(own.map { "http://$it:$port" }, admin.savedTailscale())
-            assertTrue(admin.getObj("/System/Configuration/branding").optString("CustomCss").contains(before.optString("CustomCss").trim()),
-                "the admin's own custom CSS is kept")
+            // (without Sykino's own note, which an earlier run may have left with other addresses)
+            assertTrue(admin.getObj("/System/Configuration/branding").optString("CustomCss")
+                .contains(before.optString("CustomCss").replace(TAILSCALE_MARK, "").trim()), "the admin's own custom CSS is kept")
             // someone else's app picks them up, without being an admin
             val other = api()
             assertEquals(null, other.login(System.getenv("JB_TEST_USER") ?: "", System.getenv("JB_TEST_USER_PASS") ?: ""))

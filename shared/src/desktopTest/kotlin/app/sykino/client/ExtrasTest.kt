@@ -33,6 +33,17 @@ class ExtrasTest {
 
     private fun api(): Jellyfin = Jellyfin(Session(MemoryPrefs()).apply { setServer(server!!, "test") }, "test")
 
+    /** These need jb-v2-test (tools/test-server.sh: Test Film (2020), Up, Kids, Mia): on another server they're skipped, not failed. */
+    @org.junit.Before
+    fun needsItsServer() {
+        if (server == null) return
+        val here = runCatching { kotlinx.coroutines.runBlocking {
+            val a = api(); a.login(adminName, adminPass)
+            a.library("Movie", 0, term = "Test Film", limit = 5).first.any { it.name == "Test Film (2020)" }
+        } }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("needs jb-v2-test's Test Film", here)
+    }
+
     private suspend fun Jellyfin.film(name: String) = library("Movie", 0, term = name, limit = 5).first.first { it.name == name }
 
     @Test

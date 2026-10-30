@@ -42,7 +42,8 @@ class SubtitleTimingTest {
         val server = System.getenv("JB_TEST_SERVER") ?: return@runBlocking
         val api = Jellyfin(Session(ScreensTestPrefs()).apply { setServer(server, "test") }, "test")
         api.login(System.getenv("JB_TEST_ADMIN"), System.getenv("JB_TEST_ADMIN_PASS"))
-        val film = api.library("Movie", 0, term = "Test Film", limit = 1).first.first()
+        // jb-v2-test has it (tools/test-server.sh); other test servers skip this
+        val film = api.library("Movie", 0, term = "Test Film", limit = 1).first.firstOrNull() ?: return@runBlocking
         val lines = api.timedSubtitles(film.id, null, "en")
         assertEquals(listOf(TimedLine(2_000, 6_000, "Hello from the test film."), TimedLine(40_000, 45_000, "Still here.")), lines)
         // two-letter and three-letter codes are the same language
