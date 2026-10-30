@@ -1351,3 +1351,7 @@ Only {} left on the films' drive	फ़िल्मों की ड्राइ
 A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	एक फ़िल्म लगभग 2 से 5 GB लेती है। पहले जगह खाली करें, या फिर भी हाँ कहें।
 Couldn't: {}. Answer it in Server admin → Automation.	नहीं हो सका: {}। सर्वर एडमिन → ऑटोमेशन में जवाब दें।
 Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.	डाउनलोड से अलग ड्राइव पर रखी फ़िल्में वहाँ कॉपी होती हैं, इसलिए कुछ समय तक दोनों ड्राइव पर जगह लेती हैं। उसी ड्राइव पर वे तुरंत चली जाती हैं और कोई अतिरिक्त जगह नहीं लेतीं।
+A TV wants to sign in	एक टीवी साइन इन करना चाहता है
+Said yes. If the TV asked for {}, it signs in now	हाँ कहा। अगर टीवी ने {} माँगा था, तो वह अभी साइन इन करेगा
+Only answers on the server's own computer, so it's checked there	यह केवल सर्वर के अपने कंप्यूटर पर जवाब देता है, इसलिए वहीं जाँचा जाता है
+On the server	सर्वर पर

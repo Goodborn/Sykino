@@ -84,8 +84,8 @@ interface Platform {
 
     /**
      * Admins: tells of requests waiting for a yes with the device's own notifications (Yes and No buttons), and
-     * looks for them in the background where it can. False when this device has no such notifications: the app
-     * then shows its own card while it's open.
+     * looks for them in the background where it can. False when the app should also show its own card while it's
+     * open (no such notifications here, or no way to know they showed).
      */
     suspend fun tellAsks(api: Jellyfin): Boolean = false
 

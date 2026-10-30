@@ -76,7 +76,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         val send = notifySend ?: return false
         val session = api.session
         val check = app.sykino.client.data.AskCheck(prefs("ready"), session.serverId, session.userId, "pc")
-        val fresh = check.fresh(api) ?: return true
+        val fresh = check.fresh(api) ?: return false
         check.told(fresh)
         for (r in fresh.take(5)) Thread {
             fun t(en: String) = app.sykino.client.ui.Words.tr(en)
@@ -93,7 +93,9 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             note("-t", "6000", title.replaceFirstChar { it.uppercase() },
                 problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (picked == "yes") "Yes · on its way" else "Said no"))
         }.apply { isDaemon = true }.start()
-        return true
+        // the app's own card too: a desktop without a notification service (or an old notify-send without buttons)
+        // shows nothing, and the request would wait unseen
+        return false
     }
 
     override val canPickPicture = true

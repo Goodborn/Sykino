@@ -1351,3 +1351,7 @@ Only {} left on the films' drive	Vetëm {} të mbetura në diskun e filmave
 A film takes about 2 to 5 GB. Free up space first, or say yes anyway.	Një film zë rreth 2 deri 5 GB. Liro hapësirë më parë, ose thuaj po gjithsesi.
 Couldn't: {}. Answer it in Server admin → Automation.	Nuk u bë: {}. Përgjigju te Administrimi i serverit → Automatizimi.
 Films saved to a different drive than your downloads are copied there, so for a while they take space on both drives. On the same drive they move instantly and take no extra space.	Filmat që ruhen në një disk tjetër nga shkarkimet kopjohen atje, ndaj për një kohë zënë vend në të dy disqet. Në të njëjtin disk zhvendosen menjëherë dhe nuk zënë vend shtesë.
+A TV wants to sign in	Një televizor do të hyjë
+Said yes. If the TV asked for {}, it signs in now	Tha po. Nëse televizori kërkoi {}, ai hyn tani
+Only answers on the server's own computer, so it's checked there	Përgjigjet vetëm në kompjuterin e serverit, ndaj kontrollohet atje
+On the server	Në server

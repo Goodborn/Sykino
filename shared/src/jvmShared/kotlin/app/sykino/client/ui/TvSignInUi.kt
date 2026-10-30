@@ -119,7 +119,7 @@ fun LetTvIn(api: Jellyfin, ask: TvAsk, onDone: (String?) -> Unit) {
     if (wrong) RailDialog("This TV wants ${ask.userName.ifBlank { "another profile" }}", null, {}, onDismiss = { onDone(null) },
         detail = if (ask.serverId.isNotEmpty() && ask.serverId != me.serverId) "It's on another server than this phone."
             else "You're signed in as ${me.userName}. ${ask.userName}'s own phone can let it in.", showCancel = true)
-    else RailDialog("${ask.device} wants to sign in", "Let it in", busy = busy,
+    else RailDialog(if (ask.device == "A TV") "A TV wants to sign in" else "${ask.device} wants to sign in", "Let it in", busy = busy,
         detail = "Check it shows $code. Let it in as you${if (me.userName.isNotBlank()) " (${me.userName})" else ""}?",
         onConfirm = {
             if (busy) return@RailDialog
@@ -127,7 +127,8 @@ fun LetTvIn(api: Jellyfin, ask: TvAsk, onDone: (String?) -> Unit) {
             scope.launch {
                 val err = api.letTvIn(ask.code)
                 busy = false
-                onDone(err ?: "${ask.device} is signing in as ${me.userName}")
+                onDone(err ?: if (ask.userId.isEmpty()) "Said yes. If the TV asked for ${me.userName}, it signs in now"
+                    else "${ask.device} is signing in as ${me.userName}")
             }
         }, onDismiss = { onDone(null) })
 }
