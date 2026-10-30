@@ -10,7 +10,8 @@ import org.json.JSONObject
  * The films' drive filling up, looked after from an admin's app (and an admin's phone in the background): below
  * [WARN] the admin is told and offered films everyone has finished to delete (never deleted by itself); below [PAUSE]
  * new downloads pause, until there's room again ([RESUME]) or the admin says "Keep downloading anyway". Only the
- * downloads this paused are started again.
+ * downloads this paused are started again; which ones is kept on the server, so any admin's device can start them
+ * again (a phone that paused them may never open again).
  */
 class DiskGuard(private val prefs: Prefs, serverId: String) {
     private val pausedKey = "disk-paused:$serverId"
@@ -28,15 +29,21 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
         var keepGoing = api.keepDownloading()
         // room again: the next time it fills up it pauses again
         if (keepGoing && free >= RESUME) { runCatching { api.setKeepDownloading(false) }; keepGoing = false }
-        val mine = prefs.getStringSet(pausedKey)
+        // (kept on this device before: taken over by the server's list)
+        val here = prefs.getStringSet(pausedKey)
+        val mine = api.diskPaused() + here
         if (free < PAUSE && !keepGoing) {
             val running = board.transfers().filter { it.state == TransferState.Downloading || it.state == TransferState.Waiting }
             running.forEach { runCatching { board.pause(it) } }
-            if (running.isNotEmpty()) prefs.putStringSet(pausedKey, mine + running.map { it.id })
+            if (running.isNotEmpty() || here.isNotEmpty()) {
+                api.setDiskPaused(mine + running.map { it.id })
+                prefs.putStringSet(pausedKey, emptySet())
+            }
             return State(free, true, false)
         }
         if (mine.isNotEmpty() && (free >= RESUME || keepGoing)) {
             board.transfers().filter { it.id in mine }.forEach { runCatching { board.resume(it) } }
+            api.setDiskPaused(emptySet())
             prefs.putStringSet(pausedKey, emptySet())
         }
         return State(free, mine.isNotEmpty() && free < RESUME && !keepGoing, keepGoing)
@@ -81,6 +88,17 @@ suspend fun Jellyfin.keepDownloading(): Boolean =
     runCatching { getObj(DISK_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("keepDownloading") == "true" }.getOrDefault(false)
 
 suspend fun Jellyfin.setKeepDownloading(on: Boolean) = saveForAdmins(DISK_PREFS, "sykino-disk", JSONObject().put("keepDownloading", on.toString()))
+
+private const val PAUSED_PREFS = "/DisplayPreferences/sykino-disk-paused?userId=%s&client=sykino-disk-paused"
+
+/** The downloads paused for room, kept on the server for every admin (so whichever admin's device looks next resumes them). */
+suspend fun Jellyfin.diskPaused(): Set<String> = runCatching {
+    getObj(PAUSED_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("paused").orEmpty()
+        .split(',').filter { it.isNotBlank() }.toSet()
+}.getOrDefault(emptySet())
+
+suspend fun Jellyfin.setDiskPaused(ids: Set<String>) =
+    saveForAdmins(PAUSED_PREFS, "sykino-disk-paused", JSONObject().put("paused", ids.toList().takeLast(500).joinToString(",")))
 
 private const val MISSING_PREFS = "/DisplayPreferences/sykino-missing?userId=%s&client=sykino-missing"
 
