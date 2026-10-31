@@ -213,6 +213,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         var fit by remember(start.id, maxWidth, maxHeight, footBar) { mutableStateOf(1f) }
         val tvScale = (if (isTv && short) TV_DETAIL_SCALE else 1f) * fit
         val g = gutter / tvScale
+        val aboutOrNull: (() -> Unit)? = if (factRows(item).isNotEmpty() || item.genres.isNotEmpty()) ({ about = true }) else null
         val density = LocalDensity.current
         val px = with(density) { maxWidth.roundToPx() }.coerceAtMost(1920)
 
@@ -312,8 +313,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                                 description = "Watch party")
                         // download for offline viewing (phones, when the admin allows it)
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
-                        // director, writers and the rest, in a panel
-                        if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()))
+                        // director, writers and the rest, in a panel: its button sits by "Cast & Crew", here only with no cast
+                        if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()) && cast.isEmpty())
                             JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, description = "About this film")
                         JbButton(null, {
                             val was = item
@@ -401,7 +402,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         Unspoiled(item) { ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp) }
                     }
                   }
-                  if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv,
+                  if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv, aboutOrNull,
                       onPerson, { onFranchise?.invoke(it) })
                   // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
                   // so the title and buttons stand at the same height on both
@@ -452,7 +453,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
 
             val cast = castOf(item)
 
-            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson) } } }
+            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson, onAbout = aboutOrNull) } } }
             // the film series a film or show is part of wait under the first screen: scroll down to them
             if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
@@ -787,10 +788,16 @@ private fun GenreLink(name: String, onClick: () -> Unit) {
 
 @Composable
 internal fun CastRow(api: Jellyfin?, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false,
-                     photo: (Person) -> String? = { null }) {
+                     photo: (Person) -> String? = { null }, onAbout: (() -> Unit)? = null) {
     Column(Modifier.padding(top = 2.dp)) {
-        Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = gutter, bottom = 12.dp))
+        Row(Modifier.padding(start = gutter, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // "About this film" (director, writers, genres) opens from just before the heading
+            if (onAbout != null) androidx.compose.foundation.Image(JbIcons.info, "About this film",
+                Modifier.padding(end = 4.dp).offset(x = (-6).dp).clip(RoundedCornerShape(50)).clickableQuiet(onAbout).padding(6.dp).size(if (compact) 18.dp else 21.dp),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
+            Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                modifier = if (onAbout != null) Modifier.offset(x = (-6).dp) else Modifier)
+        }
         val castState = rememberLazyListState()
         val firstPerson = remember { FocusRequester() }
         LazyRow(
@@ -808,10 +815,10 @@ internal fun CastRow(api: Jellyfin?, cast: List<Person>, gutter: Dp, compact: Bo
 /** A film's cast with the film series it's part of under it, their pictures the same height. */
 @Composable
 private fun CastAndSeries(api: Jellyfin, cast: List<Person>, series: List<Franchise>, gutter: Dp, compact: Boolean, short: Boolean, isTv: Boolean,
-                          onPerson: (Person) -> Unit, onSeries: (Franchise) -> Unit) {
+                          onAbout: (() -> Unit)?, onPerson: (Person) -> Unit, onSeries: (Franchise) -> Unit) {
     val small = isTv && short
     val personW = if (small) 72.dp else if (compact || short) 86.dp else 128.dp
-    if (cast.isNotEmpty()) CastRow(api, cast, gutter, compact || short, onPerson, small)
+    if (cast.isNotEmpty()) CastRow(api, cast, gutter, compact || short, onPerson, small, onAbout = onAbout)
     if (series.isNotEmpty()) IncludedInRow(api, series, gutter, compact || short, (if (compact || short) 104.dp else 150.dp) * 1.5f, onSeries)
 }
 
