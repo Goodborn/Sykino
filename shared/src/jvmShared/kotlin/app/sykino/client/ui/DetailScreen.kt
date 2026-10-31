@@ -385,8 +385,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     if (!isSeries && source != null && style != app.sykino.client.data.Settings.FilmDetails.Badges)
                         PictureSoundCard(source, style, item.sources.size > 1, audioPick, subPick,
                             onVersion = { versionMenu = true }, onAudio = { trackMenu = "audio" }, onSubs = { trackMenu = "subs" },
-                            onPickAudio = { audioPick = it }, onPickSub = { subPick = it })
-                    else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                            onPickAudio = { audioPick = it }, onPickSub = { subPick = it },
+                            modifier = if (style == app.sykino.client.data.Settings.FilmDetails.Tags) Modifier.underButtons() else Modifier)
+                    else androidx.compose.foundation.layout.FlowRow(Modifier.underButtons(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         if (item.sources.size > 1) Chip("Version  ·  ${(source ?: item.sources.first()).label}") { versionMenu = true }
                         if (!isSeries && source != null) {
@@ -1025,10 +1026,10 @@ private fun Chip(text: String, onClick: () -> Unit) {
 private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino.client.data.Settings.FilmDetails,
                              versions: Boolean, audioPick: Int?, subPick: Int?,
                              onVersion: () -> Unit, onAudio: () -> Unit, onSubs: () -> Unit,
-                             onPickAudio: (Int) -> Unit, onPickSub: (Int) -> Unit) {
+                             onPickAudio: (Int) -> Unit, onPickSub: (Int) -> Unit, modifier: Modifier = Modifier) {
     val lines = style == app.sykino.client.data.Settings.FilmDetails.Lines
     Column(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().then(
+        modifier.widthIn(max = 520.dp).fillMaxWidth().then(
             if (style == app.sykino.client.data.Settings.FilmDetails.Glass) Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x6105070C)).padding(horizontal = 14.dp, vertical = 6.dp)
             else Modifier),
     ) {
@@ -1071,6 +1072,13 @@ private fun PickPill(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
         Text(value, fontSize = 13.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
         if (pickable) Text("▾", fontSize = 10.sp, color = Jb.textFaint)
     }
+}
+
+/** The sound and subtitle letters belong to the buttons: drawn up close under them, with room below before the story. */
+private fun Modifier.underButtons() = layout { m, c ->
+    val p = m.measure(c)
+    val up = 16.dp.roundToPx(); val below = 8.dp.roundToPx()
+    layout(p.width, (p.height - up + below).coerceAtLeast(0)) { p.place(0, -up) }
 }
 
 /**
