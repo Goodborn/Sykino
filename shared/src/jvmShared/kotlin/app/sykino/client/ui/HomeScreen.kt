@@ -196,6 +196,9 @@ fun HomeScreen(
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
     }
+    // what Home showed last time, for each server and profile (see load)
+    val kept = LocalPlatform.current.let { p -> remember { p.prefs("home-kept") } }
+    val keptKey = "${api.session.serverId}|${api.session.userId}"
     suspend fun load() {
         // Top new releases is fetched while the start animation plays. Seerr's sign-in may still be on its
         // way when the app starts, so it is tried again for a few seconds instead of giving up at once
@@ -206,7 +209,18 @@ fun HomeScreen(
                 top
             }
         }
-        var rows = api.homeRows()
+        val fresh = app.sykino.client.data.Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
+        val freshJob = scope.async { kotlinx.coroutines.withContext(fresh) { api.homeRows() } }
+        // the app just started: Home as it was last time, at once, while the server is asked (its rows replace these)
+        if (state.loaded == null) app.sykino.client.data.Answers.of(kept.getString(keptKey, null))?.let { saved ->
+            val old = runCatching { kotlinx.coroutines.withContext(saved) { api.homeRows() } }.getOrNull()
+                ?.takeIf { r -> r.any { it.items.isNotEmpty() } } ?: return@let
+            if (state.featured == null) state.featured = arrange(old, state.genres, order()).filter { it.key != "resume" }.flatMap { it.items }.randomOrNull()
+            kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
+            if (!freshJob.isCompleted && state.loaded == null) { state.loaded = old; state.rows = arrange(old, state.genres, order()) }
+        }
+        var rows = freshJob.await()
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { kept.putString(keptKey, fresh.toJson()) } }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
         (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
             api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
@@ -648,6 +662,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
     val focusedAny by source.collectIsFocusedAsState()
     val focused = focusedAny && isTv
     val density = LocalDensity.current
+    GetReady(api, item, source)
     Column(
         modifier
             .width(width)

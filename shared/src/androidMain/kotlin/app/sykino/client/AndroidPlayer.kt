@@ -168,6 +168,12 @@ private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean): 
     return ExoPlayer.Builder(context, renderers)
         // downloaded films play from the phone's own storage; everything else goes through the signed-in client
         .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, StartTimeFix.Factory(http))))
+        // starts once 1 s is in (not 2.5), carries on 2 s after running dry (not 5), and fetches up to 2 minutes
+        // ahead (not 50 s) to ride out Wi-Fi and Tailscale dips; the memory cap stays, so a 4K film can't fill it
+        .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 1_000, 2_000)
+            .setBackBuffer(15_000, true)
+            .build())
         .setHandleAudioBecomingNoisy(true)
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),

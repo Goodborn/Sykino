@@ -755,6 +755,7 @@ fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = Local
     val focusedAny by source.collectIsFocusedAsState()
     val focused = (focusedAny && LocalIsTv.current) || hovered   // title colour
     val density = LocalDensity.current
+    GetReady(api, item, source)
     Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp)).background(Jb.surface).posterEdge()) {
             Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))

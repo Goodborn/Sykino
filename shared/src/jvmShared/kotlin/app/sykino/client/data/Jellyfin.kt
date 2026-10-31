@@ -26,6 +26,22 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : IOException(message)
 
+/**
+ * The server's answers kept on the device, so a screen can show what it showed last time at once: run
+ * [Jellyfin] calls inside withContext(Answers(map, reuse = false)) and each GET answer is noted in [saved];
+ * with reuse = true they're answered from [saved] without asking the server (one not kept fails like an error).
+ */
+class Answers(val saved: MutableMap<String, String>, val reuse: Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    fun toJson(): String = JSONObject(saved as Map<*, *>).toString()
+
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<Answers> {
+        fun of(json: String?): Answers? = runCatching {
+            val j = JSONObject(json ?: return null)
+            Answers(java.util.concurrent.ConcurrentHashMap(j.keys().asSequence().associateWith { j.getString(it) }), reuse = true)
+        }.getOrNull()
+    }
+}
+
 /** The signed-in server and user, kept across app starts. */
 class Session(private val prefs: Prefs) {
     init { ServerBrands.prefs = prefs }
@@ -269,7 +285,44 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         return base.isNotEmpty() && (url == base || url.startsWith("$base/") || url.startsWith("$base?"))
     }
 
-    internal suspend fun call(method: String, url: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
+    internal suspend fun call(method: String, url: String, body: JSONObject? = null): String {
+        // inside withContext(Answers(…)): GET answers are kept, or (reuse) taken from what was kept, server not asked
+        val answers = if (method == "GET") kotlinx.coroutines.currentCoroutineContext()[Answers] else null
+        val key = url.removePrefix(session.serverUrl)
+        if (answers?.reuse == true) return answers.saved[key] ?: throw ApiException(0, "not kept")
+        // anything changed on the server: what was fetched ahead may be out of date
+        if (method != "GET") early.clear()
+        else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() - it.first < 30_000 }?.let { return it.second }
+        return fetch(method, url, body).also { answers?.saved?.set(key, it) }
+    }
+
+    /** Answers fetched by [ahead], for half a minute. */
+    private val early = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    /**
+     * A film or show's page asked for before it's opened (the mouse on its tile, a finger down on it, the remote on
+     * it), so it's all there when it opens: its details and, for a series, its seasons, next episode and its season.
+     */
+    suspend fun ahead(item: Item) {
+        if (early.size > 200) early.clear()
+        val got = Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
+        runCatching {
+            withContext(got) {
+                coroutineScope {
+                    launch { runCatching { item(item.id) } }
+                    if (item.type == "Series") {
+                        val next = async { runCatching { playable(item) }.getOrNull() }
+                        val all = runCatching { seasons(item.id) }.getOrDefault(emptyList())
+                        (all.firstOrNull { it.id == next.await()?.seasonId } ?: all.firstOrNull())?.let { runCatching { episodes(item.id, it.id) } }
+                    }
+                }
+            }
+        }
+        val now = System.currentTimeMillis()
+        got.saved.forEach { (k, v) -> early[k] = now to v }
+    }
+
+    private suspend fun fetch(method: String, url: String, body: JSONObject?): String = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url(url)
             .header("Authorization", authHeader(withToken = ownServer(url)))

@@ -4,6 +4,7 @@
 package app.sykino.client.ui
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import app.sykino.client.tapToClose
@@ -87,6 +88,38 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** Pages fetched ahead keep going after their tile is gone (the page it opened covers it). */
+private val aheadScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+/**
+ * Gets [item]'s page ready ([Jellyfin.ahead]) and its big picture into the cache when its tile looks about to be
+ * opened: the mouse resting on it, a finger down on it, the remote on it for a moment. Once a minute at most.
+ */
+@Composable
+fun GetReady(api: app.sykino.client.data.Jellyfin, item: app.sykino.client.data.Item, source: androidx.compose.foundation.interaction.InteractionSource) {
+    val context = coil3.compose.LocalPlatformContext.current
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    val asked = remember { longArrayOf(0) }
+    LaunchedEffect(item.id, source) {
+        source.interactions.collectLatest { i ->
+            kotlinx.coroutines.delay(when (i) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> 0L
+                is androidx.compose.foundation.interaction.HoverInteraction.Enter -> 150L
+                is androidx.compose.foundation.interaction.FocusInteraction.Focus -> 400L
+                else -> return@collectLatest
+            })
+            if (System.currentTimeMillis() - asked[0] < 60_000) return@collectLatest
+            asked[0] = System.currentTimeMillis()
+            aheadScope.launch { api.ahead(item) }
+            // the page's picture at the size it asks for (the window's width, an upright poster in a tall window)
+            val size = window.containerSize
+            api.background(item, size.width.coerceAtMost(1920), size.width < size.height * 0.8f)?.let { url ->
+                aheadScope.launch { coil3.SingletonImageLoader.get(context).execute(coil3.request.ImageRequest.Builder(context).data(url).build()) }
+            }
+        }
+    }
+}
 
 /** Click without the ripple (we draw our own focus/press states). */
 fun Modifier.clickableQuiet(onClick: () -> Unit): Modifier = composed {
