@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -552,16 +554,28 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(400), label = "s")
     val density = LocalDensity.current
+    val scope = rememberActionScope()
+    val isTv = LocalIsTv.current
+    // watched or not, as the corner button (or holding OK on a TV) last set it: for an episode seen elsewhere that the
+    // server doesn't know about, so its picture and story show
+    var seen by remember(ep.id, ep.played) { mutableStateOf(ep.played) }
+    fun toggleSeen() {
+        val now = !seen
+        seen = now
+        scope.launch { if (!api.setPlayed(ep, now)) seen = !now }
+    }
     // hide spoilers: an episode not started yet shows only a blur of its picture (a tiny one, stretched,
     // so it's soft on every device, even where blur isn't drawn) and none of its story
-    val veiled = LocalSettings.current?.hideSpoilers == true && !ep.played && ep.progress <= 0.01f
+    val veiled = LocalSettings.current?.hideSpoilers == true && !seen && ep.progress <= 0.01f
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.width(width).aspectRatio(16f / 9.2f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape).background(Jb.surface)
             .focusRing(focused, shape, 3.dp)
-            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick),
+            .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
+                // holding OK on a TV (or a long press) marks it watched, or not watched again
+                onLongClick = { HeldOk.use(); toggleSeen() }),
     ) {
         api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
             // hidden: a picture 40 pixels wide, stretched, is a smudge already; no blur to draw on every frame
@@ -570,13 +584,20 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
         // the words sit on a dark fade at the foot
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.86f))))
-        if (veiled) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-            androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it", Modifier.size(22.dp),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.8f)))
+        // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
+        // The remote holds OK instead, so a TV's row moves from card to card as before
+        if (veiled || seen) Box(
+            Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp).clip(CircleShape)
+                .then(if (isTv) Modifier else Modifier.clickable(onClick = ::toggleSeen)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (seen) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
+            else Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(JbIcons.eyeOff, if (isTv) "Hidden till you watch it. Hold OK if you've seen it" else "Seen it? Tap to show it",
+                    Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.85f)))
+            }
         }
-        if (ep.played) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50))
-                .background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(ep.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
