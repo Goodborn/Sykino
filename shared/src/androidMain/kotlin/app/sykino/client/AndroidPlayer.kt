@@ -356,6 +356,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null) {
         if (current?.id != item.id) smoother = false   // a new film starts as the original again
+        android.util.Log.i("Sykino", "asked to play ${item.title}")
         // the next episode (or film) gets a fresh player, like opening it again: one that played to the
         // end can keep its decoders and sound output in a state the next file never gets going from,
         // stuck loading on "Your connection is slow" (the old one is let go with its listeners)
@@ -456,6 +457,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            // how long a film took to start, for problem reports
+            override fun onRenderedFirstFrame() { android.util.Log.i("Sykino", "playing (first picture)") }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 val now = System.currentTimeMillis()
                 if (!playWhenReady) { pausedAt = now; return }
