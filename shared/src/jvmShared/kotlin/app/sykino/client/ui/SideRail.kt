@@ -198,7 +198,7 @@ fun GradientButton(label: String, onClick: () -> Unit, modifier: Modifier = Modi
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (busy) Spinner(18.dp)
+        if (busy) Spinner(18.dp, brush = SolidColor(if (danger) bad else railBg))
         else Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (danger) bad else railBg, maxLines = 1)
     }
 }

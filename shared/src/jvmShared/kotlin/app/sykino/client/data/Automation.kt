@@ -69,10 +69,11 @@ enum class Service(val label: String, val port: Int, val what: String, val sign:
 
 /**
  * Where one service answers and how to get in: [key] or [user] + [password], whichever it uses. [savedAs]: the address
- * as kept on the server, when this device reaches the service by another one ([seenFrom]).
+ * as kept on the server, when this device reaches the service by another one ([seenFrom]). [alt]: the same service at
+ * the server's address, tried when [url] (a home-network one) can't be reached, as when away from home over a VPN.
  */
 data class ServiceLink(val service: Service, val url: String, val key: String = "", val user: String = "", val password: String = "",
-                       val savedAs: String? = null) {
+                       val savedAs: String? = null, val alt: String? = null) {
     val base get() = url.trimEnd('/')
 
     fun toJson(): JSONObject = JSONObject().put("service", service.name).put("url", savedAs ?: url).put("key", key).put("user", user).put("password", password)
@@ -92,7 +93,13 @@ data class ServiceLink(val service: Service, val url: String, val key: String = 
 
     fun seenFrom(host: String): ServiceLink {
         val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
-        if (u.host !in LOOPBACK) return this
+        if (u.host == host) return this
+        if (u.host !in LOOPBACK) {
+            // a home-network address can't be reached from elsewhere; the server's address may reach it
+            if (!isPrivate(u.host)) return this
+            val alt = runCatching { java.net.URI(u.scheme, u.userInfo, host, u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+            return copy(alt = alt.trimEnd('/'))
+        }
         val moved = runCatching { java.net.URI(u.scheme, u.userInfo, host, u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
         return copy(url = moved, savedAs = url)
     }
@@ -151,7 +158,17 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
 
     suspend fun send(method: String, path: String, body: Any? = null, form: Map<String, Any>? = null,
                      extra: Map<String, String> = emptyMap()): Response = withContext(Dispatchers.IO) {
-        val url = if (path.startsWith("http")) path else link.base + path
+        val alt = link.alt?.takeIf { !path.startsWith("http") }
+        // the address that answered last time first, so being away from home costs one wait, not one per call
+        val bases = if (alt != null && working[link.base] == alt) listOf(alt, link.base) else listOfNotNull(link.base, alt)
+        for (base in bases) {
+            try { return@withContext call(method, if (path.startsWith("http")) path else base + path, body, form, extra).also { if (alt != null) working[link.base] = base } }
+            catch (_: java.io.IOException) {}
+        }
+        throw ServiceException(service, 0, "Can't reach ${service.label}")
+    }
+
+    private fun call(method: String, url: String, body: Any?, form: Map<String, Any>?, extra: Map<String, String>): Response {
         val b = try { Request.Builder().url(url) } catch (e: IllegalArgumentException) {
             throw ServiceException(service, 0, "${service.label}'s address isn't a web address")
         }
@@ -167,12 +184,14 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
             else -> null
         }
         b.method(method, rb)
-        try {
-            http.newCall(b.build()).execute().use { res ->
-                Response(res.code, res.body.string(), res.headers("Set-Cookie"), res.header("X-Transmission-Session-Id"))
-            }
-        } catch (e: java.io.IOException) {
-            throw ServiceException(service, 0, "Can't reach ${service.label}")
+        val built = b.build()
+        // reached at the server's address: a page's own-site headers ([QBittorrent]) name that address too
+        val alt = link.alt
+        val req = if (alt == null || !url.startsWith(alt)) built else built.newBuilder().apply {
+            listOf("Origin", "Referer").forEach { h -> built.header(h)?.let { header(h, it.replace(link.base, alt)) } }
+        }.build()
+        return http.newCall(req).execute().use { res ->
+            Response(res.code, res.body.string(), res.headers("Set-Cookie"), res.header("X-Transmission-Session-Id"))
         }
     }
 
@@ -194,6 +213,8 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        /** Which address answered for each saved one: its home-network address or the server's ([ServiceLink.alt]). */
+        private val working = java.util.concurrent.ConcurrentHashMap<String, String>()
         /** Shorter than Jellyfin's: these are glanced at, never streamed from. */
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
@@ -216,6 +237,12 @@ suspend fun Jellyfin.automationKeys(): AutomationKeys? {
     val host = runCatching { java.net.URI(session.serverUrl).host }.getOrNull()?.trim('[', ']')
     if (host == null || host in LOOPBACK || isThisDevice(host)) return keys
     return keys.copy(links = keys.links.map { it.seenFrom(host) })
+}
+
+/** A home-network address (10.x, 172.16–31.x, 192.168.x), reachable only from inside that network. */
+internal fun isPrivate(host: String?): Boolean {
+    val n = host?.split('.')?.map { it.toIntOrNull() ?: return false }?.takeIf { it.size == 4 } ?: return false
+    return n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168)
 }
 
 internal val LOOPBACK = setOf("127.0.0.1", "localhost", "::1", "[::1]", "0:0:0:0:0:0:0:1")
