@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.hoverable
@@ -117,6 +118,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     // comes from a list loaded just now (Continue watching), so it's newer than what the page showed before
     var item by remember(start.id) { mutableStateOf(before?.item?.copy(positionTicks = start.positionTicks, played = start.played,
         favorite = start.favorite) ?: start) }
+    fun toggleFavorite() {
+        val now = !item.favorite
+        item = item.copy(favorite = now)
+        scope.launch { if (!api.setFavorite(item, now) && item.favorite == now) item = item.copy(favorite = !now) }
+    }
     // test runs: JB_TEST_TOGETHER=1 opens "Watch … together?" on a film (for screenshots)
     if (System.getenv("JB_TEST_TOGETHER") != null) LaunchedEffect(start.id) {
         kotlinx.coroutines.delay(2500)
@@ -236,6 +242,12 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
+                  // a phone: the heart up in the top right, level with Back, the same distance in from the other side
+                  if (compact) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
+                      .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - 6.dp)) {
+                      app.sykino.client.PlayerButton(if (item.favorite) JbIcons.heartFilled else JbIcons.heart,
+                          if (item.favorite) "Remove from favorites" else "Add to favorites", ::toggleFavorite, on = item.favorite)
+                  }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   Column(arrive.padding(start = g, end = g, bottom = 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -293,11 +305,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             scope.launch { if (!api.setPlayed(item, now) && item.played == now) item = item.copy(played = was.played, positionTicks = was.positionTicks) }
                         }, icon = JbIcons.check, round = true, iconSize = 22.dp, tint = if (item.played) Jb.accent else null,
                             description = if (item.played) "Mark as unwatched" else "Mark as watched")
-                        JbButton(null, {
-                            val now = !item.favorite
-                            item = item.copy(favorite = now)
-                            scope.launch { if (!api.setFavorite(item, now) && item.favorite == now) item = item.copy(favorite = !now) }
-                        }, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
+                        if (!compact) JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
