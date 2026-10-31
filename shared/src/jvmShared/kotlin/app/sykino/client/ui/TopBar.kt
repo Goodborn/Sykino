@@ -51,6 +51,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
@@ -92,9 +95,9 @@ private fun isWide() = with(LocalDensity.current) { LocalWindowInfo.current.cont
 @Composable
 fun barSpace(compact: Boolean): Dp = (if (compact) 110.dp else 100.dp) + barExtra(compact)
 
-/** The extra room the bar needs when its tabs go on a line of their own (phones). */
+/** The extra room the bar would need with its tabs on a line of their own; none now that a phone's fit beside search and the face. */
 @Composable
-fun barExtra(compact: Boolean): Dp = if (compact) (if (compact) 30.dp else 40.dp) else 0.dp
+fun barExtra(compact: Boolean): Dp = 0.dp
 
 /** Top bar for home and browse pages: logo, sections and the profile face. */
 @Composable
@@ -176,7 +179,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         // one gold line for the whole bar, hanging under the open tab: it slides from the tab you were on to the new one
         val places = remember { androidx.compose.runtime.mutableStateMapOf<Section, androidx.compose.ui.geometry.Rect>() }
         val mark = slidingMark(places[current])
-        Row(modifier.drawBehind { mark()?.let { goldLineUnder(it) } }, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
+        Row(modifier.drawBehind { mark()?.let { goldLineUnder(it) } }, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 16.dp else 28.dp)) {
             tabs.forEach { t ->
                 Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
                     if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
@@ -220,12 +223,20 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
         }
     } else Row(verticalAlignment = Alignment.CenterVertically) {
-        BarLogo(s, Modifier.offset(y = s.level))
-        if (!s.phone) Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
-        Spacer(Modifier.weight(1f))
+        // a phone: no logo, the tabs, search and face on one line (the tabs scroll sideways when a narrow phone, or
+        // an admin's bell and dot, leave them too little room)
+        if (s.phone) {
+            val scroll = rememberScrollState()
+            Words(down.weight(1f).offset(x = (-14).dp).fadeEdges(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp))
+        }
+        else {
+            BarLogo(s, Modifier.offset(y = s.level))
+            Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
+            Spacer(Modifier.weight(1f))
+        }
         if (!s.searchTab) {
             SearchButton(current, s, onSection)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(6.dp))
         }
         HealthDot(s, current)
         RequestsButton(s)
@@ -233,8 +244,24 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
             .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
     }
-    if (s.phone) Words(down.padding(top = 8.dp).offset(x = (-14).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp))
 }
+
+/** The tabs fade out at an edge they run on past (a narrow phone), instead of being cut off there. */
+private fun Modifier.fadeEdges(scroll: androidx.compose.foundation.ScrollState): Modifier =
+    // the fade's layer cuts off whatever is drawn outside it, and the open tab's gold line hangs below the words:
+    // the layer reaches 12 dp further up and down than the room the tabs take in the bar
+    layout { m, c ->
+        val e = 12.dp.roundToPx()
+        val p = m.measure(c.copy(maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * e else c.maxHeight))
+        layout(p.width, (p.height - 2 * e).coerceAtLeast(0)) { p.place(0, -e) }
+    }.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = 28.dp.toPx()
+        if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = size.width - w, endX = size.width),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
+        if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = 0f, endX = w),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
+    }.padding(vertical = 12.dp)
 
 /** How far the remote's white pill has come in on this bar item (0 to 1); its words and icons turn dark with it. */
 private val LocalBarFocus = androidx.compose.runtime.compositionLocalOf { 0f }
