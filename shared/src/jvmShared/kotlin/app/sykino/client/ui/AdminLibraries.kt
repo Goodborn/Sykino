@@ -62,7 +62,7 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
                            /** Where its popups go: over the whole admin screen, not at the bottom of the scrolling page. */
                            popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>) {
     val platform = LocalPlatform.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var libraries by remember { mutableStateOf<List<Admin.Library>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }

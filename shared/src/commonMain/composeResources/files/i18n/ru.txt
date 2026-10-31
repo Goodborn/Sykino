@@ -1489,3 +1489,7 @@ When a film you asked for is ready, this phone tells you.	Когда запро�
 When someone asks for a film, this phone tells you, with Yes and No right on the notification.	Когда кто-то запросит фильм, этот телефон сообщит, с кнопками «Да» и «Нет» прямо в уведомлении.
 It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Он называет себя «{1}». Впускайте, только если экран перед вами показывает {2}. Он войдёт как вы ({3}).
 Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Впускайте, только если экран перед вами показывает {1}. Он войдёт как вы ({2}).
+Waiting for a copy	Ждёт копию
+Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	Запрошено, но ни в одном источнике нет копии. Sonarr замечает только новые загрузки (проверяет каждые 15 минут, пока серия нужна), поэтому старая серия может так и не найтись сама: «Искать снова» ищет во всех источниках сейчас.
+Looking everywhere…	Ищу везде…
+No copy of {} {} found right now. It waits under Waiting for a copy.	Копия {} {} сейчас не найдена. Она ждёт в разделе «Ждёт копию».

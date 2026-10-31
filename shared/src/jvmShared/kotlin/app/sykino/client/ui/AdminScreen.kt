@@ -76,7 +76,7 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
 fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
     BackHandler(onBack = onBack)
     val admin = remember { Admin(api) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var watching by remember { mutableStateOf<List<Admin.Watching>?>(null) }
     var people by remember { mutableStateOf<List<Admin.Person>?>(null) }
     var devices by remember { mutableStateOf<List<Admin.Device>?>(null) }

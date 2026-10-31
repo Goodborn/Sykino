@@ -1489,3 +1489,7 @@ When a film you asked for is ready, this phone tells you.	जब आपकी �
 When someone asks for a film, this phone tells you, with Yes and No right on the notification.	जब कोई फ़िल्म माँगेगा, यह फ़ोन बताएगा, सूचना पर ही हाँ और नहीं के साथ।
 It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	यह खुद को “{1}” बताता है। इसे तभी आने दें जब आपके सामने की स्क्रीन {2} दिखाए। यह आपके रूप में ({3}) साइन इन करेगा।
 Only let it in if the screen in front of you shows {}. It signs in as you ({}).	इसे तभी आने दें जब आपके सामने की स्क्रीन {1} दिखाए। यह आपके रूप में ({2}) साइन इन करेगा।
+Waiting for a copy	कॉपी का इंतज़ार
+Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	माँगा गया, पर आपके किसी स्रोत में कॉपी नहीं थी। Sonarr सिर्फ़ नए अपलोड देखता है (जब तक ज़रूरत हो, हर 15 मिनट में), इसलिए पुराना एपिसोड शायद खुद कभी न मिले: फिर से खोजें अभी हर स्रोत में खोजता है।
+Looking everywhere…	हर जगह खोज रहा है…
+No copy of {} {} found right now. It waits under Waiting for a copy.	{} {} की कोई कॉपी अभी नहीं मिली। यह कॉपी का इंतज़ार में रहेगा।

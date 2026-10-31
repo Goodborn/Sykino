@@ -87,7 +87,7 @@ fun DiskCard(state: DiskGuard.State, onFreeUp: () -> Unit, onKeepGoing: () -> Un
  */
 @Composable
 fun FreeUpSpace(api: Jellyfin, onDone: (String?) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var films by remember { mutableStateOf<List<DoneFilm>?>(null) }
     val ticked = remember { mutableStateListOf<String>() }
     var sure by remember { mutableStateOf(false) }

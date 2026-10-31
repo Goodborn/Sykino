@@ -1489,3 +1489,7 @@ When a film you asked for is ready, this phone tells you.	Kur një film që kër
 When someone asks for a film, this phone tells you, with Yes and No right on the notification.	Kur dikush kërkon një film, ky telefon të tregon, me Po dhe Jo direkt në njoftim.
 It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	E quan veten “{1}”. Lëre të hyjë vetëm nëse ekrani para teje tregon {2}. Hyn si ti ({3}).
 Only let it in if the screen in front of you shows {}. It signs in as you ({}).	Lëre të hyjë vetëm nëse ekrani para teje tregon {1}. Hyn si ti ({2}).
+Waiting for a copy	Në pritje të një kopjeje
+Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	Të kërkuara, por asnjë nga burimet e tua nuk kishte kopje. Sonarr vëren vetëm ngarkimet e reja (kontrollon çdo 15 minuta, sa kohë që duhen), ndaj një episod më i vjetër mund të mos dalë kurrë vetë: Kërko sërish kërkon tani në çdo burim.
+Looking everywhere…	Po kërkoj kudo…
+No copy of {} {} found right now. It waits under Waiting for a copy.	Asnjë kopje e {} {} nuk u gjet tani. Pret te Në pritje të një kopjeje.

@@ -1489,3 +1489,7 @@ When a film you asked for is ready, this phone tells you.	你请求的电影准�
 When someone asks for a film, this phone tells you, with Yes and No right on the notification.	有人请求电影时，这部手机会通知你，通知上直接有“是”和“否”。
 It calls itself “{}”. Only let it in if the screen in front of you shows {}. It signs in as you ({}).	它自称“{1}”。只有当你面前的屏幕显示 {2} 时才让它登录。它会以你的身份（{3}）登录。
 Only let it in if the screen in front of you shows {}. It signs in as you ({}).	只有当你面前的屏幕显示 {1} 时才让它登录。它会以你的身份（{2}）登录。
+Waiting for a copy	等待副本
+Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	已请求，但你的来源中都没有副本。Sonarr 只会注意新上传的内容（在需要期间每 15 分钟检查一次），所以较早的剧集可能永远不会自动出现：“再找一次”会立即搜索所有来源。
+Looking everywhere…	正在到处搜索…
+No copy of {} {} found right now. It waits under Waiting for a copy.	暂时没有找到 {} {} 的副本。它会留在“等待副本”中。

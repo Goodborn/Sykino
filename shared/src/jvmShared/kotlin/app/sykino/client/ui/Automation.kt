@@ -155,7 +155,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
  */
 @Composable
 internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     LaunchedEffect(Unit) {
         keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
@@ -213,7 +213,7 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
                          onAddSource: () -> Unit, onRemoved: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
     var tab by remember { mutableStateOf((AdminStart.automationTab.also { AdminStart.automationTab = null } ?: System.getProperty("sykino.automationTab"))
@@ -363,7 +363,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
                         quality: Pair<Quality?, String>?, free: Long?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
                         places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
         GlassButton("Change connections", JbIcons.gear, onEdit)
@@ -596,7 +596,7 @@ private fun ago(t: java.time.Instant): String {
 @Composable
 private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, tell: (String, Boolean) -> Unit,
                          ask: (String, suspend () -> Unit) -> Unit, finding: Set<String>, onFindAnother: (Fetching) -> Unit, changed: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     if (list == null) { Waiting(); return }
     if (list.isEmpty()) { NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take."); return }
     val green = Color(0xFF8FD2B0)
@@ -723,7 +723,7 @@ private fun ComingTab(list: List<Upcoming>?) {
  */
 @Composable
 private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolean) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     val api = LocalApi.current
     // what any admin said Ignore to, kept on the server (this device's old ones join them once)
     val prefs = app.sykino.client.LocalPlatform.current.prefs("ready")
@@ -744,48 +744,69 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
     fun key(m: Missing) = "${m.service}:${m.tmdbId ?: m.id}"
     val list = list.filter { key(it) !in ignored && key(it) !in fetched }
     if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Every film of your franchises and every episode of your shows is on your server."); return }
-    Text("${list.size} out but not here yet", fontSize = 14.sp, color = Jb.textDim)
-    GroupCard {
-        list.take(150).forEachIndexed { i, m ->
-            if (i > 0) RowLine()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                // the film's poster (the show's for an episode); the plain sign while there's none
-                Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
-                    Image(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
-                    m.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
-                }
-                Spacer(Modifier.width(12.dp))
-                val k = key(m)
-                Column(Modifier.weight(1f)) {
-                    Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
-                    when {
-                        k in looking -> Text("Looking for it…", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
-                        k in notFound || m.wanted -> Text("Not found yet. Sonarr keeps looking by itself.", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 2)
-                    }
-                }
-                GlassButton("Ignore", null, { scope.launch {
-                    ignored = ignored + key(m)
-                    // on the server for every admin; kept here too when it can't be reached right now
-                    val saved = api?.let { a -> runCatching { a.setMissingIgnored(runCatching { a.missingIgnored() }.getOrDefault(emptySet()) + ignored) }.isSuccess } == true
-                    if (!saved) prefs.putStringSet("missing-ignored", prefs.getStringSet("missing-ignored") + key(m))
-                    tell("Ignoring ${m.title}", false)
-                } }, small = true)
-                Spacer(Modifier.width(8.dp))
-                if (k in looking) Spinner(20.dp)
-                else GlassButton(if (k in notFound || m.wanted) "Look again" else "Get it", JbIcons.download, { scope.launch {
-                    looking = looking + k
-                    runCatching { board.getIt(m) }
-                        .onSuccess { onItsWay ->
-                            if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("${m.title} is on its way", false) }
-                            else { notFound = notFound + k; tell("Nothing found for ${m.title} ${m.detail.orEmpty()} right now. Sonarr keeps looking.", false) }
-                        }
-                        .onFailure { tell("Couldn't: ${it.message}", true) }
-                    looking = looking - k
-                } }, small = true)
+    // three groups, each opened and closed by its heading: films, episodes, and what was asked for but has no copy yet
+    val waitingForCopy = list.filter { it.tmdbId == null && (it.wanted || key(it) in notFound) && key(it) !in looking }
+    val films = list.filter { it.tmdbId != null }
+    val episodes = list.filter { it.tmdbId == null && it !in waitingForCopy }
+    var filmsOpen by remember { mutableStateOf(true) }
+    var episodesOpen by remember { mutableStateOf(true) }
+    var waitingOpen by remember { mutableStateOf(false) }
+
+    @Composable fun MissingRow(m: Missing) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the film's poster (the show's for an episode); the plain sign while there's none
+            Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
+                Image(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
+                m.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
             }
+            Spacer(Modifier.width(12.dp))
+            val k = key(m)
+            Column(Modifier.weight(1f)) {
+                Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
+                if (k in looking) Text("Looking everywhere…", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+            }
+            GlassButton("Ignore", null, { scope.launch {
+                ignored = ignored + key(m)
+                // on the server for every admin; kept here too when it can't be reached right now
+                val saved = api?.let { a -> runCatching { a.setMissingIgnored(runCatching { a.missingIgnored() }.getOrDefault(emptySet()) + ignored) }.isSuccess } == true
+                if (!saved) prefs.putStringSet("missing-ignored", prefs.getStringSet("missing-ignored") + key(m))
+                tell("Ignoring ${m.title}", false)
+            } }, small = true)
+            Spacer(Modifier.width(8.dp))
+            if (k in looking) Spinner(20.dp)
+            else GlassButton(if (m in waitingForCopy) "Look again" else "Get it", JbIcons.download, { scope.launch {
+                looking = looking + k
+                runCatching { board.getIt(m) }
+                    .onSuccess { onItsWay ->
+                        if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("${m.title} is on its way", false) }
+                        else { notFound = notFound + k; tell("No copy of ${m.title} ${m.detail.orEmpty()} found right now. It waits under Waiting for a copy.", false) }
+                    }
+                    .onFailure { tell("Couldn't: ${it.message}", true) }
+                looking = looking - k
+            } }, small = true)
         }
     }
+
+    @Composable fun Group(title: String, items: List<Missing>, open: Boolean, onToggle: () -> Unit, note: String? = null) {
+        if (items.isEmpty()) return
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onToggle).padding(vertical = 6.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("  ${items.size}", fontSize = 14.sp, color = Jb.textFaint, modifier = Modifier.weight(1f))
+            Text(if (open) "Hide" else "Show", fontSize = 13.sp, color = Jb.textDim)
+        }
+        if (open) {
+            note?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) }
+            GroupCard { items.take(150).forEachIndexed { i, m -> if (i > 0) RowLine(); MissingRow(m) } }
+        }
+    }
+
+    Group("Films", films, filmsOpen, { filmsOpen = !filmsOpen })
+    Group("Episodes", episodes, episodesOpen, { episodesOpen = !episodesOpen })
+    Group("Waiting for a copy", waitingForCopy, waitingOpen, { waitingOpen = !waitingOpen },
+        note = "Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, " +
+            "for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.")
 }
 
 // --- Sources, Health -------------------------------------------------------------------------------
@@ -833,7 +854,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     }
     keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
     val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var restarting by remember { mutableStateOf<Service?>(null) }
     var restarted by remember { mutableStateOf<Pair<Service, String?>?>(null) }
     GroupCard {
@@ -902,7 +923,7 @@ internal fun plainNote(message: String, sources: List<Indexer>?): String? {
 private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit, onRemoved: () -> Unit) {
     val installer = LocalPlatform.current.automationInstaller ?: return
     if (!installer.installed()) return
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var outdated by remember { mutableStateOf<List<Service>>(emptyList()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf(false) }
@@ -965,7 +986,7 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
 private fun UsenetCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller ?: return
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var on by remember { mutableStateOf<Boolean?>(null) }
     var open by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("") }
@@ -1032,7 +1053,7 @@ private fun UsenetCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged
 private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller ?: return
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var on by remember { mutableStateOf<Boolean?>(null) }
     var open by remember { mutableStateOf(false) }
     var provider by remember { mutableStateOf(app.sykino.client.data.VpnSettings.PROVIDERS.first().first) }
@@ -1110,7 +1131,7 @@ private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: (
 private fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller ?: return
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     var link by remember { mutableStateOf<app.sykino.client.data.ServiceLink?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
@@ -1194,7 +1215,7 @@ private fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChange
  */
 @Composable
 private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> Unit, onSave: (AutomationKeys) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberActionScope()
     val platform = LocalPlatform.current
     val shown = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr)
     val links = remember { mutableStateListOf<ServiceLink>().apply { addAll(start.links) } }
@@ -1302,3 +1323,13 @@ private fun Overlay(onDismiss: () -> Unit, content: @Composable androidx.compose
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
+
+/**
+ * Where a tap's work for the server runs (Yes, No, Get it, Restart it…): it carries on when the tab it was tapped in
+ * redraws or goes away (the list reloads, another tab), so it never stops halfway; a stop is never said as an error.
+ */
+@Composable
+internal fun rememberActionScope(): kotlinx.coroutines.CoroutineScope = remember { ActionScope }
+
+private val ActionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main +
+    kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
