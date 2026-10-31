@@ -267,7 +267,7 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                     }
                     // director, writers and the rest, in a panel, as on a film's own page
                     if (facts.isNotEmpty() || more?.genres.orEmpty().isNotEmpty())
-                        JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp,
+                        JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, tint = Jb.accent,
                             description = if (f.tv) "About this show" else "About this film", modifier = if (main) Modifier else Modifier.startFocus(focus))
                 }
                 val note = said ?: when (f.wanted) {
