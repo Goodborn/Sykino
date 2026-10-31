@@ -56,7 +56,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         )
         val video = if (wid != null) mapOf(
             // mpv's own renderer in our window; our controls sit in a see-through layer above
-            "vo" to "gpu-next", "wid" to wid.toString(), "gpu-context" to if (Os.windows) "d3d11,winvk" else "x11vk,x11egl,x11",
+            "vo" to "gpu-next", "wid" to wid.toString(), "gpu-context" to if (Os.windows) "d3d11,winvk" else if (nvidiaOnly) "x11,x11vk" else "x11vk,x11egl,x11",
             "input-vo-keyboard" to "no", "input-cursor" to "no", "cursor-autohide" to "no",
         ) else mapOf(
             "vo" to "libmpv",
@@ -66,7 +66,9 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         if (wid != null) XErrors.save()
         // automated test runs are silent (test clips are a loud tone)
         val test = if (System.getenv("JB_TEST_SERVER") != null) mapOf("ao" to "null") else emptyMap()
-        for ((k, v) in base + video + options + test) mpv.mpv_set_option_string(h, k, v)
+        // test runs: JB_MPV="key=value;key=value" adds mpv options (trying settings, mpv's own log)
+        val jbMpv = System.getenv("JB_MPV")?.split(";")?.filter { "=" in it }?.associate { it.substringBefore("=") to it.substringAfter("=") }.orEmpty()
+        for ((k, v) in base + video + options + test + jbMpv) mpv.mpv_set_option_string(h, k, v)
         check(mpv.mpv_initialize(h) >= 0) { "mpv_initialize failed" }
         if (wid != null) { mode = "native"; ready.countDown(); log("video: mpv gpu-next in window $wid") }
         renderThread = if (wid == null) Thread(::renderLoop, "mpv-render").apply { isDaemon = true; start() } else null
@@ -263,6 +265,16 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     }
 }
 
+/**
+ * NVIDIA's own driver and no other graphics chip: its Vulkan takes about half a second to start for every film
+ * (mpv says "slow!"), its OpenGL through GLX (what the app's window uses, so EGL is refused) a tenth of that, with
+ * the same hardware decoding. AMD and Intel start Vulkan quickly and decode best with it, so they keep it.
+ */
+private val nvidiaOnly: Boolean by lazy {
+    !Os.windows && java.io.File("/sys/module/nvidia").exists() &&
+        listOf("i915", "xe", "amdgpu", "radeon", "nouveau").none { java.io.File("/sys/module/$it").exists() }
+}
+
 /** Appends to ~/.cache/sykino/player.log (%LOCALAPPDATA%\Sykino on Windows, kept small); also to stderr when JB_DEBUG is set. */
 object PlayerLog {
     /** Where the player's layers go, each time they move (for finding out why one is off). */
@@ -271,7 +283,7 @@ object PlayerLog {
     private val file = java.io.File(Os.cache, "player.log")
 
     @Synchronized fun write(msg: String) {
-        val line = "${java.time.LocalDateTime.now().withNano(0)} $msg"
+        val line = "${java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)} $msg"
         if (System.getenv("JB_DEBUG") != null) System.err.println(line)
         runCatching {
             file.parentFile.mkdirs()

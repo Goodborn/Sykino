@@ -92,6 +92,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 /** What a film or show's page last showed, so opening it again draws it whole at once. */
 private class Shown(val item: Item, val nextUp: Item?, val seasons: List<Item>, val season: Item?, val episodes: List<Item>?,
                     val includedIn: List<Franchise> = emptyList())
+/** How small each page had to draw to fit ([DetailScreen]'s fit), by page and window size. */
+private val fits = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 200
+}
+
 private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shown>?) = size > 40
 }
@@ -104,7 +109,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var roomFor by remember { mutableStateOf<Item?>(null) }
     val scope = rememberCoroutineScope()
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
-    val before = remember(key) { synchronized(shown) { shown[key] } }
+    // the page as it last showed, or as fetched ahead (the mouse on its tile, a finger on it): it then opens whole
+    val before = remember(key) {
+        synchronized(shown) { shown[key] } ?: api.fetchedAhead(start)?.let { a -> Shown(a.item, a.nextUp, a.seasons, a.season, a.episodes, a.includedIn) }
+    }
     // the page as it last showed, but with how far in, watched and favourite from the item it was opened with: that
     // comes from a list loaded just now (Continue watching), so it's newer than what the page showed before
     var item by remember(start.id) { mutableStateOf(before?.item?.copy(positionTicks = start.positionTicks, played = start.played,
@@ -186,7 +194,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // title near the middle; [g] is the gutter in those smaller units, so the edges still line up
         // a film's page that still runs past the screen's foot with its banner as short as it goes (a small
         // phone, a phone on its side, a low window) draws its words and pictures smaller until it fits
-        var fit by remember(start.id, maxWidth, maxHeight) { mutableStateOf(1f) }
+        // (each shrink lays the whole page out again, so the size it settled at is kept for the next time it opens)
+        val fitKey = "$key|$maxWidth|$maxHeight"
+        var fit by remember(start.id, maxWidth, maxHeight) { mutableStateOf(synchronized(fits) { fits[fitKey] } ?: 1f) }
+        androidx.compose.runtime.SideEffect { synchronized(fits) { fits[fitKey] = fit } }
         val tvScale = (if (isTv && short) TV_DETAIL_SCALE else 1f) * fit
         val g = gutter / tvScale
         val density = LocalDensity.current

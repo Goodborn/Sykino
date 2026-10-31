@@ -59,6 +59,9 @@ fun main(args: Array<String>) {
             System.getenv("JB_TEST_ROOM"))
     }
 
+    // posters and backdrops: more at once from the server, and kept in Sykino's own cache folder (see Pictures)
+    app.sykino.client.data.Pictures.install(java.io.File(Os.cache, "pictures"))
+
     // a film's keys work whichever of the app's windows has the keyboard (see PlayerKeys)
     java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(PlayerKeys(platform))
 

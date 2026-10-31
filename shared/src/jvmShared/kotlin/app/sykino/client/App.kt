@@ -272,12 +272,19 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     println("jb-tour start ${System.currentTimeMillis()}")
                     kotlinx.coroutines.delay(10_000)
                     val film = api.homeRows().flatMap { it.items }.first { it.type == "Movie" }
+                    // JB_TOUR_ROUNDS=3: round again, to tell a page's first opening from every opening; JB_TOUR_ONLY=film,movies: just those
+                    val only = System.getenv("JB_TOUR_ONLY")?.split(",")
+                    repeat(System.getenv("JB_TOUR_ROUNDS")?.toIntOrNull() ?: 1) { round ->
+                    if (round > 0) println("jb-tour round ${round + 1}")
                     for ((name, open) in listOf<Pair<String, () -> Unit>>("film" to { go(Screen.Details(film)) }, "settings" to { go(Screen.Settings) },
-                            "profile" to { go(Screen.Profile) }, "movies" to { section(Section.Movies) })) {
+                            "profile" to { go(Screen.Profile) }, "movies" to { section(Section.Movies) }).filter { only == null || it.first in only }) {
+                        // JB_TOUR_AHEAD=1: the film's page fetched ahead first, as with the mouse resting on its poster
+                        if (name == "film" && System.getenv("JB_TOUR_AHEAD") != null) { api.ahead(film); kotlinx.coroutines.delay(300) }
                         println("jb-tour open $name ${System.currentTimeMillis()}"); TourProbe.move(); open(); kotlinx.coroutines.delay(1200)
                         TourProbe.report("open $name"); kotlinx.coroutines.delay(1300)
                         println("jb-tour back $name ${System.currentTimeMillis()}"); TourProbe.move(); if (name == "movies") section(Section.Home) else back()
                         kotlinx.coroutines.delay(1200); TourProbe.report("back $name"); kotlinx.coroutines.delay(1300)
+                    }
                     }
                     println("jb-tour done")
                 }

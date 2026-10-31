@@ -273,6 +273,7 @@ private fun PlayerBody(
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null, at: Double? = null) {
         if (current?.id != item.id) smoother = false   // a new film starts as the original again
+        engine.log("asked to play ${item.name}")
         error = null; networkLost = false; reconnecting = false; ended = false
         nextFilm = null; nextDismissed = false; buffering = true; started = false; subDelay = 0
         position = at?.let { (it * 1000).toLong() } ?: if (fromStart) 0L else item.positionTicks / 10_000
@@ -465,6 +466,7 @@ private fun PlayerBody(
             badNetwork = stalledSince > 0 && System.currentTimeMillis() - stalledSince > 3000
             if (!started && t != null && !idle && current != null) {
                 started = true
+                engine.log("playing")
                 val it = current!!; val inf = info!!
                 launch { api.report(Jellyfin.Report.Start, it, inf, position, false) }
             }

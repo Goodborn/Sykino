@@ -74,7 +74,9 @@ compose.desktop {
     application {
         mainClass = "app.sykino.desktop.MainKt"
         // ZGC: Java's tidy-ups no longer stop the app for 5 to 25 ms (frames missed on a fast screen)
-        jvmArgs += listOf("-Xss4m", "-XX:+UseZGC", "-XX:+ZGenerational", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+        jvmArgs += listOf("-Xss4m", "-XX:+UseZGC", "-XX:+ZGenerational",
+            // and memory it no longer needs goes back to the computer after 30 s, not 5 minutes
+            "-XX:ZUncommitDelay=30", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
             // the player's layers reach their X11 window (see noWindowAnimation)
             "--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         nativeDistributions {

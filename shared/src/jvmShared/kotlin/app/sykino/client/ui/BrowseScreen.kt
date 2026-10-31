@@ -119,6 +119,8 @@ class BrowseMemory(base: Filter) {
     var searchBy by mutableStateOf(SearchBy.Name)
     val items = mutableStateListOf<Item>()
     var total by mutableIntStateOf(-1)
+    /** the genre chips, kept so coming back doesn't build them again while the page fades in */
+    var genreNames by mutableStateOf<List<String>>(emptyList())
     /** the filter, layout and search the items are for; a change loads them again */
     internal var loadedFor: Any? = null
     /** bumped on every fresh load: a page still on its way for an older one is dropped, not added */
@@ -130,6 +132,17 @@ class BrowseMemory(base: Filter) {
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
     val list = androidx.compose.foundation.lazy.LazyListState()
     val rows = androidx.compose.foundation.lazy.LazyListState()
+}
+
+/**
+ * A tab's first screenful and its genres, fetched while Home is open ([app.sykino.client.data.Jellyfin.ahead]), so the
+ * tab opens whole the first time too. Asked exactly as [BrowseScreen] asks with nothing picked.
+ */
+suspend fun warmBrowse(api: app.sykino.client.data.Jellyfin, section: Section) {
+    val filter = Filter()
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> return }
+    val ask = if (section == Section.Anime) filter.copy(genre = "Anime|Animation") else filter
+    api.ahead(5 * 60_000L) { api.library(types, 0, ask, "", limit = 120); api.genres(types) }
 }
 
 enum class Section(val label: String) {
@@ -313,7 +326,7 @@ fun BrowseScreen(
     var total by memory::total
     var loading by remember(section, genre) { mutableStateOf(false) }
     var menu by remember { mutableStateOf<String?>(null) }
-    var genreNames by remember(section) { mutableStateOf<List<String>>(emptyList()) }
+    var genreNames by memory::genreNames
     // the posters always sit in a grid
     val layout = Settings.Layout.Grid
     val isSearch = section == Section.Search

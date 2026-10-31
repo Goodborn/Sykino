@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
             TestRun(it, intent.getStringExtra("user").orEmpty(), intent.getStringExtra("pass").orEmpty(),
                 intent.getBooleanExtra("play", false), intent.getStringExtra("open"), room = intent.getStringExtra("room"))
         }
+        // posters and backdrops: more at once from the server (see Pictures); kept where Android keeps them
+        app.sykino.client.data.Pictures.install(null)
         setContent {
             CompositionLocalProvider(LocalPlatform provides platform) {
                 SykinoTheme { SykinoApp(api, settings, test) }

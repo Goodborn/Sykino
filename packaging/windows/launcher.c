@@ -109,6 +109,7 @@ static DWORD WINAPI run(void *unused) {
         // ZGC: Java's tidy-ups no longer stop the app for 5 to 25 ms (see desktop/build.gradle.kts)
         { "-XX:+UseZGC", 0 },
         { "-XX:+ZGenerational", 0 },
+        { "-XX:ZUncommitDelay=30", 0 },
         // libmpv-2.dll sits beside Sykino.exe
         { "-Djna.library.path=.", 0 },
         { "-Dsun.java.command=app.sykino.desktop.MainKt", 0 },

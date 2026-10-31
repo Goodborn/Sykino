@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -25,6 +26,9 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** A film or show's page as [Jellyfin.fetchedAhead] found it. */
+class AheadPage(val item: Item, val nextUp: Item?, val seasons: List<Item>, val season: Item?, val episodes: List<Item>?, val includedIn: List<Franchise>)
 
 /**
  * The server's answers kept on the device, so a screen can show what it showed last time at once: run
@@ -292,35 +296,64 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         if (answers?.reuse == true) return answers.saved[key] ?: throw ApiException(0, "not kept")
         // anything changed on the server: what was fetched ahead may be out of date
         if (method != "GET") early.clear()
-        else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() - it.first < 30_000 }?.let { return it.second }
+        else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
 
-    /** Answers fetched by [ahead], for half a minute. */
+    /** Answers fetched ahead ([ahead]), each with when it stops being used. */
     private val early = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    /** Runs [block], keeping the server's answers to it for [forMs], so the page that asks the same soon after has them at once. */
+    suspend fun <T> ahead(forMs: Long, block: suspend () -> T): T? {
+        if (early.size > 300) { val now = System.currentTimeMillis(); early.entries.removeIf { it.value.first < now } }
+        val got = Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
+        val result = runCatching { withContext(got) { block() } }.getOrNull()
+        val until = System.currentTimeMillis() + forMs
+        got.saved.forEach { (k, v) -> early[k] = until to v }
+        return result
+    }
 
     /**
      * A film or show's page asked for before it's opened (the mouse on its tile, a finger down on it, the remote on
      * it), so it's all there when it opens: its details and, for a series, its seasons, next episode and its season.
      */
     suspend fun ahead(item: Item) {
-        if (early.size > 200) early.clear()
-        val got = Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
-        runCatching {
-            withContext(got) {
-                coroutineScope {
-                    launch { runCatching { item(item.id) } }
-                    if (item.type == "Series") {
-                        val next = async { runCatching { playable(item) }.getOrNull() }
-                        val all = runCatching { seasons(item.id) }.getOrDefault(emptyList())
-                        (all.firstOrNull { it.id == next.await()?.seasonId } ?: all.firstOrNull())?.let { runCatching { episodes(item.id, it.id) } }
-                    }
+        ahead(30_000) {
+            coroutineScope {
+                launch { runCatching { item(item.id) } }
+                launch { runCatching { cachedFranchises() } }
+                if (item.type == "Series") {
+                    val next = async { runCatching { playable(item) }.getOrNull() }
+                    val all = runCatching { seasons(item.id) }.getOrDefault(emptyList())
+                    (all.firstOrNull { it.id == next.await()?.seasonId } ?: all.firstOrNull())?.let { runCatching { episodes(item.id, it.id) } }
                 }
             }
         }
-        val now = System.currentTimeMillis()
-        got.saved.forEach { (k, v) -> early[k] = now to v }
     }
+
+    /** What [ahead] fetched for [item]'s page, if it's all there: the page then opens whole, without waiting a frame. */
+    fun fetchedAhead(item: Item): AheadPage? {
+        val now = System.currentTimeMillis()
+        val kept = Answers(java.util.concurrent.ConcurrentHashMap(early.filterValues { now < it.first }.mapValues { it.value.second }), reuse = true)
+        if (kept.saved.isEmpty()) return null
+        // answered from what's kept only (never the server), so this takes no time
+        return runCatching {
+            kotlinx.coroutines.runBlocking(kept) {
+                val full = item(item.id) ?: return@runBlocking null
+                val owner = "${session.serverUrl}|${session.userId}"
+                val sets = franchiseCache?.takeIf { it.first == owner && now - it.second < 10 * 60_000 }?.third
+                    ?.filter { f -> f.films.any { it.id == item.id } } ?: return@runBlocking null
+                if (item.type != "Series") return@runBlocking AheadPage(full, null, emptyList(), null, null, sets)
+                val next = playable(item)
+                val all = seasons(item.id)
+                val pick = all.firstOrNull { it.id == next?.seasonId } ?: all.firstOrNull()
+                AheadPage(full, next, all, pick, pick?.let { episodes(item.id, it.id) }, sets)
+            }
+        }.getOrNull()
+    }
+
+    /** Reads the film series ahead (the whole film list, the slow part of a film's first page), quietly. */
+    suspend fun warmFranchises() { cachedFranchises() }
 
     private suspend fun fetch(method: String, url: String, body: JSONObject?): String = withContext(Dispatchers.IO) {
         val req = Request.Builder()
@@ -967,7 +1000,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     fun personImage(p: Person, width: Int): String? = p.imageTag?.let { image(p.id, "Primary", width, it) }
 
     fun chapterImage(itemId: String, index: Int, c: Chapter, width: Int): String? =
-        c.imageTag?.let { "${session.serverUrl}/Items/$itemId/Images/Chapter/$index?maxWidth=$width&tag=$it" }
+        c.imageTag?.let { "${session.serverUrl}/Items/$itemId/Images/Chapter/$index?maxWidth=${Pictures.step(width)}&tag=$it" }
 
     suspend fun seasons(seriesId: String): List<Item> =
         itemsOf("/Shows/$seriesId/Seasons?userId=${session.userId}&Fields=$FIELDS")
@@ -1015,9 +1048,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds,$FIELDS&SortBy=PremiereDate,ProductionYear$img")
         }
         val all = movies.await()
+        // a few at a time: a big library has hundreds of collections, and asking for all at once swamps a small server
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
         val collections = sets.await().map { c ->
-            async { Franchise("set-" + c.id, c.name, itemsOf("/Items?$u&ParentId=${c.id}&SortBy=PremiereDate,ProductionYear&Fields=$FIELDS$img"),
-                collectionId = c.id, posterTag = c.imageTags["Primary"]) }
+            async { gate.withPermit { Franchise("set-" + c.id, c.name, itemsOf("/Items?$u&ParentId=${c.id}&SortBy=PremiereDate,ProductionYear&Fields=$FIELDS$img"),
+                collectionId = c.id, posterTag = c.imageTags["Primary"]) } }
         }.awaitAll().filter { it.films.size >= 2 }
         val covered = collections.flatMap { f -> f.films.map { it.id } }.toSet()
         val byTmdb = all.filter { it.tmdbCollection != null && it.id !in covered }.groupBy { it.tmdbCollection!! }
@@ -1494,10 +1529,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     // --- images -------------------------------------------------------------------
 
     fun image(id: String?, type: String, width: Int, tag: String?): String? =
-        id?.let { "${session.serverUrl}/Items/$it/Images/$type?maxWidth=$width&quality=90" + (tag?.let { t -> "&tag=$t" } ?: "") }
+        id?.let { "${session.serverUrl}/Items/$it/Images/$type?maxWidth=${Pictures.step(width)}&quality=90" + (tag?.let { t -> "&tag=$t" } ?: "") }
 
     fun userImage(user: PublicUser, width: Int): String? =
-        user.imageTag?.let { "${session.serverUrl}/Users/${user.id}/Images/Primary?maxWidth=$width&tag=$it" }
+        user.imageTag?.let { "${session.serverUrl}/Users/${user.id}/Images/Primary?maxWidth=${Pictures.step(width)}&tag=$it" }
 
     /** Wide 3:2 picture: episode still, film thumb/backdrop, series thumb. */
     fun wideImage(it: Item, width: Int): String? = when {

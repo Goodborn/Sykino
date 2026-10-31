@@ -108,6 +108,9 @@ import kotlinx.coroutines.launch
 fun aheadState() = LazyListState(androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(1f, 0.5f))
 
 /** Home state survives trips to the player, so the page comes back where it was. */
+/** When each server and profile's tabs were last fetched ahead (see HomeScreen). */
+private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
     var featured by mutableStateOf<Item?>(null)
@@ -285,6 +288,21 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Unit) { api.refreshWallPosters() }
+    // once Home is up: the tabs' first screenful (so each opens whole), then the film series (a film's first page
+    // otherwise waits for that whole film list); again every few minutes while Home is open, as they go stale
+    LaunchedEffect(api.session.userId) {
+        kotlinx.coroutines.delay(4000)
+        while (true) {
+            // coming back to Home doesn't fetch them again sooner
+            val owner = "${api.session.serverUrl}|${api.session.userId}"
+            val since = System.currentTimeMillis() - (warmed[owner] ?: 0L)
+            if (since < 4 * 60_000L) kotlinx.coroutines.delay(4 * 60_000L - since)
+            app.sykino.client.AppVisibility.awaitVisible()
+            warmed[owner] = System.currentTimeMillis()
+            for (s in listOf(Section.Movies, Section.Shows, Section.Anime)) runCatching { warmBrowse(api, s) }
+            runCatching { api.warmFranchises() }
+        }
+    }
 
     // The banner cycles on its own, crossfading every 10 s, through a shuffled mix of the rows and
     // random picks from the whole library, so it isn't the same few films every time.

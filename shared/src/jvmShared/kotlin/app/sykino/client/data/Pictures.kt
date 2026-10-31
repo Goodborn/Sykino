@@ -1,0 +1,44 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.data
+
+import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
+
+/**
+ * How posters, backdrops and faces are fetched and kept, the same on every device. The picture library on its
+ * own fetched only 5 at a time from a server, so a film page's backdrop waited behind its cast and the rows
+ * still loading under it (slowest over Tailscale, where each one takes longer), and the PC kept them in the
+ * temp folder, which Linux holds in memory and empties at every restart.
+ */
+object Pictures {
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Makes [loader] the app's picture loader, before anything is drawn. */
+    fun install(dir: java.io.File?) { coil3.SingletonImageLoader.setSafe { loader(it, dir) } }
+
+    /** The app's picture loader; [dir] is where pictures are kept between runs (null: the platform's own place). */
+    fun loader(context: coil3.PlatformContext, dir: java.io.File?, maxBytes: Long = 512L * 1024 * 1024): coil3.ImageLoader =
+        coil3.ImageLoader.Builder(context)
+            .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .apply {
+                if (dir != null) diskCache {
+                    coil3.disk.DiskCache.Builder().directory(dir.toOkioPath()).maxSizeBytes(maxBytes).build()
+                }
+            }
+            .build()
+
+    /**
+     * A picture's width rounded up to one of a few steps, so the same poster is asked for at the same size
+     * whatever the window's width: the server makes each size once and keeps it, and so does the device.
+     */
+    fun step(width: Int): Int = STEPS.firstOrNull { it >= width } ?: width
+    private val STEPS = intArrayOf(80, 120, 160, 240, 320, 400, 480, 600, 720, 800, 960, 1120, 1280, 1600, 1920, 2560, 3840)
+}
