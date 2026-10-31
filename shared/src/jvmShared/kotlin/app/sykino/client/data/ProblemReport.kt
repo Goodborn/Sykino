@@ -65,24 +65,39 @@ object ProblemReport {
             .put("jellyfin", server?.optString("Version") ?: "not reachable")
             .put("log", clean(log))
         progress(0.6f)
-        val ok = post(report.toString())
+        val ok = post(report.toString(), api)
         progress(1f)
         if (ok) prefs.putString("crash", null) else prefs.putString("waiting", report.toString())
         return ok
     }
 
     /** A report that couldn't go before goes now, quietly. */
-    suspend fun sendWaiting(platform: Platform) {
+    suspend fun sendWaiting(platform: Platform, api: Jellyfin? = null) {
         val prefs = platform.prefs("problemReport")
         val waiting = prefs.getString("waiting", null) ?: return
-        if (post(waiting)) { prefs.putString("waiting", null); prefs.putString("crash", null) }
+        if (post(waiting, api)) { prefs.putString("waiting", null); prefs.putString("crash", null) }
     }
 
-    private suspend fun post(json: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun post(json: String, api: Jellyfin?): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             client.newCall(Request.Builder().url(INBOX).post(json.toRequestBody("application/json".toMediaType())).build()).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        }.getOrDefault(false) || (api != null && toServer(json, api))
     }
+
+    /**
+     * The inbox can't be reached (some networks block it): the report goes to the person's own Jellyfin server
+     * instead, as an app log its admin finds in the server's log folder (Jellyfin's own place for these).
+     */
+    private fun toServer(json: String, api: Jellyfin): Boolean = runCatching {
+        val o = JSONObject(json)
+        val text = buildString {
+            for (k in o.keys()) if (k != "log") append(k).append(": ").append(o.opt(k)).append('\n')
+            append('\n').append(o.optString("log"))
+        }
+        api.http.newCall(Request.Builder().url(api.session.serverUrl.trimEnd('/') + "/ClientLog/Document")
+            .header("Authorization", api.authHeader())
+            .post(text.toRequestBody("text/plain".toMediaType())).build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
 
     /** Takes out what's nobody else's business: keys, tokens, passwords, addresses and e-mails. */
     fun clean(s: String): String = s

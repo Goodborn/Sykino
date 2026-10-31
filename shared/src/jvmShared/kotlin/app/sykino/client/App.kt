@@ -350,7 +350,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         val before = app.sykino.client.cast.Casting.log
         app.sykino.client.cast.Casting.log = { app.sykino.client.data.ProblemReport.log("cast: $it"); before(it) }
     }
-    LaunchedEffect(Unit) { app.sykino.client.data.ProblemReport.sendWaiting(platform) }
+    LaunchedEffect(session.signedIn) { app.sykino.client.data.ProblemReport.sendWaiting(platform, api.takeIf { session.signedIn }) }
     app.sykino.client.cast.Casting.session?.let { if (shownCast !== it) shownCast = it }
     // signed out or another profile: the TV's film isn't theirs to control
     LaunchedEffect(session.userId) { app.sykino.client.cast.Casting.session?.takeIf { session.userId.isEmpty() }?.end(stopTv = false) }
