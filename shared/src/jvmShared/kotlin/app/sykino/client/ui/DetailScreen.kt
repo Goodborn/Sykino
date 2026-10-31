@@ -320,7 +320,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
                         // director, writers and the rest, in a panel: its button sits by "Cast & Crew", here only with no cast
                         if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()) && cast.isEmpty())
-                            JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, description = "About this film")
+                            JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, tint = Jb.accent, description = aboutTitle(item))
                         JbButton(null, {
                             val was = item
                             val now = !item.played
@@ -452,7 +452,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
 
             val cast = castOf(item)
 
-            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson, onAbout = aboutOrNull) } } }
+            if (isSeries && cast.isNotEmpty()) item { Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) { CastRow(api, cast, g, compact, onPerson, onAbout = aboutOrNull, aboutLabel = aboutTitle(item)) } } }
             // the film series a film or show is part of wait under the first screen: scroll down to them
             if (includedIn.isNotEmpty() && onFranchise != null) item(key = "included") {
                 Box(Modifier.graphicsLayer { alpha = shownAlpha }) { Scaled(tvScale) {
@@ -743,7 +743,14 @@ private fun FactRows(item: Item, onGenre: (String) -> Unit) {
 /** "About this film": the details in a panel, from the bottom on a phone, in the middle on bigger screens. */
 @Composable
 private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, onDismiss: () -> Unit) =
-    AboutPanel(compact, onDismiss) { FactRows(item, onGenre) }
+    AboutPanel(compact, onDismiss, aboutTitle(item)) { FactRows(item, onGenre) }
+
+/** "About this anime", "About this series" or "About this film". */
+private fun aboutTitle(item: Item) = when {
+    item.isAnime -> "About this anime"
+    item.type == "Series" -> "About this series"
+    else -> "About this film"
+}
 
 /** The "About this film" panel around [content]: from the bottom on a phone, in the middle on bigger screens. */
 @Composable
@@ -787,13 +794,13 @@ private fun GenreLink(name: String, onClick: () -> Unit) {
 
 @Composable
 internal fun CastRow(api: Jellyfin?, cast: List<Person>, gutter: Dp, compact: Boolean, onPerson: (Person) -> Unit, small: Boolean = false,
-                     photo: (Person) -> String? = { null }, onAbout: (() -> Unit)? = null) {
+                     photo: (Person) -> String? = { null }, onAbout: (() -> Unit)? = null, aboutLabel: String = "About this film") {
     Column(Modifier.padding(top = 2.dp)) {
         Row(Modifier.padding(start = gutter, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             // "About this film" (director, writers, genres) opens from just before the heading
-            if (onAbout != null) androidx.compose.foundation.Image(JbIcons.info, "About this film",
+            if (onAbout != null) androidx.compose.foundation.Image(JbIcons.info, aboutLabel,
                 Modifier.padding(end = 4.dp).offset(x = (-6).dp).clip(RoundedCornerShape(50)).clickableQuiet(onAbout).padding(6.dp).size(if (compact) 18.dp else 21.dp),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
             Text("Cast & Crew", fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
                 modifier = if (onAbout != null) Modifier.offset(x = (-6).dp) else Modifier)
         }
