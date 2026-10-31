@@ -170,7 +170,9 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
                  size: androidx.compose.ui.unit.Dp = 44.dp, iconSize: androidx.compose.ui.unit.Dp = 22.dp, on: Boolean = false,
                  badge: String? = null, label: String? = null, solid: Boolean = false,
                  // play, pause and the skips: always today's white look, whatever the player buttons look like
-                 classic: Boolean = false) {
+                 classic: Boolean = false,
+                 // over a picture that can be white (a film's page): a dark glass circle with a fine edge behind it
+                 glass: Boolean = false) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused = source.collectIsFocusedAsState().value && LocalIsTv.current
@@ -191,6 +193,8 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
     } else when {
         // on: champagne; under the mouse or remote: a champagne glow
         on -> if (lit) champagneLight else Jb.accent
+        glass && lit -> Color(0xFF2A2620).copy(alpha = 0.75f)
+        glass -> Color.Black.copy(alpha = 0.42f)
         lit -> Jb.accent.copy(alpha = 0.2f)
         else -> Jb.accent.copy(alpha = 0f)
     }
@@ -205,6 +209,7 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
         modifier.hint(hint).scale(scale)
             .then(if (label == null) Modifier.size(size) else Modifier.height(size))
             .clip(shape).background(bg)
+            .then(if (glass && !on) Modifier.border(1.dp, Color.White.copy(alpha = if (lit) 0.22f else 0.14f), shape) else Modifier)
             .focusRing(focused, shape, 2.dp * k, ring)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = if (label == null) 0.dp else 14.dp * k),

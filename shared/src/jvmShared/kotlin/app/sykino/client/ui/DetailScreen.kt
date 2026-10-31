@@ -259,7 +259,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   if (heartUp) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
                       .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn)) {
                       app.sykino.client.PlayerButton(if (item.favorite) JbIcons.heartFilled else JbIcons.heart,
-                          if (item.favorite) "Remove from favorites" else "Add to favorites", ::toggleFavorite, on = item.favorite)
+                          if (item.favorite) "Remove from favorites" else "Add to favorites", ::toggleFavorite, on = item.favorite, glass = true)
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   Column(arrive.padding(start = g, end = g, bottom = 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
@@ -527,8 +527,9 @@ internal fun PageBack(onBack: () -> Unit, inset: androidx.compose.ui.unit.Dp, mo
     Box(modifier.padding(top = 14.dp).offset(x = (if (playerCompact) 6.dp else 14.dp) - inset)) {
         val goHome = LocalGoHome.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack)
-            if (goHome != null) app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome)
+            // on dark glass, so they show on a white picture too
+            app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack, glass = true)
+            if (goHome != null) app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome, glass = true)
         }
     }
 }
