@@ -26,7 +26,12 @@ sealed interface Way {
         override val label get() = if (client.contains("Sykino", true)) "Sykino" else client
         val sykino get() = client.contains("Sykino", true)
     }
-    data class Cast(val host: String, val port: Int, val model: String?) : Way { override val label get() = "Chromecast" }
+    /** [alts]: other addresses the TV answered from or gave (an old one, wired and Wi-Fi), tried when [host] can't be reached. */
+    data class Cast(val host: String, val port: Int, val model: String?, val alts: List<String> = emptyList()) : Way {
+        override val label get() = "Chromecast"
+        /** Every address, the ones on this device's own networks first. */
+        val hosts get() = (listOf(host) + alts).distinct().sortedBy { if (CastFinder.onOwnNetwork(it)) 0 else 1 }
+    }
     /** Sykino on a TV that has it but isn't open: opened there through the TV's remote service ([TvRemote]). */
     data class Wake(val host: String) : Way { override val label get() = "Sykino" }
     data class Upnp(val device: DlnaDevice) : Way { override val label get() = "DLNA" }
@@ -46,7 +51,11 @@ object CastFinder {
             val system = async { runCatching { systemSearch?.invoke("_googlecast._tcp", timeoutMs + 500) }.getOrNull().orEmpty() }
             val dlna = async(Dispatchers.IO) { runCatching { dlnaTvs(timeoutMs) }.getOrDefault(emptyList()) }
             val apps = async { runCatching { apps(api) }.getOrDefault(emptyList()) }
-            val casts = oneEach(own.await() + system.await())
+            val ownCasts = own.await(); val systemCasts = system.await()
+            val casts = oneEach(ownCasts + systemCasts)
+            // for problem reports: what was heard, without addresses
+            Casting.log("found ${casts.size} Chromecast TV(s) (own search ${ownCasts.size}, system ${systemCasts.size}): " +
+                casts.joinToString { (n, c) -> "$n: ${c.hosts.size} address(es), ${c.hosts.count { onOwnNetwork(it) }} on this phone's network" })
             val found = apps.await()
             withSykino(merge(casts, dlna.await(), found), found)
         } finally { lock?.close() }
@@ -64,8 +73,27 @@ object CastFinder {
             h.startsWith("127.") -> 4
             else -> 0
         }
-        return casts.groupBy { (name, c) -> Triple(name.lowercase(), c.model, c.port) }.values.map { same -> same.minBy { rank(it.second.host) } }
+        return casts.groupBy { (name, c) -> Triple(name.lowercase(), c.model, c.port) }.values.map { same ->
+            val all = same.flatMap { listOf(it.second.host) + it.second.alts }.distinct()
+                .sortedWith(compareBy({ rank(it) }, { if (onOwnNetwork(it)) 0 else 1 }))
+            val best = same.first()
+            best.first to best.second.copy(host = all.first(), alts = all.drop(1))
+        }
     }
+
+    /** Whether [host] is on one of this device's own networks (Wi-Fi, Ethernet): the TV can be reached straight. */
+    fun onOwnNetwork(host: String): Boolean = runCatching {
+        val a = InetAddress.getByName(host) as? Inet4Address ?: return false
+        val ip = java.nio.ByteBuffer.wrap(a.address).int
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.any { n ->
+            n.interfaceAddresses.any { ia ->
+                val own = ia.address as? Inet4Address ?: return@any false
+                val bits = ia.networkPrefixLength.toInt().coerceIn(1, 32)
+                val mask = if (bits == 32) -1 else (-1 shl (32 - bits))
+                (java.nio.ByteBuffer.wrap(own.address).int and mask) == (ip and mask) && !app.sykino.client.data.isTailscale("http://${own.hostAddress}")
+            }
+        }
+    }.getOrDefault(false)
 
     /**
      * Linux's own service search (Avahi), where it runs: the system already hears every TV's answer, which a firewall
@@ -242,10 +270,11 @@ object CastFinder {
         for (inst in heard.ptr[SERVICE].orEmpty().distinct()) {
             val txt = heard.txt[inst].orEmpty()
             val srv = heard.srv[inst]
-            val ip = srv?.let { heard.a[it.second] } ?: from[inst] ?: continue
+            val ips = listOfNotNull(srv?.let { heard.a[it.second] }, from[inst]).distinct()
+            val ip = ips.firstOrNull() ?: continue
             // a speaker group or speaker has no picture: only things with a screen ("ca" has the video bit)
             val video = txt["ca"]?.toIntOrNull()?.let { it and 1 != 0 } ?: true
-            if (video) found[txt["id"] ?: inst] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"])
+            if (video) found[txt["id"] ?: inst] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"], ips.drop(1))
         }
         return found.values.toList()
     }

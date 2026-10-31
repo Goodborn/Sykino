@@ -133,8 +133,7 @@ class CastSession internal constructor(
                 runCatching { r.stop() }
                 continue
             }
-            var r = same ?: runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
-                .onFailure { log("${w.label}: can't connect: $it") }.getOrNull() ?: continue
+            var r = same ?: connectTo(w) ?: continue
             receiver?.let { old -> if (old !== r) runCatching { old.close() } }
             receiver = r
             phase = Phase.Starting
@@ -149,7 +148,7 @@ class CastSession internal constructor(
                 // the TV dropped the connection (some do when a format makes their player give up): connect again
                 if (r.state.value.failed == "Lost the TV") {
                     runCatching { r.close() }
-                    r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
+                    r = connectTo(w) ?: break
                     receiver = r
                 }
                 val tvBase = base ?: tvBase(w).also { base = it }
@@ -179,7 +178,7 @@ class CastSession internal constructor(
     private suspend fun tvBase(w: Way): String {
         val server = CastPlan.tvAddress(api)
         if (!CastPlan.tvCantOpen(server) || System.getenv("JB_CAST_SERVER") != null) return server
-        val tv = when (w) { is Way.Cast -> w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
+        val tv = when (w) { is Way.Cast -> castHost ?: w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
         relay?.let { return it.base }
         val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) } ?: return server
         relay = r
@@ -187,8 +186,27 @@ class CastSession internal constructor(
         return r.base
     }
 
+    /** The TV's address that answered (a TV may give several, some old or on another network). */
+    private var castHost: String? = null
+
+    /** Connects by [w]; a Chromecast at each address it gave in turn, the ones on this phone's Wi-Fi first. */
+    private suspend fun connectTo(w: Way): Receiver? {
+        if (w !is Way.Cast) return runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
+            .onFailure { log("${w.label}: can't connect: $it") }.getOrNull()
+        val hosts = w.hosts
+        for ((i, h) in hosts.withIndex()) {
+            val r = Chromecast(h, w.port, log)
+            val ok = runCatching { withTimeout(8_000) { r.connect() } }
+                .onFailure { log("Chromecast: can't connect (address ${i + 1} of ${hosts.size}, ${if (CastFinder.onOwnNetwork(h)) "on" else "NOT on"} this phone's network): $it") }
+                .isSuccess
+            if (ok) { castHost = h; return r }
+            runCatching { r.close() }
+        }
+        return null
+    }
+
     private fun open(w: Way): Receiver = when (w) {
-        is Way.Cast -> Chromecast(w.host, w.port, log)
+        is Way.Cast -> Chromecast(castHost ?: w.host, w.port, log)
         is Way.Upnp -> Dlna(w.device, log = log)
         is Way.App -> AppRemote(api, w.sessionId, w.deviceId, log, gotItMs = if (w.sykino) 10_000 else null)
         is Way.Wake -> throw IllegalStateException("opened by wake()")
