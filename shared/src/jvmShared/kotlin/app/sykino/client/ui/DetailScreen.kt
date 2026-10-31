@@ -441,7 +441,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // quality badges on the film's picture (the "Badges" look)
         val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
         if (!isSeries && badgeSource != null && LocalSettings.current?.filmDetails == app.sykino.client.data.Settings.FilmDetails.Badges)
-            QualityBadges(badgeSource, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 18.dp, end = 22.dp))
+            // a phone keeps the heart in that corner: the badges go just under it
+            QualityBadges(badgeSource, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = if (compact) 68.dp else 18.dp, end = 22.dp))
         val trackSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
         Leaving(trackSource.takeIf { trackMenu == "audio" }) { trackSource ->
             val list = trackSource.audio
