@@ -429,9 +429,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             // Keep server awake is gone: its Jellyfin key goes too
             if (!awakeGone) awakeGone = runCatching { api.dropAwakeKey() }.isSuccess
             // the dot on Home: the automation's health and the drive, in one light
-            app.sykino.client.data.HealthLight.now = runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
-                app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk)
-            }
+            app.sykino.client.data.HealthLight.disk = disk
+            val keys = runCatching { api.automationKeys() }.getOrNull()
+            if (keys == null) app.sykino.client.data.HealthLight.now = null
+            else app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk))
             // a TV looks less often: it's the weakest device, and the admin's phone does the telling
             kotlinx.coroutines.delay(if (platform.isTv) 300_000 else 60_000)
         }

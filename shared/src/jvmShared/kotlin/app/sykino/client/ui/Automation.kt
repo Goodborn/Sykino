@@ -255,6 +255,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             board.quality()?.let { quality = it }
             free = board.freeBytes()
             health = board.health()
+            // the dot on Home says what this page just found
+            health?.let { app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(it, app.sykino.client.data.HealthLight.disk)) }
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             delay(60_000)
         }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import app.sykino.client.data.automationKeys
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -431,9 +432,24 @@ private fun healthFix(light: app.sykino.client.data.HealthLight.Light, openAdmin
 fun HealthAsk() {
     val light = app.sykino.client.data.HealthLight.now
     val sentence = light?.sentence
-    if (!app.sykino.client.data.HealthLight.asking || light == null || sentence == null) return
+    val asking = app.sykino.client.data.HealthLight.asking
+    val api = LocalApi.current
+    // tapped: looked at once more first, so what it says is how things are now; all fine again, it just goes
+    var checking by remember { mutableStateOf(false) }
+    LaunchedEffect(asking) {
+        if (!asking || api == null) return@LaunchedEffect
+        checking = true
+        runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
+            val now = app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), app.sykino.client.data.HealthLight.disk)
+            app.sykino.client.data.HealthLight.checked(now)
+            if (now.level == app.sykino.client.data.HealthLight.Level.Green) app.sykino.client.data.HealthLight.asking = false
+        }
+        checking = false
+    }
+    if (!asking || light == null || sentence == null) return
     val open = LocalOpenAdmin.current
-    RailDialog(sentence, "Fix", onConfirm = { healthFix(light, open) }, onDismiss = { app.sykino.client.data.HealthLight.asking = false })
+    RailDialog(sentence, "Fix", busy = checking, detail = if (checking) "Checking again…" else null,
+        onConfirm = { if (!checking) healthFix(light, open) }, onDismiss = { app.sykino.client.data.HealthLight.asking = false })
 }
 
 /** Admins: a bell left of the face with how many requests wait for a yes; it opens them. Nothing when none wait. */

@@ -24,6 +24,22 @@ object HealthLight {
     var freeUp by mutableStateOf(false)
     /** The dot was tapped: its sentence and Fix show over the whole screen (drawn at the app's root, not in the bar). */
     var asking by mutableStateOf(false)
+    /** The films' drive as last looked at, for a fresh look from elsewhere (the Health page, a tap on the dot). */
+    var disk: DiskGuard.State? = null
+    private var strike: Light? = null
+
+    /**
+     * A look in the background: all fine shows at once, but something wrong only once two looks in a row say the same
+     * (one slow answer, or a phone just waking up and back on its Wi-Fi, isn't a fault).
+     */
+    fun looked(l: Light) {
+        if (l.level == Level.Green) { now = l; strike = null; return }
+        if (strike?.sentence == l.sentence) now = l
+        strike = l
+    }
+
+    /** A fresh look that already asked twice (the Health page, a tap on the dot): it's what the dot says from now. */
+    fun checked(l: Light) { now = l; strike = l.takeIf { it.level != Level.Green } }
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
     fun of(all: List<ServiceHealth>, disk: DiskGuard.State?): Light {
