@@ -574,7 +574,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Every move starts a moment after it's asked for: building the new page takes a frame or two
     // longer than usual, and with the move already running those frames were a jump at its start.
     // They now pass while the new page is still invisible
-    val wait = if (tv) 90 else 50
+    // How long that is, learnt on this device for each kind of page (PageCost): a fast PC starts sooner, a slow TV
+    // box later, so neither waits for nothing nor jumps
+    fun waitFor(s: Screen) = PageCost.waitMs(s, if (tv) 90 else 50)
     // how long the new page takes to fade in
     fun fadeMs(s: Screen) = when { perf -> 0; tv -> 260; s is Screen.Player -> 320; else -> 300 }
     // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC
@@ -595,6 +597,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             val player = initialState.screen is Screen.Player || targetState.screen is Screen.Player
             val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
             // the fade eases in and out (a fade that starts fast reads as a pop); the glide lands softly
+            val wait = waitFor(targetState.screen).also { PageCost.lastWait = it }
             val fade = if (wholeFade) fadeIn(tween(fadeMs(targetState.screen), wait, FastOutSlowInEasing)) else androidx.compose.animation.EnterTransition.None
             if (player || perf || (initialState.screen.isTab() && targetState.screen.isTab())) fade togetherWith keep
             else {
@@ -621,14 +624,19 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             },
     ) { page ->
         val s = page.screen
+        // how long this page took to build and draw its first frame, for how long the next one like it waits
+        val builtFrom = remember { System.nanoTime() }
+        LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; PageCost.note(s, (System.nanoTime() - builtFrom) / 1_000_000f) }
         // the new page fades in by dimming each thing it draws, over the old page left as it is. A plain
         // fade paints the whole page off-screen on every frame first, which a TV's or phone's graphics
         // chip can't keep up with, so opening a film or switching tabs stuttered
         val fade = if (wholeFade) Modifier.then(if (s is Screen.Player) Modifier else Modifier.background(Jb.bg)) else run {
             val ms = fadeMs(s)
+            val wait = PageCost.lastWait
             val a by transition.animateFloat({
-                // the old page goes once the new one covers it, so it isn't painted underneath for nothing
-                if (targetState == androidx.compose.animation.EnterExitState.PostExit) androidx.compose.animation.core.snap(ms + wait)
+                // the old page goes once the new one covers it, so it isn't painted underneath for nothing (after the
+                // longest wait there can be: the new page's wait may be longer than this one's was)
+                if (targetState == androidx.compose.animation.EnterExitState.PostExit) androidx.compose.animation.core.snap(ms + PageCost.MAX_WAIT)
                 else tween(ms, wait, FastOutSlowInEasing)
             }, label = "fade") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
             Modifier.graphicsLayer { alpha = a; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
@@ -822,3 +830,24 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 private suspend fun openRequest(api: app.sykino.client.data.Jellyfin, r: app.sykino.client.data.FilmRequest): app.sykino.client.data.Item? =
     r.jellyfinId?.let { runCatching { api.item(it) }.getOrNull() }
         ?: runCatching { api.library(if (r.tv) "Series" else "Movie", 0, term = r.title, limit = 5).first.firstOrNull { it.name.equals(r.title, true) } }.getOrNull()
+
+/**
+ * How long each kind of page takes to build and draw its first frame on this device, so a move waits just that
+ * long before its fade starts (see SykinoApp): those frames pass while the new page is still invisible.
+ */
+internal object PageCost {
+    private val ms = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    /** the wait the move now under way started with (its old page goes once it's covered) */
+    @Volatile var lastWait = 50
+
+    private fun kind(s: Screen) = s::class.simpleName ?: "page"
+
+    fun note(s: Screen, took: Float) {
+        // a page opened the first time also loads its code: that one counts for less once others are known
+        ms.merge(kind(s), took) { old, new -> old * 0.6f + new * 0.4f }
+    }
+
+    /** the time to wait, a few ms past what it took (never under a frame or over [MAX_WAIT]); [default] until known */
+    fun waitMs(s: Screen, default: Int): Int = ms[kind(s)]?.let { (it + 6).toInt().coerceIn(16, MAX_WAIT) } ?: default
+    const val MAX_WAIT = 160
+}
