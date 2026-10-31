@@ -48,6 +48,7 @@ object Casting {
     }
 
     internal fun ended(s: CastSession) {
+        s.relay?.close(); s.relay = null
         if (session === s) { session = null; onSession?.invoke(null) }
     }
 }
@@ -151,7 +152,7 @@ class CastSession internal constructor(
                     r = runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }.getOrNull() ?: break
                     receiver = r
                 }
-                val tvBase = base ?: CastPlan.tvAddress(api).also { base = it }
+                val tvBase = base ?: tvBase(w).also { base = it }
                 val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty()) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
@@ -170,6 +171,20 @@ class CastSession internal constructor(
         api.stopConversion(info(media))
         runCatching { receiver?.close() }
         Casting.ended(this)
+    }
+
+    /** Passes the film on from this device when the TV can't open the server (away from home, over Tailscale). */
+    internal var relay: CastRelay? = null
+
+    private suspend fun tvBase(w: Way): String {
+        val server = CastPlan.tvAddress(api)
+        if (!CastPlan.tvCantOpen(server) || System.getenv("JB_CAST_SERVER") != null) return server
+        val tv = when (w) { is Way.Cast -> w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
+        relay?.let { return it.base }
+        val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) } ?: return server
+        relay = r
+        log("TV can't reach the server ($server): passing it on through ${r.base.substringBeforeLast('/')}")
+        return r.base
     }
 
     private fun open(w: Way): Receiver = when (w) {

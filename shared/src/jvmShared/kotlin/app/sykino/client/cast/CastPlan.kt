@@ -58,6 +58,12 @@ object CastPlan {
         here
     }
 
+    /** Whether a TV can't open [address] itself (this device's own, or Tailscale's): then it gets the film through a [CastRelay]. */
+    fun tvCantOpen(address: String): Boolean {
+        val host = runCatching { java.net.URI(address).host }.getOrNull() ?: return true
+        return isTailscale(address) || host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    }
+
     /**
      * The film as try [rung] for a [chromecast] (else a DLNA TV), at [startMs]. [audioIndex] / [subtitleIndex] are
      * Jellyfin stream indexes (subtitles -1 or null = off).
