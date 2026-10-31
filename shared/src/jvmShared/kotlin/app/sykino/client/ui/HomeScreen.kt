@@ -365,7 +365,7 @@ fun HomeScreen(
     // opened from the top bar with the remote: it stays up there, on Home
     var restored by remember { mutableStateOf(BarRemote.wants(Section.Home)) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg).onPreviewKeyEvent { state.lastPress = System.currentTimeMillis(); false }) {
+    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { state.lastPress = System.currentTimeMillis(); false }) {
         val w = maxWidth
         val compact = w < 600.dp
         val gutter = pageGutter(w, compact)
@@ -415,7 +415,9 @@ fun HomeScreen(
             // upright phones: the poster starts just under the top icons and fades up into them
             val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
                 .asPaddingValues().calculateTopPadding() else 0.dp
-            Box(Modifier.fillMaxSize().paintOnce()) {
+            // the page colour is painted inside this layer, which is drawn once and reused while the rows scroll over it,
+            // instead of filling the whole screen again on every frame
+            Box(Modifier.fillMaxSize().paintOnce().background(Jb.bg)) {
                 Box(Modifier.fillMaxSize().padding(top = below)) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = motion(tween(1200)), label = "backdrop") { url ->
                         if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
@@ -428,8 +430,11 @@ fun HomeScreen(
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                     0f to Jb.bg.copy(alpha = 0.78f), 0.4f to Jb.bg.copy(alpha = 0.2f), 0.7f to Color.Transparent)))
             }
-            // a flat colour, not a faded layer: cheap to redraw on every scroll frame
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(Jb.bg.copy(alpha = (scrolled / dimPx).coerceIn(0f, 1f) * 0.9f)) })
+            // a flat colour, not a faded layer: cheap to redraw on every scroll frame (and not drawn at all at the top)
+            Box(Modifier.fillMaxSize().drawBehind {
+                val a = (scrolled / dimPx).coerceIn(0f, 1f) * 0.9f
+                if (a > 0.004f) drawRect(Jb.bg.copy(alpha = a))
+            })
         }
 
         val rows = state.rows

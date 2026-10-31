@@ -77,5 +77,8 @@ class MainActivity : ComponentActivity() {
                 SykinoTheme { SykinoApp(api, settings, test) }
             }
         }
+        // The window's own background shows only until the app's first frame: after that the app paints the whole
+        // screen itself, and a TV's graphics chip was filling the screen with that same colour once more on every frame
+        window.decorView.post { window.decorView.post { window.setBackgroundDrawable(null) } }
     }
 }

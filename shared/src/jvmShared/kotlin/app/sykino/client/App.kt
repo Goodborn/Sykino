@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.scaleIn
@@ -658,9 +659,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
                 .drawWithContent { if (appear.value > 0f && !(leaving && PageCost.shown == screen)) drawContent() }
-                // every page is solid, so the one underneath never shows through it (the player's
-                // picture is a hole in the window that must stay clear)
-                .then(if (s is Screen.Player) Modifier else Modifier.background(Jb.bg))
+                // every page is solid while it fades in, so the one underneath never shows through it (the player's
+                // picture is a hole in the window that must stay clear). Once it's in, the page before is no longer
+                // drawn and the same colour is already underneath (the frame of all pages), so it isn't painted
+                // again: each full-screen fill costs a TV's graphics chip several ms on every frame
+                .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (appear.value < 1f) drawRect(Jb.bg) })
         }
         Box(fade) {
         CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides
