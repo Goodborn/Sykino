@@ -234,7 +234,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Group("Film pages", JbIcons.film, pick("Hide spoilers", "Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
-                Group("App", JbIcons.spark, pick("Language", "Beautify", "Ready alerts", "Notifications may come late")),
+                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "Ready alerts", "Notifications may come late")),
             )
             val rest = by.values.filter { x -> sorted.none { x in it.settings } }
             (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }
@@ -349,7 +349,7 @@ private fun AnswerPicture(s: Setting, ms: Int) =
 
 /**
  * The settings down the left in their groups, each group under its name; the open one is lit and its
- * picture and answers stand to its right (a phone has [PhoneList] instead).
+ * picture and answers stand to its right (a phone has [PhoneSettings] instead).
  * The remote coming into the rail always lands on the open setting, so Left from its answers goes back to it.
  */
 @Suppress("DEPRECATION")
@@ -473,21 +473,64 @@ private fun WideSettings(p: Page) {
     }
 }
 
-/** A phone's settings: each group's name over a card of its settings, every one in full. */
+/**
+ * A phone's settings, the way a phone's own Settings app is: a short list of topics, each with what's in it.
+ * Picking one opens its own page (its picture at the top, its few settings under it); Back returns to the list.
+ */
 @Composable
-private fun PhoneList(p: Page) {
-    val open = p.shown.coerceIn(0, p.all.lastIndex)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        var at = 0
-        p.groups.forEachIndexed { g, group ->
-            Text(Words.tr(group.name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
-                maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = if (g == 0) 0.dp else 10.dp))
-            val card = RoundedCornerShape(16.dp)
-            Column(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, hairline2, card)) {
-                group.settings.forEachIndexed { k, x ->
-                    val i = at++
-                    if (k > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).background(hairline))
-                    PhoneRow(x, i == open) { p.onShow(i) }
+private fun PhoneSettings(p: Page) {
+    var topic by remember { mutableStateOf(-1) }
+    BackHandler(enabled = topic >= 0) { topic = -1 }
+    val start = p.groups.runningFold(0) { n, g -> n + g.settings.size }
+    val ms = fadeMs()
+    AnimatedContent(topic, Modifier.fillMaxSize(), label = "topic", transitionSpec = {
+        fadeIn(tween(ms)) togetherWith fadeOut(tween(ms / 2))
+    }) { t ->
+        if (t < 0 || t > p.groups.lastIndex) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Head(p)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val card = RoundedCornerShape(18.dp)
+                Column(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, hairline2, card)) {
+                    p.groups.forEachIndexed { g, group ->
+                        if (g > 0) Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(hairline))
+                        Hit({ p.onShow(start[g]); topic = g }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconTile(group.icon, size = 38.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(group.settings.joinToString(", ") { it.name }, fontSize = 12.sp, color = Jb.textFaint,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Chevron()
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ResetButton(p) }
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
+            val group = p.groups[t]
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RoundButton(JbIcons.back, "Back", size = 38.dp) { topic = -1 }
+                    Spacer(Modifier.width(12.dp))
+                    Text(group.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
+                }
+                // what the setting last touched looks like, kept in view while its answers are picked below
+                PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val open = p.shown.coerceIn(0, p.all.lastIndex)
+                    group.settings.forEachIndexed { k, x ->
+                        val i = start[t] + k
+                        val card = RoundedCornerShape(16.dp)
+                        Box(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, if (i == open) Color(0x55F6E4BD) else hairline2, card)) {
+                            PhoneRow(x, i == open) { p.onShow(i) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -495,14 +538,13 @@ private fun PhoneList(p: Page) {
 }
 
 /**
- * One setting in a phone's card, all of it in view: its name, what it does, and its switch or answers. Touching
- * any of it puts its picture at the top; the one shown there is lit.
+ * One setting on a phone's topic page, all of it in view: its name, what it does, and its switch or answers.
+ * Touching any of it puts its picture at the top.
  */
 @Composable
 private fun PhoneRow(x: Setting, on: Boolean, onOpen: () -> Unit) {
     val tint by animateColorAsState(if (on) Color(0xFFF6E4BD) else Jb.textDim, tween(200), label = "tint")
-    val fill by animateColorAsState(if (on) Color.White.copy(alpha = 0.04f) else Color.Transparent, tween(200), label = "fill")
-    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().background(fill)) {
+    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
@@ -540,17 +582,8 @@ private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
         if (!p.phone) WideSettings(p)
-        // a phone: the open setting's picture stays at the top, the grouped cards scroll under it
-        else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Head(p)
-            PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                PhoneList(p)
-                Spacer(Modifier.height(18.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ResetButton(p) }
-                Spacer(Modifier.height(8.dp))
-            }
-        }
+        // a phone: a list of topics, each opening its own short page
+        else Box(Modifier.fillMaxSize().padding(16.dp)) { PhoneSettings(p) }
     }
 }
 
