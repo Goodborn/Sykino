@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import coil3.compose.AsyncImage
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -732,8 +735,12 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
         if (mine.isNotEmpty() && !server.containsAll(mine) && runCatching { api.setMissingIgnored(server + mine) }.isSuccess)
             prefs.putStringSet("missing-ignored", emptySet())
     }
-    if (list == null) { Waiting(); return }
+    // asked for here: gone from the list until the next look shows it downloading (kept while the tab reloads)
     var fetched by remember { mutableStateOf(emptySet<String>()) }
+    // being looked for now, and episodes looked for that weren't found yet
+    var looking by remember { mutableStateOf(emptySet<String>()) }
+    var notFound by remember { mutableStateOf(emptySet<String>()) }
+    if (list == null) { Waiting(); return }
     fun key(m: Missing) = "${m.service}:${m.tmdbId ?: m.id}"
     val list = list.filter { key(it) !in ignored && key(it) !in fetched }
     if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Every film of your franchises and every episode of your shows is on your server."); return }
@@ -742,11 +749,20 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
         list.take(150).forEachIndexed { i, m ->
             if (i > 0) RowLine()
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, Jb.textDim, 32.dp)
+                // the film's poster (the show's for an episode); the plain sign while there's none
+                Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
+                    Image(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
+                    m.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
+                }
                 Spacer(Modifier.width(12.dp))
+                val k = key(m)
                 Column(Modifier.weight(1f)) {
                     Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
+                    when {
+                        k in looking -> Text("Looking for it…", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+                        k in notFound || m.wanted -> Text("Not found yet. Sonarr keeps looking by itself.", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 2)
+                    }
                 }
                 GlassButton("Ignore", null, { scope.launch {
                     ignored = ignored + key(m)
@@ -756,8 +772,16 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
                     tell("Ignoring ${m.title}", false)
                 } }, small = true)
                 Spacer(Modifier.width(8.dp))
-                GlassButton("Get it", JbIcons.download, { scope.launch {
-                    runCatching { board.getIt(m) }.onSuccess { fetched = fetched + key(m); tell("Looking for ${m.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                if (k in looking) Spinner(20.dp)
+                else GlassButton(if (k in notFound || m.wanted) "Look again" else "Get it", JbIcons.download, { scope.launch {
+                    looking = looking + k
+                    runCatching { board.getIt(m) }
+                        .onSuccess { onItsWay ->
+                            if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("${m.title} is on its way", false) }
+                            else { notFound = notFound + k; tell("Nothing found for ${m.title} ${m.detail.orEmpty()} right now. Sonarr keeps looking.", false) }
+                        }
+                        .onFailure { tell("Couldn't: ${it.message}", true) }
+                    looking = looking - k
                 } }, small = true)
             }
         }

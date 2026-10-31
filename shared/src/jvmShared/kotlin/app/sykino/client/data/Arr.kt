@@ -30,7 +30,12 @@ data class Upcoming(val service: Service, val title: String, val detail: String?
  * A gap: a film of a franchise the server has others of ([tmdbId], not in Radarr until someone asks for it), or an
  * episode of a show the server has ([id], Sonarr's). Nothing here downloads by itself.
  */
-data class Missing(val service: Service, val id: Int, val title: String, val detail: String?, val tmdbId: Int? = null)
+data class Missing(val service: Service, val id: Int, val title: String, val detail: String?, val tmdbId: Int? = null,
+                   /** Its poster (the film's, or the show's for an episode), from TMDB or Sonarr. */
+                   val poster: String? = null,
+                   /** An episode Sonarr already looks for by itself (it's monitored): Get it only looks again now. */
+                   val wanted: Boolean = false,
+                   val season: Int = 0, val episode: Int = 0)
 
 /**
  * A copy Radarr or Sonarr found for a film or episode ([guid] and [indexerId] fetch it). [usable] when the profile
@@ -385,7 +390,29 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
             runCatching { obj("$api/wanted/missing?page=1&pageSize=250&monitored=$m&includeSeries=true").optJSONArray("records").objects() }.getOrDefault(emptyList())
         }.filter { it.optInt("seriesId") in started && it.optInt("id") !in queued && it.optInt("seasonNumber") > 0 }
             .distinctBy { it.optInt("id") }
-            .map { o -> Missing(service, o.optInt("id"), o.optJSONObject("series")?.optString("title") ?: o.optString("title"), episodeLabel(o)) }
+            .map { o ->
+                val series = o.optJSONObject("series")
+                val poster = series?.optJSONArray("images").objects().firstOrNull { it.optString("coverType") == "poster" }
+                    ?.let { it.optString("remoteUrl").ifBlank { null } }
+                Missing(service, o.optInt("id"), series?.optString("title") ?: o.optString("title"), episodeLabel(o), poster = poster,
+                    wanted = o.optBoolean("monitored"), season = o.optInt("seasonNumber"), episode = o.optInt("episodeNumber"))
+            }
+            .sortedWith(compareBy({ it.title.lowercase() }, { it.season }, { it.episode }))
+    }
+
+    /**
+     * Episode [id], wanted from now on (Sonarr keeps looking for it by itself), and looked for now. True when it's
+     * downloading once the search is done (about a minute at most), false when nothing was found yet.
+     */
+    suspend fun fetchEpisode(id: Int): Boolean {
+        ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(listOf(id))).put("monitored", true))
+        val cmd = JSONObject(ok("POST", "$api/command", JSONObject().put("name", "EpisodeSearch").put("episodeIds", JSONArray(listOf(id))))).optInt("id")
+        repeat(45) {
+            kotlinx.coroutines.delay(2000)
+            val state = runCatching { obj("$api/command/$cmd").optString("status") }.getOrDefault("")
+            if (state in setOf("completed", "failed", "aborted", "cancelled", "orphaned")) return id in runCatching { queuedIds() }.getOrDefault(emptySet())
+        }
+        return id in runCatching { queuedIds() }.getOrDefault(emptySet())
     }
 
     /** Stops wanting these [ids] (films for Radarr, episodes for Sonarr): they leave Missing and nothing looks for them. */

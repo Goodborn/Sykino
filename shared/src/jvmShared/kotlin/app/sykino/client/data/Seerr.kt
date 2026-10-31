@@ -213,10 +213,11 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         c.optString("name") to c.optJSONArray("parts").objects().map { p ->
             val date = p.optString("releaseDate")
             Part(p.optInt("id"), p.optString("title"), date.take(4).toIntOrNull(),
-                date.isNotBlank() && date <= java.time.LocalDate.now().toString(), p.optJSONObject("mediaInfo")?.optInt("status") ?: 1)
+                date.isNotBlank() && date <= java.time.LocalDate.now().toString(), p.optJSONObject("mediaInfo")?.optInt("status") ?: 1,
+                p.optString("posterPath").ifBlank { null }?.let { Findable.IMAGES + "w185" + it })
         }
     }
-    data class Part(val tmdbId: Int, val title: String, val year: Int?, val released: Boolean, val status: Int) {
+    data class Part(val tmdbId: Int, val title: String, val year: Int?, val released: Boolean, val status: Int, val poster: String? = null) {
         init { app.sykino.client.ui.Words.keep(title) }
     }
 

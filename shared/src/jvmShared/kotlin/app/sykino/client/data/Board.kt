@@ -131,15 +131,18 @@ class Board(val keys: AutomationKeys) {
                 val (name, parts) = few.withPermit { runCatching { s.collectionParts(id) }.getOrDefault("" to emptyList()) }
                 // status 1 or 0: nobody asked for it and it isn't there; asked-for ones show under Requests
                 parts.filter { it.released && it.tmdbId !in have && it.status <= 1 }
-                    .map { Missing(Service.Radarr, -it.tmdbId, it.title, listOfNotNull(name.ifBlank { null }, it.year?.toString()).joinToString(" · "), tmdbId = it.tmdbId) }
+                    .map { Missing(Service.Radarr, -it.tmdbId, it.title, listOfNotNull(name.ifBlank { null }, it.year?.toString()).joinToString(" · "), tmdbId = it.tmdbId, poster = it.poster) }
             }
         }.awaitAll().flatten().distinctBy { it.tmdbId }
     }
 
-    /** Fetches [m] now, as the owner asked: a franchise film is asked for in Seerr, an episode searched for in Sonarr. */
-    suspend fun getIt(m: Missing) {
-        if (m.tmdbId != null) { seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected"); return }
-        searchNow(m)
+    /**
+     * Fetches [m] now, as the owner asked: a franchise film is asked for in Seerr, an episode wanted in Sonarr and
+     * looked for. True when it's on its way, false when an episode wasn't found yet (Sonarr keeps looking).
+     */
+    suspend fun getIt(m: Missing): Boolean {
+        if (m.tmdbId != null) { seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected"); return true }
+        return (sonarr ?: error("Sonarr isn't connected")).fetchEpisode(m.id)
     }
 
     /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */
