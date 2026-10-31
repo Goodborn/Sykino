@@ -26,20 +26,32 @@ object HealthLight {
     var asking by mutableStateOf(false)
     /** The films' drive as last looked at, for a fresh look from elsewhere (the Health page, a tap on the dot). */
     var disk: DiskGuard.State? = null
-    private var strike: Light? = null
+    /** Background looks in a row that found something wrong, and when the first of them was. */
+    private var strikes = 0
+    private var firstStrike = 0L
+    private var lastStrike = 0L
 
     /**
-     * A look in the background: all fine shows at once, but something wrong only once two looks in a row say the same
-     * (one slow answer, or a phone just waking up and back on its Wi-Fi, isn't a fault).
+     * A look in the background: all fine shows at once, but something wrong only once three looks in a row over at
+     * least [PATIENCE] found it (a slow answer, a restart, or a phone just waking up and back on its Wi-Fi isn't a fault).
      */
     fun looked(l: Light) {
-        if (l.level == Level.Green) { now = l; strike = null; return }
-        if (strike?.sentence == l.sentence) now = l
-        strike = l
+        if (l.level == Level.Green) { now = l; strikes = 0; return }
+        val t = System.currentTimeMillis()
+        // a long gap (the app was put away) starts the count again: looks from before it say nothing about now
+        if (strikes == 0 || t - lastStrike > 10 * 60_000L) { strikes = 0; firstStrike = t }
+        strikes++
+        lastStrike = t
+        if (strikes >= 3 && t - firstStrike >= PATIENCE) now = l
     }
 
-    /** A fresh look that already asked twice (the Health page, a tap on the dot): it's what the dot says from now. */
-    fun checked(l: Light) { now = l; strike = l.takeIf { it.level != Level.Green } }
+    /** A fresh look the owner asked for (the Health page, a tap on the dot): it's what the dot says from now. */
+    fun checked(l: Light) {
+        now = l
+        if (l.level == Level.Green) strikes = 0
+    }
+
+    private const val PATIENCE = 3 * 60_000L
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
     fun of(all: List<ServiceHealth>, disk: DiskGuard.State?): Light {

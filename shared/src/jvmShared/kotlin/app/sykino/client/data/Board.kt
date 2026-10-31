@@ -46,8 +46,18 @@ class Board(val keys: AutomationKeys) {
 
     /** Every linked service: up (its version) or not (why), with its warnings. */
     suspend fun health(): List<ServiceHealth> = coroutineScope {
-        // a second look after a moment before anything is called broken: one slow answer isn't a problem
-        keys.links.map { l -> async { check(l).let { h -> if (h.ok || h.onlyOnServer) h else { kotlinx.coroutines.delay(1500); check(l) } } } }.awaitAll()
+        // more looks, further apart, before anything is called broken: one slow answer or a Wi-Fi blip isn't a problem
+        keys.links.map { l -> async { checkPatiently(l) } }.awaitAll()
+    }
+
+    private suspend fun checkPatiently(l: ServiceLink): ServiceHealth {
+        var h = check(l)
+        for (wait in longArrayOf(2_000, 5_000)) {
+            if (h.ok || h.onlyOnServer) return h
+            kotlinx.coroutines.delay(wait)
+            h = check(l)
+        }
+        return h
     }
 
     private suspend fun check(l: ServiceLink): ServiceHealth =
