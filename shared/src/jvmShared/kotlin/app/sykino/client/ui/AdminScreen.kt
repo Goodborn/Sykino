@@ -126,6 +126,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // connecting services that already run somewhere (over everything, like the set-up)
     var connecting by remember { mutableStateOf(false) }
     var addingSource by remember { mutableStateOf(false) }
+    // a source being changed or removed (its Prowlarr id), in the same popup
+    var sourceId by remember { mutableStateOf<Int?>(null) }
     // the Library Folders page's popups (folder picker, naming, removing), drawn here so they cover the screen
     val librariesPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val w = watching.orEmpty()
@@ -191,7 +193,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             }
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { addingSource = true }, onRemoved = { automationRound++ },
+                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }
@@ -268,7 +270,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
     }
     Leaving(addingSource) {
-        AddSource(api, ::tell) { added -> addingSource = false; if (added) automationRound++ }
+        AddSource(api, ::tell, edit = sourceId) { added -> addingSource = false; if (added) automationRound++ }
     }
     Leaving(connecting) {
         AutomationConnect(api, ::tell) { saved -> connecting = false; if (saved) automationRound++ }

@@ -38,13 +38,20 @@ class Admin(private val api: Jellyfin) {
     /** One device; [ids] holds every sign-in it made (the newest first), as the same phone signed in again shows up once. */
     data class Device(val id: String, val name: String, val app: String, val user: String, val lastSeen: Long?, val ids: List<String> = listOf(id))
 
+    // apps and containers on the server that sign in to Jellyfin like a device (Seerr looks up libraries and users),
+    // not anyone's phone, TV or computer: the known ones by name, and any whose "device" is just its own app name
+    // (a real client names the phone, browser or PC it runs on)
+    private fun service(app: String, device: String) =
+        Regex("^(jelly|over)?seerr\\b|^jellystat\\b|^(sonarr|radarr|bazarr|prowlarr|lidarr|readarr|tdarr|requestrr|wizarr|ombi)\\b", RegexOption.IGNORE_CASE).containsMatchIn(app.trim())
+            || (app.isNotBlank() && app.trim().equals(device.trim(), ignoreCase = true))
+
     private fun time(s: String?) = s?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     /** Everyone connected in the last 15 minutes, playing or not (our own admin session left out). */
     suspend fun connected(): List<Watching> {
         val a = api.getArr("/Sessions?activeWithinSeconds=900")
         return (0 until a.length()).map { a.getJSONObject(it) }
-            .filter { it.optString("DeviceId") != api.session.deviceId && it.optString("UserName").isNotEmpty() }
+            .filter { it.optString("DeviceId") != api.session.deviceId && it.optString("UserName").isNotEmpty() && !service(it.optString("Client"), it.optString("DeviceName")) }
             .map { s ->
                 val item = s.optJSONObject("NowPlayingItem")
                 val play = s.optJSONObject("PlayState")
@@ -233,7 +240,7 @@ class Admin(private val api: Jellyfin) {
     suspend fun devices(): List<Device> {
         val items = api.getObj("/Devices").optJSONArray("Items") ?: return emptyList()
         return (0 until items.length()).map { items.getJSONObject(it) }
-            .filter { it.optString("Id") != api.session.deviceId }
+            .filter { it.optString("Id") != api.session.deviceId && !service(it.optString("AppName"), it.optString("Name")) }
             .map { d -> Device(d.optString("Id"), d.optString("Name"), listOf(d.optString("AppName"), d.optString("AppVersion")).filter { it.isNotEmpty() }.joinToString(" "),
                 d.optString("LastUserName"), time(d.optString("DateLastActivity"))) to d.optString("AppName") }
             .sortedByDescending { it.first.lastSeen ?: 0L }

@@ -51,10 +51,11 @@ private val POPULAR = listOf("The Pirate Bay", "1337x", "YTS", "EZTV", "Knaben",
 /**
  * "Add a source", over the whole of Server admin: the most used open ones from Prowlarr's own catalogue ([POPULAR],
  * those it knows), or a search through all of it; then just the fields that source asks for, tried by Prowlarr
- * before it's added. [onClose] says whether one was added.
+ * before it's added. [edit]: a source already in (its Prowlarr id) to change, switch off or remove instead.
+ * [onClose] says whether anything changed.
  */
 @Composable
-internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
+internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int? = null, onClose: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var prowlarr by remember { mutableStateOf<ArrClient?>(null) }
     var all by remember { mutableStateOf<List<SourceKind>?>(null) }
@@ -67,10 +68,11 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
         if (link == null) { problem = "Prowlarr isn't connected."; return@LaunchedEffect }
         val p = ArrClient(link)
         prowlarr = p
+        if (edit != null) { picked = runCatching { p.source(edit) }.onFailure { problem = it.message }.getOrNull(); return@LaunchedEffect }
         all = runCatching { p.catalogue() }.onFailure { problem = it.message }.getOrNull()
         added = runCatching { p.indexers().map { it.name.lowercase() }.toSet() }.getOrDefault(emptySet())
     }
-    BackHandler { if (picked != null) picked = null else onClose(false) }
+    BackHandler { if (picked != null && edit == null) picked = null else onClose(false) }
     val appear by rememberAppear()
     Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color.Black.copy(alpha = 0.6f * appear)).clickableQuiet { onClose(false) },
         contentAlignment = Alignment.Center) {
@@ -78,7 +80,23 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
             .swallowsTaps().keepsFocus().verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val p = picked
-            if (p == null) {
+            if (edit != null) {
+                if (p == null) {
+                    problem?.let { Text(it, fontSize = 13.sp, color = bad); GlassButton("Close", null, { onClose(false) }) } ?: Spinner(24.dp)
+                } else EditSource(p, onClose = { onClose(false) }, onRemove = {
+                    val c = prowlarr ?: return@EditSource "Prowlarr isn't connected."
+                    runCatching { c.removeSource(edit) }.exceptionOrNull()?.let { return@EditSource it.message ?: "Prowlarr didn't remove it." }
+                    tell("${p.name} removed. Radarr and Sonarr stop using it within a minute.", false)
+                    onClose(true)
+                    null
+                }) { values, on ->
+                    val c = prowlarr ?: return@EditSource "Prowlarr isn't connected."
+                    c.saveSource(p, values, on)?.also { return@EditSource it }
+                    tell("${p.name} saved.", false)
+                    onClose(true)
+                    null
+                }
+            } else if (p == null) {
                 Text("Add a source", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. " +
                     "Only download what you have the right to.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
@@ -122,11 +140,42 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: 
     }
 }
 
-/** The fields [kind] asks for (its own labels), filled in with its defaults, and "Try and add". */
+/** A source already in: its fields as they're set, On, Save (tried by Prowlarr first) and Remove (asked first). */
 @Composable
-private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map<String, Any?>) -> String?) {
+private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend () -> String?, onSave: suspend (Map<String, Any?>, Boolean) -> String?) {
     val scope = rememberCoroutineScope()
-    val values = remember(kind) {
+    val values = rememberValues(kind)
+    var on by remember(kind) { mutableStateOf(kind.schema.optBoolean("enable", true)) }
+    var busy by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    fun run(work: suspend () -> String?) {
+        if (busy) return
+        busy = true
+        scope.launch { problem = runCatching { work() }.getOrElse { it.message }; busy = false }
+    }
+    Text(kind.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text("Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+    ToggleRow("On", on) { on = it }
+    Fields(kind, values)
+    problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+    if (sure) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Remove ${kind.name}? Searches stop looking there. You can add it again any time.", fontSize = 13.5.sp, color = Jb.text, lineHeight = 19.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassButton("Keep it", null, { sure = false })
+            GradientButton(if (busy) "Removing…" else "Remove", { run(onRemove) }, busy = busy)
+        }
+    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+        GlassButton("Remove", JbIcons.trash, { sure = true }, tint = bad)
+        Box(Modifier.weight(1f))
+        GlassButton("Close", null, onClose)
+        GradientButton(if (busy) "Trying…" else if (on) "Try and save" else "Save", { run { onSave(values.toMap(), on) } }, busy = busy)
+    }
+}
+
+/** What [kind]'s fields hold: its own values, or the first choice of a list with none. */
+@Composable
+private fun rememberValues(kind: SourceKind) = remember(kind) {
         mutableStateMapOf<String, Any?>().apply {
             for (f in kind.fields) {
                 val name = f.optString("name")
@@ -135,10 +184,31 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
             }
         }
     }
+
+/** The fields [kind] asks for (its own labels), filled in with its defaults, and "Try and add". */
+@Composable
+private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map<String, Any?>) -> String?) {
+    val scope = rememberCoroutineScope()
+    val values = rememberValues(kind)
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     Text(kind.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     if (kind.description.isNotBlank()) Text(kind.description, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+    Fields(kind, values)
+    problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+        GlassButton("Back", JbIcons.back, onBack)
+        GradientButton(if (busy) "Trying…" else "Try and add", {
+            if (busy) return@GradientButton
+            busy = true
+            scope.launch { problem = runCatching { onAdd(values.toMap()) }.getOrElse { it.message }; busy = false }
+        }, busy = busy)
+    }
+}
+
+/** [kind]'s fields, each as its own kind of control, writing into [values]. */
+@Composable
+private fun Fields(kind: SourceKind, values: MutableMap<String, Any?>) {
     for (f in kind.fields) {
         val name = f.optString("name")
         val label = f.optString("label").ifBlank { name }
@@ -155,14 +225,5 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
             }
             else -> JbField(values[name]?.toString().orEmpty(), { values[name] = it }, label, Modifier.fillMaxWidth(), password = f.optString("type") == "password")
         }
-    }
-    problem?.let { Text(it, fontSize = 13.sp, color = bad) }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-        GlassButton("Back", JbIcons.back, onBack)
-        GradientButton(if (busy) "Trying…" else "Try and add", {
-            if (busy) return@GradientButton
-            busy = true
-            scope.launch { problem = runCatching { onAdd(values.toMap()) }.getOrElse { it.message }; busy = false }
-        }, busy = busy)
     }
 }

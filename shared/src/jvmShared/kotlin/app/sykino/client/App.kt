@@ -403,7 +403,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 // ready supersedes approved; the phone needn't say what the card already did
                 val readyIds = look.fresh.map { it.id }.toSet()
                 arrivals.removeAll { it.request.id in readyIds }
-                arrivals += look.approved.filter { it.id !in readyIds }.map { app.sykino.client.ui.Arrival(it, false) } + look.fresh.map { app.sykino.client.ui.Arrival(it, true) }
+                // one card per film or show, however many of its seasons came at once
+                val shows = look.fresh.map { it.tv to it.tmdbId }.toSet()
+                arrivals.removeAll { it.request.tv to it.request.tmdbId in shows }
+                arrivals += app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).map { app.sykino.client.ui.Arrival(it, false) } +
+                    app.sykino.client.data.ReadyCheck.together(look.fresh).map { app.sykino.client.ui.Arrival(it, true) }
                 ready.told(look.fresh); ready.told(look.approved, approved = true)
                 phone.told(look.fresh); phone.told(look.approved, approved = true)
                 // posters they asked for say approved or on its way without opening the film first

@@ -52,7 +52,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     private val dir = Os.config
         .apply { mkdirs(); runCatching { Files.setPosixFilePermissions(toPath(), PosixFilePermissions.fromString("rwx------")) } }
 
-    override fun prefs(name: String): Prefs = FilePrefs(File(dir, "$name.properties"))
+    // one copy per file: two copies each wrote their own snapshot over the other's, so things already said came back
+    override fun prefs(name: String): Prefs = synchronized(openPrefs) { openPrefs.getOrPut(File(dir, "$name.properties").absolutePath) { FilePrefs(File(dir, "$name.properties")) } }
 
     override fun openUrl(url: String) = Os.open(url)
 
@@ -319,6 +320,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
 /** Sykino's release key for PC updates (Ed25519, X.509 DER in base64), the same as packaging/linux/update-key.pub. */
 private const val UPDATE_KEY = "MCowBQYDK2VwAyEAgE8ywvNbnKMCS3FXoWVSFLQ0kC1Mkv53RAohKljQB8U="
+
+private val openPrefs = HashMap<String, Prefs>()
 
 /** A small properties file; written whole on every change (atomically). */
 private class FilePrefs(private val file: File) : Prefs {

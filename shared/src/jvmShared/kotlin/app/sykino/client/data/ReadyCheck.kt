@@ -66,6 +66,26 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
     private fun keepNewest(all: Set<String>) = if (all.size <= 300) all else all.sortedByDescending { it.toIntOrNull() ?: 0 }.take(300).toSet()
 
     companion object {
+        /**
+         * One per film or show, for saying it: a show's requests (each season asked for on its own is a request of
+         * its own) fold into the first, named with their seasons, "Lupin · Season 1", "Lupin · Seasons 1, 2".
+         */
+        fun together(list: List<FilmRequest>): List<FilmRequest> = list.groupBy { it.tv to it.tmdbId }.values.map { same ->
+            val first = same.first()
+            if (!first.tv) return@map first
+            // no seasons named: the whole show was asked for
+            val seasons = if (same.any { it.seasons.isEmpty() }) emptyList() else same.flatMap { it.seasons }.distinct().sorted()
+            val name = first.title.ifBlank { "Your request" }
+            first.copy(seasons = seasons).also {
+                it.poster = first.poster
+                it.title = when (seasons.size) {
+                    0 -> name
+                    1 -> "$name \u00b7 Season ${seasons[0]}"
+                    else -> "$name \u00b7 Seasons ${seasons.joinToString(", ")}"
+                }
+            }
+        }
+
         /** "Dune is ready to watch", "Dune and Alien are ready to watch", "4 films are ready to watch". */
         fun sentence(list: List<FilmRequest>): String {
             val names = list.map { it.title.ifBlank { "Your request" } }

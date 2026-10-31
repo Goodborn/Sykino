@@ -118,8 +118,11 @@ object ReadyAlerts {
         val look = check.look(requests.seerr(), requests.known) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
-        if (look.fresh.isNotEmpty() || approved.isNotEmpty()) post(ctx, nm, look.fresh, approved)
+        if (look.fresh.isNotEmpty() || approved.isNotEmpty()) post(ctx, nm, ReadyCheck.together(look.fresh), ReadyCheck.together(approved))
         check.told(look.fresh); check.told(look.approved, approved = true)
+        // said once: the app doesn't show it again as a card when it's opened
+        if (look.fresh.isNotEmpty() || approved.isNotEmpty()) ReadyCheck(p.prefs("ready"), session.serverId, session.userId)
+            .run { told(look.fresh); told(approved, approved = true) }
         return look.waiting
     }
 
@@ -143,7 +146,7 @@ object ReadyAlerts {
             .setContentTitle(r.title.ifBlank { t("Your request") }).setContentText(t(line))
             .apply { poster(r.poster)?.let { setLargeIcon(it) } }.build())
         if (ready.size <= 3) ready.forEach { note(it, "Ready to watch") }
-        else nm.notify(0, base(0, null).setContentTitle(t("${ready.size} films ready to watch"))
+        else nm.notify(0, base(0, null).setContentTitle(t("${ready.size} of your requests are ready to watch"))
             .setContentText(ready.joinToString(" · ") { it.title })
             .setStyle(Notification.InboxStyle().also { s -> ready.take(6).forEach { s.addLine(it.title) } }).build())
         approved.take(3).forEach { note(it, "Approved \u00b7 downloading") }

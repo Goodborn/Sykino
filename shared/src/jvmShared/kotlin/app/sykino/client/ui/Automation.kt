@@ -118,7 +118,7 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
  */
 @Composable
 internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
-                            onAddSource: () -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
+                            onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     val platform = LocalPlatform.current
@@ -212,7 +212,7 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
-                         onAddSource: () -> Unit, onRemoved: () -> Unit) {
+                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit) {
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -309,7 +309,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 } }) { scope.launch { downloads = board.downloads() } }
             Tab.Coming -> ComingTab(coming)
             Tab.Missing -> MissingTab(board, missing, tell)
-            Tab.Sources -> SourcesTab(keys, sources, onAddSource)
+            Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
                 HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onLink = {
                     scope.launch {
@@ -814,7 +814,7 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
 // --- Sources, Health -------------------------------------------------------------------------------
 
 @Composable
-private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> Unit) {
+private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> Unit, onOpen: (Int) -> Unit) {
     val prowlarr = keys[Service.Prowlarr]
     if (prowlarr == null) { NothingHere(JbIcons.search, "Prowlarr isn't connected", "Prowlarr keeps the places films are found. Connect it on the Health tab."); return }
     if (list == null) { Waiting(); return }
@@ -822,15 +822,19 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
     else GroupCard {
         list.forEachIndexed { i, x ->
             if (i > 0) RowLine()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(x.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(x.protocol.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Jb.textFaint)
-                }
-                when {
-                    !x.enabled -> StatusChip("Off", Jb.textFaint)
-                    !x.ok -> StatusChip("Failing", bad)
-                    else -> StatusChip("Working", Color(0xFF8FD2B0))
+            // a tap opens it: change what it asks for, switch it off, or remove it
+            Hit({ onOpen(x.id) }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(x.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(x.protocol.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Jb.textFaint)
+                    }
+                    when {
+                        !x.enabled -> StatusChip("Off", Jb.textFaint)
+                        !x.ok -> StatusChip("Failing", bad)
+                        else -> StatusChip("Working", Color(0xFF8FD2B0))
+                    }
+                    androidx.compose.material3.Icon(JbIcons.chevron, null, Modifier.padding(start = 8.dp).size(16.dp), tint = Jb.textFaint)
                 }
             }
         }

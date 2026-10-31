@@ -465,6 +465,25 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         return null
     }
 
+    /** Source [id] as Prowlarr has it now, with its own values filled in, for [saveSource]. */
+    suspend fun source(id: Int): SourceKind = obj("$api/indexer/$id").let {
+        SourceKind(it.optString("name"), it.optString("description"), it.optString("protocol"), it.optString("privacy"), it)
+    }
+
+    /** Saves a source from [source] with [values] by field name, switched on or off, after Prowlarr has tried it (when on). Null when saved, else why not. */
+    suspend fun saveSource(kind: SourceKind, values: Map<String, Any?>, on: Boolean): String? {
+        val o = JSONObject(kind.schema.toString())
+        for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
+        o.put("enable", on)
+        val id = o.optInt("id")
+        if (on) send("POST", "$api/indexer/test", o).let { if (it.code !in 200..299) return reason(it.text) ?: "Prowlarr answered ${it.code}" }
+        val r = send("PUT", "$api/indexer/$id", o)
+        return if (r.code in 200..299) null else reason(r.text) ?: "Prowlarr answered ${r.code}"
+    }
+
+    /** Takes source [id] out of Prowlarr (Radarr and Sonarr lose it within a minute). */
+    suspend fun removeSource(id: Int) { ok("DELETE", "$api/indexer/$id") }
+
     companion object {
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
         /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */
