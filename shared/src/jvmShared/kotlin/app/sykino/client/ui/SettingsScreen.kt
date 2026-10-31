@@ -116,6 +116,8 @@ private class Group(val name: String, val icon: ImageVector, val settings: List<
 private class Page(
     val groups: List<Group>, val shown: Int, val onShow: (Int) -> Unit,
     val who: String, val onBack: () -> Unit, val compact: Boolean, val tv: Boolean, val phone: Boolean,
+    /** Every setting back to how a fresh install has it. */
+    val onReset: () -> Unit,
 ) {
     val all = groups.flatMap { it.settings }
     val cur get() = all[shown.coerceIn(0, all.lastIndex)]
@@ -230,7 +232,8 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         }
         val page = Page(groups, shown, { shown = it },
             api.session.userName.ifEmpty { "You" }, onBack,
-            compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = phoneLayout && maxWidth < 600.dp)
+            compact = maxWidth < 900.dp, tv = LocalIsTv.current, phone = phoneLayout && maxWidth < 600.dp,
+            onReset = { settings.resetToDefaults(); platform.readyAlertsChanged(true); homeLit = 0 })
         CompositionLocalProvider(LocalApi provides api) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 RailLayout(page)
@@ -440,6 +443,7 @@ private fun WideSettings(p: Page) {
         Column(Modifier.width(if (p.compact) 220.dp else 300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Head(p)
             Rail(p, Modifier.fillMaxWidth().weight(1f, fill = false))
+            ResetButton(p)
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SettingTitle(p, Modifier.fillMaxWidth().padding(top = 2.dp))
@@ -474,29 +478,36 @@ private fun PhoneList(p: Page) {
                 group.settings.forEachIndexed { k, x ->
                     val i = at++
                     if (k > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).background(hairline))
-                    // a switch flips at once; any row opens, so its picture shows above
-                    PhoneRow(x, i == open, ms) { if (x.switch) x.set(1 - x.current); p.onShow(i) }
+                    PhoneRow(x, i == open, ms) { p.onShow(i) }
                 }
             }
         }
     }
 }
 
-/** One setting in a phone's card; [on] is the open one, which unfolds to its line and its answers. */
+/**
+ * One setting in a phone's card: its name with its short line under it. Picking the row only opens it (its picture
+ * shows above, its whole line and its answers unfold); a switch flips only from the switch itself.
+ */
 @Composable
-private fun PhoneRow(x: Setting, on: Boolean, ms: Int, onClick: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun PhoneRow(x: Setting, on: Boolean, ms: Int, onOpen: () -> Unit) = Column(Modifier.fillMaxWidth()) {
     val tint by animateColorAsState(if (on) Color(0xFFF6E4BD) else Jb.textDim, tween(200), label = "tint")
-    Hit(onClick, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
             Spacer(Modifier.width(12.dp))
-            Text(x.name, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Jb.text else Jb.textDim,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(x.name, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Jb.text else Jb.textDim,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(x.help, fontSize = 11.5.sp, lineHeight = 15.sp, color = Jb.textFaint,
+                    maxLines = if (on) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
             when {
-                x.switch -> RailSwitch(x.current == 1)
+                x.switch -> Hit({ x.set(1 - x.current); onOpen() }, CircleShape, Modifier.padding(2.dp)) { RailSwitch(x.current == 1) }
                 x.answering == null && x.answers.isNotEmpty() -> {
                     Text(x.answer, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 120.dp).padding(start = 8.dp))
+                        modifier = Modifier.widthIn(max = 110.dp))
                     val turn by animateFloatAsState(if (on) 90f else 0f, tween(200), label = "turn")
                     Box(Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn }) { Chevron() }
                 }
@@ -507,14 +518,24 @@ private fun PhoneRow(x: Setting, on: Boolean, ms: Int, onClick: () -> Unit) = Co
             }
         }
     }
-    androidx.compose.animation.AnimatedVisibility(on,
+    // a switch's answer is the switch itself: only the others unfold to their answers
+    if (!x.switch) androidx.compose.animation.AnimatedVisibility(on,
         enter = androidx.compose.animation.expandVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeIn(tween(ms)),
         exit = androidx.compose.animation.shrinkVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeOut(tween(ms / 2))) {
-        Column(Modifier.fillMaxWidth().padding(start = 44.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(x.help, fontSize = 12.sp, lineHeight = 16.sp, color = Jb.textFaint)
-            if (x.answering != null) x.answering.invoke() else if (!x.switch) Answers(x)
+        Box(Modifier.fillMaxWidth().padding(start = 44.dp, end = 14.dp, bottom = 12.dp)) {
+            if (x.answering != null) x.answering.invoke() else Answers(x)
         }
     }
+}
+
+/** Every setting back to its default. It asks once more first, so a stray tap changes nothing. */
+@Composable
+private fun ResetButton(p: Page) {
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(asking) { if (asking) { kotlinx.coroutines.delay(4000); asking = false } }
+    GlassButton(if (asking) "Press again to reset everything" else "Reset to defaults", JbIcons.refresh,
+        { if (asking) { asking = false; p.onReset() } else asking = true }, small = true,
+        tint = if (asking) Color(0xFFF6E4BD) else Jb.textDim)
 }
 
 /** Settings beside the rail on wide screens; on a phone, under the page's own heading. */
@@ -529,6 +550,8 @@ private fun RailLayout(p: Page) {
             PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 PhoneList(p)
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ResetButton(p) }
                 Spacer(Modifier.height(8.dp))
             }
         }

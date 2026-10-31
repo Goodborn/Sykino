@@ -25,7 +25,7 @@ fun subDown(lift: Int): Float = if (lift >= 0) 0f else (lift.toFloat() / LIFT_MI
 fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100f).coerceAtMost(0.9f) else usual * (1 - subDown(lift))
 
 /** Per-device app settings. */
-class Settings(private val prefs: Prefs, tv: Boolean = false) {
+class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     // a fresh phone or PC (nothing saved yet: every earlier version saves Home's order on its first start) starts
     // with the chosen look: film names on, upright posters, quality as badges, Top new releases right under
@@ -277,6 +277,26 @@ class Settings(private val prefs: Prefs, tv: Boolean = false) {
     var showTitles: Boolean
         get() = _showTitles.value
         set(v) { _showTitles.value = v; prefs.putBoolean("showTitles", v) }
+
+    /**
+     * Every setting on the Settings page back as a fresh install has it (a TV its own way). The language stays:
+     * it was picked on purpose, and a page suddenly in another language would leave someone lost.
+     */
+    fun resetToDefaults() {
+        hideSpoilers = true
+        performance = tv
+        readyAlerts = true
+        partyChat = true
+        chatShow = ChatShow.Soft
+        chatCorner = ChatCorner.BottomLeft
+        chatSize = ChatSize.Medium
+        showTitles = !tv
+        tallPosters = !tv
+        filmDetails = if (tv) FilmDetails.Tags else FilmDetails.Badges
+        controlsAt = ControlsAt.Middle
+        homeOrder = if (tv) listOf(HomeRowKind.Resume, HomeRowKind.TopNew).let { top -> top + readHomeOrder(null).filterNot { it in top } }
+            else listOf(HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.Recent, HomeRowKind.Genres, HomeRowKind.Shows)
+    }
 }
 
 /** A saved row order: the kinds it names (known ones, once each), then any it leaves out in their usual place. */
