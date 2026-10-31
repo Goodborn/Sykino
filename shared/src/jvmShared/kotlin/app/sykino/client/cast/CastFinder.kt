@@ -27,7 +27,8 @@ sealed interface Way {
         val sykino get() = client.contains("Sykino", true)
     }
     /** [alts]: other addresses the TV answered from or gave (an old one, wired and Wi-Fi), tried when [host] can't be reached. */
-    data class Cast(val host: String, val port: Int, val model: String?, val alts: List<String> = emptyList()) : Way {
+    /** [id]: the Chromecast's own id (stays when its address or name changes). */
+    data class Cast(val host: String, val port: Int, val model: String?, val alts: List<String> = emptyList(), val id: String? = null) : Way {
         override val label get() = "Chromecast"
         /** Every address, the ones on this device's own networks first. */
         val hosts get() = (listOf(host) + alts).distinct().sortedBy { if (CastFinder.onOwnNetwork(it)) 0 else 1 }
@@ -77,7 +78,7 @@ object CastFinder {
             val all = same.flatMap { listOf(it.second.host) + it.second.alts }.distinct()
                 .sortedWith(compareBy({ rank(it) }, { if (onOwnNetwork(it)) 0 else 1 }))
             val best = same.first()
-            best.first to best.second.copy(host = all.first(), alts = all.drop(1))
+            best.first to best.second.copy(host = all.first(), alts = all.drop(1), id = same.firstNotNullOfOrNull { it.second.id })
         }
     }
 
@@ -274,7 +275,7 @@ object CastFinder {
             val ip = ips.firstOrNull() ?: continue
             // a speaker group or speaker has no picture: only things with a screen ("ca" has the video bit)
             val video = txt["ca"]?.toIntOrNull()?.let { it and 1 != 0 } ?: true
-            if (video) found[txt["id"] ?: inst] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"], ips.drop(1))
+            if (video) found[txt["id"] ?: inst] = (txt["fn"] ?: inst.substringBefore("._googlecast")) to Way.Cast(ip, srv?.first ?: 8009, txt["md"], ips.drop(1), txt["id"])
         }
         return found.values.toList()
     }

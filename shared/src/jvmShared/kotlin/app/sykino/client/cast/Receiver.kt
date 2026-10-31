@@ -76,6 +76,18 @@ data class CastMedia(
     val subtitlesLeftOut: Boolean = false,
     /** Which try this was (see [CastPlan]): the next one is used when this one fails. */
     val rung: Int = 0,
+    /** The server answers with the header a TV's browser needs to reach the sound (Sykino's player's Hush). */
+    val cors: Boolean = true,
+    /** How it's sent, for the remote's statistics: the file's picture and sound, and what the TV gets of them. */
+    val stats: CastStats? = null,
+)
+
+/** How a film goes to the TV, for the cast remote's statistics. */
+data class CastStats(
+    val file: String,          // "4K HEVC HDR10 · 62 Mbps · TrueHD 7.1"
+    val sent: String,          // "As it is" / "1080p H.264 · 9.6 Mbps · AAC stereo"
+    val why: String?,          // "The TV can't play HEVC" (Jellyfin's reasons, in words)
+    val through: String?,      // "Through this phone" when the relay passes it on
 )
 
 /** A TV (or app) the film is playing on. Every call may throw when the TV isn't there any more. */

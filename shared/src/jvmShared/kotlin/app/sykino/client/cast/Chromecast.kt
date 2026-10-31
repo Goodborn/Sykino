@@ -24,8 +24,8 @@ import org.json.JSONObject
 
 /**
  * A Chromecast, or a TV with Chromecast built-in (most Google TV, Android TV, Sony, Philips, TCL, Hisense,
- * Xiaomi…). The film plays in Google's Default Media Receiver: just the picture with its own small controls
- * on the TV, while the phone is the remote. The TV plays on by itself when the phone locks or goes away.
+ * Xiaomi…). The film plays in Sykino's own player on the TV when it opens there ([SYKINO_APP_ID]), else in Google's
+ * Default Media Receiver: just the picture with its own small controls on the TV, while the phone is the remote. The TV plays on by itself when the phone locks or goes away.
  */
 class Chromecast(private val host: String, private val port: Int = 8009, private val log: (String) -> Unit = {}) : Receiver {
     override val state = MutableStateFlow(RemoteState())
@@ -40,6 +40,10 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     @Volatile private var loading = false
     private var reader: Job? = null
     @Volatile private var lastHeard = System.currentTimeMillis()
+    /** The player open on the TV: Sykino's own ([SYKINO_APP_ID]) when it opened, else Google's. */
+    @Volatile private var appId = APP_ID
+    /** Sykino's own player is playing: subtitles that move and grow, Hush, the TV's statistics. */
+    val sykino get() = appId != APP_ID && transportId != null
 
     override suspend fun connect() = withContext(Dispatchers.IO) {
         if (channel != null) return@withContext
@@ -86,6 +90,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
                 state.update { it.copy(closed = true, playing = false, buffering = false) }
             }
             CastChannel.NS_RECEIVER -> if (type == "RECEIVER_STATUS") receiverStatus(m.json)
+            NS_SYKINO -> {}
             CastChannel.NS_MEDIA -> when (type) {
                 "MEDIA_STATUS" -> mediaStatus(m.json)
                 "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST", "INVALID_PLAYER_STATE" -> {
@@ -102,7 +107,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         val s = o.optJSONObject("status") ?: return
         // (the TV's own volume is the TV remote's: the phone turns only the film's, see [setVolume])
         val app = s.optJSONArray("applications")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-            ?.firstOrNull { it.optString("appId") == APP_ID }
+            ?.firstOrNull { it.optString("appId") == appId }
         if (app == null && transportId != null) {
             // the TV went back to its home screen, or another app took it over
             transportId = null; mediaSessionId = null
@@ -153,18 +158,17 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     private suspend fun launch(): String {
         transportId?.let { return it }
         val running = request(CastChannel.NS_RECEIVER, JSONObject().put("type", "GET_STATUS"))
-        var app = apps(running).firstOrNull { it.optString("appId") == APP_ID }
-        if (app == null) {
-            val r = request(CastChannel.NS_RECEIVER, JSONObject().put("type", "LAUNCH").put("appId", APP_ID), timeoutMs = 25_000)
-            app = apps(r).firstOrNull { it.optString("appId") == APP_ID }
-            // some TVs answer the launch before the app is up: ask again until it is
-            var tries = 0
-            while (app == null && tries++ < 20) {
-                delay(500)
-                app = apps(request(CastChannel.NS_RECEIVER, JSONObject().put("type", "GET_STATUS"))).firstOrNull { it.optString("appId") == APP_ID }
-            }
+        // Sykino's own player first (unless this TV couldn't open it before), else Google's, which every TV has
+        val own = sykinoAppId().takeIf { it.isNotEmpty() && host !in noSykino }
+        var app = own?.let { id -> apps(running).firstOrNull { it.optString("appId") == id } }
+            ?: apps(running).firstOrNull { it.optString("appId") == APP_ID }
+        if (app == null && own != null) {
+            app = runCatching { open(own, 15_000) }.onFailure { log("cast: Sykino's player didn't open ($it): Google's instead") }.getOrNull()
+            if (app == null) noSykino += host
         }
+        if (app == null) app = open(APP_ID, 25_000)
         app ?: throw IOException("The TV didn't open the player")
+        appId = app.optString("appId")
         val t = app.optString("transportId")
         sessionId = app.optString("sessionId")
         withContext(Dispatchers.IO) {
@@ -172,6 +176,19 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         }
         transportId = t
         return t
+    }
+
+    /** Opens [id] on the TV and waits until it's up (some TVs answer before it is); null when it doesn't come. */
+    private suspend fun open(id: String, timeoutMs: Long): JSONObject? {
+        val r = request(CastChannel.NS_RECEIVER, JSONObject().put("type", "LAUNCH").put("appId", id), timeoutMs = timeoutMs)
+        if (r.optString("type") == "LAUNCH_ERROR") throw IOException("launch error ${r.optString("reason")}")
+        var app = apps(r).firstOrNull { it.optString("appId") == id }
+        var tries = 0
+        while (app == null && tries++ < 20) {
+            delay(500)
+            app = apps(request(CastChannel.NS_RECEIVER, JSONObject().put("type", "GET_STATUS"))).firstOrNull { it.optString("appId") == id }
+        }
+        return app
     }
 
     private fun apps(o: JSONObject) = o.optJSONObject("status")?.optJSONArray("applications")
@@ -200,9 +217,18 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
                 put("textTrackStyle", JSONObject().put("backgroundColor", "#00000000").put("foregroundColor", "#FFFFFFFF")
                     .put("edgeType", "DROP_SHADOW").put("edgeColor", "#000000AA").put("fontScale", 1.0).put("fontGenericFamily", "SANS_SERIF"))
             }
+        if (sykino) {
+            // Sykino's player draws the subtitles itself (they move, grow and shift), so the TV's own don't come
+            m.remove("tracks"); m.remove("textTrackStyle")
+            m.put("customData", JSONObject().put("sykino", JSONObject()
+                .put("tracks", JSONArray(media.textTracks.map { JSONObject().put("id", it.id).put("url", it.url) }))
+                .put("active", media.activeText ?: JSONObject.NULL)
+                .put("cors", media.cors)
+                .put("style", style)))
+        }
         val load = JSONObject().put("type", "LOAD").put("media", m).put("autoplay", true)
             .put("currentTime", (startMs - media.offsetMs).coerceAtLeast(0) / 1000.0)
-            .apply { media.activeText?.let { put("activeTrackIds", JSONArray().put(it)) } }
+            .apply { if (!sykino) media.activeText?.let { put("activeTrackIds", JSONArray().put(it)) } }
         // (a receiver opened again counts its films from 1: the new film's number is taken as it comes)
         loading = true; mediaSessionId = null
         val r = try { request(CastChannel.NS_MEDIA, load, t, timeoutMs = 45_000) } finally { loading = false }
@@ -240,8 +266,30 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         state.update { it.copy(volume = level.coerceIn(0f, 1f), muted = false) }
     }
     override suspend fun setText(id: Int?): Boolean = withContext(Dispatchers.IO) {
+        if (sykino) return@withContext runCatching { fire(NS_SYKINO, JSONObject().put("type", "text").put("id", id ?: JSONObject.NULL), transportId!!) }.isSuccess
         runCatching { media(JSONObject().put("type", "EDIT_TRACKS_INFO").put("activeTrackIds", if (id == null) JSONArray() else JSONArray().put(id))) }.isSuccess
     }
+    /** Subtitles' size/height/box/timing and Hush, as Sykino's player takes them (kept for the next film too). */
+    var style = JSONObject()
+        private set
+
+    suspend fun setStyle(s: JSONObject) = withContext(Dispatchers.IO) {
+        style = s
+        if (sykino) runCatching { fire(NS_SYKINO, JSONObject(s.toString()).put("type", "style"), transportId!!) }
+    }
+
+    /** What the TV can show, asked of it by Sykino's player there (null with Google's). */
+    suspend fun askCaps(): TvCaps? {
+        val t = transportId?.takeIf { sykino } ?: return null
+        return runCatching { TvCaps.from(request(NS_SYKINO, JSONObject().put("type", "caps"), t, timeoutMs = 5000)) }.getOrNull()
+    }
+
+    /** What Sykino's player on the TV is showing (picture size, dropped frames, how far ahead it has); null with Google's. */
+    suspend fun tvStats(): JSONObject? {
+        val t = transportId?.takeIf { sykino } ?: return null
+        return runCatching { request(NS_SYKINO, JSONObject().put("type", "stats"), t, timeoutMs = 4000) }.getOrNull()
+    }
+
     override suspend fun stop() {
         withContext(Dispatchers.IO) {
             runCatching { sessionId?.let { fire(CastChannel.NS_RECEIVER, JSONObject().put("type", "STOP").put("sessionId", it), CastChannel.RECEIVER) } }
@@ -259,5 +307,14 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     companion object {
         /** Google's Default Media Receiver: open to every app, no sign-up. */
         const val APP_ID = "CC1AD845"
+        /**
+         * Sykino's own player on the TV (cast-receiver/index.html), registered with Google's Cast console. Empty until
+         * it is: then only Google's player is used. JB_CAST_APP_ID overrides it (tests).
+         */
+        const val SYKINO_APP_ID = ""
+        const val NS_SYKINO = "urn:x-cast:app.sykino"
+        fun sykinoAppId(): String = System.getenv("JB_CAST_APP_ID") ?: System.getProperty("jb.castAppId") ?: SYKINO_APP_ID
+        /** TVs that couldn't open Sykino's player (blocked network, unregistered TV): Google's from then on, this run. */
+        private val noSykino: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     }
 }

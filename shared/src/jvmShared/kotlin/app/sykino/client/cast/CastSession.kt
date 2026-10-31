@@ -147,7 +147,18 @@ class CastSession internal constructor(
             }
             // a TV that couldn't load the film from the server's address gets it through this phone once, before easier formats
             var relayTried = false
-            var rung = (if (wi == fromWay) fromRung else 0) - 1
+            // a format this TV already couldn't play (this run) isn't tried again: straight to the next
+            val known = TvMemory.couldnt(tvId)?.let { it + 1 } ?: 0
+            var rung = maxOf(if (wi == fromWay) fromRung else 0, if (fromRung == 0) known.coerceAtMost(CastPlan.TRIES - 1) else 0) - 1
+            // what this TV shows: asked of it once by Sykino's player there (kept), else what was learned by trying
+            if (r is Chromecast && r.sykino && TvMemory.caps(tvId) == null) runCatching { r.askCaps() }.getOrNull()?.let {
+                log("the TV can show: ${it.toJson()}"); TvMemory.setCaps(tvId, it)
+            }
+            val caps = TvMemory.caps(tvId).takeIf { r is Chromecast }
+            // what the connection carries: the best tries stay under it (a film that stalls gets the next, worse, try)
+            val cap = if (r is AppRemote) null else CastPlan.capFor(CastPlan.speed(api)).also { c ->
+                log("connection: ${c?.let { "keeping the best tries under %.0f Mbps".format(it / 1e6) } ?: "fast enough for the file itself"}")
+            }
             while (++rung < CastPlan.TRIES) {
                 // the TV dropped the connection (some do when a format makes their player give up): connect again
                 if (r.state.value.failed == "Lost the TV") {
@@ -156,13 +167,19 @@ class CastSession internal constructor(
                     receiver = r
                 }
                 val tvBase = base ?: tvBase(w).also { base = it }
-                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty()) }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty(), capBps = cap, tv = caps) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
                 media = m
-                val loaded = runCatching { r.load(m, startMs) }.onFailure { log("load failed: $it") }.isSuccess
+                // Sykino's player reaches the sound for Hush only with the server's permission header; without it the film plays as usual
+                val sent = if (r is Chromecast && r.sykino) m.copy(cors = CastPlan.corsOk(api, m.url)) else m
+                media = sent
+                val loaded = runCatching { r.load(sent, startMs) }.onFailure { log("load failed: $it") }.isSuccess
                 if (loaded && waitStarted(r, if (m.converted) 45_000 else 30_000)) { playing(r, m); return }
                 if (r.state.value.closed) { stopped("Stopped on the TV"); return }
+                // the TV said it can't play this format (not that it couldn't reach it): remembered for its next films
+                if (r.state.value.failed == "The TV couldn't play it" && (relay != null || !mayNotReach(tvBase, w)))
+                    TvMemory.setCouldnt(tvId, m.rung)
                 api.stopConversion(info(m))
                 if (!relayTried && relay == null && mayNotReach(tvBase, w)) {
                     relayTried = true
@@ -187,6 +204,9 @@ class CastSession internal constructor(
         runCatching { receiver?.close() }
         Casting.ended(this)
     }
+
+    /** This TV, for what it can show (kept per TV, see [TvMemory]). */
+    private val tvId = TvMemory.id(target)
 
     /** Passes the film on from this device when the TV can't open the server (away from home, over Tailscale). */
     internal var relay: CastRelay? = null

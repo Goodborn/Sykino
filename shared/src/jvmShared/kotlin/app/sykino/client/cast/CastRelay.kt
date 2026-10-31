@@ -118,6 +118,9 @@ class CastRelay private constructor(private val server: String, private val sock
     }
 
     companion object {
+        /** Whether [base] is a relay's address (the film goes through this device). */
+        fun isRelay(base: String) = Regex("""^http://[^/]+:\d+/[0-9a-f]{24}/?$""").matches(base)
+
         private val passOn = setOf("range", "if-range", "user-agent", "accept", "accept-language", "origin",
             "access-control-request-method", "access-control-request-headers",
             // DLNA TVs ask for these and some won't play without the answers (Samsung's .sec ones too)

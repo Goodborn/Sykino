@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+     SPDX-License-Identifier: GPL-3.0-or-later
+
+     Sykino's player on a Chromecast TV: Google's receiver framework plays the film, and on top of it Sykino's own
+     subtitles (size, height, dark box, timing) and Hush (loud scenes softened, voices lifted), all changed live from
+     the phone on the namespace urn:x-cast:app.sykino. Opened with ?test it runs without a TV (for checks in a browser). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sykino</title>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Google Sans", Roboto, Arial, sans-serif; color: #f2ede4; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  /* the film's subtitles, drawn by Sykino */
+  #subs { position: absolute; left: 6%; right: 6%; bottom: 8%; text-align: center; pointer-events: none; }
+  #subs span { display: inline; line-height: 1.32; font-weight: 500; white-space: pre-wrap;
+    text-shadow: 0 0 .12em #000, 0 0 .12em #000, 0 .06em .18em rgba(0,0,0,.9); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  #subs.box span { background: rgba(0,0,0,.62); padding: .06em .32em; border-radius: .14em; text-shadow: none; }
+  /* while it loads, and while paused: the poster and the title */
+  #cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5vh;
+    background: radial-gradient(ellipse at 30% 40%, #1d1912 0%, #000 70%); transition: opacity .5s; }
+  #cover.gone { opacity: 0; pointer-events: none; }
+  #poster { height: 52vh; aspect-ratio: 2/3; border-radius: 1.4vh; background: #15130f center/cover; box-shadow: 0 3vh 8vh rgba(0,0,0,.7); }
+  #poster:not([style]) { display: none; }
+  #words { max-width: 46vw; }
+  #title { font-size: 5.4vh; font-weight: 600; line-height: 1.15; }
+  #state { margin-top: 2vh; font-size: 2.6vh; color: #d9b874; display: flex; align-items: center; gap: 1.4vh; }
+  #spin { width: 2.4vh; height: 2.4vh; border: .35vh solid rgba(217,184,116,.3); border-top-color: #d9b874; border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  #mark { position: absolute; right: 4vh; bottom: 3.4vh; font-size: 2.4vh; letter-spacing: .04em; opacity: .55; }
+  #mark b { color: #d9b874; font-weight: 600; }
+  /* where the film is: shown a few seconds after a jump or while paused */
+  #bar { position: absolute; left: 6%; right: 6%; bottom: 5vh; display: flex; align-items: center; gap: 2vh; font-size: 2.4vh;
+    opacity: 0; transition: opacity .4s; text-shadow: 0 0 .3em #000; }
+  #bar.on { opacity: 1; }
+  #track { flex: 1; height: .7vh; border-radius: .35vh; background: rgba(255,255,255,.25); overflow: hidden; }
+  #done { height: 100%; width: 0; background: #d9b874; }
+</style>
+</head>
+<body>
+<video id="v" crossorigin="anonymous"></video>
+<div id="subs"></div>
+<div id="bar"><span id="now">0:00</span><div id="track"><div id="done"></div></div><span id="all">0:00</span></div>
+<div id="cover"><div id="poster"></div><div id="words"><div id="title">Sykino</div><div id="state"><div id="spin"></div><span id="what">Getting ready…</span></div></div>
+  <div id="mark">sy<b>kino</b></div></div>
+<script>
+"use strict";
+const NS = "urn:x-cast:app.sykino";
+const v = document.getElementById("v");
+const subsEl = document.getElementById("subs");
+const $ = id => document.getElementById(id);
+
+// --- settings from the phone ------------------------------------------------------------------
+const style = { size: 100, lift: 0, box: false, delayMs: 0, hush: false };
+// the media has the CORS answer Hush needs to hear the sound (the phone checks; without it the film plays as usual)
+let corsOk = true;
+
+function place() {
+  // as in the app: the usual room under subtitles, lifted by `lift` % of the screen, or down toward the edge below 0
+  const usual = 0.08, lift = style.lift;
+  const room = lift >= 0 ? Math.min(usual + lift / 100, 0.9) : usual * (1 - Math.min(1, lift / -10));
+  subsEl.style.bottom = (Math.max(room, 0.015) * 100) + "%";
+  subsEl.style.fontSize = (4.6 * style.size / 100) + "vh";
+  subsEl.classList.toggle("box", !!style.box);
+  shown = null;
+}
+
+// --- subtitles: read and drawn here, so they can move, grow and shift in time -------------------
+let cues = [], shown = null, subsUrl = null, tracks = [];
+
+function seconds(t) {
+  const p = t.trim().split(":").map(Number);
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+}
+function parseVtt(text) {
+  const out = [];
+  for (const block of text.replace(/\r/g, "").split(/\n\n+/)) {
+    const lines = block.split("\n");
+    const at = lines.findIndex(l => l.includes("-->"));
+    if (at < 0) continue;
+    const [a, b] = lines[at].split("-->");
+    const words = lines.slice(at + 1).join("\n").trim();
+    if (!words) continue;
+    out.push({ s: seconds(a.replace(",", ".")), e: seconds(b.trim().split(/\s/)[0].replace(",", ".")), text: words });
+  }
+  return out.sort((x, y) => x.s - y.s);
+}
+// only <i>, <b> and <u> are kept; everything else is shown as plain text
+function safe(t) {
+  const plain = t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return plain.replace(/&lt;(\/?)([ibu])&gt;/g, "<$1$2>").replace(/&lt;[^&]*&gt;/g, "");
+}
+async function useSubs(id) {
+  const t = tracks.find(x => x.id === id);
+  const url = t ? t.url : null;
+  if (url === subsUrl) return;
+  subsUrl = url; cues = []; shown = null; subsEl.innerHTML = "";
+  if (!url) return;
+  try {
+    const r = await fetch(url);
+    if (subsUrl === url) cues = parseVtt(await r.text());
+  } catch (e) { console.warn("subtitles", e); }
+}
+function drawSubs() {
+  const t = v.currentTime - style.delayMs / 1000;
+  const now = cues.filter(c => c.s <= t && t < c.e).map(c => c.text).join("\n");
+  if (now !== shown) {
+    shown = now;
+    subsEl.innerHTML = now ? now.split("\n").map(l => "<span>" + safe(l) + "</span>").join("<br>") : "";
+  }
+  requestAnimationFrame(drawSubs);
+}
+requestAnimationFrame(drawSubs);
+// the framework's own subtitle drawing stays off: these are Sykino's
+v.textTracks.addEventListener("addtrack", e => { e.track.mode = "disabled"; });
+v.textTracks.addEventListener("change", () => { for (const t of v.textTracks) if (t.mode !== "disabled") t.mode = "disabled"; });
+
+// --- Hush: one compressor (as on the phone: 4:1 from -26 dB, +8 dB after) and a limiter at -3 dB ----
+let ac = null, src = null, chain = null;
+function hush() {
+  if (!style.hush && !ac) return;               // never touched until first wanted: the sound stays the TV's own
+  if (!corsOk) return;                          // the sound can't be reached without it (it would go silent)
+  if (!ac) {
+    ac = new AudioContext();
+    src = ac.createMediaElementSource(v);
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -26; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = 0.01; comp.release.value = 0.25;
+    const lift = ac.createGain(); lift.gain.value = Math.pow(10, 8 / 20);
+    const limit = ac.createDynamicsCompressor();
+    limit.threshold.value = -3; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.001; limit.release.value = 0.06;
+    comp.connect(lift); lift.connect(limit); limit.connect(ac.destination);
+    chain = comp;
+  }
+  src.disconnect();
+  src.connect(style.hush ? chain : ac.destination);
+  if (ac.state !== "running") ac.resume();
+}
+
+function apply(o) {
+  for (const k of ["size", "lift", "box", "delayMs", "hush"]) if (k in o) style[k] = o[k];
+  place(); hush();
+}
+
+// --- the cover and the bar --------------------------------------------------------------------
+const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+let barTimer = 0;
+function showBar(keep) {
+  $("bar").classList.add("on");
+  clearTimeout(barTimer);
+  if (!keep) barTimer = setTimeout(() => { if (!v.paused) $("bar").classList.remove("on"); }, 4000);
+}
+setInterval(() => {
+  $("now").textContent = clock(v.currentTime); $("all").textContent = clock(v.duration);
+  $("done").style.width = (v.duration ? 100 * v.currentTime / v.duration : 0) + "%";
+}, 500);
+function cover(on, what) {
+  $("cover").classList.toggle("gone", !on);
+  if (what) { $("what").textContent = what; }
+  $("spin").style.display = what && /…$/.test(what) ? "" : "none";
+}
+v.addEventListener("playing", () => { cover(false); $("bar").classList.remove("on"); });
+v.addEventListener("waiting", () => { if (v.currentTime < 1) cover(true, "Loading…"); });
+v.addEventListener("pause", () => showBar(true));
+v.addEventListener("seeked", () => showBar(false));
+
+function setFilm(media) {
+  const m = (media && media.metadata) || {};
+  $("title").textContent = m.title || "Sykino";
+  const img = m.images && m.images[0] && m.images[0].url;
+  if (img) $("poster").style.backgroundImage = `url("${img}")`; else $("poster").removeAttribute("style");
+}
+
+// --- what the TV is showing, for the phone's statistics ---------------------------------------
+function stats() {
+  const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : {};
+  let ahead = 0;
+  for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5 && v.buffered.end(i) > v.currentTime) ahead = v.buffered.end(i) - v.currentTime;
+  return { type: "stats", width: v.videoWidth, height: v.videoHeight, dropped: q.droppedVideoFrames || 0, frames: q.totalVideoFrames || 0,
+    aheadS: Math.round(ahead), screenW: window.screen.width * (window.devicePixelRatio || 1), screenH: window.screen.height * (window.devicePixelRatio || 1),
+    hush: style.hush && corsOk && !!ac, subtitles: !!subsUrl };
+}
+
+// --- what this TV can show, asked of the TV itself (the phone picks the best film for it from this) ----
+function caps() {
+  const ctx = cast.framework.CastReceiverContext.getInstance();
+  const can = (mime, codecs, w, h, fps) => { try { return !!ctx.canDisplayType(mime, codecs, w, h, fps); } catch (e) { return false; } };
+  const dev = (() => { try { return ctx.getDeviceCapabilities() || {}; } catch (e) { return {}; } })();
+  const v = 'video/mp4';
+  const out = { type: "caps", video: [], audio: [], hdr: [], maxHeight: 1080, maxFps: 30, channels: 2 };
+  if (can(v, "avc1.640028", 1920, 1080)) out.video.push("h264");
+  if (can(v, "hev1.1.6.L120.B0", 1920, 1080)) out.video.push("hevc");
+  if (can("video/webm", "vp09.00.40.08", 1920, 1080)) out.video.push("vp9");
+  if (can(v, "av01.0.08M.08", 1920, 1080)) out.video.push("av1");
+  const big = out.video.includes("hevc") ? "hev1.1.6.L153.B0" : "avc1.640033";
+  if (can(v, big, 3840, 2160)) out.maxHeight = 2160;
+  if (can(v, "avc1.640028", 1920, 1080, 60) || can(v, "hev1.1.6.L120.B0", 1920, 1080, 60)) out.maxFps = 60;
+  // HDR: the TV both decodes 10-bit HEVC and shows HDR (the framework's own answer first)
+  const ten = can(v, "hev1.2.4.L120.B0", 1920, 1080);
+  if (ten) out.video.push("hevc10");
+  if (ten && (dev.is_hdr_supported || can(v + "; eotf=smpte2084", "hev1.2.4.L153.B0", 3840, 2160))) out.hdr.push("HDR10");
+  if (ten && can(v + "; eotf=arib-std-b67", "hev1.2.4.L153.B0", 3840, 2160)) out.hdr.push("HLG");
+  if (dev.is_dv_supported || can(v, "dvhe.05.07", 3840, 2160) || can(v, "dvh1.08.07", 3840, 2160)) out.hdr.push("DOVI");
+  const a = 'audio/mp4';
+  if (can(a, "mp4a.40.2")) out.audio.push("aac");
+  if (can(a, "ac-3")) { out.audio.push("ac3"); out.channels = 6; }
+  if (can(a, "ec-3")) { out.audio.push("eac3"); out.channels = 6; }
+  if (can("audio/mpeg", "mp3")) out.audio.push("mp3");
+  if (can("audio/webm", "opus")) out.audio.push("opus");
+  if (can("audio/flac", "flac")) out.audio.push("flac");
+  return out;
+}
+
+// --- the phone ---------------------------------------------------------------------------------
+function fromLoad(custom) {
+  const s = (custom && custom.sykino) || {};
+  tracks = s.tracks || [];
+  corsOk = s.cors !== false;
+  if (corsOk) v.setAttribute("crossorigin", "anonymous"); else v.removeAttribute("crossorigin");
+  apply(s.style || {});
+  useSubs(s.active == null ? null : s.active);
+}
+function fromPhone(m) {
+  if (m.type === "style") apply(m);
+  else if (m.type === "text") useSubs(m.id == null ? null : m.id);
+}
+
+if (location.search.includes("test")) {
+  // checks in a browser: window.sykino.load({...}) / .message({...}) stand in for the phone
+  window.sykino = { load(media, custom) { setFilm(media); fromLoad(custom); v.src = media.contentId; v.play(); }, message: fromPhone, style, stats, get cues() { return cues; } };
+} else {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  const player = context.getPlayerManager();
+  player.setMediaElement(v);
+  player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, req => {
+    setFilm(req.media);
+    cover(true, "Loading…");
+    fromLoad(req.media && req.media.customData || req.customData);
+    return req;
+  });
+  player.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, () => cover(true, "Finished"));
+  player.addEventListener(cast.framework.events.EventType.ERROR, () => cover(true, "Couldn't play this"));
+  context.addCustomMessageListener(NS, e => {
+    const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    if (m.type === "hello") context.sendCustomMessage(NS, e.senderId, { type: "hello", version: 1, hush: corsOk });
+    else if (m.type === "stats") context.sendCustomMessage(NS, e.senderId, Object.assign(stats(), { requestId: m.requestId }));
+    else if (m.type === "caps") context.sendCustomMessage(NS, e.senderId, Object.assign(caps(), { requestId: m.requestId }));
+    else fromPhone(m);
+  });
+  const options = new cast.framework.CastReceiverOptions();
+  options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+  options.disableIdleTimeout = false;
+  context.start(options);
+}
+place();
+</script>
+</body>
+</html>

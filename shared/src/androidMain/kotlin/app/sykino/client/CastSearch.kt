@@ -44,7 +44,7 @@ internal suspend fun systemCastSearch(context: Context, type: String, timeoutMs:
         val hosts = (if (Build.VERSION.SDK_INT >= 34) r.hostAddresses.sortedBy { if (it is Inet4Address) 0 else 1 }
             else listOfNotNull(@Suppress("DEPRECATION") r.host)).mapNotNull { it.hostAddress }.distinct()
         val ip = hosts.firstOrNull() ?: return@mapNotNull null
-        (attr("fn") ?: r.serviceName) to Way.Cast(ip, r.port.takeIf { it > 0 } ?: 8009, attr("md"), hosts.drop(1))
+        (attr("fn") ?: r.serviceName) to Way.Cast(ip, r.port.takeIf { it > 0 } ?: 8009, attr("md"), hosts.drop(1), attr("id"))
     }
 }
 

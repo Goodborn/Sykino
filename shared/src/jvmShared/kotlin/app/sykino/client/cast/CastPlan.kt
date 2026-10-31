@@ -79,11 +79,15 @@ object CastPlan {
         hlsType: String? = null,
         // every format a DLNA TV says it plays ([Dlna.formats]); empty when it didn't say
         tvFormats: Set<String> = emptySet(),
+        // what the connection carries (bits a second, from [speed]): the best tries stay under it; null = no limit known
+        capBps: Long? = null,
+        // what this TV shows ([TvCaps]): its best try is made for exactly that; null = unknown (a safe guess)
+        tv: TvCaps? = null,
     ): CastMedia {
         val s = api.session
         val key = "ApiKey=${s.token}"
         // what the film has: its sound and subtitle tracks
-        val first = JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}", request(api, chromecast, 0, null, null, sourceId, 0, false)))
+        val first = JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}", request(api, chromecast, 0, null, null, sourceId, 0, false, tv = tv)))
         val src = first.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == sourceId } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")
         val sourceObj = app.sykino.client.data.Source.from(src)
@@ -110,11 +114,17 @@ object CastPlan {
         // the server may convert even the first try by itself (a forced subtitle track, a person's settings): then it's
         // the proper conversion right away (HLS on a TV that takes it), never that first try's one long stream
         val serverConverts = src.str("TranscodingUrl") != null
-        val effective = if ((forceConvert || serverConverts) && rung == 0) 1 else rung
-        val o = if (effective == 0) first else JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}",
+        // a Chromecast's best try stays the best when only a part must change (another sound track, a file type it
+        // doesn't open such as MKV, drawn-in subtitles): the picture is copied as it is (4K, HEVC, HDR) and only the rest
+        // converted. A DLNA TV goes to the proper conversion instead (its first try's conversion is one long stream).
+        val effective = if (!chromecast && (forceConvert || serverConverts) && rung == 0) 1 else rung
+        val capped = capBps?.takeIf { it < bitrate(chromecast, effective) }
+        val o = if (effective == 0 && !(chromecast && (forceConvert || capped != null))) first
+            else JSONObject(api.post("/Items/${item.id}/PlaybackInfo?userId=${s.userId}",
             request(api, chromecast, effective, audio, if (burn) subtitleIndex else null, src.optString("Id"), startMs,
                 // DLNA: HLS on the middle try when the TV takes it, one long stream on the last (every TV plays that)
-                dlnaHls = !chromecast && hlsType != null && effective == 1)))
+                dlnaHls = !chromecast && hlsType != null && effective == 1,
+                noDirect = chromecast && effective == 0 && forceConvert, capBps = capped, tv = tv)))
         val ms = o.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == src.optString("Id") } ?: l.firstOrNull() }
             ?: throw IOException("No playable file")
         val msid = ms.optString("Id")
@@ -155,7 +165,9 @@ object CastPlan {
         }
         val image = (item.imageTags["Primary"]?.let { "$base/Items/${item.id}/Images/Primary?maxWidth=600&tag=$it" })
             ?: item.seriesId?.let { "$base/Items/$it/Images/Primary?maxWidth=600" }
+        val stats = runCatching { stats(sourceObj, audio, transcodeUrl, base) }.getOrNull()
         return CastMedia(
+            stats = stats,
             url = url, contentType = type, title = item.title, subtitle = if (item.isEpisode) item.subtitle else item.year?.toString(),
             imageUrl = image, durationMs = item.runTimeTicks / 10_000,
             textTracks = tracks, activeText = if (sideText) subtitleIndex else null,
@@ -164,6 +176,76 @@ object CastPlan {
             subtitleFile = srt, subtitlesLeftOut = skipped,
         )
     }
+
+    /** The file and what the TV gets of it, in words, for the cast remote's statistics. */
+    private fun stats(src: app.sykino.client.data.Source, audioIndex: Int?, transcodeUrl: String?, base: String): CastStats {
+        val sound = src.audio.firstOrNull { it.index == audioIndex } ?: src.audio.firstOrNull()
+        fun mbps(bps: Long) = if (bps <= 0) null else "%.1f Mbps".format(bps / 1_000_000.0)
+        fun ch(n: Int) = when (n) { 0 -> null; 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "$n ch" }
+        val file = listOfNotNull(src.label, mbps(src.bitrate), sound?.let { listOfNotNull(it.format, ch(it.channels)).joinToString(" ") }).joinToString(" · ")
+        val through = if (CastRelay.isRelay(base)) "Through this phone (the TV can't reach the server itself)" else null
+        if (transcodeUrl == null) return CastStats(file, "The file as it is", null, through)
+        val q = transcodeUrl.substringAfter('?').split('&').associate { it.substringBefore('=').lowercase() to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+        // any picture reason (codec, size, HDR kind, bit depth, rate…) means the picture is made afresh
+        val copyVideo = q["allowvideostreamcopy"] != "false" && q["transcodereasons"].orEmpty().split(',').none { it.startsWith("Video") } &&
+            q["videocodec"]?.split(',')?.any { it.equals(src.video, true) } == true
+        val height = q["maxheight"]?.toIntOrNull()?.let { h -> minOf(h, src.height.takeIf { it > 0 } ?: h) }
+        val wide = src.width.toFloat() / src.height.coerceAtLeast(1) > 1.9f
+        val picture = if (copyVideo) "Picture as it is (${src.label})" else listOfNotNull(
+            height?.let { h -> when { h >= 2000 -> "4K"; h >= 1000 || (wide && h >= 780) -> "1080p"; h >= 700 -> "720p"; else -> "${h}p" } },
+            q["videocodec"]?.substringBefore(',')?.uppercase()?.replace("H264", "H.264")?.replace("HEVC", "HEVC"),
+            if (src.range != null && src.range != "SDR" && src.range != "Unknown") "HDR made standard" else null,
+            q["videobitrate"]?.toLongOrNull()?.let { b -> mbps(if (src.bitrate > 0) minOf(b, src.bitrate) else b)?.let { "up to $it" } }).joinToString(" ")
+        val audioOut = listOfNotNull(q["audiocodec"]?.substringBefore(',')?.uppercase(), q["transcodingmaxaudiochannels"]?.toIntOrNull()?.let { ch(it) }).joinToString(" ")
+        val reasons = q["transcodereasons"].orEmpty().split(',').mapNotNull { r -> when (r) {
+            "VideoCodecNotSupported" -> "picture format"; "AudioCodecNotSupported" -> "sound format"; "ContainerNotSupported" -> "file type"
+            "VideoRangeTypeNotSupported" -> "HDR type"; "ContainerBitrateExceedsLimit", "VideoBitrateNotSupported" -> "bitrate"
+            "VideoResolutionNotSupported" -> "picture size"; "AudioChannelsNotSupported" -> "sound channels"; "SubtitleCodecNotSupported" -> "subtitles"
+            "DirectPlayError" -> "an earlier try that didn't play"; else -> null } }.distinct()
+        return CastStats(file, "Converted by the server: $picture · ${audioOut.ifEmpty { "sound as it is" }}",
+            reasons.takeIf { it.isNotEmpty() }?.let { "Because of: ${it.joinToString(", ")}" }, through)
+    }
+
+    /**
+     * What the connection from the server carries, in bits a second (Jellyfin's own speed test, a few MB): the best
+     * tries are kept under ~70 % of it so the film doesn't stall. Measured once every 10 minutes; null when unknown.
+     */
+    suspend fun speed(api: Jellyfin): Long? = withContext(Dispatchers.IO) {
+        lastSpeed?.let { (at, bps) -> if (System.currentTimeMillis() - at < 600_000) return@withContext bps }
+        val size = 6_000_000
+        val bps = runCatching {
+            val url = api.session.serverUrl.trimEnd('/') + "/Playback/BitrateTest?size=$size"
+            val start = System.nanoTime()
+            var got = 0L
+            api.http.newCall(okhttp3.Request.Builder().url(url).header("Authorization", api.authHeader()).build()).execute().use { r ->
+                if (!r.isSuccessful) return@runCatching null
+                val buf = ByteArray(64 * 1024)
+                r.body.byteStream().use { inp ->
+                    while (true) {
+                        val n = inp.read(buf); if (n < 0) break
+                        got += n
+                        // a slow line answers within a few seconds anyway
+                        if (System.nanoTime() - start > 4_000_000_000L) break
+                    }
+                }
+            }
+            val secs = (System.nanoTime() - start) / 1e9
+            if (got < 500_000 || secs <= 0) null else (got * 8 / secs).toLong()
+        }.getOrNull()
+        bps?.also { lastSpeed = System.currentTimeMillis() to it }
+    }
+    @Volatile private var lastSpeed: Pair<Long, Long>? = null
+
+    /** Whether [url] answers with the permission header a TV's browser needs to reach the sound (Hush). */
+    suspend fun corsOk(api: Jellyfin, url: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            api.http.newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-0").header("Origin", "https://www.gstatic.com").build())
+                .execute().use { it.header("Access-Control-Allow-Origin") != null }
+        }.getOrDefault(false)
+    }
+
+    /** The rate the best tries are kept under for a connection that carries [bps] (null: no limit). */
+    fun capFor(bps: Long?): Long? = bps?.let { (it * 0.7).toLong().coerceAtLeast(4_000_000) }?.takeIf { it < 120_000_000 }
 
     /** The names TVs use for a container's format, the usual one first. */
     private fun names(container: String): List<String> = when (container.lowercase()) {
@@ -198,21 +280,27 @@ object CastPlan {
 
     /** What a TV plays, as a Jellyfin device profile for try [rung]. */
     private fun request(api: Jellyfin, chromecast: Boolean, rung: Int, audio: Int?, burnSub: Int?, sourceId: String?, startMs: Long,
-                        dlnaHls: Boolean): JSONObject {
+                        dlnaHls: Boolean, noDirect: Boolean = false, capBps: Long? = null, tv: TvCaps? = null): JSONObject {
+        // the best try for a TV that said what it shows: exactly that (4K or not, HDR kinds, surround)
+        val best = if (chromecast && rung == 0) tv else null
+        val rate = minOf(bitrate(chromecast, rung).toLong(), capBps ?: Long.MAX_VALUE)
         val direct = JSONArray()
         if (rung == 0) {
             if (chromecast) direct.put(JSONObject().put("Type", "Video").put("Container", "mp4,m4v,mov,webm")
-                .put("VideoCodec", "h264,hevc,vp8,vp9,av1").put("AudioCodec", "aac,mp3,opus,vorbis,flac"))
+                .put("VideoCodec", best?.videoCodecs ?: "h264,hevc,vp8,vp9,av1").put("AudioCodec", best?.let { it.audioCodecs + ",vorbis" } ?: "aac,mp3,opus,vorbis,flac"))
             // a DLNA TV says no in its own way if it can't, and the next try converts it
             else direct.put(JSONObject().put("Type", "Video"))
         }
         val transcode = JSONObject().put("Type", "Video").put("Context", "Streaming")
-            .put("AudioCodec", if (chromecast) "aac" else "aac,ac3")// Cast players decode stereo AAC everywhere; 5.1 AAC fails on many of them
-            .put("MaxAudioChannels", if (rung >= 2 || chromecast) "2" else "6")
+            // Cast players decode stereo AAC everywhere (5.1 AAC fails on many); a TV that said it plays Dolby gets surround in it
+            .put("AudioCodec", when { best != null && ("eac3" in best.audio || "ac3" in best.audio) -> listOf("eac3", "ac3").filter { it in best.audio }.joinToString(",") + ",aac"
+                chromecast -> "aac"; else -> "aac,ac3" })
+            .put("MaxAudioChannels", when { best != null && best.channels > 2 -> best.channels.toString(); rung >= 2 || chromecast -> "2"; else -> "6" })
             // pieces only at whole pictures: cutting between them is a known cause of the sound drifting from the picture
             .put("BreakOnNonKeyFrames", false)
         if (chromecast) transcode.put("Protocol", "hls").put("Container", if (rung == 0) "mp4" else "ts")
-            .put("VideoCodec", if (rung == 0) "h264,hevc" else "h264").put("MinSegments", 1)
+            // the best try keeps HEVC (copied, or made afresh as HEVC when the connection needs a lower rate)
+            .put("VideoCodec", if (rung == 0) best?.videoCodecs?.replace(",vp9", "")?.replace(",av1", "")?.replace("av1,", "") ?: "hevc,h264" else "h264").put("MinSegments", 1)
         else if (dlnaHls) transcode.put("Protocol", "hls").put("Container", "ts").put("VideoCodec", "h264").put("MinSegments", 1)
         // one long stream: its clock starts at 0 where it starts, as TVs expect (copied clocks are a known cause of sound
         // drifting after a jump)
@@ -225,12 +313,27 @@ object CastPlan {
         for (f in listOf("pgssub", "dvdsub", "dvbsub", "pgs", "vobsub")) subs.put(JSONObject().put("Format", f).put("Method", if (burnSub == null) "Drop" else "Encode"))
         val profile = JSONObject().put("Name", if (chromecast) "Sykino Cast" else "Sykino DLNA")
             // the file itself goes as it is; a conversion is made at a rate TVs take (a Chromecast's picture, a Wi-Fi TV)
-            .put("MaxStreamingBitrate", bitrate(chromecast, rung))
+            .put("MaxStreamingBitrate", rate)
             .put("DirectPlayProfiles", direct)
             .put("TranscodingProfiles", JSONArray().put(transcode))
             .put("SubtitleProfiles", subs)
             // conversions in full-quality 8-bit H.264 (not the soft "constrained baseline"); the file itself is taken as it is
-            .put("CodecProfiles", if (rung == 0) JSONArray() else JSONArray().put(JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray()
+            .put("CodecProfiles", if (rung == 0) {
+                // HDR goes as it is where the TV shows it (HDR10, HLG, Dolby Vision with an HDR10/HLG base); Dolby Vision
+                // alone (profile 5) needs a Dolby Vision TV, so it's made into a picture every TV shows
+                if (chromecast && best != null) JSONArray().apply {
+                    // exactly what the TV said: its picture size, frame rate, 10-bit and HDR kinds
+                    for (codec in listOf("hevc", "h264", "av1", "vp9")) put(JSONObject().put("Type", "Video").put("Codec", codec).put("Conditions", JSONArray()
+                        .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "Height").put("Value", best.maxHeight.toString()))
+                        .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoFramerate").put("Value", (best.maxFps + 1).toString()))
+                        .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoRangeType").put("Value", best.ranges))
+                        .apply { if (codec == "hevc" && "hevc10" !in best.video) put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoBitDepth").put("Value", "8")) }))
+                }
+                else if (chromecast) JSONArray().put(JSONObject().put("Type", "Video").put("Codec", "hevc").put("Conditions", JSONArray()
+                    .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoRangeType")
+                        .put("Value", "SDR|HDR10|HDR10Plus|HLG|DOVIWithHDR10|DOVIWithHDR10Plus|DOVIWithHLG|DOVIWithSDR"))))
+                else JSONArray()
+            } else JSONArray().put(JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray()
                 .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoBitDepth").put("Value", "8"))
                 .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoProfile").put("Value", "high|main"))
                 // a conversion is at most 1080p: TVs that show 4K got the file itself on the first try
@@ -245,13 +348,13 @@ object CastPlan {
         return JSONObject()
             .put("UserId", api.session.userId)
             .put("DeviceProfile", profile)
-            .put("EnableDirectPlay", rung == 0)
-            .put("EnableDirectStream", rung == 0)
+            .put("EnableDirectPlay", rung == 0 && !noDirect)
+            .put("EnableDirectStream", rung == 0 && !noDirect)
             .put("EnableTranscoding", true)
             .put("AllowVideoStreamCopy", rung < 2)
             .put("AllowAudioStreamCopy", rung < 2)
             .put("AutoOpenLiveStream", true)
-            .put("MaxStreamingBitrate", bitrate(chromecast, rung))
+            .put("MaxStreamingBitrate", rate)
             .apply { if (rung >= 1) { put("MaxHeight", 1080); put("MaxWidth", 1920) } }
             .apply { audio?.let { put("AudioStreamIndex", it) } }
             .put("SubtitleStreamIndex", burnSub ?: -1)

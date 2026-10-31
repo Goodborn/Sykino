@@ -344,6 +344,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var shownCast by remember { mutableStateOf<app.sykino.client.cast.CastSession?>(null) }
     app.sykino.client.cast.Casting.skipMs = settings.skipSeconds * 1000L
     remember { app.sykino.client.cast.TvRemote.setUp(platform.prefs("tvRemote"), platform.beta) }
+    remember { app.sykino.client.cast.TvMemory.prefs = platform.prefs("castTvs") }
     // problem reports: crashes kept for the next one, casting's notes in its log, a report that couldn't go goes now
     remember {
         app.sykino.client.data.ProblemReport.watchCrashes(platform)
