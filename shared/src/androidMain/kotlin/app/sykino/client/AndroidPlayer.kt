@@ -1036,6 +1036,11 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             onShown = { skipTo = it },
             modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(end = 24.dp, bottom = if (controls) 150.dp else 36.dp))
+        // the next episode, while the credits roll: only with Autoplay on
+        AutoplayNote(api, playing, extras.segments, { position }, duration,
+            on = settings.autoplay && error == null && !ended && !sleepAfterEpisode,
+            onPlay = if (inRoom) null else ({ n -> stopReport(); scope.launch { still.playedOn(); play(n) } }),
+            modifier = Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 24.dp))
 
         AnimatedVisibility(controls && error == null && !ended, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(

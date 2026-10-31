@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -102,6 +103,59 @@ fun SkipButton(segments: List<Segment>, position: () -> Long, onSkip: (Long) -> 
             LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
             PlayerWhiteButton("Skip ${shown?.let(::label)?.lowercase() ?: "intro"}",
                 { now?.let { onSkip(it.endMs) } }, Modifier.focusRequester(focus), icon = JbIcons.forward)
+        }
+    }
+}
+
+/**
+ * A small card on the right while an episode's credits roll (from the moment "Skip credits" shows; without credits
+ * marked, the last 90 s): the next episode, and that Autoplay starts it by itself. Only with Autoplay on ([on]);
+ * off, nothing shows. [onPlay] null: no "Play now" (a watch party's host moves everyone on). Closed, it stays away
+ * for this episode.
+ */
+@Composable
+fun AutoplayNote(api: Jellyfin, playing: Item, segments: List<Segment>, position: () -> Long, duration: Long, on: Boolean,
+                 onPlay: ((Item) -> Unit)?, modifier: Modifier = Modifier) {
+    var next by remember(playing.id) { mutableStateOf<Item?>(null) }
+    var closed by remember(playing.id) { mutableStateOf(false) }
+    // looked up once the episode is under way, so it never gets in the way of it starting
+    LaunchedEffect(playing.id, on) {
+        if (!on || !playing.isEpisode || next != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(10_000)
+        next = runCatching { api.nextEpisode(playing) }.getOrNull()
+    }
+    val at = androidx.compose.runtime.rememberUpdatedState(position)
+    val end = androidx.compose.runtime.rememberUpdatedState(duration)
+    val credits by remember(segments) {
+        androidx.compose.runtime.derivedStateOf {
+            val from = segments.firstOrNull { it.type == "Outro" }?.startMs ?: (end.value - 90_000)
+            end.value > 0 && at.value() >= from
+        }
+    }
+    val n = next
+    Box(modifier) {
+        AnimatedVisibility(on && n != null && credits && !closed, enter = fadeIn() + slideInHorizontally { it / 3 }, exit = fadeOut()) {
+            if (n != null) Row(
+                Modifier.width(340.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEB0E1015))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                api.wideImage(n, 360)?.let {
+                    coil3.compose.AsyncImage(it, null, Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("UP NEXT \u00b7 AUTOPLAY IS ON", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Jb.accent)
+                    Text(listOfNotNull(n.parentIndexNumber?.let { "S$it" }, n.indexNumber?.let { "E$it" }).joinToString(" \u00b7 ")
+                        .let { if (it.isEmpty()) n.name else "$it \u00b7 ${n.name}" },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Starts by itself when this one ends.", fontSize = 12.sp, color = Jb.textDim)
+                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onPlay != null) PlayerWhiteButton("Play now", { onPlay(n) }, icon = JbIcons.play)
+                        PlayerButton(JbIcons.close, "Hide", { closed = true }, size = 36.dp, iconSize = 13.dp)
+                    }
+                }
+            }
         }
     }
 }
