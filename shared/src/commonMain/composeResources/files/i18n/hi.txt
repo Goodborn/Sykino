@@ -1496,3 +1496,4 @@ No copy of {} {} found right now. It waits under Waiting for a copy.	{} {} क�
 Seen it?	देख लिया?
 Seen it? Hold OK	देख लिया? OK दबाए रखें
 Checking again…	फिर से जाँच रहा है…
+Join	शामिल हों

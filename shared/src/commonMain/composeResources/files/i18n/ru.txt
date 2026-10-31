@@ -1496,3 +1496,4 @@ No copy of {} {} found right now. It waits under Waiting for a copy.	Копия 
 Seen it?	Уже смотрели?
 Seen it? Hold OK	Уже смотрели? Удерживайте OK
 Checking again…	Проверяю ещё раз…
+Join	Присоединиться

@@ -1496,3 +1496,4 @@ No copy of {} {} found right now. It waits under Waiting for a copy.	Asnjë kopj
 Seen it?	E ke parë?
 Seen it? Hold OK	E ke parë? Mbaj OK
 Checking again…	Po kontrolloj sërish…
+Join	Bashkohu

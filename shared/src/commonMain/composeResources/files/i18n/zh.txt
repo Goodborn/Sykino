@@ -1496,3 +1496,4 @@ No copy of {} {} found right now. It waits under Waiting for a copy.	暂时没�
 Seen it?	看过了？
 Seen it? Hold OK	看过了？长按确定
 Checking again…	正在重新检查…
+Join	加入
