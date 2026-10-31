@@ -206,7 +206,7 @@ internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: ()
 
 /** A small card that opens just below its button and closes when tapping elsewhere; it slides back up as it closes. */
 @Composable
-private fun DropDown(open: Boolean, onDismiss: () -> Unit, below: Dp, content: @Composable () -> Unit) {
+internal fun DropDown(open: Boolean, onDismiss: () -> Unit, below: Dp, content: @Composable () -> Unit) {
     val gap = with(LocalDensity.current) { below.roundToPx() }
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
     var shown by remember { mutableStateOf(open) }

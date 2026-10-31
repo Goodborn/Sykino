@@ -1497,3 +1497,6 @@ Seen it?	看过了？
 Seen it? Hold OK	看过了？长按确定
 Checking again…	正在重新检查…
 Join	加入
+Notifications	通知
+Mark all read	全部标为已读
+Clear all	全部清除

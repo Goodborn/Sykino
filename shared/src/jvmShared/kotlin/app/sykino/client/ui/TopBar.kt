@@ -217,8 +217,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.align(Alignment.CenterStart))
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            HealthDot(s, current)
-            RequestsButton(s)
+            NotificationsButton(s)
             Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
         }
@@ -238,8 +237,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(6.dp))
         }
-        HealthDot(s, current)
-        RequestsButton(s)
+        NotificationsButton(s)
         // the big PC face hangs past the bar's line of words rather than making it taller
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
             .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
@@ -411,40 +409,6 @@ private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> 
     }
 }
 
-/**
- * Admins, on Home, only when something's wrong: an orange or red dot with one plain sentence
- * beside it (on wider screens; a phone shows it when the dot is tapped) and Fix, which opens where it's put right.
- */
-@Composable
-private fun HealthDot(s: BarSizes, current: Section) {
-    val light = app.sykino.client.data.HealthLight.now ?: return
-    // nothing while everything works: it only shows up when something's wrong
-    if (current != Section.Home || light.level == app.sykino.client.data.HealthLight.Level.Green) return
-    val open = LocalOpenAdmin.current
-    val level = light.level
-    val color = when (level) {
-        app.sykino.client.data.HealthLight.Level.Green -> Color(0xFF3DDC84)
-        app.sykino.client.data.HealthLight.Level.Orange -> Color(0xFFFFB547)
-        app.sykino.client.data.HealthLight.Level.Red -> Color(0xFFFF4D4D)
-    }
-    fun fix() = healthFix(light, open)
-    val sentence = light.sentence
-    BarItem({ if (sentence != null) app.sykino.client.data.HealthLight.asking = true }, hint = sentence ?: "Everything's working") { lit ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(s.icon + 18.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(if (lit) 14.dp else 12.dp).clip(CircleShape).background(color))
-            }
-            if (sentence != null && !s.phone) Text(sentence, fontSize = 13.sp, color = Jb.text, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
-        }
-    }
-    if (sentence != null && !s.phone) {
-        Spacer(Modifier.width(8.dp))
-        GlassButton("Fix", JbIcons.gear, ::fix, small = true)
-    }
-    Spacer(Modifier.width(14.dp))
-}
-
 /** Fix on the health light: Free up space for the drive, else Automation's Health page. */
 private fun healthFix(light: app.sykino.client.data.HealthLight.Light, openAdmin: () -> Unit) {
     app.sykino.client.data.HealthLight.asking = false
@@ -479,28 +443,111 @@ fun HealthAsk() {
         onConfirm = { if (!checking) healthFix(light, open) }, onDismiss = { app.sykino.client.data.HealthLight.asking = false })
 }
 
-/** Admins: a bell left of the face with how many requests wait for a yes; it opens them. Nothing when none wait. */
+/**
+ * Admins: a bell left of the face, only while there's something to know (requests waiting for a yes, something wrong
+ * with the automation; see [app.sykino.client.data.Inbox]), with how many are unread on its corner. It opens the list:
+ * each one opens where it's dealt with, or is cleared with its ×; Mark all read and Clear all at the top.
+ */
 @Composable
-private fun RequestsButton(s: BarSizes) {
+private fun NotificationsButton(s: BarSizes) {
+    val api = LocalApi.current ?: return
+    val platform = app.sykino.client.LocalPlatform.current
+    val prefs = remember { platform.prefs("inbox") }
+    val owner = "${api.session.serverId}|${api.session.userId}"
     val waiting = rememberWaitingRequests()
-    val open = LocalOpenAdmin.current
-    if (waiting <= 0) return
-    BarItem({ AdminStart.tab = 5; open() }, hint = if (waiting == 1) "1 request waiting" else "$waiting requests waiting") { lit ->
-        Box(Modifier.size(s.icon + 18.dp)) {
-            Box(Modifier.matchParentSize().clip(CircleShape)
-                .background(if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
-                .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
-                contentAlignment = Alignment.Center) {
-                Image(JbIcons.bell, "Requests", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit) Jb.text else Jb.text.copy(alpha = 0.85f))))
+    val health = app.sykino.client.data.HealthLight.now
+    @Suppress("UNUSED_VARIABLE") val changed = app.sykino.client.data.Inbox.version   // a read or clear shows at once
+    val notes = app.sykino.client.data.Inbox.notes(prefs, owner, waiting, health)
+    var open by remember { mutableStateOf(false) }
+    if (notes.isEmpty()) { open = false; return }
+    val unread = notes.count { it.unread }
+    val openAdmin = LocalOpenAdmin.current
+    Box {
+        BarItem({ open = !open }, hint = "Notifications") { lit ->
+            Box(Modifier.size(s.icon + 18.dp)) {
+                Box(Modifier.matchParentSize().clip(CircleShape)
+                    .background(if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
+                    .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
+                    contentAlignment = Alignment.Center) {
+                    Image(JbIcons.bell, "Notifications", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || open) Jb.text else Jb.text.copy(alpha = 0.85f))))
+                }
+                // how many are unread, in a small gold dot on the bell's corner (none once they're all read)
+                if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(18.dp).clip(CircleShape).background(Color(0xFFE8C27E)),
+                    contentAlignment = Alignment.Center) {
+                    Text(if (unread > 9) "9+" else "$unread", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16120A))
+                }
             }
-            // the count, in a small gold dot on the bell's corner
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(18.dp).clip(CircleShape).background(Color(0xFFE8C27E)),
-                contentAlignment = Alignment.Center) {
-                Text(if (waiting > 9) "9+" else "$waiting", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16120A))
-            }
+        }
+        DropDown(open, { open = false }, s.icon + 26.dp) {
+            Inbox(notes,
+                onOpen = { n ->
+                    app.sykino.client.data.Inbox.read(prefs, owner, n); open = false
+                    when (n.kind) {
+                        app.sykino.client.data.Inbox.Kind.Requests -> { AdminStart.tab = 5; openAdmin() }
+                        // its sentence and Fix, looked at once more first (see HealthAsk)
+                        app.sykino.client.data.Inbox.Kind.Health -> app.sykino.client.data.HealthLight.asking = true
+                    }
+                },
+                onClear = { n -> app.sykino.client.data.Inbox.clear(prefs, owner, n) },
+                onReadAll = { notes.forEach { app.sykino.client.data.Inbox.read(prefs, owner, it) } },
+                onClearAll = { notes.forEach { app.sykino.client.data.Inbox.clear(prefs, owner, it) }; open = false })
         }
     }
     Spacer(Modifier.width(14.dp))
+}
+
+/** The bell's list: a heading with Mark all read and Clear all, then each notification (unread ones bright, with a dot). */
+@Composable
+internal fun Inbox(notes: List<app.sykino.client.data.Inbox.Note>, onOpen: (app.sykino.client.data.Inbox.Note) -> Unit,
+                  onClear: (app.sykino.client.data.Inbox.Note) -> Unit, onReadAll: () -> Unit, onClearAll: () -> Unit) {
+    val first = rememberStartFocus()
+    Column(Modifier.widthIn(min = 280.dp, max = 380.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Notifications", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Jb.text, modifier = Modifier.weight(1f))
+            if (notes.any { it.unread }) InboxAction("Mark all read", onReadAll)
+            InboxAction("Clear all", onClearAll)
+        }
+        notes.forEachIndexed { i, n -> InboxLine(n, if (i == 0) Modifier.startFocus(first) else Modifier, { onOpen(n) }, { onClear(n) }) }
+    }
+}
+
+@Composable
+private fun InboxAction(label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (lit) Jb.text else Jb.accent, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (lit) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+            .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp))
+}
+
+@Composable
+private fun InboxLine(n: app.sykino.client.data.Inbox.Note, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    val color = when {
+        n.kind == app.sykino.client.data.Inbox.Kind.Requests -> Jb.accent
+        n.red -> Color(0xFFFF4D4D)
+        else -> Color(0xFFFFB547)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp))
+        .background(if (lit) Color.White.copy(alpha = 0.08f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier.weight(1f).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onOpen)
+            .padding(start = 10.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(if (n.kind == app.sykino.client.data.Inbox.Kind.Requests) JbIcons.bell else JbIcons.gear, null, Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(color))
+            Text(n.text, fontSize = 14.sp, lineHeight = 18.sp, color = if (n.unread) Jb.text else Jb.textDim,
+                fontWeight = if (n.unread) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp))
+            // unread: a small gold dot
+            if (n.unread) Box(Modifier.size(7.dp).clip(CircleShape).background(Jb.accent))
+        }
+        val x = remember { MutableInteractionSource() }
+        val xLit by x.collectIsHighlightedAsState()
+        Box(Modifier.padding(4.dp).size(34.dp).clip(CircleShape).background(if (xLit) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .hoverable(x).clickable(interactionSource = x, indication = null, onClick = onClear), contentAlignment = Alignment.Center) {
+            Image(JbIcons.close, "Clear", Modifier.size(14.dp), colorFilter = ColorFilter.tint(if (xLit) Jb.text else Jb.textDim))
+        }
+    }
 }
 
 /** What goes around the profile face. */

@@ -1497,3 +1497,6 @@ Seen it?	Уже смотрели?
 Seen it? Hold OK	Уже смотрели? Удерживайте OK
 Checking again…	Проверяю ещё раз…
 Join	Присоединиться
+Notifications	Уведомления
+Mark all read	Отметить все как прочитанные
+Clear all	Очистить все

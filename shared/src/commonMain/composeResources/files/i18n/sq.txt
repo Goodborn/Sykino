@@ -1497,3 +1497,6 @@ Seen it?	E ke parë?
 Seen it? Hold OK	E ke parë? Mbaj OK
 Checking again…	Po kontrolloj sërish…
 Join	Bashkohu
+Notifications	Njoftimet
+Mark all read	Shëno të gjitha si të lexuara
+Clear all	Pastro të gjitha

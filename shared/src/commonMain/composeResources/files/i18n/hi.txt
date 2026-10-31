@@ -1497,3 +1497,6 @@ Seen it?	देख लिया?
 Seen it? Hold OK	देख लिया? OK दबाए रखें
 Checking again…	फिर से जाँच रहा है…
 Join	शामिल हों
+Notifications	सूचनाएँ
+Mark all read	सभी को पढ़ा हुआ मानें
+Clear all	सभी हटाएँ

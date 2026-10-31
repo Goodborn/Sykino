@@ -1497,3 +1497,6 @@ Seen it?	Schon gesehen?
 Seen it? Hold OK	Schon gesehen? OK halten
 Checking again…	Prüfe noch einmal…
 Join	Beitreten
+Notifications	Benachrichtigungen
+Mark all read	Alle als gelesen markieren
+Clear all	Alle löschen
