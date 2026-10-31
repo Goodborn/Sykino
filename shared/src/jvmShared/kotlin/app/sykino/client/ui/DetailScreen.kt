@@ -95,11 +95,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 /** What a film or show's page last showed, so opening it again draws it whole at once. */
 private class Shown(val item: Item, val nextUp: Item?, val seasons: List<Item>, val season: Item?, val episodes: List<Item>?,
                     val includedIn: List<Franchise> = emptyList())
-/** How small each page had to draw to fit ([DetailScreen]'s fit), by page and window size. */
-private val fits = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 200
-}
-
 private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shown>?) = size > 40
 }
@@ -210,10 +205,12 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // title near the middle; [g] is the gutter in those smaller units, so the edges still line up
         // a film's page that still runs past the screen's foot with its banner as short as it goes (a small
         // phone, a phone on its side, a low window) draws its words and pictures smaller until it fits
-        // (each shrink lays the whole page out again, so the size it settled at is kept for the next time it opens)
-        val fitKey = "$key|$maxWidth|$maxHeight"
-        var fit by remember(start.id, maxWidth, maxHeight) { mutableStateOf(synchronized(fits) { fits[fitKey] } ?: 1f) }
-        androidx.compose.runtime.SideEffect { synchronized(fits) { fits[fitKey] = fit } }
+        // Worked out afresh each time the page opens (under the page's fade-in, so the shrink isn't seen): a size kept
+        // from earlier could only ever get smaller, so a page measured once while the phone was half back from the
+        // background (bars not settled yet) stayed small, and shrank a little more on every return
+        // and anew whenever the room changes (the bars at the foot too), so a squeeze that passes is undone
+        val footBar = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+        var fit by remember(start.id, maxWidth, maxHeight, footBar) { mutableStateOf(1f) }
         val tvScale = (if (isTv && short) TV_DETAIL_SCALE else 1f) * fit
         val g = gutter / tvScale
         val density = LocalDensity.current
@@ -387,12 +384,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     val style = LocalSettings.current?.filmDetails ?: app.sykino.client.data.Settings.FilmDetails.Tags
                     if (!isSeries && source != null && style != app.sykino.client.data.Settings.FilmDetails.Badges)
                         PictureSoundCard(source, style, item.sources.size > 1, audioPick, subPick,
-                            onVersion = { versionMenu = true }, onAudio = { trackMenu = "audio" }, onSubs = { trackMenu = "subs" })
-                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            onVersion = { versionMenu = true }, onAudio = { trackMenu = "audio" }, onSubs = { trackMenu = "subs" },
+                            onPickAudio = { audioPick = it }, onPickSub = { subPick = it })
+                    else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
                         if (item.sources.size > 1) Chip("Version  ·  ${(source ?: item.sources.first()).label}") { versionMenu = true }
                         if (!isSeries && source != null) {
-                            if (source.audio.isNotEmpty()) Chip("🔊  " + (audioOf(source, audioPick)?.let(::short) ?: "Sound")) { trackMenu = "audio" }
-                            if (source.subtitles.isNotEmpty()) Chip("💬  " + (subOf(source, subPick)?.let { it.languageName ?: it.format } ?: "Off")) { trackMenu = "subs" }
+                            audioOf(source, audioPick)?.let { TrackLetters(JbIcons.audio, "Sound", source.audio, it, null, { trackMenu = "audio" }, { audioPick = it }) }
+                            if (source.subtitles.isNotEmpty()) TrackLetters(JbIcons.subtitles, "Subtitles", source.subtitles, subOf(source, subPick), "OFF",
+                                { trackMenu = "subs" }, { subPick = it })
                         }
                     }
                     if (item.progress > 0.01f && !isSeries) ProgressLine(item.progress, item.runTimeTicks, item.positionTicks)
@@ -1024,7 +1024,8 @@ private fun Chip(text: String, onClick: () -> Unit) {
 @Composable
 private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino.client.data.Settings.FilmDetails,
                              versions: Boolean, audioPick: Int?, subPick: Int?,
-                             onVersion: () -> Unit, onAudio: () -> Unit, onSubs: () -> Unit) {
+                             onVersion: () -> Unit, onAudio: () -> Unit, onSubs: () -> Unit,
+                             onPickAudio: (Int) -> Unit, onPickSub: (Int) -> Unit) {
     val lines = style == app.sykino.client.data.Settings.FilmDetails.Lines
     Column(
         Modifier.widthIn(max = 520.dp).fillMaxWidth().then(
@@ -1036,16 +1037,13 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
         val subs = if (s.subtitles.isEmpty()) null else
             (subOf(s, subPick)?.let { listOfNotNull(it.languageName, it.format).joinToString(" · ") } ?: "Off") + " · ${s.subtitles.size} available"
         if (style == app.sykino.client.data.Settings.FilmDetails.Tags) {
-            // one quiet line of what the file is, then the pickers as small pills: nothing boxed, nothing shouted
-            val res = when { s.width >= 3200 || s.height >= 1800 -> "4K"; s.height >= 1000 -> "1080p"; s.height >= 700 -> "720p"; else -> null }
-            val hdr = s.range?.takeIf { it != "SDR" && it != "Unknown" }?.let { if (it.startsWith("DOVI")) "Dolby Vision" else it }
-            val facts = listOfNotNull(res, hdr, s.video?.uppercase(), mbps).joinToString("  ·  ")
-            if (facts.isNotEmpty()) Text(facts, fontSize = 13.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // the languages as letters, the one playing bright: a tap on another switches straight away, the icon opens the full list.
+            // What the file is (4K, Atmos…) already sits in the tags by the title
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 if (versions) PickPill(JbIcons.stack, s.name, onVersion)
-                if (sound != null) PickPill(JbIcons.audio, short(sound), onAudio, pickable = s.audio.size > 1)
-                if (s.subtitles.isNotEmpty()) PickPill(JbIcons.subtitles, subOf(s, subPick)?.let { it.languageName ?: it.format } ?: "Off", onSubs)
+                if (sound != null) TrackLetters(JbIcons.audio, "Sound", s.audio, sound, null, onAudio, onPickAudio)
+                if (s.subtitles.isNotEmpty()) TrackLetters(JbIcons.subtitles, "Subtitles", s.subtitles, subOf(s, subPick), "OFF", onSubs, onPickSub)
             }
         } else {
             val rows = buildList<@Composable () -> Unit> {
@@ -1072,6 +1070,55 @@ private fun PickPill(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
         androidx.compose.foundation.Image(icon, null, Modifier.size(15.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
         Text(value, fontSize = 13.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
         if (pickable) Text("▾", fontSize = 10.sp, color = Jb.textFaint)
+    }
+}
+
+/**
+ * A track picker as letters: its icon, then each language short ("EN", a second English "EN2"), the one playing bright,
+ * the others faint. Tapping a faint one switches to it; the icon (or "+3" when there are many) opens the full list.
+ * [offLabel] adds a first choice for none (subtitles), picked as -1.
+ */
+@Composable
+private fun TrackLetters(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String,
+                         tracks: List<app.sykino.client.data.Stream>, now: app.sykino.client.data.Stream?, offLabel: String?,
+                         onList: () -> Unit, onPick: (Int) -> Unit) {
+    val labels = remember(tracks) {
+        val seen = HashMap<String, Int>()
+        tracks.map { t -> val code = langCode(t); val n = seen.merge(code, 1, Int::plus)!!; if (n > 1) "$code$n" else code }
+    }
+    // a handful shown; the one playing always among them
+    val most = 4
+    var shown = tracks.indices.take(most)
+    val nowAt = tracks.indexOf(now)
+    if (nowAt >= most) shown = shown.dropLast(1) + nowAt
+    val canPick = tracks.size > 1 || offLabel != null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(icon, name, Modifier.clip(RoundedCornerShape(50)).then(if (canPick) Modifier.clickableQuiet(onList) else Modifier)
+            .padding(6.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
+        @Composable fun letter(text: String, on: Boolean, pick: () -> Unit) =
+            Text(text, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 0.6.sp,
+                color = if (on) Jb.text else Jb.textFaint.copy(alpha = 0.7f), maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(50)).then(if (!on && canPick) Modifier.clickableQuiet(pick) else Modifier)
+                    .padding(horizontal = 5.dp, vertical = 6.dp))
+        if (offLabel != null) letter(offLabel, now == null) { onPick(-1) }
+        shown.forEach { i -> letter(labels[i], tracks[i] == now) { onPick(tracks[i].index) } }
+        if (tracks.size > shown.size) letter("+${tracks.size - shown.size}", false, onList)
+    }
+}
+
+/** A track's language as two letters ("EN"), from Jellyfin's three-letter code; "??" when it doesn't say. */
+private fun langCode(t: app.sykino.client.data.Stream): String {
+    val code = t.language?.takeIf { it.isNotBlank() && it != "und" } ?: return "??"
+    return (if (code.length == 2) code else iso3to2[code.lowercase()] ?: code.take(3)).uppercase()
+}
+
+private val iso3to2: Map<String, String> by lazy {
+    buildMap {
+        for (l in java.util.Locale.getISOLanguages()) runCatching { put(java.util.Locale(l).isO3Language, l) }
+        // the bibliographic codes some files use
+        mapOf("ger" to "de", "fre" to "fr", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "per" to "fa",
+            "rum" to "ro", "slo" to "sk", "ice" to "is", "mac" to "mk", "alb" to "sq", "arm" to "hy", "baq" to "eu",
+            "bur" to "my", "geo" to "ka", "may" to "ms", "tib" to "bo", "wel" to "cy").forEach { (k, v) -> putIfAbsent(k, v) }
     }
 }
 
