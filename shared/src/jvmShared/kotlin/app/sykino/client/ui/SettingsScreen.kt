@@ -163,7 +163,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         fun yes(on: Boolean) = if (on) 1 else 0
         fun chatPic(show: Int, corner: Int, size: Int): @Composable (Int, Modifier) -> Unit = { i, m -> ChatPicture(i == 1, show, corner, size, scene, m) }
         // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
-        val groups = listOf(
+        val wide = listOf(
             Group("Film pages", JbIcons.film, listOf(
                 Setting("Hide spoilers", "On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden", JbIcons.eyeOff,
                     listOf("Off", "On"), yes(settings.hideSpoilers), pic(Look.Spoilers), switch = true) { settings.hideSpoilers = it == 1 },
@@ -226,6 +226,19 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     Settings.ControlsAt.entries.map { it.short }, settings.controlsAt.ordinal, pic(Look.Controls)) { settings.controlsAt = Settings.ControlsAt.entries[it] },
             )),
         )
+        // a phone shows every setting at once, so there they're sorted by what they change (any not named here last)
+        val groups = if (!(phoneLayout && maxWidth < 600.dp)) wide else wide.flatMap { it.settings }.associateBy { it.name }.let { by ->
+            fun pick(vararg names: String) = names.mapNotNull { by[it] }
+            val sorted = listOf(
+                Group("Home & browsing", JbIcons.rows, pick("Home posters", "Film names", "Home rows")),
+                Group("Film pages", JbIcons.film, pick("Hide spoilers", "Quality labels")),
+                Group("Player", JbIcons.playLine, pick("Play buttons")),
+                Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
+                Group("App", JbIcons.spark, pick("Language", "Beautify", "Ready alerts", "Notifications may come late")),
+            )
+            val rest = by.values.filter { x -> sorted.none { x in it.settings } }
+            (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }
+        }
         if (app.sykino.client.TourProbe.on) androidx.compose.runtime.DisposableEffect(Unit) {
             app.sykino.client.TourProbe.showSetting = { shown = it }
             onDispose { app.sykino.client.TourProbe.showSetting = null }
@@ -290,10 +303,10 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) =
 /** Every answer of [s] as pills. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Answers(s: Setting, modifier: Modifier = Modifier, center: Boolean = false) =
+private fun Answers(s: Setting, modifier: Modifier = Modifier, center: Boolean = false, onPick: () -> Unit = {}) =
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        s.answers.forEachIndexed { i, a -> Chip(a, i == s.current) { s.set(i) } }
+        s.answers.forEachIndexed { i, a -> Chip(a, i == s.current) { s.set(i); onPick() } }
     }
 
 /** How long a new picture or answer takes to fade in (none with Beautify off). */
@@ -460,14 +473,10 @@ private fun WideSettings(p: Page) {
     }
 }
 
-/**
- * A phone's settings: each group's name over a card of its settings, one short row each (icon, name, and a switch or
- * what it's set to). Picking a row opens it: its picture shows above, and the row unfolds to its line and answers.
- */
+/** A phone's settings: each group's name over a card of its settings, every one in full. */
 @Composable
 private fun PhoneList(p: Page) {
     val open = p.shown.coerceIn(0, p.all.lastIndex)
-    val ms = fadeMs()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var at = 0
         p.groups.forEachIndexed { g, group ->
@@ -478,7 +487,7 @@ private fun PhoneList(p: Page) {
                 group.settings.forEachIndexed { k, x ->
                     val i = at++
                     if (k > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).background(hairline))
-                    PhoneRow(x, i == open, ms) { p.onShow(i) }
+                    PhoneRow(x, i == open) { p.onShow(i) }
                 }
             }
         }
@@ -486,44 +495,31 @@ private fun PhoneList(p: Page) {
 }
 
 /**
- * One setting in a phone's card: its name with its short line under it. Picking the row only opens it (its picture
- * shows above, its whole line and its answers unfold); a switch flips only from the switch itself.
+ * One setting in a phone's card, all of it in view: its name, what it does, and its switch or answers. Touching
+ * any of it puts its picture at the top; the one shown there is lit.
  */
 @Composable
-private fun PhoneRow(x: Setting, on: Boolean, ms: Int, onOpen: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun PhoneRow(x: Setting, on: Boolean, onOpen: () -> Unit) {
     val tint by animateColorAsState(if (on) Color(0xFFF6E4BD) else Jb.textDim, tween(200), label = "tint")
-    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(x.name, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Jb.text else Jb.textDim,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(x.help, fontSize = 11.5.sp, lineHeight = 15.sp, color = Jb.textFaint,
-                    maxLines = if (on) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(10.dp))
-            when {
-                x.switch -> Hit({ x.set(1 - x.current); onOpen() }, CircleShape, Modifier.padding(2.dp)) { RailSwitch(x.current == 1) }
-                x.answering == null && x.answers.isNotEmpty() -> {
-                    Text(x.answer, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 110.dp))
-                    val turn by animateFloatAsState(if (on) 90f else 0f, tween(200), label = "turn")
-                    Box(Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn }) { Chevron() }
+    val fill by animateColorAsState(if (on) Color.White.copy(alpha = 0.04f) else Color.Transparent, tween(200), label = "fill")
+    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().background(fill)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(x.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Jb.text else Jb.textDim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(x.help, fontSize = 11.5.sp, lineHeight = 15.sp, color = Jb.textFaint)
                 }
-                else -> {
-                    val turn by animateFloatAsState(if (on) 90f else 0f, tween(200), label = "turn")
-                    Box(Modifier.graphicsLayer { rotationZ = turn }) { Chevron() }
+                if (x.switch) {
+                    Spacer(Modifier.width(10.dp))
+                    Hit({ x.set(1 - x.current); onOpen() }, CircleShape, Modifier.padding(2.dp)) { RailSwitch(x.current == 1) }
                 }
             }
-        }
-    }
-    // a switch's answer is the switch itself: only the others unfold to their answers
-    if (!x.switch) androidx.compose.animation.AnimatedVisibility(on,
-        enter = androidx.compose.animation.expandVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeIn(tween(ms)),
-        exit = androidx.compose.animation.shrinkVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeOut(tween(ms / 2))) {
-        Box(Modifier.fillMaxWidth().padding(start = 44.dp, end = 14.dp, bottom = 12.dp)) {
-            if (x.answering != null) x.answering.invoke() else Answers(x)
+            if (!x.switch) Box(Modifier.fillMaxWidth().padding(start = 30.dp)) {
+                if (x.answering != null) x.answering.invoke() else Answers(x, onPick = onOpen)
+            }
         }
     }
 }
