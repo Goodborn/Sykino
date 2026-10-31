@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -131,64 +133,78 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
                       faceDown: FocusRequester?) {
     // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
-    @Composable fun Pill(modifier: Modifier) = Row(
-        modifier.height(s.logo).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        tabs.forEach { t ->
-            val on = t == current
-            if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current) { lit ->
-                // Home is an icon, spaced like the search icon at the other end
-                val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
-                Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
-                    .padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon),
-                    contentAlignment = Alignment.Center) {
-                    Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+    @Composable fun Pill(modifier: Modifier) {
+        // one gold pill for the whole bar: it slides from the tab you were on to the new one
+        val places = remember { androidx.compose.runtime.mutableStateMapOf<Section, androidx.compose.ui.geometry.Rect>() }
+        val mark = slidingMark(places[current])
+        // a tab's words turn dark once the pill is under them
+        fun on(t: Section) = covered(mark(), places[t])
+        Row(
+            modifier.height(s.logo).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(4.dp)
+                .drawBehind { mark()?.let { m -> drawRoundRect(Jb.accent, m.topLeft, m.size, androidx.compose.ui.geometry.CornerRadius(m.height / 2)) } },
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { t ->
+                Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
+                    if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+                        // Home is an icon, spaced like the search icon at the other end
+                        val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
+                        Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
+                            Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(t)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+                        }
+                    } else BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+                        Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
+                            color = if (on(t)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim),
+                            modifier = Modifier.padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
+                    }
                 }
-            } else BarItem({ onSection(t) }, tab = t, current = current) { lit ->
-                Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim),
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Color.Transparent)
-                        .padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
             }
-        }
-        // search is the last of the tabs, as before, an icon as tall as the words
-        val onSearch = current == Section.Search
-        BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
-            val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
-            Box(Modifier.clip(RoundedCornerShape(50)).background(if (onSearch) Jb.accent else Color.Transparent)
-                .padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(with(LocalDensity.current) { s.text.toDp() } * 1.25f),
-                contentAlignment = Alignment.Center) {
-                Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (onSearch) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+            // search is the last of the tabs, as before, an icon as tall as the words
+            Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
+                BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
+                    val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
+                    Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
+                        Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(Section.Search)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+                    }
+                }
             }
         }
     }
-    @Composable fun Words(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
-        tabs.forEach { t ->
-            if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
-                val on = t == current
-                val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
-                Box(contentAlignment = Alignment.Center) {
-                    Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp).goldLine(on))
-                    Image(JbIcons.home, "Home", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+    @Composable fun Words(modifier: Modifier) {
+        // one gold line for the whole bar, hanging under the open tab: it slides from the tab you were on to the new one
+        val places = remember { androidx.compose.runtime.mutableStateMapOf<Section, androidx.compose.ui.geometry.Rect>() }
+        val mark = slidingMark(places[current])
+        Row(modifier.drawBehind { mark()?.let { goldLineUnder(it) } }, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 20.dp else 28.dp)) {
+            tabs.forEach { t ->
+                Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
+                    if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+                        val on = t == current
+                        val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp))
+                            Image(JbIcons.home, "Home", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+                        }
+                    } else BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+                        // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
+                        Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
+                            color = ink(if (t == current || lit) Jb.text else Jb.textDim),
+                            modifier = Modifier.padding(vertical = 6.dp))
+                    }
                 }
-            } else BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
-                // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
-                Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
-                    color = ink(if (t == current || lit) Jb.text else Jb.textDim),
-                    modifier = Modifier.padding(vertical = 6.dp).goldLine(t == current))
             }
-        }
-        // on a PC or TV, search is the last tab: an icon as tall as the words
-        if (s.searchTab) BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
-            val on = current == Section.Search
-            val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
-            Box(contentAlignment = Alignment.Center) {
-                // an empty line of words gives it the words' height, so its gold line hangs where theirs do
-                Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp).goldLine(on))
-                // lifted onto the middle of the capitals (the words' own middle is lower, room left for tails)
-                Image(JbIcons.search, "Search", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+            // on a PC or TV, search is the last tab: an icon as tall as the words
+            if (s.searchTab) Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
+                BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
+                    val on = current == Section.Search
+                    val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
+                    Box(contentAlignment = Alignment.Center) {
+                        // an empty line of words gives it the words' height, so the gold line hangs where theirs does
+                        Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp))
+                        // lifted onto the middle of the capitals (the words' own middle is lower, room left for tails)
+                        Image(JbIcons.search, "Search", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
+                    }
+                }
             }
         }
     }
@@ -288,15 +304,63 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
 private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier) =
     Logo(with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp, showName = false, modifier)
 
-/** The open tab's glowing gold line, hanging just under it without taking room. */
-private fun Modifier.goldLine(on: Boolean) = if (!on) this else drawBehind {
-    val top = size.height + 5.dp.toPx()
+/** The open tab's glowing gold line, hanging just under [tab] (its place in the bar) without taking room. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.goldLineUnder(tab: androidx.compose.ui.geometry.Rect) {
+    val top = tab.bottom + 5.dp.toPx()
     val h = 3.dp.toPx()
     // a soft glow, then the line
-    drawRoundRect(Jb.gold.copy(alpha = 0.28f), androidx.compose.ui.geometry.Offset(-2.dp.toPx(), top - 2.dp.toPx()),
-        androidx.compose.ui.geometry.Size(size.width + 4.dp.toPx(), h + 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(h + 2.dp.toPx()))
-    drawRoundRect(Jb.logoGradient, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h),
+    drawRoundRect(Jb.gold.copy(alpha = 0.28f), androidx.compose.ui.geometry.Offset(tab.left - 2.dp.toPx(), top - 2.dp.toPx()),
+        androidx.compose.ui.geometry.Size(tab.width + 4.dp.toPx(), h + 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(h + 2.dp.toPx()))
+    drawRoundRect(Jb.logoGradient, androidx.compose.ui.geometry.Offset(tab.left, top), androidx.compose.ui.geometry.Size(tab.width, h),
         androidx.compose.ui.geometry.CornerRadius(h / 2))
+}
+
+/** Where the open tab's mark was last, in whichever page's bar: the next page's bar slides it on from there. */
+private object BarSlide { var last: androidx.compose.ui.geometry.Rect? = null }
+
+/**
+ * The open tab's mark, sliding: each page has its own bar, so a new one starts the mark where the last bar left it
+ * and glides it to [target] (the open tab's place), stretching a little on the way. Read while drawing.
+ */
+@Composable
+private fun slidingMark(target: androidx.compose.ui.geometry.Rect?): () -> androidx.compose.ui.geometry.Rect? {
+    val perf = LocalPerformance.current
+    val move = remember { androidx.compose.animation.core.Animatable(1f) }
+    var from by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var to by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    LaunchedEffect(target) {
+        val t = target ?: return@LaunchedEffect
+        // mid-slide: on from where it is now
+        val now = to?.let { end -> from?.let { androidx.compose.ui.geometry.lerp(it, end, move.value) } ?: end }
+        val start = now ?: BarSlide.last ?: t
+        from = start; to = t
+        BarSlide.last = t
+        if (perf || start == t) { move.snapTo(1f); return@LaunchedEffect }
+        move.snapTo(0f)
+        move.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.9f, 0.25f, 1f)))
+    }
+    return {
+        val end = to
+        val start = from
+        if (end == null) null
+        else if (start == null) end
+        else {
+            val k = move.value
+            val r = androidx.compose.ui.geometry.lerp(start, end, k)
+            // the front runs a little ahead of the back, so it stretches as it goes and settles at the end
+            val ahead = (1f - k) * k * 0.6f
+            val goingRight = end.left >= start.left
+            val left = if (goingRight) r.left else r.left - (start.left - end.left) * ahead
+            val right = if (goingRight) r.right + (end.right - start.right).coerceAtLeast(end.left - start.left) * ahead else r.right
+            androidx.compose.ui.geometry.Rect(left, r.top, right, r.bottom)
+        }
+    }
+}
+
+/** Most of [tab] lies under [mark]. */
+private fun covered(mark: androidx.compose.ui.geometry.Rect?, tab: androidx.compose.ui.geometry.Rect?): Boolean {
+    if (mark == null || tab == null || tab.width <= 0f) return false
+    return (minOf(mark.right, tab.right) - maxOf(mark.left, tab.left)) / tab.width > 0.5f
 }
 
 /** "sykino", "sy" in the beam's gold. */
