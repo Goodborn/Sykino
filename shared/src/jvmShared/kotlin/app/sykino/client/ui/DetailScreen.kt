@@ -200,6 +200,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val short = maxHeight < 600.dp
         // the same side margin as Home, so the title doesn't move sideways when a film opens from there
         val isTv = LocalIsTv.current
+        // the heart in the top corner, mirroring Back ([PageBack]: 6 dp in on a narrow window, else 14)
+        val heartUp = !isTv
+        val backIn = if (with(androidx.compose.ui.platform.LocalDensity.current) {
+            androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp) 6.dp else 14.dp
         val gutter = pageGutter(maxWidth, compact)
         // a TV draws the words, buttons and cast smaller, so the whole film fits on the screen with the
         // title near the middle; [g] is the gutter in those smaller units, so the edges still line up
@@ -217,12 +221,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val tall = maxWidth < maxHeight * 0.8f
         Box(Modifier.fillMaxWidth().height(maxHeight * 0.8f).paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
-            // lighter veils than they were, the picture plainly there (a touch darker than Home's): a soft shade at
-            // the top, the bottom fading into the page, and the left kept darker for the title and words
+            // the picture evenly across, as it is: only a soft shade at the top (the icons) and the bottom fading into the
+            // page, which keeps the title and words at its foot readable
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)))
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }
 
         val list = rememberLazyListState()
@@ -252,9 +254,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
-                  // a phone: the heart up in the top right, level with Back, the same distance in from the other side
-                  if (compact) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
-                      .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - 6.dp)) {
+                  // a phone and a PC: the heart up in the top right, Back's button level with it, the same distance in
+                  // from the other side (a TV keeps it in the row, where the remote goes)
+                  if (heartUp) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
+                      .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn)) {
                       app.sykino.client.PlayerButton(if (item.favorite) JbIcons.heartFilled else JbIcons.heart,
                           if (item.favorite) "Remove from favorites" else "Add to favorites", ::toggleFavorite, on = item.favorite)
                   }
@@ -322,7 +325,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             scope.launch { if (!api.setPlayed(item, now) && item.played == now) item = item.copy(played = was.played, positionTicks = was.positionTicks) }
                         }, icon = JbIcons.check, round = true, iconSize = 22.dp, tint = if (item.played) Jb.accent else null,
                             description = if (item.played) "Mark as unwatched" else "Mark as watched")
-                        if (!compact) JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
+                        if (!heartUp) JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
