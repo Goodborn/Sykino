@@ -274,6 +274,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     val film = api.homeRows().flatMap { it.items }.first { it.type == "Movie" }
                     // JB_TOUR_ROUNDS=3: round again, to tell a page's first opening from every opening; JB_TOUR_ONLY=film,movies: just those
                     val only = System.getenv("JB_TOUR_ONLY")?.split(",")
+                    // JB_TOUR_ONLY=idle: Home left alone for 25 s (the banner turns), every slow frame counted
+                    if (only?.contains("idle") == true) {
+                        TourProbe.move(); kotlinx.coroutines.delay(25_000); TourProbe.report("idle home", 100_000)
+                    }
                     repeat(System.getenv("JB_TOUR_ROUNDS")?.toIntOrNull() ?: 1) { round ->
                     if (round > 0) println("jb-tour round ${round + 1}")
                     for ((name, open) in listOf<Pair<String, () -> Unit>>("film" to { go(Screen.Details(film)) }, "settings" to { go(Screen.Settings) },

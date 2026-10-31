@@ -24,8 +24,12 @@ object Pictures {
     /** Makes [loader] the app's picture loader, before anything is drawn. */
     fun install(dir: java.io.File?) { coil3.SingletonImageLoader.setSafe { loader(it, dir) } }
 
-    /** The app's picture loader; [dir] is where pictures are kept between runs (null: the platform's own place). */
-    fun loader(context: coil3.PlatformContext, dir: java.io.File?, maxBytes: Long = 512L * 1024 * 1024): coil3.ImageLoader =
+    /**
+     * The app's picture loader; [dir] is where pictures are kept between runs (null: the platform's own place, which
+     * on a phone or TV is Android's cache, cleared by Android when space runs low). Never more than [maxBytes] there:
+     * when full, the pictures looked at longest ago go. 300 MB holds a few thousand films' posters and backdrops.
+     */
+    fun loader(context: coil3.PlatformContext, dir: java.io.File?, maxBytes: Long = 300L * 1024 * 1024): coil3.ImageLoader =
         coil3.ImageLoader.Builder(context)
             .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { client })) }
             .apply {
