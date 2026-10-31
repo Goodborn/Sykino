@@ -111,11 +111,26 @@ class CastRelay private constructor(private val server: String, private val sock
             return CastRelay(server.trimEnd('/'), s, log).also { it.host = here; it.accept.start() }
         }
 
-        /** This device's own address on the way to [tvHost] (its Wi-Fi), never a VPN's or the loopback. */
+        /**
+         * This device's own address on the way to [tvHost] (its Wi-Fi), never a VPN's or the loopback. A TV reached
+         * over IPv6 gets this device's IPv6 address on that network when it has a routable one (the TV surely reaches
+         * that), else its IPv4 address on the same network (Wi-Fi).
+         */
         internal fun facing(tvHost: String): String? = runCatching {
-            DatagramSocket().use { d ->
-                d.connect(InetAddress.getByName(tvHost), 9)
-                (d.localAddress as? Inet4Address)?.takeIf { !it.isLoopbackAddress && !it.isAnyLocalAddress }?.hostAddress
+            val tv = InetAddress.getByName(tvHost)
+            val local = DatagramSocket().use { d -> d.connect(tv, 9); d.localAddress }
+            if (local is Inet4Address && !local.isLoopbackAddress && !local.isAnyLocalAddress) return@runCatching local.hostAddress
+            // the network the TV was reached on (by this device's address on it), else every network but VPNs'
+            val nets = java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            val net = nets.firstOrNull { n -> n.inetAddresses.toList().any { it == local } }
+            val candidates = (listOfNotNull(net) + nets.filter { n ->
+                !n.name.startsWith("tun") && !n.name.startsWith("tailscale") && !n.name.startsWith("docker") && !n.name.startsWith("br-") &&
+                    !n.name.startsWith("veth") && !n.name.startsWith("virbr")
+            }).distinct()
+            if (tv is java.net.Inet6Address && !tv.isLinkLocalAddress && local is java.net.Inet6Address && !local.isLinkLocalAddress && !local.isAnyLocalAddress)
+                return@runCatching "[" + local.hostAddress.substringBefore('%') + "]"
+            candidates.firstNotNullOfOrNull { n ->
+                n.inetAddresses.toList().firstOrNull { it is Inet4Address && it.isSiteLocalAddress && !app.sykino.client.data.isTailscale("http://${it.hostAddress}") }?.hostAddress
             }
         }.getOrNull()?.takeIf { !app.sykino.client.data.isTailscale("http://$it") }
     }

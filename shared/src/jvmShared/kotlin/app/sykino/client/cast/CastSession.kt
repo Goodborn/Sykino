@@ -177,10 +177,11 @@ class CastSession internal constructor(
 
     private suspend fun tvBase(w: Way): String {
         val server = CastPlan.tvAddress(api)
-        if (!CastPlan.tvCantOpen(server) || System.getenv("JB_CAST_SERVER") != null) return server
+        if (!CastPlan.tvCantOpen(server) || System.getenv("JB_CAST_SERVER") != null) { log("the TV opens the server itself (${if (CastPlan.tvCantOpen(server)) "test" else "an address it can reach"})"); return server }
         val tv = when (w) { is Way.Cast -> castHost ?: w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
         relay?.let { return it.base }
-        val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) } ?: return server
+        val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) }
+            ?: run { log("TV can't reach the server and this phone has no address on the TV's network to pass it on from"); return server }
         relay = r
         log("TV can't reach the server ($server): passing it on through ${r.base.substringBeforeLast('/')}")
         return r.base
@@ -199,7 +200,7 @@ class CastSession internal constructor(
             val ok = runCatching { withTimeout(8_000) { r.connect() } }
                 .onFailure { log("Chromecast: can't connect (address ${i + 1} of ${hosts.size}, ${if (CastFinder.onOwnNetwork(h)) "on" else "NOT on"} this phone's network): $it") }
                 .isSuccess
-            if (ok) { castHost = h; return r }
+            if (ok) { castHost = h; log("Chromecast: connected at address ${i + 1} of ${hosts.size} (${if (':' in h) "IPv6" else "IPv4"})"); return r }
             runCatching { r.close() }
         }
         return null
