@@ -138,12 +138,22 @@ class BrowseMemory(base: Filter) {
  * A tab's first screenful and its genres, fetched while Home is open ([app.sykino.client.data.Jellyfin.ahead]), so the
  * tab opens whole the first time too. Asked exactly as [BrowseScreen] asks with nothing picked.
  */
-suspend fun warmBrowse(api: app.sykino.client.data.Jellyfin, section: Section) {
+suspend fun warmBrowse(api: app.sykino.client.data.Jellyfin, section: Section, posters: ((List<Item>) -> Unit)? = null) {
     val filter = Filter()
     val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> return }
     val ask = if (section == Section.Anime) filter.copy(genre = "Anime|Animation") else filter
-    api.ahead(5 * 60_000L) { api.library(types, 0, ask, "", limit = 120); api.genres(types) }
+    val first = api.ahead(5 * 60_000L) { api.library(types, 0, ask, "", limit = 120).also { api.genres(types) } }
+    // and the first screenful of their posters, so they're there in the tab's first frame instead of fading in after it
+    // (Series and Anime share one list on the server: each keeps its own half, as the tab does)
+    first?.first?.let { list -> posters?.invoke(list.filter { it.isAnime == (section == Section.Anime) }.take(18)) }
 }
+
+/** A poster in the tabs' grid, as [PosterTile] asks for it ([cell] wide). */
+internal fun gridPoster(api: app.sykino.client.data.Jellyfin, item: Item, cellPx: Int): String? =
+    item.imageTags["Primary"]?.let { api.image(item.id, "Primary", (cellPx * 1.2f).toInt(), it) }
+
+/** How wide the tabs' grid draws a poster. */
+internal fun gridCell(compact: Boolean) = if (compact) 104.dp else 150.dp
 
 enum class Section(val label: String) {
     Home("Home"), Movies("Movies"), Shows("Series"), Anime("Anime"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
@@ -430,7 +440,7 @@ fun BrowseScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
-        val cell = if (compact) 104.dp else 150.dp
+        val cell = gridCell(compact)
         val top = barSpace(compact)
         val title = when {
             genre != null -> genre
@@ -772,8 +782,7 @@ fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = Local
     Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp)).background(Jb.surface).posterEdge()) {
             Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
-            api.image(item.id, "Primary", with(density) { (width * 1.2f).roundToPx() }, item.imageTags["Primary"])
-                ?.takeIf { item.imageTags["Primary"] != null }?.let {
+            gridPoster(api, item, with(density) { width.roundToPx() })?.let {
                     RowImage(it, Modifier.fillMaxSize())
                 }
         }

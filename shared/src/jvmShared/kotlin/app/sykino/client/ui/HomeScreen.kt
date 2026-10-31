@@ -290,7 +290,12 @@ fun HomeScreen(
     LaunchedEffect(Unit) { api.refreshWallPosters() }
     // once Home is up: the tabs' first screenful (so each opens whole), then the film series (a film's first page
     // otherwise waits for that whole film list); again every few minutes while Home is open, as they go stale
+    val pictureContext = LocalPlatformContext.current
+    val posterPx = with(LocalDensity.current) { gridCell(androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() < 600.dp).roundToPx() }
     LaunchedEffect(api.session.userId) {
+        // the tabs' first posters go into the picture cache ([warmBrowse]), at the size their grid asks for
+        val loader = coil3.SingletonImageLoader.get(pictureContext)
+        val posters: (List<Item>) -> Unit = { list -> list.forEach { i -> gridPoster(api, i, posterPx)?.let { loader.enqueue(ImageRequest.Builder(pictureContext).data(it).build()) } } }
         kotlinx.coroutines.delay(4000)
         while (true) {
             // coming back to Home doesn't fetch them again sooner
@@ -299,7 +304,7 @@ fun HomeScreen(
             if (since < 4 * 60_000L) kotlinx.coroutines.delay(4 * 60_000L - since)
             app.sykino.client.AppVisibility.awaitVisible()
             warmed[owner] = System.currentTimeMillis()
-            for (s in listOf(Section.Movies, Section.Shows, Section.Anime)) runCatching { warmBrowse(api, s) }
+            for (s in listOf(Section.Movies, Section.Shows, Section.Anime)) runCatching { warmBrowse(api, s, posters) }
             runCatching { api.warmFranchises() }
         }
     }
