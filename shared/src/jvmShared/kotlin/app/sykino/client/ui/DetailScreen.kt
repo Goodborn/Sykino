@@ -1082,9 +1082,9 @@ private fun Modifier.underButtons() = layout { m, c ->
 }
 
 /**
- * A track picker as letters: its icon, then each language short ("EN", a second English "EN2"), the one playing bright,
- * the others faint. Tapping a faint one switches to it; the icon (or "+3" when there are many) opens the full list.
- * [offLabel] adds a first choice for none (subtitles), picked as -1.
+ * A track picker as one language: its icon and what plays now ("EN", a second English "EN2", "OFF") in a soft bubble.
+ * Tapping either slides the other choices out sideways; picking one (or tapping again) folds them away. With many,
+ * a "+3" at the end opens the full list. [offLabel] adds a choice for none (subtitles), picked as -1.
  */
 @Composable
 private fun TrackLetters(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String,
@@ -1094,23 +1094,35 @@ private fun TrackLetters(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         val seen = HashMap<String, Int>()
         tracks.map { t -> val code = langCode(t); val n = seen.merge(code, 1, Int::plus)!!; if (n > 1) "$code$n" else code }
     }
-    // a handful shown; the one playing always among them
+    // every choice as (label, index to pick); none first
+    val choices = buildList {
+        if (offLabel != null) add(offLabel to -1)
+        tracks.forEachIndexed { i, t -> add(labels[i] to t.index) }
+    }
+    val nowPick = now?.index ?: -1
+    val current = choices.firstOrNull { it.second == nowPick } ?: choices.first()
+    val others = choices.filter { it !== current }
     val most = 4
-    var shown = tracks.indices.take(most)
-    val nowAt = tracks.indexOf(now)
-    if (nowAt >= most) shown = shown.dropLast(1) + nowAt
-    val canPick = tracks.size > 1 || offLabel != null
+    var open by remember(tracks) { mutableStateOf(false) }
+    val canPick = others.isNotEmpty()
+    val toggle = { open = !open }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.foundation.Image(icon, name, Modifier.clip(RoundedCornerShape(50)).then(if (canPick) Modifier.clickableQuiet(onList) else Modifier)
-            .padding(6.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
-        @Composable fun letter(text: String, on: Boolean, pick: () -> Unit) =
-            Text(text, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 0.6.sp,
-                color = if (on) Jb.text else Jb.textFaint.copy(alpha = 0.7f), maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).then(if (!on && canPick) Modifier.clickableQuiet(pick) else Modifier)
-                    .padding(horizontal = 5.dp, vertical = 6.dp))
-        if (offLabel != null) letter(offLabel, now == null) { onPick(-1) }
-        shown.forEach { i -> letter(labels[i], tracks[i] == now) { onPick(tracks[i].index) } }
-        if (tracks.size > shown.size) letter("+${tracks.size - shown.size}", false, onList)
+        androidx.compose.foundation.Image(icon, name, Modifier.clip(RoundedCornerShape(50)).then(if (canPick) Modifier.clickableQuiet(toggle) else Modifier)
+            .padding(6.dp).size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (open) Jb.text else Jb.textDim))
+        Text(current.first, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = Jb.text, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))
+                .then(if (canPick) Modifier.clickableQuiet(toggle) else Modifier).padding(horizontal = 9.dp, vertical = 5.dp))
+        androidx.compose.animation.AnimatedVisibility(open,
+            enter = androidx.compose.animation.expandHorizontally(tween(220), expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(tween(220)),
+            exit = androidx.compose.animation.shrinkHorizontally(tween(180), shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(tween(140))) {
+            Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                @Composable fun letter(text: String, pick: () -> Unit) =
+                    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = Jb.textFaint, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickableQuiet(pick).padding(horizontal = 8.dp, vertical = 5.dp))
+                others.take(most).forEach { (label, index) -> letter(label) { open = false; onPick(index) } }
+                if (others.size > most) letter("+${others.size - most}") { open = false; onList() }
+            }
+        }
     }
 }
 
