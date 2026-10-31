@@ -671,9 +671,12 @@ private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.da
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        // the age rating: a shield and its words, unframed, so it can't be taken for one of the quality tags
         item.officialRating?.let {
-            Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(JbIcons.shield, null, Modifier.size(14.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textDim))
+                Text(it, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+            }
         }
         item.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         // the picture and sound, short, in the same little frames as the age rating
