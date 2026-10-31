@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -615,8 +616,8 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
                 onLongClick = { HeldOk.use(); toggleSeen() }),
     ) {
         api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
-            // hidden: a picture 40 pixels wide, stretched, is a smudge already; no blur to draw on every frame
-            RowImage(it, Modifier.fillMaxSize())
+            // hidden: a tiny picture, softened once into a smooth smudge; no blur to draw on every frame
+            if (veiled) VeiledImage(it, Modifier.fillMaxSize()) else RowImage(it, Modifier.fillMaxSize())
         }
         // the words sit on a dark fade at the foot
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1095,3 +1096,55 @@ private fun CardRow(label: String, value: String, action: String?, onClick: () -
     }
 }
 
+
+/** Spoiler smudges already made, so scrolling back past an episode doesn't make its smudge again. */
+private val veils = object : LinkedHashMap<String, androidx.compose.ui.graphics.ImageBitmap>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, androidx.compose.ui.graphics.ImageBitmap>?) = size > 96
+}
+
+/**
+ * An episode's picture as a soft smudge. Stretching a tiny picture alone looks blocky, so the tiny picture is
+ * blurred once (a few shifted, averaged copies, which any device can draw) into a small picture of its own,
+ * kept and shown from then on: as cheap to draw as any other picture.
+ */
+@Composable
+private fun VeiledImage(url: String, modifier: Modifier) {
+    var veil by remember(url) { mutableStateOf(synchronized(veils) { veils[url] }) }
+    if (veil == null) {
+        val context = LocalPlatformContext.current
+        val request = remember(url) { ImageRequest.Builder(context).data(url).size(48, 28).build() }
+        val painter = coil3.compose.rememberAsyncImagePainter(request)
+        val state by painter.state.collectAsState()
+        (state as? coil3.compose.AsyncImagePainter.State.Success)?.painter?.let { tiny ->
+            LaunchedEffect(tiny) { veil = smudge(tiny).also { synchronized(veils) { veils[url] = it } } }
+        }
+    }
+    veil?.let { androidx.compose.foundation.Image(it, null, modifier, contentScale = ContentScale.Crop) }
+}
+
+/** [tiny] stretched over a small picture and blurred: three box passes each way, which together look like a soft blur. */
+private fun smudge(tiny: androidx.compose.ui.graphics.painter.Painter): androidx.compose.ui.graphics.ImageBitmap {
+    val w = 96; val h = 56; val r = 5
+    // worked on with a border round it, so the shifted copies' empty edges stay in the border, cut off at the end
+    val pad = r * 6; val pw = w + 2 * pad; val ph = h + 2 * pad
+    val density = androidx.compose.ui.unit.Density(1f)
+    fun paint(into: androidx.compose.ui.graphics.ImageBitmap, block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(into), androidx.compose.ui.geometry.Size(into.width.toFloat(), into.height.toFloat()), block)
+    var from = androidx.compose.ui.graphics.ImageBitmap(pw, ph)
+    paint(from) { with(tiny) { draw(size) } }
+    repeat(3) {
+        for (across in listOf(true, false)) {
+            val to = androidx.compose.ui.graphics.ImageBitmap(pw, ph)
+            paint(to) {
+                // copy n drawn at 1/n see-through: each pixel ends as the plain average of all the copies
+                for (i in -r..r) drawImage(from, dstOffset = androidx.compose.ui.unit.IntOffset(if (across) i else 0, if (across) 0 else i),
+                    alpha = 1f / (i + r + 1))
+            }
+            from = to
+        }
+    }
+    val out = androidx.compose.ui.graphics.ImageBitmap(w, h)
+    paint(out) { drawImage(from, srcOffset = androidx.compose.ui.unit.IntOffset(pad, pad), srcSize = androidx.compose.ui.unit.IntSize(w, h)) }
+    return out
+}
