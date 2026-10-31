@@ -1500,3 +1500,4 @@ Join	शामिल हों
 Notifications	सूचनाएँ
 Mark all read	सभी को पढ़ा हुआ मानें
 Clear all	सभी हटाएँ
+Show the commands	कमांड दिखाएँ

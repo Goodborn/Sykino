@@ -116,6 +116,18 @@ class LocalFolders(
         fun seasonName(name: String) = season.matches(name.trim())
         fun mediaName(name: String) = media.containsMatchIn(name)
 
+        private val filmsName = Regex("(?iu)movie|film|kino|pel[ií]cula|фильм")
+
+        /**
+         * A folder that only sorts films from shows ("Videos" holding "Films" and "TV Shows"): those two (and any
+         * like them) to add on their own, so the shows don't land among the films. Null when it isn't one.
+         */
+        fun sortedInside(children: List<ServerFolder>): List<ServerFolder>? {
+            val shows = children.filter { showsName.containsMatchIn(it.name) }
+            val films = children.filter { it !in shows && filmsName.containsMatchIn(it.name) }
+            return if (shows.isNotEmpty() && films.isNotEmpty()) films + shows else null
+        }
+
         /** Films or shows, by the folder's name when it says, else by whether its videos look like episodes. */
         fun kindOf(name: String, look: FolderLook?): String = when {
             showsName.containsMatchIn(name) -> "tvshows"

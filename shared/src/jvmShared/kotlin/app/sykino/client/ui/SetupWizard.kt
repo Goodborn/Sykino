@@ -328,7 +328,9 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 }
                 Phase.Firewall -> FirewallStep(check?.firewall.orEmpty(), check?.homeNetworks.orEmpty(), compact,
                     asks = check?.asks ?: PcCheck(emptyList()).asks, shell = check?.shell ?: PcCheck(emptyList()).shell,
-                    onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask })
+                    onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask },
+                    // the downloads apps are set up after Jellyfin, behind a password of their own
+                    once = !(asksAuto && automate))
                 Phase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = Phase.Ask })
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
                 Phase.Done -> Done(name.trim(), reachAt, compact, filled, onDone = onDone, note = when {
@@ -340,10 +342,17 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
         }
         if (choosing && source != null) FolderChooser(source, onDismiss = { choosing = false }) { path, look ->
             choosing = false
-            if (folders.none { it.path == path }) {
-                val f = File(path)
-                val kind = LocalFolders.kindOf(f.name, look)
-                folders += PickedFolder(path, LocalFolders.libraryName(f, kind, local.home), kind, look?.videos)
+            fun add(p: String, l: FolderLook?) {
+                if (folders.any { it.path == p }) return
+                val f = File(p)
+                val kind = LocalFolders.kindOf(f.name, l)
+                folders += PickedFolder(p, LocalFolders.libraryName(f, kind, local.home), kind, l?.videos)
+            }
+            scope.launch {
+                // a folder holding "Films" and "Shows" goes in as those two, so the shows aren't counted as films
+                val inside = runCatching { LocalFolders.sortedInside(source.list(path)) }.getOrNull()
+                if (inside == null) add(path, look)
+                else inside.forEach { add(it.path, runCatching { source.look(it.path) }.getOrNull()) }
             }
         }
         Leaving(editing?.let { i -> folders.getOrNull(i)?.let { i to it } }) { (i, f) ->
@@ -726,9 +735,13 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
 internal fun FirewallStep(commands: List<String>, networks: List<String>, compact: Boolean, onOpen: () -> Unit, onSelf: () -> Unit, onBack: () -> Unit,
                           asks: String = PcCheck(emptyList()).asks, shell: String = PcCheck(emptyList()).shell,
                           /** What gets through: "only Jellyfin", or the requests app. */
-                          what: String = "Jellyfin", notNow: String = "Not now: only this PC will watch") {
+                          what: String = "Jellyfin", notNow: String = "Not now: only this PC will watch",
+                          /** False when more is set up after this and asks for the password again. */
+                          once: Boolean = true) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    // the commands are for those who want them; everyone else just presses the button
+    var showing by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
     Box(Modifier.fillMaxSize()) {
         Middle(compact) {
@@ -741,7 +754,8 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
                 "and only from your home network" + (networks.firstOrNull()?.let { " ($it)" } ?: "") + ".",
                 fontSize = 16.sp, color = Jb.textDim, lineHeight = 23.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.rise(2).padding(top = 10.dp).widthIn(max = 540.dp))
-            Column(Modifier.rise(3).padding(top = 26.dp).widthIn(max = 720.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            AnimatedVisibility(showing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(Modifier.padding(top = 26.dp).widthIn(max = 720.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
                 .background(Color.Black.copy(alpha = 0.35f)).border(1.dp, hairline, RoundedCornerShape(16.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -752,10 +766,13 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
                 }
                 commands.forEach { Text(it, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = Jb.text, lineHeight = 18.sp) }
             }
+            }
             Column(Modifier.rise(4).padding(top = 28.dp).widthIn(max = 380.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 GoButton("Open them for me", true, onOpen)
-                Text("$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
-                GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
+                Text(if (once) "$asks once" else asks, fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
+                if (showing) GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
+                else Text("Show the commands", fontSize = 13.sp, color = lavender,
+                    modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable { showing = true }.padding(horizontal = 12.dp, vertical = 6.dp))
                 Text(notNow, fontSize = 13.sp, color = Jb.textFaint,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable(onClick = onSelf).padding(horizontal = 12.dp, vertical = 6.dp))
             }

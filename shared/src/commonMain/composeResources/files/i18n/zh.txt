@@ -1500,3 +1500,4 @@ Join	加入
 Notifications	通知
 Mark all read	全部标为已读
 Clear all	全部清除
+Show the commands	显示命令

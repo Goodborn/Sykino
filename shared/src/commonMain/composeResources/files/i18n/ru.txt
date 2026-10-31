@@ -1500,3 +1500,4 @@ Join	Присоединиться
 Notifications	Уведомления
 Mark all read	Отметить все как прочитанные
 Clear all	Очистить все
+Show the commands	Показать команды

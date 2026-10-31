@@ -27,7 +27,8 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     var onEnded: (reason: Int, error: Int) -> Unit = { _, _ -> }
 
     private val mpv = Mpv.lib
-    private val h: Pointer = mpv.mpv_create() ?: error("libmpv couldn't start (is LC_NUMERIC=C set?)")
+    // a GL or toolkit library loaded since the start may have set the numbers' locale to the person's own
+    private val h: Pointer = LibC.numbersInC().let { mpv.mpv_create() } ?: error("libmpv couldn't start (is LC_NUMERIC=C set?)")
     @Volatile private var running = true
     private val destroyed = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lock = ReentrantLock()

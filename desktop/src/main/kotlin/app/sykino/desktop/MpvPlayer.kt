@@ -371,9 +371,15 @@ private fun PlayerBody(
             // mpv couldn't open its video output in our window: switch to copying frames
             if (onNativeFailed != null) scope.launch {
                 delay(2500)
-                val hasVideo = videoTrack(engine, "id") != null
+                // any picture in the file: mpv drops the video track itself when its output won't open
+                val hasVideo = hasPicture(engine)
                 engine.log("native video: vo ${engine.get("vo-configured")} · ${engine.get("current-gpu-context") ?: "?"} · decoder ${engine.get("hwdec-current") ?: "?"}")
-                if (hasVideo && engine.get("vo-configured") != "yes") onNativeFailed(position / 1000.0)
+                if (hasVideo && engine.get("vo-configured") != "yes") {
+                    // mpv put back Xlib's default error handler when its output gave up, which would close the app
+                    // on the next harmless X error (the window going away); Java's goes back first
+                    XErrors.restore()
+                    onNativeFailed(position / 1000.0)
+                }
             }
         }
         engine.onEnded = { reason, _ ->
@@ -978,6 +984,12 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
     for (i in 0 until n) if (engine.get("track-list/$i/type") == "video" && engine.get("track-list/$i/selected") == "yes")
         return engine.get("track-list/$i/$prop")?.takeIf { it.isNotBlank() && it != "0" }
     return null
+}
+
+/** Whether the file has a picture to show (a video track that isn't a cover image), chosen or not. */
+private fun hasPicture(engine: MpvEngine): Boolean {
+    val n = engine.get("track-list/count")?.toIntOrNull() ?: return false
+    return (0 until n).any { engine.get("track-list/$it/type") == "video" && engine.get("track-list/$it/albumart") != "yes" }
 }
 
 /**

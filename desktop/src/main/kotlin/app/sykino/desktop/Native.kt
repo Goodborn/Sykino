@@ -34,6 +34,16 @@ interface Mpv : Library {
     companion object { val lib: Mpv by lazy { Native.load(if (Os.windows) "libmpv-2" else "mpv", Mpv::class.java) } }
 }
 
+/** The C library's setlocale: libmpv only starts with numbers in the "C" locale, which other libraries can change. */
+interface LibC : Library {
+    fun setlocale(category: Int, locale: String?): Pointer?
+    companion object {
+        val lib: LibC by lazy { Native.load("c", LibC::class.java) }
+        /** LC_NUMERIC back to "C" (glibc's LC_NUMERIC is 1); Windows' libmpv doesn't ask for it. */
+        fun numbersInC() { if (!Os.windows) runCatching { lib.setlocale(1, "C") } }
+    }
+}
+
 interface Egl : Library {
     fun eglGetProcAddress(name: String): Pointer?
     fun eglGetDisplay(native: Pointer?): Pointer?

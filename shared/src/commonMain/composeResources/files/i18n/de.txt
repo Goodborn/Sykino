@@ -1500,3 +1500,4 @@ Join	Beitreten
 Notifications	Benachrichtigungen
 Mark all read	Alle als gelesen markieren
 Clear all	Alle löschen
+Show the commands	Befehle anzeigen

@@ -51,7 +51,8 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
 
     companion object {
         const val GB = 1_000_000_000L
-        const val WARN = 50 * GB
+        // room for a few more films before downloads pause; 50 GB warned on a fresh PC with a small drive
+        const val WARN = 30 * GB
         const val PAUSE = 20 * GB
         const val RESUME = 25 * GB
     }

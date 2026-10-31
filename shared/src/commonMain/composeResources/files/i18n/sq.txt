@@ -1500,3 +1500,4 @@ Join	Bashkohu
 Notifications	Njoftimet
 Mark all read	Shëno të gjitha si të lexuara
 Clear all	Pastro të gjitha
+Show the commands	Shfaq komandat
