@@ -1493,3 +1493,5 @@ Waiting for a copy	Wartet auf eine Kopie
 Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	Angefragt, aber keine deiner Quellen hatte eine Kopie. Sonarr bemerkt nur neue Uploads (es schaut alle 15 Minuten, solange sie gewünscht sind), eine ältere Folge taucht also vielleicht nie von selbst auf: Erneut suchen durchsucht jetzt alle Quellen.
 Looking everywhere…	Suche überall…
 No copy of {} {} found right now. It waits under Waiting for a copy.	Gerade keine Kopie von {} {} gefunden. Es wartet unter „Wartet auf eine Kopie“.
+Seen it?	Schon gesehen?
+Seen it? Hold OK	Schon gesehen? OK halten

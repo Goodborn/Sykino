@@ -1493,3 +1493,5 @@ Waiting for a copy	等待副本
 Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	已请求，但你的来源中都没有副本。Sonarr 只会注意新上传的内容（在需要期间每 15 分钟检查一次），所以较早的剧集可能永远不会自动出现：“再找一次”会立即搜索所有来源。
 Looking everywhere…	正在到处搜索…
 No copy of {} {} found right now. It waits under Waiting for a copy.	暂时没有找到 {} {} 的副本。它会留在“等待副本”中。
+Seen it?	看过了？
+Seen it? Hold OK	看过了？长按确定

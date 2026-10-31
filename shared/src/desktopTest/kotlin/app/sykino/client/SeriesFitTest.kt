@@ -58,7 +58,8 @@ class SeriesFitTest {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(s.tv), LocalIsTv provides s.tv,
                     androidx.compose.ui.platform.LocalDensity provides Density(s.density)) {
                     SykinoTheme {
-                        CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs())) {
+                        // the stories are what's measured here, so spoilers show
+                        CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()).apply { hideSpoilers = false }) {
                             DetailScreen(api, series, { it, _, _ -> played = it }, {}, {}, {})
                         }
                     }

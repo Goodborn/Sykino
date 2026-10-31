@@ -1493,3 +1493,5 @@ Waiting for a copy	कॉपी का इंतज़ार
 Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.	माँगा गया, पर आपके किसी स्रोत में कॉपी नहीं थी। Sonarr सिर्फ़ नए अपलोड देखता है (जब तक ज़रूरत हो, हर 15 मिनट में), इसलिए पुराना एपिसोड शायद खुद कभी न मिले: फिर से खोजें अभी हर स्रोत में खोजता है।
 Looking everywhere…	हर जगह खोज रहा है…
 No copy of {} {} found right now. It waits under Waiting for a copy.	{} {} की कोई कॉपी अभी नहीं मिली। यह कॉपी का इंतज़ार में रहेगा।
+Seen it?	देख लिया?
+Seen it? Hold OK	देख लिया? OK दबाए रखें

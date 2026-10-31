@@ -587,14 +587,25 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
         // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
         // The remote holds OK instead, so a TV's row moves from card to card as before
         if (veiled || seen) Box(
-            Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp).clip(CircleShape)
-                .then(if (isTv) Modifier else Modifier.clickable(onClick = ::toggleSeen)),
+            Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50))
+                .then(if (isTv) Modifier else Modifier.clickable(onClick = ::toggleSeen)).padding(4.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (seen) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
+            // a clear pill to tap: the eye and "Seen it?" (on a TV, once the remote is on the card: how to say so)
+            else if (!isTv || focused) Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.62f))
+                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(start = 9.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                androidx.compose.foundation.Image(JbIcons.eyeOff, null, Modifier.size(16.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White))
+                Text(if (isTv) "Seen it? Hold OK" else "Seen it?", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
             else Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Image(JbIcons.eyeOff, if (isTv) "Hidden till you watch it. Hold OK if you've seen it" else "Seen it? Tap to show it",
+                androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it",
                     Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.85f)))
             }
         }
