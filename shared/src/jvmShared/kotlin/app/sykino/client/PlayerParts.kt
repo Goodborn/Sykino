@@ -1168,7 +1168,7 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
 
 /** − and + a quarter second at a time, what that means in words, and Reset. */
 @Composable
-private fun SubTiming(ms: Long, set: (Long) -> Unit) {
+internal fun SubTiming(ms: Long, set: (Long) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f)).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         PlayerButton(JbIcons.minus, "Show subtitles earlier", { set(ms - 250) }, size = menuDp(28.dp), iconSize = menuDp(12.dp))
@@ -1185,7 +1185,7 @@ private fun SubTiming(ms: Long, set: (Long) -> Unit) {
  * side (what the remote uses) and [label] under it; [usual] is marked on the track and is what Reset goes back to.
  */
 @Composable
-private fun PanelSlider(value: Int, lo: Int, hi: Int, step: Int, usual: Int, label: String, less: String, more: String, set: (Int) -> Unit) {
+internal fun PanelSlider(value: Int, lo: Int, hi: Int, step: Int, usual: Int, label: String, less: String, more: String, set: (Int) -> Unit) {
     val pick by androidx.compose.runtime.rememberUpdatedState(set)
     fun at(x: Float, w: Int) = lo + ((x / w).coerceIn(0f, 1f) * (hi - lo) / step).let { kotlin.math.round(it).toInt() } * step
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f)).padding(2.dp)) {
@@ -1231,7 +1231,7 @@ fun subDelayLabel(ms: Long): String = when {
 
 /** A setting's name and hint with its choices under them. */
 @Composable
-private fun PanelLine(title: String, hint: String, choices: @Composable () -> Unit) {
+internal fun PanelLine(title: String, hint: String, choices: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(title, fontSize = menuSp(12.5f), fontWeight = FontWeight.SemiBold, color = Jb.text)
         Text(hint, fontSize = menuSp(10.5f), lineHeight = menuSp(14f), color = Jb.textFaint, modifier = Modifier.padding(top = 1.dp, bottom = 5.dp))
@@ -1241,7 +1241,7 @@ private fun PanelLine(title: String, hint: String, choices: @Composable () -> Un
 
 /** An on / off setting: the whole line flips it. */
 @Composable
-private fun PanelSwitch(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
+internal fun PanelSwitch(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused = source.collectIsFocusedAsState().value && LocalIsTv.current
     val hovered by source.collectIsHoveredAsState()

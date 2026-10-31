@@ -32,6 +32,8 @@ object Casting {
     var onSession: ((CastSession?) -> Unit)? = null
     /** How far the skips jump (Settings), for the phone's lock screen controls. */
     var skipMs = 10_000L
+    /** The person's subtitle size, height, dark box and Hush, as Sykino's player takes them (set by the app). */
+    var look: () -> org.json.JSONObject? = { null }
     /** The server's address on this device, for the lock screen's poster. */
     var imageBase: String? = null
         private set
@@ -93,6 +95,25 @@ class CastSession internal constructor(
     /** The TV is playing it: play, pause and jumps reach it only now (a Play pressed while it still loads started the
      *  sound on its own, without the picture). */
     val ready get() = phase == Phase.Playing
+
+    /** Sykino's own player is on the TV: subtitles that move and shift, Hush, the TV's statistics. */
+    val sykinoPlayer get() = (receiver as? Chromecast)?.sykino == true
+    /** Subtitle size and dark box reach the TV (Sykino's player, or Google's); moving and timing only Sykino's. */
+    val hasLook get() = receiver is Chromecast
+    /** Subtitles earlier (below 0) or later, for this film on the TV. */
+    var subDelayMs by mutableStateOf(0L)
+    /** How the film is sent, for the statistics. */
+    val sent: CastStats? get() = media?.stats
+
+    /** Sends the person's subtitle look and Hush to the TV ([Casting.look]). */
+    fun applyLook() {
+        val r = receiver as? Chromecast ?: return
+        val look = Casting.look()?.put("delayMs", subDelayMs) ?: return
+        scope.launch { r.setStyle(look) }
+    }
+
+    /** What Sykino's player on the TV is showing (null with Google's player). */
+    suspend fun tvStats(): org.json.JSONObject? = (receiver as? Chromecast)?.tvStats()
 
     /** The film's position now (counted on while it plays). */
     fun positionNow() = remote.positionNow()
@@ -173,6 +194,8 @@ class CastSession internal constructor(
                 media = m
                 // Sykino's player reaches the sound for Hush only with the server's permission header; without it the film plays as usual
                 val sent = if (r is Chromecast && r.sykino) m.copy(cors = CastPlan.corsOk(api, m.url)) else m
+                // the person's subtitle look and Hush go with the film
+                if (r is Chromecast) Casting.look()?.let { r.setStyle(it.put("delayMs", subDelayMs)) }
                 media = sent
                 val loaded = runCatching { r.load(sent, startMs) }.onFailure { log("load failed: $it") }.isSuccess
                 if (loaded && waitStarted(r, if (m.converted) 45_000 else 30_000)) { playing(r, m); return }

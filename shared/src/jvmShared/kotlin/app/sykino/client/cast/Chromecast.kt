@@ -213,9 +213,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
                         .put("trackContentId", tr.url).put("trackContentType", "text/vtt").put("name", tr.name)
                         .apply { tr.language?.let { put("language", it) } }
                 }))
-                // white text with a soft shadow, like Sykino's own subtitles
-                put("textTrackStyle", JSONObject().put("backgroundColor", "#00000000").put("foregroundColor", "#FFFFFFFF")
-                    .put("edgeType", "DROP_SHADOW").put("edgeColor", "#000000AA").put("fontScale", 1.0).put("fontGenericFamily", "SANS_SERIF"))
+                // white text with a soft shadow, like Sykino's own subtitles, at the person's size (and dark box)
+                put("textTrackStyle", googleStyle())
             }
         if (sykino) {
             // Sykino's player draws the subtitles itself (they move, grow and shift), so the TV's own don't come
@@ -274,9 +273,17 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         private set
 
     suspend fun setStyle(s: JSONObject) = withContext(Dispatchers.IO) {
+        val before = style.toString()
         style = s
         if (sykino) runCatching { fire(NS_SYKINO, JSONObject(s.toString()).put("type", "style"), transportId!!) }
+        // Google's player: only the size and the dark box can change (it can't move subtitles or soften the sound)
+        else if (before != s.toString()) runCatching { media(JSONObject().put("type", "EDIT_TRACKS_INFO").put("textTrackStyle", googleStyle())) }
     }
+
+    private fun googleStyle(): JSONObject = JSONObject()
+        .put("backgroundColor", if (style.optBoolean("box")) "#000000A0" else "#00000000").put("foregroundColor", "#FFFFFFFF")
+        .put("edgeType", if (style.optBoolean("box")) "NONE" else "DROP_SHADOW").put("edgeColor", "#000000AA")
+        .put("fontScale", style.optInt("size", 100) / 100.0).put("fontGenericFamily", "SANS_SERIF")
 
     /** What the TV can show, asked of it by Sykino's player there (null with Google's). */
     suspend fun askCaps(): TvCaps? {

@@ -243,6 +243,12 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                         }
                         Spacer(Modifier.height(22.dp))
                     }
+                    // chapters, the subtitles' look and Hush, and what the TV is getting
+                    Row(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (item.chapters.isNotEmpty()) PlayerButton(JbIcons.chapters, "Chapters", { menu = "chapters" })
+                        if (s.hasLook) PlayerButton(JbIcons.gear, "Subtitles and sound", { menu = "look" })
+                        PlayerButton(JbIcons.info, "Playback statistics", { menu = "stats" })
+                    }
                     // sound on the left of Stop, subtitles on the right; the slots keep Stop in the middle when one is missing
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         val src = s.source
@@ -272,6 +278,14 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
             ChoiceSheet("Audio", list.map { listOfNotNull(it.languageName, it.format, it.channelLabel).joinToString(" · ").ifEmpty { it.title } },
                 list.indexOfFirst { it.index == (s.audioIndex ?: src.defaultAudio) }, onPick = { s.setAudio(list[it].index); menu = null }, onDismiss = { menu = null })
         }
+        if (menu == "chapters") {
+            val ch = item.chapters
+            val now = ch.indexOfLast { it.startMs <= pos }.coerceAtLeast(0)
+            ChoiceSheet("Chapters", ch.mapIndexed { i, c -> "${app.sykino.client.data.formatClock(c.startMs)}   ${c.name.ifBlank { "Chapter ${i + 1}" }}" }, now,
+                onPick = { s.seekTo(ch[it].startMs); menu = null }, onDismiss = { menu = null })
+        }
+        if (menu == "look") CastLookSheet(s) { menu = null }
+        if (menu == "stats") CastStatsSheet(s) { menu = null }
         if (menu == "subs" && src != null) {
             val list = src.subtitles
             ChoiceSheet("Subtitles", listOf("Off") + list.map { listOfNotNull(it.languageName, it.title.ifEmpty { null }, it.format).distinct().joinToString(" · ") },
@@ -368,5 +382,95 @@ private fun PairWithTv(s: CastSession) {
             JbButton("Pair", send, primary = true)
             JbButton("Use Chromecast", s::skipPairing, light = true)
         }
+    }
+}
+
+/** A panel over the remote: [title], what's in it, and a tap outside (or Back) closes it. */
+@Composable
+private fun RemoteSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val appear by rememberAppear()
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.55f)).clickableQuiet(onDismiss),
+        contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(20.dp).widthIn(min = 280.dp, max = 440.dp).heightIn(max = 600.dp)
+            .graphicsLayer { scaleX = 0.96f + 0.04f * appear; scaleY = scaleX }
+            .clip(RoundedCornerShape(16.dp)).background(Jb.surface).clickableQuiet {}
+            .verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            content()
+        }
+    }
+}
+
+/**
+ * The subtitles' size, height, dark box and timing, and Hush, for the film on the TV: the same settings as the
+ * player's own (they stay for the next film too). Sykino's player on the TV takes them all at once; Google's player
+ * only the size and the box.
+ */
+@Composable
+private fun CastLookSheet(s: CastSession, onDismiss: () -> Unit) {
+    val settings = LocalSettings.current ?: return
+    // every change goes to the TV as it's made
+    LaunchedEffect(settings.subPercent, settings.subLift, settings.subBackground, settings.hush, s.subDelayMs) { s.applyLook() }
+    val full = s.sykinoPlayer
+    RemoteSheet("Subtitles and sound", onDismiss) {
+        app.sykino.client.PanelLine("Text size", "How big subtitles are on the TV") {
+            app.sykino.client.PanelSlider(settings.subPercent, app.sykino.client.data.SUB_MIN, app.sykino.client.data.SUB_MAX,
+                app.sykino.client.data.SUB_STEP, 100, "${settings.subPercent} %", "Smaller subtitles", "Bigger subtitles") { settings.subPercent = it }
+        }
+        app.sykino.client.PanelSwitch("Dark box behind text", "Easier to read on bright scenes", settings.subBackground) { settings.subBackground = it }
+        if (full) {
+            app.sykino.client.PanelLine("Position", "How high up the screen they sit") {
+                val lift = settings.subLift
+                app.sykino.client.PanelSlider(lift, app.sykino.client.data.LIFT_MIN, app.sykino.client.data.LIFT_MAX, app.sykino.client.data.LIFT_STEP, 0,
+                    when {
+                        lift <= app.sykino.client.data.LIFT_MIN -> "Bottom edge"
+                        lift < 0 -> "${(app.sykino.client.data.subDown(lift) * 100).toInt()} % of the way down"
+                        lift == 0 -> "Usual place"
+                        else -> "$lift % higher"
+                    }, "Subtitles lower", "Subtitles higher") { settings.subLift = it }
+            }
+            app.sykino.client.PanelLine("Timing", "Lines too early or too late? Nudge them for this film") {
+                app.sykino.client.SubTiming(s.subDelayMs) { s.subDelayMs = it }
+            }
+            app.sykino.client.PanelSwitch("Hush", "Softens loud scenes and lifts voices, for late nights", settings.hush) { settings.hush = it }
+        } else {
+            Text("Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which " +
+                "can only change their size and the box.", fontSize = 12.sp, lineHeight = 16.sp, color = Jb.textFaint,
+                modifier = Modifier.padding(4.dp, 10.dp, 4.dp, 2.dp))
+        }
+    }
+}
+
+/** How the film reaches the TV: the file, what the TV gets of it and why, the way there, and (Sykino's player) what it shows. */
+@Composable
+private fun CastStatsSheet(s: CastSession, onDismiss: () -> Unit) {
+    var tv by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    LaunchedEffect(s) { while (true) { tv = s.tvStats(); delay(2000) } }
+    RemoteSheet("Playback statistics", onDismiss) {
+        @Composable fun line(name: String, value: String?) {
+            if (value.isNullOrBlank()) return
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+                Text(name, fontSize = 12.sp, color = Jb.textFaint)
+                Text(value, fontSize = 14.sp, color = Jb.text, lineHeight = 19.sp)
+            }
+        }
+        val st = s.sent
+        line("TV", "${s.target.name}${s.target.model?.let { " · $it" } ?: ""}")
+        line("Player on the TV", when { s.sykinoPlayer -> "Sykino's player"; s.way is app.sykino.client.cast.Way.Cast -> "Google's player"; else -> s.way?.label })
+        line("The file", st?.file ?: s.source?.label)
+        line("The TV gets", st?.sent ?: "Starting…")
+        line("Why", st?.why)
+        line("Way there", st?.through ?: "Straight from the server")
+        tv?.let { t ->
+            val w = t.optInt("width"); val h = t.optInt("height")
+            line("On screen now", if (w > 0) "${w} × ${h}" + " on a ${t.optInt("screenW")} × ${t.optInt("screenH")} screen" else null)
+            val frames = t.optInt("frames"); val dropped = t.optInt("dropped")
+            line("Dropped pictures", if (frames > 0) "$dropped of $frames" + if (frames > 0 && dropped * 100 > frames) " (the TV is struggling)" else "" else null)
+            line("Loaded ahead", "${t.optInt("aheadS")} s")
+            line("Hush", if (t.optBoolean("hush")) "On" else null)
+        }
+        if (tv == null && !s.sykinoPlayer) Text("What the TV shows right now is only known with Sykino's player on the TV.",
+            fontSize = 12.sp, lineHeight = 16.sp, color = Jb.textFaint, modifier = Modifier.padding(4.dp, 8.dp, 4.dp, 2.dp))
     }
 }
