@@ -48,6 +48,8 @@ class CastRelay private constructor(private val server: String, private val sock
     }
 
     private fun serve(c: Socket) {
+        // only devices on the local network (the TV), never the internet or the VPN
+        if (!local(c.inetAddress)) return
         c.soTimeout = 120_000
         c.tcpNoDelay = true
         val input = BufferedInputStream(c.getInputStream())
@@ -73,11 +75,30 @@ class CastRelay private constructor(private val server: String, private val sock
         r.use { res ->
             val head = StringBuilder("HTTP/1.1 ${res.code} ${res.message.ifEmpty { "OK" }}\r\n")
             for ((k, v) in res.headers) if (k.lowercase() !in dropped) head.append(k).append(": ").append(v).append("\r\n")
+            // Chromecast won't play HLS without it; some servers (behind proxies) leave it out
+            if (res.header("Access-Control-Allow-Origin") == null) head.append("Access-Control-Allow-Origin: *\r\n")
             head.append("Connection: close\r\n\r\n")
             out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
             if (method != "HEAD") res.body.byteStream().use { it.copyTo(out, 64 * 1024) }
             out.flush()
         }
+    }
+
+    private fun local(a: InetAddress): Boolean {
+        val v4 = (a as? java.net.Inet6Address)?.let { six -> six.address.takeIf { b -> b.take(10).all { it == 0.toByte() } && b[10] == (-1).toByte() && b[11] == (-1).toByte() }
+            ?.let { InetAddress.getByAddress(it.copyOfRange(12, 16)) } } ?: a
+        if (app.sykino.client.data.isTailscale("http://${v4.hostAddress}")) return false
+        if (v4.isLoopbackAddress || v4.isSiteLocalAddress || v4.isLinkLocalAddress) return true
+        if (v4 !is java.net.Inet6Address) return false
+        // IPv6 on the home network: unique-local fc00::/7 (not Tailscale's), or the same /64 as one of this device's own
+        val b = v4.address
+        val tailnet = b[0] == 0xfd.toByte() && b[1] == 0x7a.toByte() && b[2] == 0x11.toByte() && b[3] == 0x5c.toByte()
+        if ((b[0].toInt() and 0xfe) == 0xfc) return !tailnet
+        return runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.name.startsWith("tun") && !it.name.startsWith("tailscale") }
+                .flatMap { it.inetAddresses.toList() }.filterIsInstance<java.net.Inet6Address>()
+                .any { own -> !own.isLinkLocalAddress && own.address.copyOfRange(0, 8).contentEquals(b.copyOfRange(0, 8)) }
+        }.getOrDefault(false)
     }
 
     private fun reply(out: OutputStream, code: Int, text: String) {
@@ -98,7 +119,9 @@ class CastRelay private constructor(private val server: String, private val sock
 
     companion object {
         private val passOn = setOf("range", "if-range", "user-agent", "accept", "accept-language", "origin",
-            "access-control-request-method", "access-control-request-headers")
+            "access-control-request-method", "access-control-request-headers",
+            // DLNA TVs ask for these and some won't play without the answers (Samsung's .sec ones too)
+            "getcontentfeatures.dlna.org", "transfermode.dlna.org", "getcaptioninfo.sec", "getmediainfo.sec")
         private val dropped = setOf("connection", "keep-alive", "transfer-encoding", "content-encoding")
 
         /**

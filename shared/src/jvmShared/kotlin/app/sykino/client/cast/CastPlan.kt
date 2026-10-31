@@ -61,7 +61,11 @@ object CastPlan {
     /** Whether a TV can't open [address] itself (this device's own, or Tailscale's): then it gets the film through a [CastRelay]. */
     fun tvCantOpen(address: String): Boolean {
         val host = runCatching { java.net.URI(address).host }.getOrNull() ?: return true
-        return isTailscale(address) || host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+        val h = host.lowercase().trim('[', ']')
+        // names only this device (or its VPN) can look up: one-word names, .local (TVs often can't look those up), home-made endings
+        val privateName = !h.matches(Regex("""[0-9.]+|[0-9a-f:]+""")) &&
+            ('.' !in h || listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain").any { h.endsWith(it) })
+        return isTailscale(address) || h == "127.0.0.1" || h == "localhost" || h == "::1" || privateName
     }
 
     /**

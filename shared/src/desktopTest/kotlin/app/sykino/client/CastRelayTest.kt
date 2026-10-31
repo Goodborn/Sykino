@@ -49,6 +49,17 @@ class CastRelayTest {
             assertEquals(206, part.responseCode)
             assertEquals(1000, part.inputStream.readBytes().size)
             assertTrue(part.getHeaderField("Content-Range")?.startsWith("bytes 1000-1999/") == true)
+            // Chromecast needs the permission header on every answer
+            assertEquals("*", open("${r.base}/System/Info/Public").getHeaderField("Access-Control-Allow-Origin"))
+            // a DLNA TV's question about the file goes through (the server may or may not answer it)
+            val dlna = open("${r.base}/Videos/$id/stream?static=true&ApiKey=${s.token}", "HEAD").apply { setRequestProperty("getcontentFeatures.dlna.org", "1") }
+            assertTrue(dlna.responseCode in 200..299)
+            // never for the VPN: a connection from a Tailscale address is dropped
+            System.getenv("JB_RELAY_VPN")?.let { vpn ->
+                val port = java.net.URI(r.base).port
+                val refused = runCatching { open("http://$vpn:$port/${r.base.substringAfterLast('/')}/System/Info/Public").responseCode }
+                assertTrue(refused.isFailure, "relay answered over the VPN")
+            }
         }
     }
 }

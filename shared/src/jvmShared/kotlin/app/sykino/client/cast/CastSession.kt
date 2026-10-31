@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -144,7 +145,10 @@ class CastSession internal constructor(
                 runCatching { r.stop() }
                 continue
             }
-            for (rung in (if (wi == fromWay) fromRung else 0) until CastPlan.TRIES) {
+            // a TV that couldn't load the film from the server's address gets it through this phone once, before easier formats
+            var relayTried = false
+            var rung = (if (wi == fromWay) fromRung else 0) - 1
+            while (++rung < CastPlan.TRIES) {
                 // the TV dropped the connection (some do when a format makes their player give up): connect again
                 if (r.state.value.failed == "Lost the TV") {
                     runCatching { r.close() }
@@ -160,11 +164,23 @@ class CastSession internal constructor(
                 if (loaded && waitStarted(r, if (m.converted) 45_000 else 30_000)) { playing(r, m); return }
                 if (r.state.value.closed) { stopped("Stopped on the TV"); return }
                 api.stopConversion(info(m))
+                if (!relayTried && relay == null && mayNotReach(tvBase, w)) {
+                    relayTried = true
+                    val through = tvBase(w, force = true)
+                    if (through != tvBase) {
+                        log("the TV may not reach the server's address: same try again through this phone")
+                        base = through
+                        note = "Trying through this phone…"
+                        rung--
+                        continue
+                    }
+                }
                 note = "Trying an easier format…"
             }
         }
         phase = Phase.Failed
-        note = "${target.name} couldn't play this. Check that the TV is on and on the same network."
+        note = if (!reachedTv) "Couldn't reach ${target.name}. Check that it's on and that this phone is on the same Wi-Fi (guest Wi-Fi often keeps devices apart)."
+            else "${target.name} couldn't play this. Check that the TV is on and on the same network."
         // whatever the TV got going is stopped there too (it played on, sound only, after the phone gave up)
         runCatching { receiver?.stop() }
         api.stopConversion(info(media))
@@ -175,9 +191,10 @@ class CastSession internal constructor(
     /** Passes the film on from this device when the TV can't open the server (away from home, over Tailscale). */
     internal var relay: CastRelay? = null
 
-    private suspend fun tvBase(w: Way): String {
+    /** [force]: through this phone even when the TV might open the server itself (it just failed to). */
+    private suspend fun tvBase(w: Way, force: Boolean = false): String {
         val server = CastPlan.tvAddress(api)
-        if (!CastPlan.tvCantOpen(server) || System.getenv("JB_CAST_SERVER") != null) { log("the TV opens the server itself (${if (CastPlan.tvCantOpen(server)) "test" else "an address it can reach"})"); return server }
+        if ((!force && !CastPlan.tvCantOpen(server)) || System.getenv("JB_CAST_SERVER") != null) { log("the TV opens the server itself (${if (CastPlan.tvCantOpen(server)) "test" else "an address it can reach"})"); return server }
         val tv = when (w) { is Way.Cast -> castHost ?: w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
         relay?.let { return it.base }
         val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) }
@@ -187,23 +204,51 @@ class CastSession internal constructor(
         return r.base
     }
 
+    /**
+     * Whether a TV that failed to play from [base] may simply not reach it: anything but an IP address on the TV's own
+     * network (a name only this phone knows, a certificate the TV doesn't trust, another network).
+     */
+    private fun mayNotReach(base: String, w: Way): Boolean {
+        if (w !is Way.Cast && w !is Way.Upnp) return false
+        val u = runCatching { java.net.URI(base) }.getOrNull() ?: return true
+        val host = u.host?.trim('[', ']') ?: return true
+        val tv = (w as? Way.Cast)?.let { castHost ?: it.host } ?: (w as Way.Upnp).device.host
+        val ip = host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))
+        return !(u.scheme == "http" && ip && CastFinder.onOwnNetwork(host) && CastFinder.onOwnNetwork(tv))
+    }
+
     /** The TV's address that answered (a TV may give several, some old or on another network). */
     private var castHost: String? = null
+    /** Any connection to the TV worked (else the failure says so: it's the network, not the film). */
+    private var reachedTv = false
 
     /** Connects by [w]; a Chromecast at each address it gave in turn, the ones on this phone's Wi-Fi first. */
     private suspend fun connectTo(w: Way): Receiver? {
         if (w !is Way.Cast) return runCatching { withTimeout(10_000) { open(w).also { it.connect() } } }
-            .onFailure { log("${w.label}: can't connect: $it") }.getOrNull()
+            .onFailure { log("${w.label}: can't connect: $it") }.getOrNull()?.also { reachedTv = true }
         val hosts = w.hosts
-        for ((i, h) in hosts.withIndex()) {
-            val r = Chromecast(h, w.port, log)
-            val ok = runCatching { withTimeout(8_000) { r.connect() } }
-                .onFailure { log("Chromecast: can't connect (address ${i + 1} of ${hosts.size}, ${if (CastFinder.onOwnNetwork(h)) "on" else "NOT on"} this phone's network): $it") }
-                .isSuccess
-            if (ok) { castHost = h; log("Chromecast: connected at address ${i + 1} of ${hosts.size} (${if (':' in h) "IPv6" else "IPv4"})"); return r }
-            runCatching { r.close() }
+        // every address at once, the first to answer is used (an old address no longer slows the start); the ones on
+        // this phone's network get a head start, as they're the likeliest
+        val winner = kotlinx.coroutines.CompletableDeferred<Pair<Int, Chromecast>?>()
+        val tries = kotlinx.coroutines.coroutineScope {
+            val jobs = hosts.mapIndexed { i, h ->
+                launch(Dispatchers.IO) {
+                    if (i > 0 && CastFinder.onOwnNetwork(hosts[0])) delay(300L * i)
+                    val r = Chromecast(h, w.port, log)
+                    val ok = runCatching { withTimeout(8_000) { r.connect() } }
+                        .onFailure { log("Chromecast: can't connect (address ${i + 1} of ${hosts.size}, ${if (':' in h) "IPv6" else "IPv4"}, ${if (CastFinder.onOwnNetwork(h)) "on" else "NOT on"} this phone's network): $it") }
+                        .isSuccess
+                    if (!(ok && winner.complete(i to r))) runCatching { r.close() }
+                }
+            }
+            launch { jobs.joinAll(); winner.complete(null) }
+            winner.await().also { jobs.forEach { it.cancel() } }
         }
-        return null
+        val (i, r) = tries ?: return null
+        castHost = hosts[i]
+        reachedTv = true
+        log("Chromecast: connected at address ${i + 1} of ${hosts.size} (${if (':' in hosts[i]) "IPv6" else "IPv4"})")
+        return r
     }
 
     private fun open(w: Way): Receiver = when (w) {
