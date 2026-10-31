@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -223,7 +224,11 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }
         val bars = WindowInsets.safeDrawing.asPaddingValues()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding()) {
+        // the page's content sits at its foot, the cast's names just above the bottom edge (it scrolls when it's taller)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val room = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = Arrangement.Bottom) {
             Spacer(Modifier.height(pageHeight * (if (compact) 0.42f else 0.4f)))
             Scaled(tvScale) {
             Column(Modifier.padding(start = g, end = g, bottom = 28.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
@@ -279,9 +284,11 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 val people = remember(credits) { credits.map { Person("tmdb:${it.tmdbId}/${it.type}", it.name, it.role, it.type, null) } }
                 CastRow(api, people, g, compact || short, onPerson = { p -> byId[p.id]?.let(::openPerson) }, small = isTv && short,
                     photo = { byId[it.id]?.photo })
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(4.dp))
             }
             }
+        }
+        }
         }
         // Back and Home over the scrolling page, or it takes their taps
         PageBack(onBack, inset = bars.calculateStartPadding(LayoutDirection.Ltr), Modifier.safeDrawingPadding())

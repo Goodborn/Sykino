@@ -220,7 +220,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               val arrive = Modifier.graphicsLayer { alpha = shownAlpha; translationY = (1f - shownAlpha) * 14.dp.toPx() }
               // a film's page fits on one screen: the banner gives up height so its cast and series end at the foot
               // a series' too, a little, so its episodes show whole, their stories to the last line
-              HeroOver(heroHeight, page = maxHeight, least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
+              HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
@@ -336,7 +336,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 }
               }, lower = {
                 Scaled(tvScale) {
-                Column(arrive.padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
+                Column(arrive.padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
                   Column(
                     Modifier.padding(horizontal = g).widthIn(max = 680.dp),
                     verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
@@ -760,7 +760,9 @@ private fun HeroOver(heroHeight: Dp, page: Dp?, onOver: (Float) -> Unit, hero: @
         val below = l.map { it.measure(loose) }
         val belowH = below.sumOf { it.height }
         val full = heroHeight.roundToPx()
-        val want = page?.let { minOf(full, it.roundToPx() - belowH).coerceAtLeast((full * least).toInt()) } ?: full
+        // a film: the banner takes whatever the rest leaves, so the cast's names sit just above the page's foot; a
+        // series' banner stays at most its usual height (its episodes and seasons run on below)
+        val want = page?.let { (if (least == 0f) it.roundToPx() - belowH else minOf(full, it.roundToPx() - belowH)).coerceAtLeast((full * least).toInt()) } ?: full
         val top = h.map { it.measure(loose.copy(minHeight = want.coerceAtLeast(0))) }
         val topH = top.maxOfOrNull { it.height } ?: 0
         if (page != null && least == 0f && topH + belowH > page.roundToPx() + 1) onOver(page.roundToPx().toFloat() / (topH + belowH))
