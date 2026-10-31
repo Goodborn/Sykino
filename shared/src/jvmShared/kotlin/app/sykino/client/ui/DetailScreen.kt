@@ -105,6 +105,7 @@ private val shown = object : LinkedHashMap<String, Shown>(32, 0.75f, true) {
 
 /** A film or show: big backdrop, info, Play / Resume / From start; shows get seasons + episodes. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) -> Unit, onPerson: (Person) -> Unit, onGenre: (String) -> Unit, onBack: () -> Unit,
                  onWatchTogether: ((Item, Boolean) -> Unit)? = null, onFranchise: ((Franchise) -> Unit)? = null,
 ) {
@@ -222,6 +223,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         }
 
         val list = rememberLazyListState()
+        // a TV: opens at the top and scrolls only as far as what's focused needs (its default centres Play and
+        // pushes the banner and title up); the first screen ends with the cast's names
+        val keepTop = remember(density, isTv) { if (isTv) with(density) { KeepVisible(24.dp.toPx(), 24.dp.toPx()) } else null }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
+            (keepTop ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = list,
@@ -444,6 +450,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     IncludedInRow(api, includedIn, g, compact, (if (compact) 104.dp else 150.dp) * 1.5f, onFranchise)
                 } }
             }
+        }
         }
         // quality badges on the film's picture (the "Badges" look)
         val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
