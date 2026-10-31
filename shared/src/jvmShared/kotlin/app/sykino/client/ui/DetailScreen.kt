@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Franchise
 import app.sykino.client.data.Item
@@ -255,8 +256,14 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)
                     var logoOk by remember(logo) { mutableStateOf(false) }
                     Box(contentAlignment = Alignment.BottomStart) {
-                        if (!logoOk) Text(item.name, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp, lineHeight = if (compact) 34.sp else 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // a phone: always one line, a long name in smaller letters rather than a second line
+                        if (!logoOk && compact) androidx.compose.foundation.text.BasicText(item.name,
+                            style = androidx.compose.material3.LocalTextStyle.current.merge(color = androidx.compose.material3.LocalContentColor.current,
+                                fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, lineHeight = 1.15.em),
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp, stepSize = 0.5.sp))
+                        else if (!logoOk) Text(item.name, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp, lineHeight = 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (logo != null) AsyncImage(logo, item.name,
                             Modifier.heightIn(max = if (compact || short) 70.dp else 110.dp).widthIn(max = if (compact) 260.dp else 420.dp),
                             contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onSuccess = { logoOk = true })
