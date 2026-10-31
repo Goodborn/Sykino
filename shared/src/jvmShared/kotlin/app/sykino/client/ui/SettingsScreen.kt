@@ -333,7 +333,7 @@ private fun AnswerPicture(s: Setting, ms: Int) =
 
 /**
  * The settings down the left in their groups, each group under its name; the open one is lit and its
- * picture and answers stand to its right (a phone has [PhoneStrip] instead).
+ * picture and answers stand to its right (a phone has [PhoneList] instead).
  * The remote coming into the rail always lands on the open setting, so Left from its answers goes back to it.
  */
 @Suppress("DEPRECATION")
@@ -393,9 +393,9 @@ private fun RailItem(p: Page, x: Setting, on: Boolean, modifier: Modifier, onCli
     }
 }
 
-/** The open setting's group, name, a short line and its answers, in a card that glides to each one's size. */
+/** The open setting's answers, in a card that glides to each one's size. */
 @Composable
-private fun AnswerCard(p: Page, modifier: Modifier, named: Boolean = true) {
+private fun AnswerCard(p: Page, modifier: Modifier) {
     val ms = fadeMs()
     Box(modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0101014)).border(1.dp, hairline2, RoundedCornerShape(18.dp)),
         contentAlignment = Alignment.Center) {
@@ -404,15 +404,8 @@ private fun AnswerCard(p: Page, modifier: Modifier, named: Boolean = true) {
                 .using(SizeTransform(clip = false) { _, _ -> tween(ms, easing = FastOutSlowInEasing) })
         }) { i ->
             val x = p.all[i]
-            Column(Modifier.padding(horizontal = if (p.phone) 12.dp else 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // a phone has no title over the picture: the card names it (its group, as the rail splits them, then itself)
-                if (named) {
-                    Text(Words.tr(p.groupOf(x)).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint,
-                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, maxLines = 1)
-                    Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(x.help, fontSize = 12.sp, color = Jb.textFaint, textAlign = TextAlign.Center)
-                }
                 x.answering.let { if (it != null) it() else Answers(x, center = true) }
             }
         }
@@ -457,67 +450,69 @@ private fun WideSettings(p: Page) {
             }
             // the answers' room is fixed, so the picture above keeps one size and place for every setting
             Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
-                AnswerCard(p, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true), named = false)
+                AnswerCard(p, Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true))
             }
         }
     }
 }
 
 /**
- * A phone's settings: a strip across the top that slides sideways, each group's name over its settings, every
- * setting a tile with its icon and name. The open one turns cream with a bar under it, and slides to the middle.
+ * A phone's settings: each group's name over a card of its settings, one short row each (icon, name, and a switch or
+ * what it's set to). Picking a row opens it: its picture shows above, and the row unfolds to its line and answers.
  */
 @Composable
-private fun PhoneStrip(p: Page) {
+private fun PhoneList(p: Page) {
     val open = p.shown.coerceIn(0, p.all.lastIndex)
-    val scroll = rememberScrollState()
-    // the strip's whole length and each tile in it, so the open one can be slid to the middle
-    val tiles = remember(p.all.size) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(p.all.size) }
-    var strip by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    var width by remember { mutableStateOf(0) }
-    // how many tiles have been placed: the slide waits for the open one's
-    var placed by remember { mutableStateOf(0) }
-    val still = LocalPerformance.current
-    LaunchedEffect(open, width, strip, placed) {
-        val all = strip ?: return@LaunchedEffect
-        val t = tiles[open]?.takeIf { it.isAttached && all.isAttached } ?: return@LaunchedEffect
-        val x = all.localPositionOf(t, androidx.compose.ui.geometry.Offset.Zero).x
-        val to = (x - (width - t.size.width) / 2f).toInt().coerceIn(0, scroll.maxValue)
-        if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
-    }
-    Row(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.horizontalScroll(scroll)
-        .onGloballyPositioned { strip = it }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val ms = fadeMs()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var at = 0
-        p.groups.forEach { group ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Words.tr(group.name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
-                    maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    group.settings.forEach { x ->
-                        val i = at++
-                        val on = i == open
-                        val fill by animateColorAsState(if (on) Color(0xFFF6E4BD) else glass, tween(200), label = "fill")
-                        val shape = RoundedCornerShape(14.dp)
-                        Column(Modifier.width(84.dp).onGloballyPositioned { if (tiles[i] == null) placed++; tiles[i] = it }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Hit({ p.onShow(i) }, shape, Modifier.fillMaxWidth().height(74.dp)
-                                .drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())) }
-                                .border(1.dp, if (on) Color.Transparent else hairline, shape)) { lit ->
-                                val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
-                                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
-                                    Image(x.icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink))
-                                    Text(x.name, fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink,
-                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            // the bar under the open one: this is the setting shown below
-                            val bar by animateFloatAsState(if (on) 1f else 0f, tween(220, easing = FastOutSlowInEasing), label = "bar")
-                            Box(Modifier.padding(top = 5.dp).width(28.dp).height(3.dp).graphicsLayer { alpha = bar; scaleX = bar }
-                                .clip(CircleShape).background(Color(0xFFF6E4BD)))
-                        }
-                    }
+        p.groups.forEachIndexed { g, group ->
+            Text(Words.tr(group.name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = if (g == 0) 0.dp else 10.dp))
+            val card = RoundedCornerShape(16.dp)
+            Column(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, hairline2, card)) {
+                group.settings.forEachIndexed { k, x ->
+                    val i = at++
+                    if (k > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).background(hairline))
+                    // a switch flips at once; any row opens, so its picture shows above
+                    PhoneRow(x, i == open, ms) { if (x.switch) x.set(1 - x.current); p.onShow(i) }
                 }
             }
+        }
+    }
+}
+
+/** One setting in a phone's card; [on] is the open one, which unfolds to its line and its answers. */
+@Composable
+private fun PhoneRow(x: Setting, on: Boolean, ms: Int, onClick: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+    val tint by animateColorAsState(if (on) Color(0xFFF6E4BD) else Jb.textDim, tween(200), label = "tint")
+    Hit(onClick, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
+            Spacer(Modifier.width(12.dp))
+            Text(x.name, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Jb.text else Jb.textDim,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            when {
+                x.switch -> RailSwitch(x.current == 1)
+                x.answering == null && x.answers.isNotEmpty() -> {
+                    Text(x.answer, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp).padding(start = 8.dp))
+                    val turn by animateFloatAsState(if (on) 90f else 0f, tween(200), label = "turn")
+                    Box(Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn }) { Chevron() }
+                }
+                else -> {
+                    val turn by animateFloatAsState(if (on) 90f else 0f, tween(200), label = "turn")
+                    Box(Modifier.graphicsLayer { rotationZ = turn }) { Chevron() }
+                }
+            }
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(on,
+        enter = androidx.compose.animation.expandVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeIn(tween(ms)),
+        exit = androidx.compose.animation.shrinkVertically(tween(ms, easing = FastOutSlowInEasing)) + fadeOut(tween(ms / 2))) {
+        Column(Modifier.fillMaxWidth().padding(start = 44.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(x.help, fontSize = 12.sp, lineHeight = 16.sp, color = Jb.textFaint)
+            if (x.answering != null) x.answering.invoke() else if (!x.switch) Answers(x)
         }
     }
 }
@@ -528,14 +523,13 @@ private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
         if (!p.phone) WideSettings(p)
-        // a phone: every setting by name in a strip across the top, then the open one's picture and its
-        // answers the full width below; it all scrolls on a short screen
-        else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // a phone: the open setting's picture stays at the top, the grouped cards scroll under it
+        else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Head(p)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                PhoneStrip(p)
-                PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
-                AnswerCard(p, Modifier.fillMaxWidth())
+            PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                PhoneList(p)
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
