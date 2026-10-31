@@ -135,6 +135,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var episodes by remember(start.id) { mutableStateOf(before?.episodes) }
     var episodesOf by remember(start.id) { mutableStateOf(before?.episodes?.let { before.season?.id }) }
     var nextUp by remember(start.id) { mutableStateOf(before?.nextUp) }
+    // a series' quality tags come from the episode it would play next (its file), asked for once that's known
+    var nextSource by remember(start.id) { mutableStateOf<app.sykino.client.data.Source?>(null) }
+    if (start.type == "Series") LaunchedEffect(nextUp?.id) { nextSource = nextUp?.let { n -> n.sources.firstOrNull() ?: runCatching { api.item(n.id) }.getOrNull()?.sources?.firstOrNull() } }
     // the lower part (title, buttons, cast, seasons and episodes) shows once the details are in, all at
     // once, so nothing pops in later and pushes the page up; never waits more than a moment
     var ready by remember(start.id) { mutableStateOf(before != null) }
@@ -274,7 +277,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             Modifier.heightIn(max = if (compact || short) 70.dp else 110.dp).widthIn(max = if (compact) 260.dp else 420.dp),
                             contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onSuccess = { logoOk = true })
                     }
-                    MetaLine(item, isSeries)
+                    // quality tags: the chosen file's, or for a series the episode it would play next
+                    MetaLine(item, isSeries, if (isSeries) nextSource else item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull())
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
                     if (!compact) item.overview?.let { Unspoiled(item) { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) } }
                     val buttons: @Composable () -> Unit = {
@@ -452,11 +456,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             }
         }
         }
-        // quality badges on the film's picture (the "Badges" look)
-        val badgeSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
-        if (!isSeries && badgeSource != null && LocalSettings.current?.filmDetails == app.sykino.client.data.Settings.FilmDetails.Badges)
-            // a phone keeps the heart in that corner: the badges go just under it
-            QualityBadges(badgeSource, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = if (compact) 68.dp else 18.dp, end = 22.dp))
         val trackSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
         Leaving(trackSource.takeIf { trackMenu == "audio" }) { trackSource ->
             val list = trackSource.audio
@@ -664,7 +663,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
 
 /** "2001 · 1h 30m · PG · ★ 7.9 · 🍅 88%" */
 @Composable
-private fun MetaLine(item: Item, isSeries: Boolean) {
+private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.data.Source?) {
     val bits = buildList {
         item.year?.let { add(it.toString()) }
         if (!isSeries && item.runTimeTicks > 0) add(formatRuntime(item.runTimeTicks / 10_000_000))
@@ -677,8 +676,25 @@ private fun MetaLine(item: Item, isSeries: Boolean) {
                 modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
         }
         item.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-        item.criticRating?.let { Text("🍅 $it%", color = Jb.textDim, fontSize = 14.sp) }
+        // the picture and sound, short, in the same little frames as the age rating
+        source?.let { qualityTags(it) }?.forEach {
+            Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+        }
     }
+}
+
+/** What a file is, short: its picture (4K, HD), its range (DV, HDR10+, HDR10, HLG, HDR) and its best sound (Atmos … 5.1). */
+internal fun qualityTags(s: app.sykino.client.data.Source): List<String> {
+    val picture = when { s.width >= 3200 || s.height >= 1800 -> "4K"; s.height >= 1000 || s.width >= 1800 -> "HD"; else -> null }
+    val range = s.range?.let { r -> when {
+        r.startsWith("DOVI") -> "DV"; r.contains("HDR10Plus", true) -> "HDR10+"; r.contains("HDR10", true) -> "HDR10"
+        r.contains("HLG", true) -> "HLG"; r != "SDR" && r != "Unknown" -> "HDR"; else -> null } }
+    val formats = s.audio.map { it.format }
+    val sound = listOf("Dolby Atmos" to "Atmos", "DTS:X" to "DTS:X", "DTS-HD MA" to "DTS-HD", "Dolby TrueHD" to "TrueHD", "DTS-HD" to "DTS-HD", "Dolby Digital+" to "DD+")
+        .firstOrNull { it.first in formats }?.second
+        ?: s.audio.maxOfOrNull { it.channels }?.takeIf { it >= 6 }?.let { if (it >= 8) "7.1" else "5.1" }
+    return listOfNotNull(picture, range, sound)
 }
 
 @Composable
@@ -1068,20 +1084,3 @@ private fun CardRow(label: String, value: String, action: String?, onClick: () -
     }
 }
 
-/** The "Badges" look: what makes the film special, on its picture ("4K ULTRA HD", "DOLBY VISION", "DOLBY ATMOS"). */
-@Composable
-private fun QualityBadges(s: app.sykino.client.data.Source, modifier: Modifier) {
-    val picture = when { s.width >= 3200 || s.height >= 1800 -> "4K ULTRA HD"; s.height >= 1000 -> "FULL HD"; else -> null }
-    val range = s.range?.let { r -> when {
-        r.startsWith("DOVI") -> "DOLBY VISION"; r.contains("HDR10Plus", true) -> "HDR10+"; r.contains("HDR10", true) -> "HDR10"
-        r.contains("HLG", true) -> "HLG"; r != "SDR" && r != "Unknown" -> "HDR"; else -> null } }
-    val formats = s.audio.map { it.format }
-    val sound = listOf("Dolby Atmos", "DTS:X", "DTS-HD MA", "Dolby TrueHD", "DTS-HD", "Dolby Digital+").firstOrNull { it in formats }?.uppercase()
-        ?: s.audio.maxOfOrNull { it.channels }?.takeIf { it >= 6 }?.let { if (it >= 8) "7.1 SURROUND" else "5.1 SURROUND" }
-    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOfNotNull(picture, range, sound).forEach {
-            Text(it, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = Jb.text,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xB8080809)).padding(horizontal = 10.dp, vertical = 5.dp))
-        }
-    }
-}
