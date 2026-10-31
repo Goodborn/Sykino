@@ -217,7 +217,8 @@ data class Item(
                 criticRating = o.int("CriticRating"),
                 favorite = ud?.optBoolean("IsFavorite") ?: false,
                 productionLocations = o.optJSONArray("ProductionLocations").strings(),
-                chapters = o.optJSONArray("Chapters").objects().map {
+                // episodes have none in Sykino (the user's choice): their own Episodes button is enough
+                chapters = if (o.optString("Type") == "Episode") emptyList() else o.optJSONArray("Chapters").objects().map {
                     Chapter(it.optString("Name"), it.optLong("StartPositionTicks") / 10_000, it.str("ImageTag"))
                 },
                 tmdbCollection = o.optJSONObject("ProviderIds")?.str("TmdbCollection"),
