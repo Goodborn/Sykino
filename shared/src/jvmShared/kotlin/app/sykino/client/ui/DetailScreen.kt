@@ -672,6 +672,9 @@ private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.da
         if (!isSeries && item.runTimeTicks > 0) add(formatRuntime(item.runTimeTicks / 10_000_000))
         if (isSeries && (item.childCount ?: 0) > 0) add(if (item.childCount == 1) "1 season" else "${item.childCount} seasons")
     }
+    // the picture behind is no longer darkened at the side: a soft shadow under the letters keeps them readable on it
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = shadow)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         // the age rating: a shield and its words, unframed, so it can't be taken for one of the quality tags
@@ -685,8 +688,9 @@ private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.da
         // the picture and sound, short, in the same little frames as the age rating
         source?.let { qualityTags(it) }?.forEach {
             Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(4.dp)).border(1.dp, Jb.textFaint, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
         }
+    }
     }
 }
 
