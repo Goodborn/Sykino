@@ -12,8 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -588,30 +586,27 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
             0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.86f))))
         // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
         // The remote holds OK instead, so a TV's row moves from card to card as before
-        // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
-        // Only an icon: it stands out in its ring, and under the mouse (or with the remote on the card) it grows and lights
-        // up. The remote holds OK instead, so a TV's row moves from card to card as before
-        if (veiled || seen) {
-            val corner = remember { MutableInteractionSource() }
-            val over by corner.collectIsHoveredAsState()
-            val pressed by corner.collectIsPressedAsState()
-            val pop = over || pressed || (isTv && focused)
-            val grow by animateFloatAsState(if (pop) 1.22f else 1f, tween(180), label = "seen")
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(44.dp)
-                    .then(if (isTv) Modifier else Modifier.hoverable(corner).clickable(corner, null, onClick = ::toggleSeen)),
-                contentAlignment = Alignment.Center,
+        if (veiled || seen) Box(
+            Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50))
+                .then(if (isTv) Modifier else Modifier.clickable(onClick = ::toggleSeen)).padding(4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (seen) Text("✓", color = Jb.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Jb.accent).padding(horizontal = 7.dp, vertical = 1.dp))
+            // a clear pill to tap: the eye and "Seen it?" (on a TV, once the remote is on the card: how to say so)
+            else if (!isTv || focused) Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.62f))
+                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(start = 9.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(
-                    Modifier.size(32.dp).graphicsLayer { scaleX = grow; scaleY = grow }.clip(CircleShape)
-                        .background(if (seen) Jb.accent else if (pop) Color.White else Color.Black.copy(alpha = 0.6f))
-                        .border(1.5.dp, if (seen) Color.Transparent else Color.White.copy(alpha = if (pop) 1f else 0.7f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (seen) Text("✓", color = Jb.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    else androidx.compose.foundation.Image(JbIcons.eyeOff, if (isTv) "Hidden till you watch it. Hold OK if you've seen it" else "Seen it? Tap to show it",
-                        Modifier.size(17.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (pop) Color.Black else Color.White))
-                }
+                androidx.compose.foundation.Image(JbIcons.eyeOff, null, Modifier.size(16.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White))
+                Text(if (isTv) "Seen it? Hold OK" else "Seen it?", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            else Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it",
+                    Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.85f)))
             }
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
