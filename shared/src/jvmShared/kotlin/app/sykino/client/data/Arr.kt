@@ -99,6 +99,11 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         HealthNote(service, it.optString("type"), it.optString("message"), it.optString("wikiUrl").ifBlank { null })
     }
 
+    /** It's updating itself right now (it restarts on the way, so for a few minutes it may not answer). */
+    suspend fun updating(): Boolean = arr("$api/command").objects().any {
+        it.optString("name") == "ApplicationUpdate" && it.optString("status") in setOf("queued", "started")
+    }
+
     suspend fun rootFolders(): List<RootFolder> = arr("$api/rootfolder").objects().map {
         RootFolder(it.optInt("id"), it.optString("path"), it.optLong("freeSpace"), it.optBoolean("accessible", true))
     }

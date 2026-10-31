@@ -1110,14 +1110,18 @@ private val veils = object : LinkedHashMap<String, androidx.compose.ui.graphics.
 @Composable
 private fun VeiledImage(url: String, modifier: Modifier) {
     var veil by remember(url) { mutableStateOf(synchronized(veils) { veils[url] }) }
+    var failed by remember(url) { mutableStateOf(false) }
     if (veil == null) {
         val context = LocalPlatformContext.current
-        val request = remember(url) { ImageRequest.Builder(context).data(url).size(48, 28).build() }
+        val platform = LocalPlatform.current
+        val request = remember(url) { platform.paintable(ImageRequest.Builder(context).data(url).size(48, 28)).build() }
         val painter = coil3.compose.rememberAsyncImagePainter(request)
         val state by painter.state.collectAsState()
         (state as? coil3.compose.AsyncImagePainter.State.Success)?.painter?.let { tiny ->
-            LaunchedEffect(tiny) { veil = smudge(tiny).also { synchronized(veils) { veils[url] = it } } }
+            // never a crash over a smudge: if a device can't make one, the tiny picture shows stretched as before
+            LaunchedEffect(tiny) { veil = runCatching { smudge(tiny) }.getOrNull()?.also { synchronized(veils) { veils[url] = it } } ?: run { failed = true; null } }
         }
+        if (failed) { RowImage(url, modifier); return }
     }
     veil?.let { androidx.compose.foundation.Image(it, null, modifier, contentScale = ContentScale.Crop) }
 }

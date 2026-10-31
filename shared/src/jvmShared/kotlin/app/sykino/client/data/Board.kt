@@ -10,7 +10,9 @@ import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
 
 /** One service as the Health page shows it: its version when it answers, else what's wrong, and its own warnings. */
-data class ServiceHealth(val link: ServiceLink, val version: String?, val problem: String?, val notes: List<HealthNote> = emptyList()) {
+data class ServiceHealth(val link: ServiceLink, val version: String?, val problem: String?, val notes: List<HealthNote> = emptyList(),
+                         /** It said it's updating itself (Radarr, Sonarr, Prowlarr), so a few minutes away is expected. */
+                         val updating: Boolean = false) {
     val ok get() = problem == null
     /**
      * Not reachable from this device, though it may be fine: one Sykino set up to answer on the server's computer only
@@ -65,7 +67,7 @@ class Board(val keys: AutomationKeys) {
                     when (l.service) {
                         Service.Radarr, Service.Sonarr, Service.Prowlarr -> {
                             val a = ArrClient(l)
-                            ServiceHealth(l, a.status().version, null, runCatching { a.health() }.getOrDefault(emptyList()))
+                            ServiceHealth(l, a.status().version, null, runCatching { a.health() }.getOrDefault(emptyList()), runCatching { a.updating() }.getOrDefault(false))
                         }
                         Service.Seerr -> ServiceHealth(l, SeerrClient(l).version(), null)
                         Service.Bazarr -> ServiceHealth(l, bazarrVersion(l), null)

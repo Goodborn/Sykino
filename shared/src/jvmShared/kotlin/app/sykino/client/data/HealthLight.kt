@@ -52,11 +52,34 @@ object HealthLight {
     }
 
     private const val PATIENCE = 3 * 60_000L
+    /** How long an update is given: Sykino just started (perhaps just updated), or a service updating itself. */
+    private const val SETTLE = 5 * 60_000L
+    private val started = System.currentTimeMillis()
+    /** Per service: the version last seen answering, and until when it's left alone (it updated, or is updating). */
+    private val versions = HashMap<String, String>()
+    private val settling = HashMap<String, Long>()
+
+    /**
+     * Services given time after an update: while one says it's updating and for [SETTLE] after, and when it
+     * answers with a new version (it just updated; its first minutes can still be rocky). Sykino itself, just
+     * started or updated, waits [SETTLE] before calling anything down: the network and the services catch up.
+     */
+    private fun settled(all: List<ServiceHealth>): List<ServiceHealth> = synchronized(versions) {
+        val t = System.currentTimeMillis()
+        if (t - started < SETTLE) return all.filter { it.ok }
+        for (h in all) {
+            val key = "${h.link.service}|${h.link.base}"
+            if (h.updating) settling[key] = t + SETTLE
+            val v = h.version?.takeIf { h.ok && it.isNotBlank() } ?: continue
+            if (versions.put(key, v).let { it != null && it != v }) settling[key] = t + SETTLE
+        }
+        all.filter { it.ok || (settling["${it.link.service}|${it.link.base}"] ?: 0L) <= t }
+    }
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
     fun of(all: List<ServiceHealth>, disk: DiskGuard.State?): Light {
-        // what only the server's own computer can see isn't a fault seen from here
-        val health = all.filter { !it.onlyOnServer }
+        // what only the server's own computer can see isn't a fault seen from here, nor a service given time to update
+        val health = settled(all).filter { !it.onlyOnServer }
         fun down(s: Service) = health.firstOrNull { it.link.service == s && !it.ok }
         val downloader = health.firstOrNull { it.link.service.downloads && it.link.service != Service.Vpn && !it.ok }
         return when {

@@ -91,6 +91,8 @@ interface Platform {
 
     /** This device may not show notifications yet (Android 13 and later ask once). */
     val notificationsBlocked: Boolean get() = false
+    /** A picture loaded so the app can paint with it itself (Android otherwise keeps pictures on the graphics chip, out of reach). */
+    fun paintable(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
     /** The device's own question: may Sykino show notifications? Asked after Sykino's explainer ([app.sykino.client.ui.NotifyAsk]). */
     fun askNotifications() {}
 

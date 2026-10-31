@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import coil3.request.allowHardware
 import android.app.PendingIntent
 import android.app.UiModeManager
 import android.content.BroadcastReceiver
@@ -94,6 +95,7 @@ class AndroidPlatform(
         ReadyAlerts.sync(context)
     }
 
+    override fun paintable(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)
     override val notificationsBlocked: Boolean get() = Build.VERSION.SDK_INT >= 33 && !isTv &&
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
 
