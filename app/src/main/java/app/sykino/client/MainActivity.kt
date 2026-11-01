@@ -90,10 +90,14 @@ class MainActivity : ComponentActivity() {
         val thread = android.os.HandlerThread("frames").apply { start() }
         window.addOnFrameMetricsAvailableListener({ _, m, _ ->
             if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@addOnFrameMetricsAvailableListener
-            // the chip's own time where Android reports it (12+); before that, handing the frame over and waiting for it
-            val ns = if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.GPU_DURATION)
-                else m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION) + m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION)
-            app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f)?.let { prefs.edit().putBoolean("slowDrawing", it).apply() }
+            // handing the frame to the chip and waiting for it, plus what the chip still did after that (12+): a busy chip
+            // shows up as the wait while handing over (on a TV that was 30 ms, with only 1–2 ms counted as the chip's own)
+            val ns = m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION) + m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION) +
+                (if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.GPU_DURATION) else 0L)
+            app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f)?.let {
+                prefs.edit().putBoolean("slowDrawing", it).apply()
+                android.util.Log.i("Sykino", if (it) "drawing: slow device, lighter drawing on" else "drawing: fast enough, full drawing")
+            }
         }, android.os.Handler(thread.looper))
     }
 }
