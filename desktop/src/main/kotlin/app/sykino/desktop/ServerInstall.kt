@@ -246,12 +246,18 @@ class LinuxServerInstaller(
      * In the docker group by the system's list but not yet in this sign-in's groups (just added by Sykino): Docker
      * then works through sg, without the password, until the next sign-in makes it work directly.
      */
-    internal fun inDockerGroup(): Boolean = which("sg") != null &&
+    internal fun inDockerGroup(): Boolean = (which("sg") != null || which("newgrp") != null) &&
         output(listOf("getent", "group", "docker"))?.trim()?.substringAfterLast(':')?.split(',')?.any { it.trim() == user } == true
 
-    /** How to run the script [file] with Docker: directly when this sign-in can, else through sg docker. */
-    internal fun withDocker(f: Facts, file: File): List<String> =
-        if (f.dockerMine) listOf("/bin/sh", file.path) else listOf("sg", "docker", "-c", "/bin/sh ${JellyfinInstall.quote(file.path)}")
+    /** How to run the script [file] with Docker: directly when this sign-in can, else in the docker group (sg, or newgrp where there's no sg). */
+    internal fun withDocker(f: Facts, file: File): List<String> = if (f.dockerMine) listOf("/bin/sh", file.path) else inGroup(file)
+
+    /** The script [file] run in the docker group: sg where it's there; util-linux's newgrp (no -c) reads the command from its input. */
+    internal fun inGroup(file: File): List<String> {
+        val sh = "/bin/sh ${JellyfinInstall.quote(file.path)}"
+        return if (which("sg") != null) listOf("sg", "docker", "-c", sh)
+        else listOf("/bin/sh", "-c", "printf '%s\\n' ${JellyfinInstall.quote("exec $sh")} | SHELL=/bin/sh newgrp docker")
+    }
 
     /** Runs [script] as root behind one password (the desktop's own password window). */
     internal fun asRoot(script: String, progress: SetupProgress): String? {

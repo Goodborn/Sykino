@@ -216,7 +216,9 @@ class Wiring(
         val langs = listOf(language, "en").distinct()
         val profile = JSONArray().put(JSONObject().put("profileId", 1).put("name", "Sykino").put("cutoff", JSONObject.NULL)
             .put("items", JSONArray(langs.mapIndexed { i, l ->
-                JSONObject().put("id", i + 1).put("language", l).put("audio_exclude", "False").put("hi", "False").put("forced", "False")
+                // every field Bazarr reads: without audio_only_include its missing-subtitles scan stops at the first film (Bazarr 1.6)
+                JSONObject().put("id", i + 1).put("language", l).put("audio_exclude", "False").put("audio_only_include", "False")
+                    .put("hi", "False").put("forced", "False")
             })).put("mustContain", JSONArray()).put("mustNotContain", JSONArray()).put("originalFormat", false).put("tag", JSONObject.NULL))
         val form = mutableMapOf<String, Any>(
             "languages-enabled" to langs,

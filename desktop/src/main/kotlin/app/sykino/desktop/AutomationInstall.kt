@@ -294,6 +294,8 @@ class LinuxAutomationInstaller(
         link to null
     }
 
+    override val addsFlareSolverr get() = true
+
     override suspend fun addFlareSolverr(progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
         val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
@@ -422,7 +424,7 @@ class LinuxAutomationInstaller(
         if (!mine && !group) return server.asRoot("set -e\n$script", progress)
         val file = server.scriptFile("set -e\n$script")
         return try {
-            if (server.run(if (group) listOf("sg", "docker", "-c", "/bin/sh ${JellyfinInstall.quote(file.path)}") else listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
+            if (server.run(if (group) server.inGroup(file) else listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
         } finally { file.parentFile.deleteRecursively() }
     }
 

@@ -967,7 +967,7 @@ Sykino at its prettiest	Sykino во всей красе
 Sykino closes for a moment to finish installing; open it again afterwards.	Sykino ненадолго закроется, чтобы завершить установку; затем откройте его снова.
 Sykino couldn't make the folder {}	Sykino не смог создать папку {}
 Sykino doesn't know how these were set up.	Sykino не знает, как они были настроены.
-Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino установит и свяжет всё: Seerr, Radarr, Sonarr, Prowlarr, Bazarr и qBittorrent.
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr.	Sykino установит и свяжет всё: Seerr, Radarr, Sonarr, Prowlarr, Bazarr и qBittorrent + FlareSolverr.
 Sykino is open	Sykino открыт
 Sykino needs mpv to play films	Для воспроизведения Sykino нужен mpv
 Sykino on this device	Sykino на этом устройстве

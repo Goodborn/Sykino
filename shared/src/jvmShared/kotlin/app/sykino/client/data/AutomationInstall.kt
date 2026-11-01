@@ -117,6 +117,8 @@ interface AutomationInstaller {
 
     /** FlareSolverr next to the others when an earlier Sykino set them up without it: how to reach it, or the problem in words. */
     suspend fun addFlareSolverr(progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
+    /** Whether [addFlareSolverr] works here (else the steps to do it by hand are shown). */
+    val addsFlareSolverr: Boolean get() = false
     /**
      * Puts qBittorrent behind [vpn] (all its traffic through it, none at all while it's down), or back on the
      * PC's own connection with null. How to reach the VPN's control page (null when off), or the problem in words.

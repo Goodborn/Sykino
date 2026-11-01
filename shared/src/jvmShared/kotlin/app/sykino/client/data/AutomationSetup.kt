@@ -81,7 +81,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         val where = installer.folders() ?: folders()
         val problems = wiring(all, where, runCatching { serviceKey() }.getOrDefault(""), api.session.userName, "", progress).all()
         api.saveAutomationKeys(all)
-        return problems.firstOrNull()
+        problems.forEach(progress::log)
+        // only what concerns FlareSolverr itself (the others' own troubles show on the Health tab)
+        return problems.firstOrNull { "Prowlarr" in it || "FlareSolverr" in it }
     }
 
     /** qBittorrent behind [vpn] (null: on the PC's own connection again). Null when it worked, else what's wrong. */

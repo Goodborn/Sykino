@@ -91,7 +91,7 @@ import java.time.format.DateTimeFormatter
 internal val AUTOMATION_SUMMARY = listOf(
     "Ask for a film or show from your phone or TV. It downloads, gets sorted, gets subtitles and shows up in Sykino.",
     "New episodes of shows you follow come in by themselves.",
-    "Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.",
+    "Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr.",
     "You add where downloads come from yourself. Only download what you have the right to.",
     "It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.",
 )
@@ -853,7 +853,7 @@ private const val FLARE_RUN = "docker run -d --name sykino-flaresolverr --restar
 @Composable
 private fun FlareSolverrCard(keys: AutomationKeys) {
     val api = LocalApi.current
-    val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() }
+    val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() && it.addsFlareSolverr }
     var on by remember { mutableStateOf(keys[Service.FlareSolverr] != null) }
     var adding by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }

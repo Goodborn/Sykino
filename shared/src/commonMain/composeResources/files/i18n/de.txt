@@ -967,7 +967,7 @@ Sykino at its prettiest	Sykino in seiner schönsten Form
 Sykino closes for a moment to finish installing; open it again afterwards.	Sykino schließt sich kurz, um die Installation abzuschließen; öffne es danach wieder.
 Sykino couldn't make the folder {}	Sykino konnte den Ordner {} nicht anlegen
 Sykino doesn't know how these were set up.	Sykino weiß nicht, wie diese eingerichtet wurden.
-Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino installiert und verbindet alles: Seerr, Radarr, Sonarr, Prowlarr, Bazarr und qBittorrent.
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr.	Sykino installiert und verbindet alles: Seerr, Radarr, Sonarr, Prowlarr, Bazarr und qBittorrent + FlareSolverr.
 Sykino is open	Sykino ist geöffnet
 Sykino needs mpv to play films	Sykino braucht mpv, um Filme abzuspielen
 Sykino on this device	Sykino auf diesem Gerät

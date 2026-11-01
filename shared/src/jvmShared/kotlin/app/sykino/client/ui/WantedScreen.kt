@@ -146,7 +146,11 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
     // the person being looked for on the server (one at a time, so a double tap opens one page)
     var finding by remember { mutableStateOf<Int?>(null) }
 
-    fun moved(w: Wanted) { if (w != f.wanted) { f = f.copy(wanted = w); AskedFor.note(f) } }
+    fun moved(w: Wanted) {
+        if (w != f.wanted) { f = f.copy(wanted = w); AskedFor.note(f) }
+        // "On its way" no longer holds once it's here
+        if (w == Wanted.Here || w == Wanted.Some) said = null
+    }
 
     LaunchedEffect(start.tmdbId) {
         val seerr = requests?.seerr() ?: return@LaunchedEffect
@@ -166,7 +170,8 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 jellyfinId = s.jellyfinId
             }
             // Seerr hears it's here only minutes after Jellyfin has it: look on the server too, so the page turns to play at once
-            if (api != null && jellyfinId == null && (f.wanted == Wanted.Coming || f.wanted == Wanted.Some || progress != null))
+            // (Seerr can still say "asked" for a request already said yes to)
+            if (api != null && jellyfinId == null && (f.wanted == Wanted.Asked || f.wanted == Wanted.Coming || f.wanted == Wanted.Some || progress != null))
                 runCatching { onServer(api, f) }.getOrNull()?.let { id -> jellyfinId = id; moved(if (f.tv) Wanted.Some else Wanted.Here) }
             when {
                 f.wanted == Wanted.Here || f.wanted == Wanted.Blocked -> return@LaunchedEffect

@@ -967,7 +967,7 @@ Sykino at its prettiest	最美的 Sykino
 Sykino closes for a moment to finish installing; open it again afterwards.	Sykino 会短暂关闭以完成安装，之后请重新打开。
 Sykino couldn't make the folder {}	Sykino 无法创建文件夹 {}
 Sykino doesn't know how these were set up.	Sykino 不清楚这些是如何设置的。
-Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent.	Sykino 会安装并连接一切：Seerr、Radarr、Sonarr、Prowlarr、Bazarr 和 qBittorrent。
+Sykino installs and connects everything: Seerr, Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr.	Sykino 会安装并连接一切：Seerr、Radarr、Sonarr、Prowlarr、Bazarr 和 qBittorrent + FlareSolverr。
 Sykino is open	Sykino 已打开
 Sykino needs mpv to play films	Sykino 需要 mpv 才能播放影片
 Sykino on this device	此设备上的 Sykino
