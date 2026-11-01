@@ -99,6 +99,9 @@ fun barSpace(compact: Boolean): Dp = (if (compact) 110.dp else 100.dp) + barExtr
 @Composable
 fun barExtra(compact: Boolean): Dp = 0.dp
 
+private val barShade = Baked { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent)) }
+private val barSolid = Baked { drawRect(Brush.verticalGradient(0f to Jb.bg, 0.82f to Jb.bg, 1f to Color.Transparent)) }
+
 /** Top bar for home and browse pages: logo, sections and the profile face. */
 @Composable
 fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, onSection: (Section) -> Unit,
@@ -117,9 +120,10 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
         Modifier.fillMaxWidth()
             // read while drawing, so the page scrolling only repaints the bar instead of rebuilding the page
             .drawBehind {
-                // a soft shade from the top keeps the words readable over a bright picture
-                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent))
-                solid().let { a -> drawRect(Brush.verticalGradient(0f to Jb.bg.copy(alpha = a), 0.82f to Jb.bg.copy(alpha = a), 1f to Color.Transparent)) }
+                // a soft shade from the top keeps the words readable over a bright picture; the page colour comes in
+                // under the bar as the page scrolls (both painted once, see [Baked])
+                drawBaked(barShade)
+                drawBaked(barSolid, alpha = solid())
             }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),

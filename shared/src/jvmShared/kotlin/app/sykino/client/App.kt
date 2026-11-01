@@ -604,7 +604,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             // the fade eases in and out (a fade that starts fast reads as a pop); the glide lands softly
             val wait = waitFor(targetState.screen).also { PageCost.lastWait = it }
             val fade = if (wholeFade) fadeIn(tween(fadeMs(targetState.screen), wait, FastOutSlowInEasing)) else androidx.compose.animation.EnterTransition.None
-            val still = player || perf || (initialState.screen.isTab() && targetState.screen.isTab())
+            // a device whose graphics chip can't keep up (DrawSpeed) fades only, without the glide
+            val still = player || perf || app.sykino.client.ui.DrawSpeed.slow || (initialState.screen.isTab() && targetState.screen.isTab())
             val dir = if (targetState.depth >= initialState.depth) 1 else -1
             // a phone or TV fades and glides each page itself, from the page's own first frame (see below)
             PageCost.enterDir = if (still) 0 else dir

@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -408,6 +409,10 @@ fun HomeScreen(
 
         // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
         val featured = state.featured
+        // a slow device (DrawSpeed) crossfades the banner at once and, once the rows fully cover the picture, no longer
+        // draws it under them (only its last tenth still showed through)
+        val light = DrawSpeed.slow
+        val covered by remember { derivedStateOf { scrolled >= dimPx } }
         Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
@@ -417,11 +422,11 @@ fun HomeScreen(
                 .asPaddingValues().calculateTopPadding() else 0.dp
             // the page colour is painted inside this layer, which is drawn once and reused while the rows scroll over it,
             // instead of filling the whole screen again on every frame
-            Box(Modifier.fillMaxSize().paintOnce().background(Jb.bg)) {
+            Box(Modifier.fillMaxSize().drawWithContent { if (!(light && covered)) drawContent() }.paintOnce().background(Jb.bg)) {
                 Box(Modifier.fillMaxSize().padding(top = below)) {
-                    Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = motion(tween(1200)), label = "backdrop") { url ->
+                    Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
                         if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
-                            crossfadeMs = if (perf) 0 else 400)
+                            crossfadeMs = if (perf || light) 0 else 400)
                     }
                 }
                 // lighter veils: the rotating backdrop should read clearly

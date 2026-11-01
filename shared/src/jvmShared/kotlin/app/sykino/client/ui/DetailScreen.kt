@@ -63,6 +63,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -621,8 +622,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
             if (veiled) VeiledImage(it, Modifier.fillMaxSize()) else RowImage(it, Modifier.fillMaxSize())
         }
         // the words sit on a dark fade at the foot
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-            0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.86f))))
+        Box(Modifier.fillMaxSize().drawBehind { drawBaked(episodeFoot) })
         // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
         // The remote holds OK instead, so a TV's row moves from card to card as before
         if (veiled || seen) Box(
@@ -668,6 +668,11 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
 }
 
 /** "2001 · 1h 30m · PG · ★ 7.9 · 🍅 88%" */
+// the dark fade at the foot of an episode card, painted once (see [Baked])
+private val episodeFoot = Baked {
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.86f)))
+}
+
 @Composable
 private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.data.Source?) {
     val bits = buildList {

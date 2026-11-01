@@ -80,5 +80,20 @@ class MainActivity : ComponentActivity() {
         // The window's own background shows only until the app's first frame: after that the app paints the whole
         // screen itself, and a TV's graphics chip was filling the screen with that same colour once more on every frame
         window.decorView.post { window.decorView.post { window.setBackgroundDrawable(null) } }
+        watchDrawSpeed()
+    }
+
+    /** Each drawn frame's time on the graphics chip goes to [app.sykino.client.ui.DrawSpeed], which lightens the drawing on a slow device. */
+    private fun watchDrawSpeed() {
+        val prefs = getSharedPreferences("device", MODE_PRIVATE)
+        app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", false))
+        val thread = android.os.HandlerThread("frames").apply { start() }
+        window.addOnFrameMetricsAvailableListener({ _, m, _ ->
+            if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@addOnFrameMetricsAvailableListener
+            // the chip's own time where Android reports it (12+); before that, handing the frame over and waiting for it
+            val ns = if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.GPU_DURATION)
+                else m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION) + m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION)
+            app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f)?.let { prefs.edit().putBoolean("slowDrawing", it).apply() }
+        }, android.os.Handler(thread.looper))
     }
 }

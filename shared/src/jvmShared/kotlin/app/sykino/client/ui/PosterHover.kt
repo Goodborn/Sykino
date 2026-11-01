@@ -65,15 +65,43 @@ fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Floa
 }
 
 /** A soft shadow into the edges of a poster (a touch at the top, more at the foot and the sides) and a hairline just inside, so it sits in the page rather than on it. */
+/**
+ * A soft blend (a shade or fade) painted once into a small picture, which is then stretched over the place it covers.
+ * Its steps are set in fractions of that place, so stretching keeps them where they are. Painting a blend with several
+ * steps directly, on every frame, cost a TV's graphics chip more than the rest of the screen together (the poster
+ * shade alone was half of each frame); stretching a small picture is the cheapest thing it does.
+ */
+class Baked(private val paint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+    val image: androidx.compose.ui.graphics.ImageBitmap by lazy {
+        val n = 64
+        val bmp = androidx.compose.ui.graphics.ImageBitmap(n, n)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f),
+            androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(n.toFloat(), n.toFloat()), paint)
+        bmp
+    }
+}
+
+/** Draws [b] stretched over [size] at [topLeft], see [Baked]. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBaked(b: Baked, topLeft: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Zero,
+                                                              size: androidx.compose.ui.geometry.Size = this.size, alpha: Float = 1f) {
+    if (size.width < 1f || size.height < 1f || alpha <= 0f) return
+    drawImage(b.image, dstOffset = androidx.compose.ui.unit.IntOffset(topLeft.x.toInt(), topLeft.y.toInt()),
+        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(size.width).toInt(), kotlin.math.ceil(size.height).toInt()),
+        alpha = alpha, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+}
+
+private val edgeShade = Baked {
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.16f), 0.22f to Color.Transparent, 0.68f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.42f)))
+    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = 0.22f), 0.14f to Color.Transparent, 0.86f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f)))
+}
+
 fun Modifier.posterEdge(): Modifier = drawWithCache {
-    val down = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = 0.16f), 0.22f to Color.Transparent, 0.68f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.42f))
-    val sides = androidx.compose.ui.graphics.Brush.horizontalGradient(
-        0f to Color.Black.copy(alpha = 0.22f), 0.14f to Color.Transparent, 0.86f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f))
     val line = Stroke(2.dp.toPx())
     onDrawWithContent {
         drawContent()
-        drawRect(down); drawRect(sides)
+        drawBaked(edgeShade)
         drawRect(Color.White.copy(alpha = 0.09f), style = line)
     }
 }
