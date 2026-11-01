@@ -238,30 +238,30 @@ else
 fi
 # the release on GitHub: the apps ask it as well as the home update service (Updater.check)
 if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
-  # only what people download, under names that stay the same: the phone/TV app, the Windows installer, the Arch package
-  # and the Linux app for any other distro (the README's one line picks between those two). .sig files and start-up
-  # profiles stay on the home update service; here each signature is written into version.json, which the updater reads.
+  # only the three downloads, under names that stay the same: the phone/TV app, the Windows installer and the Linux app
+  # (any distro, Arch too, installed with the README's one line). The Arch package, .sig files and start-up profiles stay
+  # on the home update service; what version.json says goes into a comment in the notes (Updater reads it from GitHub's API),
+  # each signature written into it.
   extra=()
-  # (the Arch package's name keeps the "-<something>-x86_64" shape its root helper insists on)
-  win="${product// /}.msi" lin="$id-linux-x86_64.tar.gz" arch="$id-latest-x86_64.pkg.tar.zst"
+  win="${product// /}.msi" lin="$id-linux-x86_64.tar.gz"
   [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/$win" && sign "$win" && extra+=("$tmp/$win")
-  cp "$tmp/$linux" "$tmp/$arch" && sign "$arch" && extra+=("$tmp/$arch")
   [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/$lin" && sign "$lin" && extra+=("$tmp/$lin")
   mkdir -p "$tmp/gh"
-  python3 - "$tmp" "$apkname" "$([ -n "$windows" ] && echo "$win")" "$([ -n "$portable" ] && echo "$lin")" "$arch" <<'GH'
+  python3 - "$tmp" "$apkname" "$([ -n "$windows" ] && echo "$win")" "$([ -n "$portable" ] && echo "$lin")" <<'GH'
 import base64, json, sys
-tmp, apk, win, lin, arch = sys.argv[1:]
+tmp, apk, win, lin = sys.argv[1:]
 v = json.load(open(f"{tmp}/version.json"))
 gh = {}
 if "app" in v:
     gh["app"] = {k: x for k, x in v["app"].items() if k != "dm"}; gh["app"]["apk"] = apk
-for key, name in (("windows", win), ("pcPortable", lin), ("pc", arch)):
+for key, name in (("windows", win), ("pcPortable", lin)):
     if name and key in v:
         e = {k: x for k, x in v[key].items() if k != "sig"}
         e["file"] = name; e["sigData"] = base64.b64encode(open(f"{tmp}/{name}.sig", "rb").read()).decode()
         import hashlib; e["sha256"] = hashlib.sha256(open(f"{tmp}/{name}", "rb").read()).hexdigest()
         gh[key] = e
-json.dump(gh, open(f"{tmp}/gh/version.json", "w"))
+# on one line, with no ">" that could end the comment early
+open(f"{tmp}/gh/data", "w").write(json.dumps(gh, separators=(",", ":")).replace(">", "\\u003e"))
 GH
   # readable notes for the release page: headings and bullets, admin-only lines marked as such
   body=$(printf '%s\n' "$notes" | python3 -c '
@@ -286,8 +286,10 @@ for t in ["New", "Changed", "Removed", "Tweaks"]:
     tag=beta kind=(--prerelease --latest=false)
     gh release delete beta --repo Goodborn/Sykino --cleanup-tag --yes >/dev/null 2>&1 || true
   fi
+  body="$body
+<!-- sykino-update $(cat "$tmp/gh/data") -->"
   gh release create "$tag" --repo Goodborn/Sykino --target "$head" --title "$product $name" --notes "$body" "${kind[@]}" \
-    "$tmp/gh/version.json" "$tmp/$apkname" "${extra[@]}" >/dev/null \
+    "$tmp/$apkname" "${extra[@]}" >/dev/null \
     && echo "released $product $name on GitHub ($tag)" || echo "GitHub release failed (the home update service is still current)"
 fi
 echo "published $product $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"

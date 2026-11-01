@@ -39,9 +39,9 @@ github.com/Goodborn/Sykino/releases/latest/download/Sykino.apk
 Any Linux (CachyOS, Arch, Ubuntu, Mint, Fedora, Debian…): open a terminal, paste this one line and press Enter:
 
 ```bash
-sh -c 'u=https://github.com/Goodborn/Sykino/releases/latest/download d=$(mktemp -d); if command -v pacman >/dev/null; then curl -fL -o "$d/sykino.pkg.tar.zst" "$u/sykino-latest-x86_64.pkg.tar.zst" && sudo pacman -U --noconfirm "$d/sykino.pkg.tar.zst"; else curl -fL "$u/sykino-linux-x86_64.tar.gz" | tar -xz -C "$d" && sh "$d"/*/install.sh; fi'
+sh -c 'd=$(mktemp -d) && curl -fL https://github.com/Goodborn/Sykino/releases/latest/download/sykino-linux-x86_64.tar.gz | tar -xz -C "$d" && sh "$d"/*/install.sh'
 ```
-<sub>On Arch, CachyOS or Manjaro it installs Sykino's Arch package (type your password once); on any other Linux it needs no password. Either way Sykino is in your app menu and updates itself. It plays films with mpv: install mpv from your software store if it isn't there (the installer says how).</sub>
+<sub>No password needed; Sykino is in your app menu and updates itself. It plays films with mpv: install mpv from your software store if it isn't there (the installer says how).</sub>
 <sub>No server yet? Sykino sets one up on this PC.</sub>
 
 ### Windows PC

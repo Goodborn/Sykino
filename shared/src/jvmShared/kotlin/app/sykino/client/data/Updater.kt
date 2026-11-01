@@ -60,12 +60,29 @@ object Updater {
 
     /** This app's entry in version.json from the first update source that answers, or null. */
     private fun entry(api: Jellyfin, base: String, channel: String): JSONObject? = try {
-        api.http.newCall(Request.Builder().url(base + "version.json").header("Cache-Control", "no-cache").build()).execute().use { res ->
+        // GitHub's releases list only the three downloads: what version.json says is in a comment in the release's notes
+        val url = github(base) ?: (base + "version.json")
+        api.http.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { res ->
             if (!res.isSuccessful) null
-            // phones/TVs: the "app" entry, the PC app: "pc"
-            else JSONObject(res.body.string()).optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; "linux-portable" -> "pcPortable"; else -> channel })
+            else {
+                val text = res.body.string()
+                val v = if (github(base) == null) JSONObject(text)
+                    else JSONObject(text).optString("body").let { NOTES_DATA.find(it)?.groupValues?.get(1) }?.let(::JSONObject) ?: return@use null
+                // phones/TVs: the "app" entry, the PC app: "pc"
+                v.optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; "linux-portable" -> "pcPortable"; else -> channel })
+            }
         }
     } catch (_: Exception) { null }
+
+    /** GitHub's API address of the release [base] downloads from, or null when [base] isn't GitHub's. */
+    private fun github(base: String): String? = when (base) {
+        GITHUB -> "https://api.github.com/repos/Goodborn/Sykino/releases/latest"
+        GITHUB_BETA -> "https://api.github.com/repos/Goodborn/Sykino/releases/tags/beta"
+        else -> null
+    }
+
+    /** version.json as tools/publish.sh writes it into a GitHub release's notes, hidden from the page. */
+    private val NOTES_DATA = Regex("""<!-- sykino-update (\{.*?\}) -->""", RegexOption.DOT_MATCHES_ALL)
 
     /**
      * This version's release notes and the one before it, newest first (About's latest changes). They're built
