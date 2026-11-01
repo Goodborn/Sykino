@@ -81,6 +81,11 @@ esac
 command -v makepkg >/dev/null || do_linux=0
 command -v wixl >/dev/null || do_windows=0
 [ $do_android = 1 ] || [ $do_linux = 1 ] || [ $do_windows = 1 ] || { echo "nothing changed for phone/TV or PC since the last release"; exit 0; }
+# PC and GitHub releases are signed with the update key: missing, stop now rather than after the builds
+key="${JB_UPDATE_KEY:-$(dirname "$PWD")/sykino-signing/update-ed25519.pem}"
+if [ $do_linux = 1 ] || [ $do_windows = 1 ] || [ "$github" = 1 ]; then
+  [ -f "$key" ] || { echo "PC update key not found ($key): set JB_UPDATE_KEY" >&2; exit 1; }
+fi
 
 code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
 # what people see: 1.0, 1.1, 1.2 … one step up with every Sykino Beta; Sykino takes the number of the Beta it
@@ -143,7 +148,6 @@ fi
 
 # signed for password-free updates: the PC app installs only packages this key signed (the Linux one through
 # its root helper). The key stays outside the repo; without it there's no PC release.
-key="${JB_UPDATE_KEY:-$(dirname "$PWD")/sykino-signing/update-ed25519.pem}"
 sign() {
   [ -f "$key" ] || { echo "PC update key not found ($key)"; exit 1; }
   printf '%s %s\n' "$1" "$(sha256sum "$tmp/$1" | cut -d' ' -f1)" > "$tmp/manifest"
@@ -290,6 +294,7 @@ for t in ["New", "Changed", "Removed", "Tweaks"]:
 <!-- sykino-update $(cat "$tmp/gh/data") -->"
   gh release create "$tag" --repo Goodborn/Sykino --target "$head" --title "$product $name" --notes "$body" "${kind[@]}" \
     "$tmp/$apkname" "${extra[@]}" >/dev/null \
-    && echo "released $product $name on GitHub ($tag)" || echo "GitHub release failed (the home update service is still current)"
+    && echo "released $product $name on GitHub ($tag)" || gh_failed=1
 fi
 echo "published $product $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"
+[ -z "${gh_failed:-}" ] || { echo "GitHub release FAILED (the home update service is current)" >&2; exit 1; }

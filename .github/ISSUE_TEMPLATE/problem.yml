@@ -1,0 +1,32 @@
+name: Something isn't working
+description: Tell us what went wrong
+labels: [problem]
+body:
+  - type: markdown
+    attributes:
+      value: "Tip: Report a problem in Sykino's About page sends the details by itself. Please don't post passwords or your server's address here."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: "1. Open a film\n2. Press Play\n3. ..."
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where?
+      multiple: true
+      options: [Android phone, Google TV, Linux PC, Windows PC]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sykino version
+      description: Shown in Settings → About.
