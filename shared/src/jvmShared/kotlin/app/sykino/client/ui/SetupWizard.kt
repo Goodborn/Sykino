@@ -230,6 +230,9 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     var autoProblem by remember { mutableStateOf<String?>(null) }
 
     var openFirewall by remember { mutableStateOf(false) }
+    // what went in, said on the last page
+    var found by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(phase) { if (phase == Phase.Done) found = runCatching { foundWords(api) }.getOrNull() }
     fun start() {
         val steps = buildList {
             if (here) { if (password4pc || openFirewall) add(SetupStep.Prepare); add(SetupStep.Download); add(SetupStep.Start) }
@@ -243,7 +246,9 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             val address = if (here) {
                 // remembered first, so a setup cut short (the app closed halfway) carries on the same way next time
                 prefs.putString("way", way.name)
-                installer.install(way, folders.map { it.path }.distinct(), openFirewall, work)?.let { work.fail(it); return@launch }
+                // the automation's Docker and firewall too, so the password is asked once for everything
+                val extra = if (asksAuto && automate) runCatching { autoInstaller?.rootNeeds(openFirewall) }.getOrNull() else null
+                installer.install(way, folders.map { it.path }.distinct(), openFirewall, work, extra)?.let { work.fail(it); return@launch }
                 installer.address
             } else target?.address ?: return@launch
             ServerSetup(api, address).finish(null, name.trim(), password, librariesOf(folders), java.util.Locale.getDefault()) { work.step(it) }
@@ -260,6 +265,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 work.step(SetupStep.Connect)
             }
             work.step(SetupStep.Films); work.fraction(1f)
+            // no "drive nearly full" or other warnings greeting a family that has just set it all up
+            app.sykino.client.data.DiskGuard.quietAfterSetup(platform.prefs("ready"))
             kotlinx.coroutines.delay(700)
             // then the films going in, poster by poster
             phase = Phase.Filling
@@ -320,7 +327,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                             GoButton("Set it all up", q1 && q2 && q3) {
                                 if (here && check?.firewall?.isNotEmpty() == true) phase = Phase.Firewall else { openFirewall = false; start() }
                             }
-                            Text(if (asksAuto && automate) "About 10 minutes · ${check?.asksShort.orEmpty()}"
+                            Text(if (asksAuto && automate) "About 10 minutes · ${check?.asksShort.orEmpty()} once"
                                 else if (password4pc) "Under 5 minutes · ${check?.asksShort.orEmpty()} once" else if (here) "Under 5 minutes" else "Under a minute",
                                 fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 10.dp))
                         }
@@ -328,12 +335,10 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 }
                 Phase.Firewall -> FirewallStep(check?.firewall.orEmpty(), check?.homeNetworks.orEmpty(), compact,
                     asks = check?.asks ?: PcCheck(emptyList()).asks, shell = check?.shell ?: PcCheck(emptyList()).shell,
-                    onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask },
-                    // the downloads apps are set up after Jellyfin, behind a password of their own
-                    once = !(asksAuto && automate))
+                    onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask })
                 Phase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = Phase.Ask })
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
-                Phase.Done -> Done(name.trim(), reachAt, compact, filled, onDone = onDone, note = when {
+                Phase.Done -> Done(name.trim(), reachAt, compact, filled, found = found, onDone = onDone, note = when {
                     !(asksAuto && automate) -> null
                     autoProblem != null -> "Automation didn't finish: $autoProblem Try again in Server admin → Automation."
                     else -> "New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources."
@@ -735,9 +740,7 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
 internal fun FirewallStep(commands: List<String>, networks: List<String>, compact: Boolean, onOpen: () -> Unit, onSelf: () -> Unit, onBack: () -> Unit,
                           asks: String = PcCheck(emptyList()).asks, shell: String = PcCheck(emptyList()).shell,
                           /** What gets through: "only Jellyfin", or the requests app. */
-                          what: String = "Jellyfin", notNow: String = "Not now: only this PC will watch",
-                          /** False when more is set up after this and asks for the password again. */
-                          once: Boolean = true) {
+                          what: String = "Jellyfin", notNow: String = "Not now: only this PC will watch") {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     // the commands are for those who want them; everyone else just presses the button
@@ -769,7 +772,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
             }
             Column(Modifier.rise(4).padding(top = 28.dp).widthIn(max = 380.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 GoButton("Open them for me", true, onOpen)
-                Text(if (once) "$asks once" else asks, fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
+                Text("$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
                 if (showing) GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
                 else Text("Show the commands", fontSize = 13.sp, color = lavender,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable { showing = true }.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -889,9 +892,24 @@ private fun Ring(progress: Float, failed: Boolean, size: Dp) {
     }
 }
 
+/** "5 films and 1 show are in" from the server's own counts; null when there's nothing yet. */
+internal suspend fun foundWords(api: Jellyfin): String? {
+    val c = api.getObj("/Items/Counts")
+    val films = c.optInt("MovieCount"); val shows = c.optInt("SeriesCount")
+    fun n(k: Int, one: String, many: String) = if (k == 1) "1 $one" else "$k $many"
+    return when {
+        films > 0 && shows > 0 -> "${n(films, "film", "films")} and ${n(shows, "show", "shows")} are in"
+        films > 0 -> if (films == 1) "1 film is in" else "$films films are in"
+        shows > 0 -> if (shows == 1) "1 show is in" else "$shows shows are in"
+        else -> null
+    }
+}
+
 /** All set: a tick drawn in a gradient ring, where the house reaches the server, and Start watching. */
 @Composable
-internal fun Done(name: String, address: String?, compact: Boolean, filled: Boolean = false, note: String? = null, onDone: () -> Unit) {
+internal fun Done(name: String, address: String?, compact: Boolean, filled: Boolean = false, note: String? = null,
+                  /** What went in, in words ("5 films and 1 show"), so the person can see it guessed right. */
+                  found: String? = null, onDone: () -> Unit) {
     val ring = remember { Animatable(0f) }
     val tick = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -911,7 +929,7 @@ internal fun Done(name: String, address: String?, compact: Boolean, filled: Bool
         Spacer(Modifier.height(34.dp))
         Text(if (name.isNotEmpty()) "All set, $name!" else "All set!", fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-1).sp, textAlign = TextAlign.Center, modifier = Modifier.rise(1))
-        Text(if (filled) "Your films are in and ready to watch." else "Your films keep going in while you watch; a small bar at the top shows how far.", fontSize = 16.sp, color = Jb.textDim,
+        Text(if (filled && found != null) "$found, ready to watch." else if (filled) "Your films are in and ready to watch." else "Your films keep going in while you watch; a small bar at the top shows how far.", fontSize = 16.sp, color = Jb.textDim,
             textAlign = TextAlign.Center, lineHeight = 23.sp, modifier = Modifier.rise(2).padding(top = 12.dp).widthIn(max = 460.dp))
         if (address != null) Address(address, Modifier.rise(3).padding(top = 26.dp))
         Text(if (address != null) "Phones and TVs at home find it by themselves. If one doesn't, type this address."

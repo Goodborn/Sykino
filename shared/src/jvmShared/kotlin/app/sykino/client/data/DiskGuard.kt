@@ -17,9 +17,13 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
     private val pausedKey = "disk-paused:$serverId"
 
     /** [free] bytes left; [paused]: downloads are held back for room; [keepGoing]: the admin said to download anyway. */
-    data class State(val free: Long, val paused: Boolean, val keepGoing: Boolean) {
-        val low get() = free < WARN
+    data class State(val free: Long, val paused: Boolean, val keepGoing: Boolean, val quiet: Boolean = false) {
+        /** Worth a card: little room left, and not on the day of first setup (pausing for room still works then). */
+        val low get() = free < WARN && !quiet
     }
+
+    /** Right after first setup nothing is warned about for a day; the person has just seen it all work. */
+    private val quiet get() = System.currentTimeMillis() / 60_000 < prefs.getString(QUIET_UNTIL, null)?.toLongOrNull() ?: 0L
 
     /** One look: pauses or resumes downloads as the room says. Null when there's no automation or it can't be asked. */
     suspend fun look(api: Jellyfin): State? {
@@ -39,14 +43,14 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
                 api.setDiskPaused(mine + running.map { it.id })
                 prefs.putStringSet(pausedKey, emptySet())
             }
-            return State(free, true, false)
+            return State(free, true, false, quiet)
         }
         if (mine.isNotEmpty() && (free >= RESUME || keepGoing)) {
             board.transfers().filter { it.id in mine }.forEach { runCatching { board.resume(it) } }
             api.setDiskPaused(emptySet())
             prefs.putStringSet(pausedKey, emptySet())
         }
-        return State(free, mine.isNotEmpty() && free < RESUME && !keepGoing, keepGoing)
+        return State(free, mine.isNotEmpty() && free < RESUME && !keepGoing, keepGoing, quiet)
     }
 
     companion object {
@@ -55,6 +59,11 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
         const val WARN = 30 * GB
         const val PAUSE = 20 * GB
         const val RESUME = 25 * GB
+        /** In the "ready" prefs: the minute until which first setup asked for quiet. */
+        const val QUIET_UNTIL = "quiet-until-minute"
+
+        /** Called when first setup finishes: no warnings for the next day. */
+        fun quietAfterSetup(prefs: Prefs) = prefs.putString(QUIET_UNTIL, (System.currentTimeMillis() / 60_000 + 24 * 60).toString())
     }
 }
 

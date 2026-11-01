@@ -60,7 +60,9 @@ interface ServerInstaller {
      * Installs Jellyfin the [way] chosen, [folders] readable by it, and starts it; with [openFirewall] it
      * also runs [PcCheck.firewall]. Null once it answers at [address], else the problem in words.
      */
-    suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress): String?
+    suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress,
+                        /** Root work of what's set up after Jellyfin (the automation's Docker), done behind the same password. */
+                        extra: JellyfinInstall.RootJob? = null): String?
     /**
      * Lets the Jellyfin Sykino put here read more [folders] (a library added later), restarting it when
      * it has to; nothing for a Jellyfin it didn't put here. Null once it answers again, else the problem in words.
@@ -149,8 +151,14 @@ object JellyfinInstall {
         val firewall: List<String> = emptyList(),
         /** Starts this person's services at boot, before anyone signs in (the Flatpak's). */
         val linger: String? = null,
+        /** Puts this person in the docker group, so Docker works for them without the password again (through sg). */
+        val joinDocker: String? = null,
     ) {
-        val empty get() = install.isEmpty() && !startDocker && firewall.isEmpty() && linger == null
+        val empty get() = install.isEmpty() && !startDocker && firewall.isEmpty() && linger == null && joinDocker == null
+
+        /** Both jobs behind the one password. */
+        operator fun plus(o: RootJob?): RootJob = if (o == null) this else RootJob(packages ?: o.packages, (install + o.install).distinct(),
+            startDocker || o.startDocker, (firewall + o.firewall).distinct(), linger ?: o.linger, joinDocker ?: o.joinDocker)
     }
 
     /** Lines a running script prints to say which step it's on ("@@ Download"). */
@@ -164,6 +172,10 @@ object JellyfinInstall {
         appendLine("export PATH")
         appendLine("echo '${MARK}Prepare'")
         if (job.install.isNotEmpty()) job.packages?.installLines(job.install)?.forEach(::appendLine)
+        job.joinDocker?.let {
+            appendLine("getent group docker >/dev/null 2>&1 || groupadd -r docker")
+            appendLine("usermod -aG docker ${quote(it)}")
+        }
         if (job.startDocker) {
             appendLine("systemctl enable --now docker.service")
             appendLine("i=0")

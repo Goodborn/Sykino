@@ -515,6 +515,7 @@ class WindowsAutomationInstaller(
                 .obj("/api/v1/status").has("version")
             Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
+            Service.FlareSolverr -> ServiceHttp(l).obj("/").has("version")
             else -> false
         }
     } catch (e: ServiceException) { false } catch (e: Exception) { false }

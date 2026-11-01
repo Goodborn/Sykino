@@ -1501,3 +1501,17 @@ Notifications	Benachrichtigungen
 Mark all read	Alle als gelesen markieren
 Clear all	Alle löschen
 Show the commands	Befehle anzeigen
+{} films and {} shows are in, ready to watch.	{} Filme und {} Serien sind drin, bereit zum Anschauen.
+{} films are in, ready to watch.	{} Filme sind drin, bereit zum Anschauen.
+{} shows are in, ready to watch.	{} Serien sind drin, bereit zum Anschauen.
+{} films and 1 show are in, ready to watch.	{} Filme und 1 Serie sind drin, bereit zum Anschauen.
+A source is a website that lists films and shows to download. When someone asks for a film, Sykino looks there for it. Type the name of one you use, or start with a free one. Only download what you have the right to.	Eine Quelle ist eine Website, die Filme und Serien zum Herunterladen auflistet. Wenn jemand einen Film wünscht, sucht Sykino dort danach. Gib den Namen einer Quelle ein, die du nutzt, oder beginne mit einer kostenlosen. Lade nur herunter, wozu du berechtigt bist.
+Free and legal	Kostenlos und legal
+The picture can't be shown on this computer	Das Bild kann auf diesem Computer nicht angezeigt werden
+The film itself is fine, but this computer's graphics can't draw it. Updating or installing its graphics driver usually fixes it.	Der Film selbst ist in Ordnung, aber die Grafik dieses Computers kann ihn nicht darstellen. Den Grafiktreiber zu aktualisieren oder zu installieren, hilft meistens.
+Not set up	Nicht eingerichtet
+Site checks	Website-Prüfungen
+Gets past the checks some sites put up, so they keep working	Kommt an den Prüfungen mancher Websites vorbei, damit sie weiter funktionieren
+Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Manche Websites prüfen zuerst, ob ein Mensch und kein Programm sie besucht (die Seite „Browser wird überprüft“). Ohne Hilfe bleibt Prowlarr dort hängen und diese Quellen finden nichts. FlareSolverr kommt an dieser Prüfung vorbei, nur wenn eine Website sie zeigt, damit deine Quellen weiter funktionieren.
+It couldn't be set up by itself: {}	Es konnte nicht von selbst eingerichtet werden: {}
+To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	So geht es von Hand auf dem Computer des Servers: 1. Führe dies in einem Terminal aus. 2. Öffne in Prowlarr Einstellungen → Indexer, füge FlareSolverr mit dem Host http://127.0.0.1:8191/ und dem Tag flaresolverr hinzu. 3. Gib jeder Quelle den Tag flaresolverr.

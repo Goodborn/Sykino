@@ -1501,3 +1501,17 @@ Notifications	Уведомления
 Mark all read	Отметить все как прочитанные
 Clear all	Очистить все
 Show the commands	Показать команды
+{} films and {} shows are in, ready to watch.	{} фильмов и {} сериалов уже здесь, можно смотреть.
+{} films are in, ready to watch.	{} фильмов уже здесь, можно смотреть.
+{} shows are in, ready to watch.	{} сериалов уже здесь, можно смотреть.
+{} films and 1 show are in, ready to watch.	{} фильмов и 1 сериал уже здесь, можно смотреть.
+A source is a website that lists films and shows to download. When someone asks for a film, Sykino looks there for it. Type the name of one you use, or start with a free one. Only download what you have the right to.	Источник — это сайт, где перечислены фильмы и сериалы для загрузки. Когда кто-то просит фильм, Sykino ищет его там. Введите название сайта, которым пользуетесь, или начните с бесплатного. Скачивайте только то, на что у вас есть право.
+Free and legal	Бесплатно и легально
+The picture can't be shown on this computer	Изображение не может быть показано на этом компьютере
+The film itself is fine, but this computer's graphics can't draw it. Updating or installing its graphics driver usually fixes it.	С фильмом всё в порядке, но графика этого компьютера не может его показать. Обычно помогает обновить или установить графический драйвер.
+Not set up	Не настроено
+Site checks	Проверки сайтов
+Gets past the checks some sites put up, so they keep working	Проходит проверки, которые ставят некоторые сайты, чтобы они продолжали работать
+Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Некоторые сайты сначала проверяют, что заходит человек, а не программа (страница «Проверка браузера»). Без помощи Prowlarr там останавливается, и эти источники ничего не находят. FlareSolverr проходит эту проверку, только когда сайт её показывает, чтобы ваши источники продолжали работать.
+It couldn't be set up by itself: {}	Не удалось настроить автоматически: {}
+To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Как сделать вручную на компьютере сервера: 1. Выполните это в терминале. 2. В Prowlarr откройте Settings → Indexers, добавьте FlareSolverr с хостом http://127.0.0.1:8191/ и тегом flaresolverr. 3. Присвойте каждому источнику тег flaresolverr.

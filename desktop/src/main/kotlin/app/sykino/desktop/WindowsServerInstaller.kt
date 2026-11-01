@@ -61,7 +61,7 @@ class WindowsServerInstaller(
         return full?.split(' ')?.firstOrNull { it.isNotBlank() } ?: user.replaceFirstChar { it.uppercase() }.takeIf { it.isNotBlank() }
     }
 
-    override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress): String? = withContext(Dispatchers.IO) {
+    override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress, extra: app.sykino.client.data.JellyfinInstall.RootJob?): String? = withContext(Dispatchers.IO) {
         if (!portFree() && !answers()) return@withContext "Something else on this PC already uses Jellyfin's port ($port)."
         recent.clear()
         progress.step(SetupStep.Prepare)

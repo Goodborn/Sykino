@@ -5,6 +5,7 @@ package app.sykino.desktop
 
 import app.sykino.client.data.AutoCheck
 import app.sykino.client.data.AutoFolders
+import app.sykino.client.data.AutomationSetup
 import app.sykino.client.data.AutomationInstaller
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.AutomationStack
@@ -75,7 +76,24 @@ class LinuxAutomationInstaller(
         val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
         val ports = ports()
         AutoCheck(docker, password, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
-            firewall = firewallFor(f, ports.values.toList(), sudo = true))
+            firewall = firewallFor(f, ports.filterKeys { it != Service.FlareSolverr }.values.toList(), sudo = true))
+    }
+
+    /** The ports whose firewall entries [rootNeeds] already had opened (with Jellyfin's, one password for both). */
+    @Volatile private var opened: Set<Int> = emptySet()
+
+    override suspend fun rootNeeds(openFirewall: Boolean): RootJob? = withContext(Dispatchers.IO) {
+        val f = server.facts()
+        if (f.dockerRootless || installed()) return@withContext null
+        // FlareSolverr only answers Prowlarr on this PC: never opened to the house
+        val ports = ports().filterKeys { it != Service.FlareSolverr }.values.toList()
+        val firewall = if (openFirewall) firewallFor(f, ports) else emptyList()
+        val pm = f.packages
+        val job = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
+            startDocker = f.docker == null || !f.dockerRunning || !f.dockerEnabled, firewall = firewall,
+            joinDocker = if (f.dockerMine || server.inDockerGroup()) null else server.user)
+        if (firewall.isNotEmpty()) opened = ports.toSet()
+        job.takeIf { !it.empty }
     }
 
     override suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?> = withContext(Dispatchers.IO) {
@@ -84,6 +102,8 @@ class LinuxAutomationInstaller(
         for (dir in listOf(folders.films, folders.shows, folders.downloads)) {
             if (!File(dir).isDirectory && !File(dir).mkdirs()) return@withContext null to "Sykino couldn't make the folder $dir."
         }
+        // downloads kept inside the films folder: Jellyfin skips a folder with an .ignore file in it
+        File(folders.downloads).takeIf { it.name == AutomationSetup.HIDDEN_DOWNLOADS }?.let { runCatching { File(it, ".ignore").createNewFile() } }
         // a second go keeps the keys and ports of the first (the services already have them)
         val before = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
         val ports = AutomationStack.services.associateWith { s -> before[s]?.url?.let { portOf(it) } ?: ports().getValue(s) }
@@ -110,19 +130,21 @@ class LinuxAutomationInstaller(
             AutomationStack.dockerRun(s, File(root, s.name.lowercase()).path, shared, uid, gid, tz, ports.getValue(s), prefix, label, images.getValue(s))
         }
         val script = AutomationStack.script(runs, prefix, label)
-        val firewall = if (openFirewall) firewallFor(f, ports.values.toList()) else emptyList()
+        // already opened with Jellyfin's, behind the same password
+        val house = ports.filterKeys { it != Service.FlareSolverr }.values
+        val firewall = if (openFirewall && !opened.containsAll(house)) firewallFor(f, house.toList()) else emptyList()
         val pm = f.packages
         val rootJob = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
             startDocker = f.docker == null || !f.dockerRunning || !f.dockerEnabled, firewall = firewall)
-        // Docker used through root when this person can't use it themselves (not in the docker group yet)
-        val dockerAsRoot = !f.dockerMine
+        // Docker used through root when this person can't use it themselves (not in the docker group, even through sg)
+        val dockerAsRoot = !f.dockerMine && !server.inDockerGroup()
         if (!rootJob.empty || dockerAsRoot) {
             server.asRoot(JellyfinInstall.rootScript(rootJob, then = if (dockerAsRoot) script else ""), progress)?.let { return@withContext null to it }
         }
         if (!dockerAsRoot) {
             val file = server.scriptFile(script)
             try {
-                if (server.run(listOf("/bin/sh", file.path), seconds = 3600) { line -> server.progressLine(line, progress) } != 0)
+                if (server.run(server.withDocker(f, file), seconds = 3600) { line -> server.progressLine(line, progress) } != 0)
                     return@withContext null to server.explain("The automation apps couldn't be started in Docker.")
             } finally { file.parentFile.deleteRecursively() }
         }
@@ -158,10 +180,10 @@ class LinuxAutomationInstaller(
             override fun fraction(f: Float?) {}
             override fun log(line: String) {}
         }
-        if (!f.dockerMine) server.asRoot("set -e\n$script", quiet)?.let { return@withContext it }
+        if (!f.dockerMine && !server.inDockerGroup()) server.asRoot("set -e\n$script", quiet)?.let { return@withContext it }
         else {
             val file = server.scriptFile(script)
-            try { if (server.run(listOf("/bin/sh", file.path), seconds = 300) != 0) return@withContext "The automation apps couldn't be removed." }
+            try { if (server.run(server.withDocker(f, file), seconds = 300) != 0) return@withContext "The automation apps couldn't be removed." }
             finally { file.parentFile.deleteRecursively() }
         }
         if (!settings) record.delete()
@@ -272,6 +294,26 @@ class LinuxAutomationInstaller(
         link to null
     }
 
+    override suspend fun addFlareSolverr(progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+        if (!installed()) return@withContext null to "Automation isn't set up on this PC."
+        val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        val s = Service.FlareSolverr
+        keys[s]?.let { return@withContext it to null }
+        val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext null to "Sykino doesn't know how these were set up."
+        val port = (s.port + portOffset).let { want -> (want until want + 50).first { free(it) } }
+        val key = AutomationStack.newKey()
+        val run = AutomationStack.dockerRun(s, File(root, "flaresolverr").apply { mkdirs() }.path, emptyList(), setup.optInt("uid"), setup.optInt("gid"),
+            setup.optString("tz"), port, prefix, label, images.getValue(s))
+        progress.step(SetupStep.Automation)
+        docker(AutomationStack.script(mapOf(s to run), prefix, label), server.facts().dockerMine, progress)?.let { return@withContext null to it }
+        progress.step(SetupStep.Connect)
+        val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "FlareSolverr was installed but didn't start."
+        record.writeText(keys.with(link).toJson())
+        setup.getJSONObject("images").put(s.name, images.getValue(s))
+        made.writeText(setup.toString())
+        link to null
+    }
+
     /** [s]'s container as it's made now: qBittorrent inside the VPN's network when there is one, the VPN itself from its settings. */
     private fun runFor(s: Service, setup: org.json.JSONObject, keys: AutomationKeys, mounts: List<String>, vpn: VpnSettings?): List<String> {
         val tz = setup.optString("tz")
@@ -376,10 +418,11 @@ class LinuxAutomationInstaller(
 
     /** [script] (POSIX sh, set -e is added) with Docker as this person, or as root when only root can use Docker. */
     private fun docker(script: String, mine: Boolean, progress: SetupProgress): String? {
-        if (!mine) return server.asRoot("set -e\n$script", progress)
+        val group = !mine && server.inDockerGroup()
+        if (!mine && !group) return server.asRoot("set -e\n$script", progress)
         val file = server.scriptFile("set -e\n$script")
         return try {
-            if (server.run(listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
+            if (server.run(if (group) listOf("sg", "docker", "-c", "/bin/sh ${JellyfinInstall.quote(file.path)}") else listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
         } finally { file.parentFile.deleteRecursively() }
     }
 
@@ -412,8 +455,15 @@ class LinuxAutomationInstaller(
      */
     internal fun mounts(folders: AutoFolders): List<String> {
         val all = listOf(folders.films, folders.shows, folders.downloads).map { File(it).absoluteFile.normalize() }
+        fun fit(f: File) = AutomationSetup.dedicated(f, home)
         val parent = all.map { it.parentFile ?: it }.reduce { a, b -> common(a, b) }
-        return if (parent.path == "/" || parent.toPath().nameCount < 2) all.map { it.path }.distinct() else listOf(parent.path)
+        if (fit(parent)) return listOf(parent.path)
+        // never the whole home folder: films and downloads together where they can be (instant moves for films), the rest each on its own
+        val dl = all[2]
+        val withFilms = common(all[0], dl).takeIf(::fit)
+        val withShows = common(all[1], dl).takeIf(::fit)
+        val picked = listOfNotNull(withFilms ?: withShows) + all
+        return picked.filter { p -> picked.none { o -> o != p && p.path.startsWith(o.path.trimEnd('/') + "/") } }.map { it.path }.distinct()
     }
 
     private fun common(a: File, b: File): File {
@@ -450,6 +500,7 @@ class LinuxAutomationInstaller(
                 .obj("/api/v1/status").has("version")
             Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
+            Service.FlareSolverr -> ServiceHttp(l).obj("/").has("version")
             else -> false
         }
     } catch (e: ServiceException) { false } catch (e: Exception) { false }

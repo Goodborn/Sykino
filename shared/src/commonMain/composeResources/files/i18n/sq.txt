@@ -1501,3 +1501,17 @@ Notifications	Njoftimet
 Mark all read	Shëno të gjitha si të lexuara
 Clear all	Pastro të gjitha
 Show the commands	Shfaq komandat
+{} films and {} shows are in, ready to watch.	{} filma dhe {} seriale janë brenda, gati për t'u parë.
+{} films are in, ready to watch.	{} filma janë brenda, gati për t'u parë.
+{} shows are in, ready to watch.	{} seriale janë brenda, gati për t'u parë.
+{} films and 1 show are in, ready to watch.	{} filma dhe 1 serial janë brenda, gati për t'u parë.
+A source is a website that lists films and shows to download. When someone asks for a film, Sykino looks there for it. Type the name of one you use, or start with a free one. Only download what you have the right to.	Burimi është një faqe interneti që liston filma dhe seriale për t'u shkarkuar. Kur dikush kërkon një film, Sykino e kërkon atje. Shkruaj emrin e një burimi që përdor, ose fillo me një falas. Shkarko vetëm atë që ke të drejtë.
+Free and legal	Falas dhe ligjore
+The picture can't be shown on this computer	Figura nuk mund të shfaqet në këtë kompjuter
+The film itself is fine, but this computer's graphics can't draw it. Updating or installing its graphics driver usually fixes it.	Filmi është në rregull, por grafika e këtij kompjuteri nuk mund ta shfaqë. Zakonisht ndihmon përditësimi ose instalimi i drejtuesit të grafikës.
+Not set up	Nuk është ngritur
+Site checks	Kontrollet e faqeve
+Gets past the checks some sites put up, so they keep working	Kalon kontrollet që vendosin disa faqe, që ato të vazhdojnë të punojnë
+Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Disa faqe kontrollojnë fillimisht nëse po i viziton një person dhe jo një program (faqja "Po kontrollohet shfletuesi"). Pa ndihmë, Prowlarr ndalet aty dhe ato burime nuk gjejnë asgjë. FlareSolverr e kalon atë kontroll, vetëm kur një faqe e shfaq, që burimet e tua të vazhdojnë të punojnë.
+It couldn't be set up by itself: {}	Nuk u ngrit dot vetë: {}
+To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Për ta bërë me dorë në kompjuterin e serverit: 1. Ekzekuto këtë në një terminal. 2. Në Prowlarr hap Settings → Indexers, shto FlareSolverr me hostin http://127.0.0.1:8191/ dhe etiketën flaresolverr. 3. Jepi çdo burimi etiketën flaresolverr.

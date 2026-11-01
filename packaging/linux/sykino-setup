@@ -1,0 +1,19 @@
+#!/bin/sh
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Runs one of Sykino's setup scripts as root, after the password (app.sykino.setup.policy), so the
+# password window can say what it's for instead of showing a shell command. Only a setup.sh in a
+# private sykino-setup folder of the person who asked is run, from a root-only copy.
+#   sykino-setup <setup.sh>
+set -eu
+PATH=/usr/bin
+[ $# -eq 1 ] || { echo "usage: sykino-setup <setup.sh>" >&2; exit 2; }
+dir=$(dirname -- "$1")
+# (the folder's name is the app's own for both editions; split so packaging doesn't rename it for Sykino Beta)
+case "$(basename -- "$dir")/$(basename -- "$1")" in "syk""ino-setup"*/setup.sh) ;; *) echo "not a Sykino setup script" >&2; exit 3 ;; esac
+[ "$(stat -c %u -- "$dir")" = "${PKEXEC_UID:-x}" ] && [ "$(stat -c %a -- "$dir")" = 700 ] || { echo "not this person's setup folder" >&2; exit 4; }
+work=$(mktemp -d /run/sykino-setup.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+cp -- "$1" "$work/setup.sh"
+/bin/sh "$work/setup.sh"

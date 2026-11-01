@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
  */
 class LinuxServerInstaller(
     private val home: File = File(System.getProperty("user.home")),
-    private val user: String = System.getProperty("user.name"),
+    internal val user: String = System.getProperty("user.name"),
     private val port: Int = 8096,
     /** Extra environment for flatpak, written into the service too (FLATPAK_USER_DIR, HOME for tests). */
     private val flatpakEnv: Map<String, String> = emptyMap(),
@@ -107,12 +107,12 @@ class LinuxServerInstaller(
         return gecos?.split(' ')?.firstOrNull { it.isNotBlank() } ?: user.replaceFirstChar { it.uppercase() }.takeIf { it.isNotBlank() }
     }
 
-    override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress): String? = withContext(Dispatchers.IO) {
+    override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress, extra: RootJob?): String? = withContext(Dispatchers.IO) {
         val f = facts()
         if (!portFree() && !answers()) return@withContext "Something else on this PC already uses Jellyfin's port ($port)."
         recent.clear()
         val firewall = if (openFirewall) f.firewallCommands(port) else emptyList()
-        (if (way == InstallWay.Flatpak) flatpak(f, folders, firewall, progress) else docker(f, folders, firewall, progress))
+        (if (way == InstallWay.Flatpak) flatpak(f, folders, firewall, progress, extra) else docker(f, folders, firewall, progress, extra))
             ?: waitForJellyfin(way, progress)
     }
 
@@ -158,11 +158,11 @@ class LinuxServerInstaller(
 
     // --- the Flatpak ----------------------------------------------------------------------------
 
-    private suspend fun flatpak(f: Facts, folders: List<String>, firewall: List<String>, progress: SetupProgress): String? {
+    private suspend fun flatpak(f: Facts, folders: List<String>, firewall: List<String>, progress: SetupProgress, extra: RootJob? = null): String? {
         val linger = f.systemd && !f.lingering
-        if (needsRoot(InstallWay.Flatpak, f) || firewall.isNotEmpty()) {
+        if (needsRoot(InstallWay.Flatpak, f) || firewall.isNotEmpty() || extra?.empty == false) {
             val job = RootJob(f.packages, if (f.flatpak == null) listOfNotNull(f.packages?.flatpak) else emptyList(),
-                firewall = firewall, linger = if (linger) user else null)
+                firewall = firewall, linger = if (linger) user else null) + extra
             asRoot(JellyfinInstall.rootScript(job), progress)?.let { return it }
         } else if (linger) {
             // allowed without a password on most desktops; if not, it simply starts at sign-in
@@ -201,7 +201,7 @@ class LinuxServerInstaller(
 
     // --- Docker ---------------------------------------------------------------------------------
 
-    private suspend fun docker(f: Facts, folders: List<String>, firewall: List<String>, progress: SetupProgress): String? {
+    private suspend fun docker(f: Facts, folders: List<String>, firewall: List<String>, progress: SetupProgress, extra: RootJob? = null): String? {
         // made as the person, so its settings are theirs, not root's
         val config = File(dockerDir, "config").apply { mkdirs() }
         val job = JellyfinInstall.DockerJob(folders, config.path, id("-u"), id("-g"), java.util.TimeZone.getDefault().id, port,
@@ -209,7 +209,7 @@ class LinuxServerInstaller(
         val script = JellyfinInstall.dockerScript(job)
         val pm = f.packages
         val root = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
-            startDocker = !f.dockerRootless && (f.docker == null || !f.dockerRunning || !f.dockerEnabled), firewall = firewall)
+            startDocker = !f.dockerRootless && (f.docker == null || !f.dockerRunning || !f.dockerEnabled), firewall = firewall) + extra
         // Docker used through root when this person can't use it themselves (not in the docker group yet)
         val dockerAsRoot = !f.dockerMine && !f.dockerRootless
         if (!root.empty || dockerAsRoot) asRoot(JellyfinInstall.rootScript(root, then = if (dockerAsRoot) script else ""), progress)?.let { return it }
@@ -242,6 +242,17 @@ class LinuxServerInstaller(
         if (step == SetupStep.Download || step == SetupStep.Automation) pull.line(line)?.let(progress::fraction)
     }
 
+    /**
+     * In the docker group by the system's list but not yet in this sign-in's groups (just added by Sykino): Docker
+     * then works through sg, without the password, until the next sign-in makes it work directly.
+     */
+    internal fun inDockerGroup(): Boolean = which("sg") != null &&
+        output(listOf("getent", "group", "docker"))?.trim()?.substringAfterLast(':')?.split(',')?.any { it.trim() == user } == true
+
+    /** How to run the script [file] with Docker: directly when this sign-in can, else through sg docker. */
+    internal fun withDocker(f: Facts, file: File): List<String> =
+        if (f.dockerMine) listOf("/bin/sh", file.path) else listOf("sg", "docker", "-c", "/bin/sh ${JellyfinInstall.quote(file.path)}")
+
     /** Runs [script] as root behind one password (the desktop's own password window). */
     internal fun asRoot(script: String, progress: SetupProgress): String? {
         val pkexec = which("pkexec") ?: return "This PC can't ask for its password (pkexec is missing)."
@@ -250,7 +261,9 @@ class LinuxServerInstaller(
         progress.log("Asking for this computer's password…")
         val file = scriptFile(script)
         val code = try {
-            run(listOf(pkexec, "/bin/sh", file.path), seconds = 3600) { line -> progressLine(line, progress) }
+            // the package's helper, so the password window says what it's for; else the script as it is
+            val helper = File("/usr/lib/${Os.id}/setup").takeIf { it.canExecute() }
+            run(if (helper != null) listOf(pkexec, helper.path, file.path) else listOf(pkexec, "/bin/sh", file.path), seconds = 3600) { line -> progressLine(line, progress) }
         } finally { file.parentFile.deleteRecursively() }
         return when {
             code == 0 -> null

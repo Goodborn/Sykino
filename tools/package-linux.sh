@@ -19,6 +19,8 @@ edition packaging/linux/sykino.sh > "$work/src/$id.sh"
 edition packaging/linux/sykino.desktop > "$work/src/$id.desktop"
 edition packaging/linux/sykino-update > "$work/src/$id-update"
 edition packaging/linux/app.sykino.update.policy > "$work/src/app.$id.update.policy"
+edition packaging/linux/sykino-setup > "$work/src/$id-setup"
+edition packaging/linux/app.sykino.setup.policy > "$work/src/app.$id.setup.policy"
 cp packaging/linux/update-key.pub LICENSE NOTICE "$work/src/"
 for s in 16 22 24 32 48 64 128 256 512; do
   magick "$logo" -resize "${s}x${s}" -background none -gravity center -extent "${s}x${s}" "$work/src/icon-$s.png"

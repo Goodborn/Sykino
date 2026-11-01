@@ -458,12 +458,22 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         val o = JSONObject(kind.schema.toString())
         for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
         o.put("enable", true).put("appProfileId", runCatching { arr("$api/appprofile").objects().first().optInt("id") }.getOrDefault(1))
+        // through FlareSolverr when the site puts up a "checking your browser" page (Prowlarr only uses it then)
+        flareTag()?.let { t -> o.put("tags", JSONArray((o.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()) + t)) }
         for (path in listOf("$api/indexer/test", "$api/indexer")) {
             val r = send("POST", path, o)
             if (r.code !in 200..299) return reason(r.text) ?: "Prowlarr answered ${r.code}"
         }
         return null
     }
+
+    /** The tag of Prowlarr's FlareSolverr (made with it when Sykino connects it); null when there's no FlareSolverr. */
+    suspend fun flareTag(): Int? = runCatching {
+        arr("$api/tag").objects().firstOrNull { it.optString("label") == FLARE_TAG }?.optInt("id")
+    }.getOrNull()
+
+    /** That tag, made when missing (for connecting FlareSolverr). */
+    suspend fun flareTagMade(): Int = flareTag() ?: JSONObject(ok("POST", "$api/tag", JSONObject().put("label", FLARE_TAG))).optInt("id")
 
     /** Source [id] as Prowlarr has it now, with its own values filled in, for [saveSource]. */
     suspend fun source(id: Int): SourceKind = obj("$api/indexer/$id").let {
@@ -486,6 +496,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
 
     companion object {
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
+        /** The Prowlarr tag that sends a source through FlareSolverr when its site checks for a person. */
+        const val FLARE_TAG = "flaresolverr"
         /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */
         const val PAUSED = "sykino-paused"
 

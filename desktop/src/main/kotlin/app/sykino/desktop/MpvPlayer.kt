@@ -532,6 +532,12 @@ private fun PlayerBody(
     }
 
     // after a drop: wait for the server, then carry on from the same spot
+    // the backup way drew nothing either: say so rather than leave a black screen with sound
+    LaunchedEffect(started) {
+        if (native || !started) return@LaunchedEffect
+        delay(6000)
+        if (error == null && hasPicture(engine) && engine.latest.get() == null) { engine.log("no picture in the backup way either"); error = NO_PICTURE }
+    }
     LaunchedEffect(reconnecting, networkLost, error) {
         if (!reconnecting && !(networkLost && error != null)) return@LaunchedEffect
         val since = System.currentTimeMillis()
@@ -865,7 +871,7 @@ private fun PlayerBody(
                 onCancel = { nextDismissed = true; if (ended) onClose() })
         }
 
-        error?.let { PlaybackError(networkLost, onRetry = ::retry, onBack = onClose) }
+        error?.let { PlaybackError(networkLost, onRetry = ::retry, onBack = onClose, noPicture = it == NO_PICTURE) }
 
         // typing a line needs the keyboard in the controls layer (it never has it otherwise)
         val typing = menu == app.sykino.client.FIND_MENU
@@ -985,6 +991,9 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
         return engine.get("track-list/$i/$prop")?.takeIf { it.isNotBlank() && it != "0" }
     return null
 }
+
+/** The player's error for a film that plays without a picture this device can draw. */
+private const val NO_PICTURE = "no picture"
 
 /** Whether the file has a picture to show (a video track that isn't a cover image), chosen or not. */
 private fun hasPicture(engine: MpvEngine): Boolean {

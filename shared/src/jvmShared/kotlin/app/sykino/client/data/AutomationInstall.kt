@@ -85,6 +85,12 @@ interface AutomationInstaller {
      * reaches them (not yet connected to each other: that's [Wiring]'s), or the problem in words.
      */
     suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?>
+
+    /**
+     * The root work [install] will need (Docker installed, started and usable by this person, the firewall), to be done
+     * earlier behind Jellyfin's own password, so first setup asks only once. Null when there's nothing, or on Windows.
+     */
+    suspend fun rootNeeds(openFirewall: Boolean): JellyfinInstall.RootJob? = null
     /** The containers Sykino made go; their settings too with [settings]. Films and downloads are never touched. */
     suspend fun remove(settings: Boolean): String?
     /** Whether Sykino's own automation containers are on this PC. */
@@ -108,6 +114,9 @@ interface AutomationInstaller {
     fun folders(): AutoFolders? = null
     /** Adds Usenet downloads (SABnzbd, with [provider]) next to the others: how to reach it, or the problem in words. */
     suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
+
+    /** FlareSolverr next to the others when an earlier Sykino set them up without it: how to reach it, or the problem in words. */
+    suspend fun addFlareSolverr(progress: SetupProgress): Pair<ServiceLink?, String?> = null to "Not on this device."
     /**
      * Puts qBittorrent behind [vpn] (all its traffic through it, none at all while it's down), or back on the
      * PC's own connection with null. How to reach the VPN's control page (null when off), or the problem in words.
@@ -164,13 +173,14 @@ object AutomationStack {
         // Downarr has no version tags: this is the build tested with this Sykino
         Service.Downarr to "registry.gitlab.com/bon-sama/downarr:latest@sha256:63127a5eb20f80808dfcb148c6cee1c6f65d088712ad0344774ad0147854e799",
         Service.JDownloader to "jlesage/jdownloader-2:v26.09.1@sha256:bd6cd2fdc72818f30207e677b33cd7f1b425048c4e7132624e541e99f992be4c",
+        Service.FlareSolverr to "ghcr.io/flaresolverr/flaresolverr:v3.5.2@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767",
     )
     /** Downarr's own port when Sykino installs it. */
     const val DOWNARR_PORT = 8083
     /** SABnzbd's own port when Sykino installs it (its usual 8080 is qBittorrent's). */
     const val SABNZBD_PORT = 8085
     /** In the order they're started: the ones the others connect to first. */
-    val services = listOf(Service.QBittorrent, Service.Prowlarr, Service.Radarr, Service.Sonarr, Service.Bazarr, Service.Seerr)
+    val services = listOf(Service.QBittorrent, Service.Prowlarr, Service.Radarr, Service.Sonarr, Service.Bazarr, Service.Seerr, Service.FlareSolverr)
 
     fun container(s: Service, prefix: String = NAME_PREFIX) = prefix + s.name.lowercase()
 
@@ -310,10 +320,11 @@ object AutomationStack {
         when (s) {
             Service.Seerr -> addAll(listOf("-e", "PORT=$port", "-e", "LOG_LEVEL=info", "--user", "$uid:$gid"))
             Service.QBittorrent -> addAll(listOf("-e", "WEBUI_PORT=$port"))
+            Service.FlareSolverr -> addAll(listOf("-e", "PORT=$port", "-e", "LOG_LEVEL=info"))
             else -> {}
         }
         if (desktop != null) addAll(listOf("-v", "$name:$inside")) else addAll(listOf("--mount", q(JellyfinInstall.mount(config, inside, false))))
-        if (s != Service.Seerr && s != Service.Prowlarr) {
+        if (s != Service.Seerr && s != Service.Prowlarr && s != Service.FlareSolverr) {
             if (desktop != null) for ((pc, there) in desktop.shares) addAll(listOf("-v", "$pc:$there"))
             else for (f in folders.distinct()) addAll(listOf("--mount", q(JellyfinInstall.mount(f, f, false))))
         }

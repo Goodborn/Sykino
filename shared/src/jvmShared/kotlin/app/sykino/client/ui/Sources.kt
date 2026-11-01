@@ -45,12 +45,12 @@ import app.sykino.client.swallowsTaps
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** The most-used open torrent sites, by their names in Prowlarr's catalogue: offered before anything is typed. */
-private val POPULAR = listOf("The Pirate Bay", "1337x", "YTS", "EZTV", "Knaben", "LimeTorrents", "TorrentDownload", "Uindex", "Nyaa.si", "kickasstorrents.to")
+/** Free and legal (public-domain and openly licensed films), by its name in Prowlarr's catalogue: offered before anything is typed. */
+private val FREE = listOf("Internet Archive")
 
 /**
- * "Add a source", over the whole of Server admin: the most used open ones from Prowlarr's own catalogue ([POPULAR],
- * those it knows), or a search through all of it; then just the fields that source asks for, tried by Prowlarr
+ * "Add a source", over the whole of Server admin: a free and legal one from Prowlarr's own catalogue ([FREE], when
+ * it knows it), or a search through all of it for the site the person uses; then just the fields that source asks for, tried by Prowlarr
  * before it's added. [edit]: a source already in (its Prowlarr id) to change, switch off or remove instead.
  * [onClose] says whether anything changed.
  */
@@ -98,8 +98,9 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int
                 }
             } else if (p == null) {
                 Text("Add a source", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Where Radarr and Sonarr look for films and shows. Prowlarr knows these; pick one you use. " +
-                    "Only download what you have the right to.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+                Text("A source is a website that lists films and shows to download. When someone asks for a film, Sykino looks " +
+                    "there for it. Type the name of one you use, or start with a free one. Only download what you have the right to.",
+                    fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
                 JbField(query, { query = it }, "Search ${all?.size ?: ""} sources", Modifier.fillMaxWidth())
                 problem?.let { Text(it, fontSize = 13.sp, color = bad) }
                 val list = all
@@ -107,8 +108,8 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int
                 else if (list != null) {
                     val typed = query.isNotBlank()
                     val shown = if (typed) list.filter { it.name.contains(query.trim(), true) }.take(30)
-                        else POPULAR.mapNotNull { n -> list.firstOrNull { it.name.equals(n, true) } }
-                    if (!typed && shown.isNotEmpty()) Eyebrow("Most used")
+                        else FREE.mapNotNull { n -> list.firstOrNull { it.name.equals(n, true) } }
+                    if (!typed && shown.isNotEmpty()) Eyebrow("Free and legal")
                     if (shown.isEmpty()) Text(if (typed) "None with that name." else "Type its name.", fontSize = 13.sp, color = Jb.textFaint)
                     else GroupCard {
                         shown.forEachIndexed { i, k ->

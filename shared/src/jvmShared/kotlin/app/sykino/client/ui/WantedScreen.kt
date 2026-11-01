@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Credit
 import app.sykino.client.data.Findable
+import app.sykino.client.data.objects
 import app.sykino.client.data.Item
 import app.sykino.client.data.Person
 import app.sykino.client.data.More
@@ -62,6 +63,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
+
+/** The film or show on the server already, found by its name and TMDB id; null when it isn't there (yet). */
+private suspend fun onServer(api: app.sykino.client.data.Jellyfin, f: Findable): String? {
+    val q = java.net.URLEncoder.encode(f.title, Charsets.UTF_8)
+    val o = api.getObj("/Items?searchTerm=$q&IncludeItemTypes=${if (f.tv) "Series" else "Movie"}&Recursive=true&Fields=ProviderIds&Limit=20")
+    return o.optJSONArray("Items").objects()
+        .firstOrNull { it.optJSONObject("ProviderIds")?.optString("Tmdb") == f.tmdbId.toString() }?.optString("Id")?.ifBlank { null }
+}
 
 /** Opens the page of a film or show that isn't on the server yet (null where there's no such page: the sheet then). */
 val LocalOpenWanted = staticCompositionLocalOf<((Findable) -> Unit)?> { null }
@@ -156,6 +165,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 progress = s.progress
                 jellyfinId = s.jellyfinId
             }
+            // Seerr hears it's here only minutes after Jellyfin has it: look on the server too, so the page turns to play at once
+            if (api != null && jellyfinId == null && (f.wanted == Wanted.Coming || f.wanted == Wanted.Some || progress != null))
+                runCatching { onServer(api, f) }.getOrNull()?.let { id -> jellyfinId = id; moved(if (f.tv) Wanted.Some else Wanted.Here) }
             when {
                 f.wanted == Wanted.Here || f.wanted == Wanted.Blocked -> return@LaunchedEffect
                 f.wanted == Wanted.None -> return@LaunchedEffect

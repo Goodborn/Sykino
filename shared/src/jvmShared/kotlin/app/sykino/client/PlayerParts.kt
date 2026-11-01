@@ -844,7 +844,9 @@ enum class NetworkHealth(val color: Color) { Good(Color(0xFF3DDC84)), Weak(Color
 
 /** Instead of error codes: the logo and one calm line. Network trouble fixes itself when the server is back. */
 @Composable
-fun PlaybackError(network: Boolean, onRetry: () -> Unit, onBack: () -> Unit, onConvert: (() -> Unit)? = null) {
+fun PlaybackError(network: Boolean, onRetry: () -> Unit, onBack: () -> Unit, onConvert: (() -> Unit)? = null,
+                  /** The film plays but this device can't draw its picture (the graphics, not the file). */
+                  noPicture: Boolean = false) {
     val a by app.sykino.client.ui.endless(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         tween(1800), androidx.compose.animation.core.RepeatMode.Reverse), still = 1f, label = "err")
     val focus = remember { FocusRequester() }
@@ -854,10 +856,11 @@ fun PlaybackError(network: Boolean, onRetry: () -> Unit, onBack: () -> Unit, onC
             modifier = Modifier.padding(24.dp)) {
             androidx.compose.foundation.Image(org.jetbrains.compose.resources.painterResource(app.sykino.client.res.Res.drawable.logo),
                 null, Modifier.size(84.dp))
-            Text(if (network) "Network Error" else "This film can't be played", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
+            Text(if (network) "Network Error" else if (noPicture) "The picture can't be shown on this computer" else "This film can't be played", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.graphicsLayer { alpha = a })
             Text(when {
                 network -> "Waiting for the connection to come back…"
+                noPicture -> "The film itself is fine, but this computer's graphics can't draw it. Updating or installing its graphics driver usually fixes it."
                 onConvert != null -> "This device can't play its picture format. The server can convert it so it plays."
                 else -> "Try again, or pick another version on the film's page."
             },

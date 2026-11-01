@@ -31,6 +31,9 @@ package() {
     install -Dm755 "$srcdir/sykino-update" "$pkgdir/usr/lib/sykino/update"
     install -Dm644 "$srcdir/update-key.pub" "$pkgdir/usr/lib/sykino/update-key.pub"
     install -Dm644 "$srcdir/app.sykino.update.policy" "$pkgdir/usr/share/polkit-1/actions/app.sykino.update.policy"
+    # first setup's one password, with a window that says what it's for
+    install -Dm755 "$srcdir/sykino-setup" "$pkgdir/usr/lib/sykino/setup"
+    install -Dm644 "$srcdir/app.sykino.setup.policy" "$pkgdir/usr/share/polkit-1/actions/app.sykino.setup.policy"
     for s in 16 22 24 32 48 64 128 256 512; do
         install -Dm644 "$srcdir/icon-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/sykino.png"
     done

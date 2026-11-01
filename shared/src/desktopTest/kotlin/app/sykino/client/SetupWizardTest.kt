@@ -103,7 +103,7 @@ class SetupWizardTest {
         override val address get() = if (installed != null) live else "http://127.0.0.1:1"
         override suspend fun check() = PcCheck(ways, password = setOf(InstallWay.OwnDocker), firewall = firewall, homeNetworks = listOf("192.168.1.0/24"))
         override fun ownerName() = "Jordan"
-        override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress): String? {
+        override suspend fun install(way: InstallWay, folders: List<String>, openFirewall: Boolean, progress: SetupProgress, extra: app.sykino.client.data.JellyfinInstall.RootJob?): String? {
             openedFirewall = openFirewall
             progress.step(SetupStep.Download)
             for (i in 1..4) { progress.fraction(i / 4f); progress.log("Installing… ${i * 25}%"); delay(20) }

@@ -71,6 +71,8 @@ class Board(val keys: AutomationKeys) {
                         }
                         Service.Seerr -> ServiceHealth(l, SeerrClient(l).version(), null)
                         Service.Bazarr -> ServiceHealth(l, bazarrVersion(l), null)
+                        // no key: its own page says it's ready and which version
+                        Service.FlareSolverr -> ServiceHealth(l, ServiceHttp(l).obj("/").optString("version").ifBlank { null }, null)
                         Service.Downarr -> {
                             val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
                             val o = h.obj("/api/v1/status")

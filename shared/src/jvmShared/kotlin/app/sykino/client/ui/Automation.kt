@@ -840,6 +840,59 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
         }
     }
     GlassButton("Add a source", JbIcons.plus, onAdd)
+    FlareSolverrCard(keys)
+}
+
+/** The FlareSolverr command for doing it by hand (Linux and Windows alike, in a terminal). */
+private const val FLARE_RUN = "docker run -d --name sykino-flaresolverr --restart unless-stopped -p 8191:8191 ghcr.io/flaresolverr/flaresolverr:v3.5.2"
+
+/**
+ * What FlareSolverr is for, in plain words, under the sources. On the server's own PC a setup from before Sykino brought
+ * it gets it here, once, by itself; when that can't happen, the steps to do it by hand.
+ */
+@Composable
+private fun FlareSolverrCard(keys: AutomationKeys) {
+    val api = LocalApi.current
+    val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() }
+    var on by remember { mutableStateOf(keys[Service.FlareSolverr] != null) }
+    var adding by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var tries by remember { mutableStateOf(0) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    LaunchedEffect(tries) {
+        if (on || installer == null || api == null) return@LaunchedEffect
+        adding = true
+        val quiet = object : app.sykino.client.data.SetupProgress { override fun step(s: app.sykino.client.data.SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} }
+        problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, null).addFlareSolverr(quiet) }.getOrElse { it.message ?: "it stopped" }
+        on = problem == null
+        adding = false
+    }
+    GroupCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("FlareSolverr", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                when {
+                    adding -> Spinner(18.dp)
+                    on -> StatusChip("On", Color(0xFF8FD2B0))
+                    else -> StatusChip("Not set up", Color(0xFFE8C27E))
+                }
+            }
+            Text("Some sites first check that a person, not a program, is visiting (the \"Checking your browser\" page). " +
+                "Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site " +
+                "shows it, so your sources keep working.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+            if (!on && !adding) {
+                problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
+                Text("To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, " +
+                    "add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.",
+                    fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                Text(FLARE_RUN, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = Jb.text, lineHeight = 17.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton("Copy", null, { clipboard.setText(androidx.compose.ui.text.AnnotatedString(FLARE_RUN)) }, small = true)
+                    if (installer != null) GlassButton("Try again", JbIcons.refresh, { tries++ }, small = true)
+                }
+            }
+        }
+    }
 }
 
 @Composable

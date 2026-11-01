@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- First setup's one password: /usr/lib/sykino/setup runs Sykino's own setup script as root (Jellyfin,
+     its firewall entry, Docker for new films). Always asks for the password; the window says what it's for. -->
+<policyconfig>
+  <vendor>Sykino</vendor>
+  <action id="app.sykino.setup">
+    <description>Set up Jellyfin with Sykino</description>
+    <message>Sykino needs your password once, to set up your film server on this computer</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/sykino/setup</annotate>
+  </action>
+</policyconfig>

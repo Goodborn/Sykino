@@ -1501,3 +1501,17 @@ Notifications	सूचनाएँ
 Mark all read	सभी को पढ़ा हुआ मानें
 Clear all	सभी हटाएँ
 Show the commands	कमांड दिखाएँ
+{} films and {} shows are in, ready to watch.	{} फ़िल्में और {} शो आ गए, देखने के लिए तैयार।
+{} films are in, ready to watch.	{} फ़िल्में आ गईं, देखने के लिए तैयार।
+{} shows are in, ready to watch.	{} शो आ गए, देखने के लिए तैयार।
+{} films and 1 show are in, ready to watch.	{} फ़िल्में और 1 शो आ गए, देखने के लिए तैयार।
+A source is a website that lists films and shows to download. When someone asks for a film, Sykino looks there for it. Type the name of one you use, or start with a free one. Only download what you have the right to.	स्रोत एक वेबसाइट है जो डाउनलोड के लिए फ़िल्में और शो दिखाती है। जब कोई फ़िल्म माँगता है, Sykino वहाँ ढूँढता है। जिसे आप इस्तेमाल करते हैं उसका नाम लिखें, या किसी मुफ़्त से शुरू करें। केवल वही डाउनलोड करें जिसका आपको अधिकार है।
+Free and legal	मुफ़्त और कानूनी
+The picture can't be shown on this computer	इस कंप्यूटर पर तस्वीर नहीं दिख सकती
+The film itself is fine, but this computer's graphics can't draw it. Updating or installing its graphics driver usually fixes it.	फ़िल्म ठीक है, पर इस कंप्यूटर का ग्राफ़िक्स उसे नहीं दिखा पा रहा। ग्राफ़िक्स ड्राइवर अपडेट या इंस्टॉल करने से अक्सर ठीक हो जाता है।
+Not set up	सेट नहीं है
+Site checks	साइट जाँच
+Gets past the checks some sites put up, so they keep working	कुछ साइटों की जाँच पार करता है, ताकि वे चलती रहें
+Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	कुछ साइटें पहले जाँचती हैं कि कोई इंसान आ रहा है, प्रोग्राम नहीं ("ब्राउज़र जाँचा जा रहा है" पेज)। बिना मदद के Prowlarr वहीं रुक जाता है और वे स्रोत कुछ नहीं ढूँढते। FlareSolverr उस जाँच को पार करता है, सिर्फ़ तब जब साइट उसे दिखाए, ताकि आपके स्रोत चलते रहें।
+It couldn't be set up by itself: {}	यह अपने आप सेट नहीं हो सका: {}
+To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	सर्वर के कंप्यूटर पर हाथ से करने के लिए: 1. इसे टर्मिनल में चलाएँ। 2. Prowlarr में Settings → Indexers खोलें, FlareSolverr को होस्ट http://127.0.0.1:8191/ और टैग flaresolverr के साथ जोड़ें। 3. हर स्रोत को टैग flaresolverr दें।

@@ -17,7 +17,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
 
     /**
      * Where new ones go: into the films and shows folders Jellyfin already has (the first of each), with downloads
-     * beside the films so they're on the same drive; folders next to the films for whatever's missing.
+     * beside the films so they're on the same drive; folders next to the films for whatever's missing. When the
+     * films are right in the home folder (~/Videos), downloads go in a hidden folder inside the films instead
+     * (Jellyfin leaves it alone), so the download apps never need the whole home folder to move films instantly.
      */
     suspend fun folders(home: String = System.getProperty("user.home")): AutoFolders {
         val libs = runCatching { api.getArr("/Library/VirtualFolders").objects() }.getOrDefault(emptyList())
@@ -25,8 +27,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
             .flatMap { it.optJSONArray("Locations").strings() }.firstOrNull()
         val films = first("movies") ?: File(home, "Videos/Films").path
         val beside = File(films).absoluteFile.parentFile?.path ?: home
+        val wide = !dedicated(File(beside), File(home))
         val shows = first("tvshows") ?: File(beside, "Shows").path
-        return AutoFolders(films, shows, File(beside, DOWNLOADS).path)
+        return AutoFolders(films, shows, if (wide) File(films, HIDDEN_DOWNLOADS).path else File(beside, DOWNLOADS).path)
     }
 
     /**
@@ -60,6 +63,22 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         val (link, problem) = installer.addUsenet(provider, where, progress)
         if (link == null) return problem ?: "SABnzbd couldn't be installed."
         val all = keys.with(link)
+        val problems = wiring(all, where, runCatching { serviceKey() }.getOrDefault(""), api.session.userName, "", progress).all()
+        api.saveAutomationKeys(all)
+        return problems.firstOrNull()
+    }
+
+    /**
+     * FlareSolverr for a setup made before Sykino brought it: installed, then connected to Prowlarr, with every source
+     * tagged for it. Null when it worked (or it was there already), else what's wrong.
+     */
+    suspend fun addFlareSolverr(progress: SetupProgress): String? {
+        val keys = api.automationKeys() ?: return "Automation isn't set up."
+        if (keys[Service.FlareSolverr] != null || !installer.installed()) return null
+        val (link, problem) = installer.addFlareSolverr(progress)
+        if (link == null) return problem ?: "FlareSolverr couldn't be installed."
+        val all = keys.with(link)
+        val where = installer.folders() ?: folders()
         val problems = wiring(all, where, runCatching { serviceKey() }.getOrDefault(""), api.session.userName, "", progress).all()
         api.saveAutomationKeys(all)
         return problems.firstOrNull()
@@ -126,6 +145,14 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
 
     companion object {
         const val DOWNLOADS = "Sykino downloads"
+        /** Inside the films folder, when beside it is the home folder: hidden, with Jellyfin's .ignore in it. */
+        const val HIDDEN_DOWNLOADS = ".sykino-downloads"
+
+        /** A folder fit to hand to the download apps whole: not the home folder or above it, not a top folder like /mnt. */
+        fun dedicated(f: File, home: File): Boolean {
+            val p = f.absoluteFile.normalize(); val h = home.absoluteFile.normalize()
+            return p.toPath().nameCount >= 2 && p != h && !h.toPath().startsWith(p.toPath())
+        }
         const val KEY_APP = "Sykino Automation"
     }
 }

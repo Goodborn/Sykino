@@ -195,6 +195,17 @@ class Wiring(
             val ways = routes(s).zip(routes(Service.Prowlarr)).map { (app, back) -> mapOf("prowlarrUrl" to back, "baseUrl" to app, "apiKey" to l.key) }
             addOnce(p, "applications", s.name, s.label, ways.first(), ways.drop(1), extra = { it.put("syncLevel", "fullSync") })
         }
+        // FlareSolverr: sources tagged with it (Sykino tags each it adds) get past sites' "are you a person?" checks
+        if (link(Service.FlareSolverr) != null) {
+            val tag = p.flareTagMade()
+            val ways = routes(Service.FlareSolverr).map { mapOf("host" to it.trimEnd('/') + "/", "requestTimeout" to 60) }
+            addOnce(p, "indexerproxy", "FlareSolverr", "FlareSolverr", ways.first(), ways.drop(1), extra = { it.put("tags", JSONArray().put(tag)) })
+            // sources added before it was there get the tag too
+            for (ix in p.arr("${p.api}/indexer").objects()) {
+                val tags = ix.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()
+                if (tag !in tags) runCatching { p.ok("PUT", "${p.api}/indexer/${ix.optInt("id")}?forceSave=true", ix.put("tags", JSONArray(tags + tag))) }
+            }
+        }
     }
 
     // --- Bazarr -----------------------------------------------------------------------------------
