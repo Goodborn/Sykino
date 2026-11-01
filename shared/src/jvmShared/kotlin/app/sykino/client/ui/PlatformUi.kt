@@ -8,4 +8,4 @@ import app.sykino.client.LocalPlatform
 
 /** Back (Android back button / gesture, Esc on the PC). */
 @Composable
-fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) = LocalPlatform.current.BackHandler(enabled, onBack)
+fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) = LocalPlatform.current.BackHandler(enabled && LocalPageOnTop.current, onBack)

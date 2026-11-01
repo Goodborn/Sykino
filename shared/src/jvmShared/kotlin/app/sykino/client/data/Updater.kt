@@ -14,7 +14,16 @@ object Updater {
 
     data class Update(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String, val sha256: String? = null,
                       /** The PC package's signature, which the password-free installer insists on. */
-                      val sigUrl: String? = null)
+                      val sigUrl: String? = null,
+                      /** Android: the app's start-up profile for this build, per oldest Android it suits (see [Profile]). */
+                      val profiles: List<Profile> = emptyList())
+
+    /**
+     * The profile Android compiles the app with when it's handed over with the update (a ".dm" file): without it a TV or
+     * phone runs a freshly updated app on its slow, not yet compiled path until it happens to sit idle long enough,
+     * and on a weak TV opening a film then froze for half a second. [sdk]: the oldest Android version it's for.
+     */
+    data class Profile(val sdk: Int, val url: String, val sha256: String)
 
     const val PORT = 8097
 
@@ -85,7 +94,11 @@ object Updater {
         for (base in from ?: sources(api.session, beta)) {
             val found = entry(api, base, channel)?.let { o ->
                 Update(o.optLong("versionCode"), o.optString("versionName"), base + o.optString("apk", o.optString("file", "Sykino.apk")),
-                    notesSince(o, installed), o.optString("sha256").ifEmpty { null }, o.optString("sig").ifEmpty { null }?.let { base + it })
+                    notesSince(o, installed), o.optString("sha256").ifEmpty { null }, o.optString("sig").ifEmpty { null }?.let { base + it },
+                    o.optJSONObject("dm")?.let { dm -> dm.keys().asSequence().mapNotNull { k ->
+                        val p = dm.optJSONObject(k) ?: return@mapNotNull null
+                        Profile(k.toIntOrNull() ?: return@mapNotNull null, base + p.optString("file"), p.optString("sha256"))
+                    }.toList() }.orEmpty())
             } ?: continue
             if (newest == null || found.versionCode >= newest.versionCode) newest = found
             if (base != primary) break

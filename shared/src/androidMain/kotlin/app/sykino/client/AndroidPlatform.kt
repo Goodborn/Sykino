@@ -195,6 +195,18 @@ class AndroidPlatform(
                 }
                 part.renameTo(file)
             }
+            // the start-up profile for this Android, so the new version is compiled as it installs (small; the update
+            // goes ahead without it if it can't be had)
+            val profile = update.profiles.filter { it.sdk <= Build.VERSION.SDK_INT }.maxByOrNull { it.sdk }?.let { p ->
+                runCatching {
+                    val f = java.io.File(dir, "update-${update.versionCode}.dm")
+                    api.http.newCall(Request.Builder().url(p.url).build()).execute().use { res ->
+                        if (!res.isSuccessful) return@runCatching null
+                        f.outputStream().use { out -> res.body.byteStream().use { it.copyTo(out) } }
+                    }
+                    f.takeIf { sha(it).equals(p.sha256, ignoreCase = true) }
+                }.getOrNull()
+            }
             onProgress(1f)
 
             val installer = context.packageManager.packageInstaller
@@ -211,6 +223,13 @@ class AndroidPlatform(
                     session.openWrite("Sykino.apk", 0, file.length()).use { out ->
                         file.inputStream().use { it.copyTo(out, 64 * 1024) }
                         session.fsync(out)
+                    }
+                    // named as the APK is, which is how Android pairs the two
+                    if (profile != null) runCatching {
+                        session.openWrite("Sykino.dm", 0, profile.length()).use { out ->
+                            profile.inputStream().use { it.copyTo(out) }
+                            session.fsync(out)
+                        }
                     }
                     val intent = Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName)
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)

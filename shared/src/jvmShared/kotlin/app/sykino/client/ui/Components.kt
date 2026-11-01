@@ -525,8 +525,11 @@ class StartFocus {
 @Composable
 fun rememberStartFocus(enabled: Boolean = true, vararg keys: Any?): StartFocus {
     val start = remember { StartFocus() }
-    LaunchedEffect(enabled, *keys) {
-        if (!enabled) return@LaunchedEffect
+    // a page under the top one (still built, see SykinoApp) leaves the remote alone, and takes it back to its start
+    // when it's on top again
+    val ask = enabled && LocalPageOnTop.current
+    LaunchedEffect(ask, *keys) {
+        if (!ask) return@LaunchedEffect
         start.landed = false
         repeat(10) {
             runCatching { start.requester.requestFocus() }

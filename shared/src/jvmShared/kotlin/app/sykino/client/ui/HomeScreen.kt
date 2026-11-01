@@ -315,6 +315,8 @@ fun HomeScreen(
     // With Beautify off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
     val context = LocalPlatformContext.current
+    // Home under a film's page or the player: the banner holds still until it's back on top
+    val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // into the picture cache, at the size the banner asks for, so it shows at once when its turn comes
     suspend fun preloadBanner(item: Item) {
         val loader = coil3.SingletonImageLoader.get(context)
@@ -353,7 +355,7 @@ fun HomeScreen(
             if (System.currentTimeMillis() - state.bannerJumped < 20_000) continue
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
-            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000) continue
+            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000 || !onTop.value) continue
             state.bannerAt = at
             state.featured = pool[at]
         }
@@ -544,7 +546,10 @@ fun HomeScreen(
         }
 
         // With a remote, start on the first tile (or where we left off).
-        LaunchedEffect(rows) {
+        // and again on coming back to Home from a film (Home stays built underneath): back to the poster it left from
+        val topNow = LocalPageOnTop.current
+        LaunchedEffect(rows, topNow) {
+            if (!topNow) { restored = false; return@LaunchedEffect }
             if (rows != null && isTv && !restored) {
                 val fresh = state.lastFocus == null
                 delay(50)
@@ -694,8 +699,8 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
          onRemove: (() -> Unit)? = null) {
     val isTv = LocalIsTv.current
     val source = remember { MutableInteractionSource() }
-    val focusedAny by source.collectIsFocusedAsState()
-    val focused = focusedAny && isTv
+    // its name brightens with the remote on it, set by the picture's drawing node (no watcher of its own)
+    val lit = remember { androidx.compose.runtime.mutableStateOf(false) }
     val density = LocalDensity.current
     GetReady(api, item, source)
     Column(
@@ -706,13 +711,13 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface).posterEdge()) {
-            Text(item.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2,
-                modifier = Modifier.align(Alignment.Center).padding(12.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp), lit = lit).background(Jb.surface).posterEdge()) {
             val px = with(density) { (width * 1.1f).roundToPx() }
-            (if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px))?.let {
-                RowImage(it, Modifier.fillMaxSize())
-            }
+            // the name in the picture's place only when there's no picture (built for every tile, it slowed each row)
+            val picture = if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px)
+            if (picture != null) RowImage(picture, Modifier.fillMaxSize())
+            else Text(item.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2,
+                modifier = Modifier.align(Alignment.Center).padding(12.dp))
             // an episode says which one, over the bottom of its picture
             if (item.isEpisode) Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -736,8 +741,9 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 contentAlignment = Alignment.Center,
             ) { Text("×", fontSize = 20.sp, color = Jb.text, modifier = Modifier.padding(bottom = 2.dp)) }
         }
-        if (LocalShowTitles.current) Text(item.title, color = if (focused) Jb.text else Jb.textDim, fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        if (LocalShowTitles.current) androidx.compose.foundation.text.BasicText(item.title, Modifier.padding(top = 10.dp),
+            androidx.compose.material3.LocalTextStyle.current.merge(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
     }
 }
 
@@ -845,7 +851,9 @@ private val PARTY_GROW = 6.dp
 private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
     val sp = app.sykino.client.LocalSyncPlay.current ?: return emptyList()
     val api = LocalApi.current ?: return emptyList()
-    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
+    val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
+    // not while a film's page or the player is over Home
+    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); if (onTop.value) sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
     val open = sp.rooms.filter { it.id != sp.room?.id }
     // only rooms on a film this profile can watch (Kids don't see rooms on older films)
     val allowed = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }

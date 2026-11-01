@@ -43,6 +43,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -575,47 +579,47 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
         app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
-    // Going deeper slides in from the right, going back from the left; both with a soft fade.
-    // Every move starts a moment after it's asked for: building the new page takes a frame or two
-    // longer than usual, and with the move already running those frames were a jump at its start.
-    // They now pass while the new page is still invisible
-    // How long that is, learnt on this device for each kind of page (PageCost): a fast PC starts sooner, a slow TV
-    // box later, so neither waits for nothing nor jumps
-    fun waitFor(s: Screen) = PageCost.waitMs(s, if (tv) 90 else 50)
-    // how long the new page takes to fade in
+    // The pages stack up (Home, a film, the player) and every page under the top one stays built, only no longer
+    // drawn once the one above has fully faded in: Back shows the page below at once, where it was and with the remote
+    // on the poster it left from, instead of building it again (on a weak TV that froze for half a second). Only the
+    // page being left fades and glides out. Under the player just the page right below it stays (the player wants
+    // the memory). Going deeper glides in a little from the right; the player and tab to tab only fade.
     fun fadeMs(s: Screen) = when { perf -> 0; tv -> 260; s is Screen.Player -> 320; else -> 300 }
-    // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC
-    // fades the whole page at once: its drawing doesn't pass that dimming on to the parts of a page
-    // with their own layers (pictures, moving parts), which then popped in at full strength
+    fun Screen.isTab() = this is Screen.Home || (this is Screen.Browse && genre == null)
+    // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC fades the whole
+    // page at once: its drawing doesn't pass that dimming on to the parts of a page with their own layers (pictures,
+    // moving parts), which then popped in at full strength
     val wholeFade = platform.isPc
-    AnimatedContent(
-        Page(screen, stack.size),
-
-        transitionSpec = {
-            // The new page fades in over the old one, which stays as it is underneath until it's covered:
-            // no dip towards black halfway, and the top bar stays perfectly still between tabs.
-            // Going deeper also glides in a little from the right, going back from the left.
-            fun Screen.isTab() = this is Screen.Home || (this is Screen.Browse && genre == null)
-            val keep = androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
-            // into and out of the player: only the fade, no glide or zoom. The film's picture is drawn on
-            // its own layer that can't move with the page, so moving the page showed it half-placed
-            val player = initialState.screen is Screen.Player || targetState.screen is Screen.Player
-            val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
-            // the fade eases in and out (a fade that starts fast reads as a pop); the glide lands softly
-            val wait = waitFor(targetState.screen).also { PageCost.lastWait = it }
-            val fade = if (wholeFade) fadeIn(tween(fadeMs(targetState.screen), wait, FastOutSlowInEasing)) else androidx.compose.animation.EnterTransition.None
-            // a device whose graphics chip can't keep up (DrawSpeed) fades only, without the glide
-            val still = player || perf || app.sykino.client.ui.DrawSpeed.slow || (initialState.screen.isTab() && targetState.screen.isTab())
-            val dir = if (targetState.depth >= initialState.depth) 1 else -1
-            // a phone or TV fades and glides each page itself, from the page's own first frame (see below)
-            PageCost.enterDir = if (still) 0 else dir
-            if (!wholeFade || still) fade togetherWith keep
-            else (fade + slideInHorizontally(tween(420, wait, ease)) { it / 16 * dir } +
-                    scaleIn(tween(420, wait, ease), initialScale = 0.985f)) togetherWith keep
-        },
-        contentKey = { it.screen },
-        label = "screen",
-        modifier = Modifier.fillMaxSize().background(Jb.bg)
+    val now = stack.mapIndexed { i, sc -> Page(sc, i + 1) }
+    val hosts = remember { mutableMapOf<Page, HostedPage>() }
+    val before = remember { arrayOf(emptyList<Page>()) }
+    var exitsDone by remember { mutableIntStateOf(0) }
+    exitsDone.let { }   // read, so a finished exit draws the pages again without it
+    run {
+        val was = before[0]
+        // pages that just left the stack from the top go out with their exit; any others (a reset) at once
+        val gone = was.filter { it !in now }
+        val top = was.lastOrNull()
+        for (g in gone) {
+            val h = hosts[g] ?: continue
+            if (g == top && !h.exiting && fadeMs(g.screen) > 0 && now.isNotEmpty()) h.exiting = true
+            else if (!h.exiting) hosts.remove(g)
+        }
+        for ((i, pg) in now.withIndex()) if (pg !in hosts) {
+            val from = was.lastOrNull()?.screen
+            val first = was.isEmpty()
+            val still = from == null || pg.screen is Screen.Player || from is Screen.Player || perf || app.sykino.client.ui.DrawSpeed.slow ||
+                (from.isTab() && pg.screen.isTab())
+            hosts[pg] = HostedPage(enter = !first && i == now.lastIndex && fadeMs(pg.screen) > 0, dir = if (still) 0 else 1)
+        }
+        before[0] = now
+    }
+    // what's built, bottom to top: the stack (under the player only the page right below it), then the pages going out
+    val topIsPlayer = stack.last() is Screen.Player
+    val built = now.filterIndexed { i, _ -> !topIsPlayer || i >= now.lastIndex - 1 } + hosts.filter { it.value.exiting }.keys
+    hosts.keys.retainAll(built.toSet())
+    Box(
+        Modifier.fillMaxSize().background(Jb.bg)
             // not drawn while the start animation hides it all (it was painted underneath on every frame)
             .drawWithContent { if (!(splash && app.sykino.client.ui.Intro.covering)) drawContent() }
             // "Updated to …" goes away at a click anywhere in the app, as well as at Got it; the click
@@ -629,50 +633,57 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     }
                 }
             },
-    ) { page ->
+    ) {
+    for ((index, page) in built.withIndex()) key(page) {
+        val h = hosts.getOrPut(page) { HostedPage(enter = false, dir = 0) }
         val s = page.screen
-        // how long this page took to build and draw its first frame, for how long the next one like it waits
-        val builtFrom = remember { System.nanoTime() }
-        LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; PageCost.note(s, (System.nanoTime() - builtFrom) / 1_000_000f) }
-        // the new page fades in by dimming each thing it draws, over the old page left as it is. A plain
-        // fade paints the whole page off-screen on every frame first, which a TV's or phone's graphics
-        // chip can't keep up with, so opening a film or switching tabs stuttered
-        val fade = if (wholeFade) Modifier.then(if (s is Screen.Player) Modifier else Modifier.background(Jb.bg)) else run {
-            val ms = fadeMs(s)
-            // The fade and glide run on the page's own clock, from the frame after its first one is drawn (still
-            // invisible). Timed from the tap instead, a page that took longer to build than allowed (a slower phone,
-            // a TV, a tab opened the first time) showed up already half faded in, with a jump: the black flash.
-            val entering = transition.currentState == androidx.compose.animation.EnterExitState.PreEnter
-            val dir = remember { if (entering) PageCost.enterDir else 0 }
-            val appear = remember { androidx.compose.animation.core.Animatable(if (entering && ms > 0) 0f else 1f) }
-            LaunchedEffect(Unit) {
-                if (appear.value < 1f) {
-                    androidx.compose.runtime.withFrameNanos { }
-                    appear.animateTo(1f, tween(if (dir != 0) maxOf(ms, 420) else ms, easing = if (dir != 0) CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f) else FastOutSlowInEasing))
-                }
-                PageCost.shown = s
+        val above = built.getOrNull(index + 1)?.let { hosts[it] }
+        val onTop = !h.exiting && page == now.last()
+        val ms = fadeMs(s)
+        // the fade and glide run on the page's own clock, from the frame after its first one is drawn (still invisible):
+        // timed from the tap instead, a page that took longer to build than that (a slower phone, a TV) showed up
+        // already half faded in, with a jump
+        LaunchedEffect(Unit) {
+            if (h.appear.value < 1f) {
+                androidx.compose.runtime.withFrameNanos { }
+                h.appear.animateTo(1f, tween(if (h.dir != 0) maxOf(ms, 420) else ms, easing = if (h.dir != 0) CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f) else FastOutSlowInEasing))
             }
-            // the page being left stays, drawn as it is, until the new one fully covers it (then no longer drawn)
-            val leaving = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
-            transition.animateFloat({ if (targetState == androidx.compose.animation.EnterExitState.PostExit) androidx.compose.animation.core.snap(ms + 2000) else androidx.compose.animation.core.snap() },
-                label = "keep") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-            Modifier.graphicsLayer {
-                val k = appear.value
-                // the fade reaches its end before the glide does, as before (a fade that lags reads as a pop)
-                alpha = if (dir != 0) (k * 1.4f).coerceAtMost(1f) else k
-                if (dir != 0) { translationX = (1f - k) * size.width / 16f * dir; val sc = 0.985f + 0.015f * k; scaleX = sc; scaleY = sc }
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-            }
-                .drawWithContent { if (appear.value > 0f && !(leaving && PageCost.shown == screen)) drawContent() }
-                // every page is solid while it fades in, so the one underneath never shows through it (the player's
-                // picture is a hole in the window that must stay clear). Once it's in, the page before is no longer
-                // drawn and the same colour is already underneath (the frame of all pages), so it isn't painted
-                // again: each full-screen fill costs a TV's graphics chip several ms on every frame
-                .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (appear.value < 1f) drawRect(Jb.bg) })
         }
-        Box(fade) {
-        CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides
-            (transition.targetState == androidx.compose.animation.EnterExitState.PostExit)) {
+        if (h.exiting) LaunchedEffect(Unit) {
+            // going back glides out to the right, a step from the player or between tabs only fades
+            val glide = s !is Screen.Player && !perf && !app.sykino.client.ui.DrawSpeed.slow && !(s.isTab() && now.last().screen.isTab())
+            h.dir = if (glide) -1 else 0
+            h.gone.animateTo(1f, tween(if (glide) maxOf(ms, 360) else ms, easing = FastOutSlowInEasing))
+            hosts.remove(page)
+            exitsDone++
+        }
+        val pageModifier = Modifier.fillMaxSize()
+            .graphicsLayer {
+                val k = h.appear.value; val out = h.gone.value
+                // the fade reaches its end before the glide does (a fade that lags reads as a pop)
+                alpha = (if (h.dir > 0) (k * 1.4f).coerceAtMost(1f) else k) * (1f - (out * 1.4f).coerceAtMost(1f))
+                val move = if (h.dir > 0) 1f - k else if (h.dir < 0) -out else 0f
+                if (move != 0f) { translationX = move * size.width / 16f; val sc = 1f - 0.015f * kotlin.math.abs(move); scaleX = sc; scaleY = sc }
+                // a page that holds still while it's seen (under the one fading in, or fading out itself) is drawn once
+                // into a layer that each frame then only places: a fade then repaints just the page coming in
+                compositingStrategy = if (h.exiting || !onTop) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    else if (wholeFade) androidx.compose.ui.graphics.CompositingStrategy.Auto
+                    else androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+            // not drawn once the page above covers it, still built (see above)
+            .drawWithContent { if (h.appear.value > 0f && (above == null || above.exiting || above.appear.value < 1f)) drawContent() }
+            // every page is solid while it fades in or out, so the one underneath doesn't show through it (the player's
+            // picture is a hole in the window that must stay clear); once in, the same colour is already underneath
+            .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (h.appear.value < 1f || h.gone.value > 0f) drawRect(Jb.bg) })
+            // the remote can't wander into a page under the top one (back on top, the page puts it where it was itself)
+            .focusProperties { onEnter = { if (!onTop) cancelFocusChange() } }
+            .focusGroup()
+            // nor can a click or tap reach it through the top one
+            .then(if (onTop) Modifier else Modifier.pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+            })
+        Box(pageModifier) {
+        CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides h.exiting, app.sykino.client.ui.LocalPageOnTop provides onTop) {
         when (s) {
             Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
             Screen.Server -> ServerScreen(api, finder, onConnected = { reset(Screen.Login) }, onHelp = { go(Screen.ServerHelp) },
@@ -749,7 +760,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             })
         }
         }
-        }
+    }
+    }
     }
     androidx.compose.animation.AnimatedVisibility(notice != null, enter = fadeIn(), exit = fadeOut(),
         modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -856,27 +868,12 @@ private suspend fun openRequest(api: app.sykino.client.data.Jellyfin, r: app.syk
     r.jellyfinId?.let { runCatching { api.item(it) }.getOrNull() }
         ?: runCatching { api.library(if (r.tv) "Series" else "Movie", 0, term = r.title, limit = 5).first.firstOrNull { it.name.equals(r.title, true) } }.getOrNull()
 
-/**
- * How long each kind of page takes to build and draw its first frame on this device, so a move waits just that
- * long before its fade starts (see SykinoApp): those frames pass while the new page is still invisible.
- */
-internal object PageCost {
-    private val ms = java.util.concurrent.ConcurrentHashMap<String, Float>()
-    /** the wait the move now under way started with (its old page goes once it's covered) */
-    @Volatile var lastWait = 50
-    /** how the page now coming in glides: 1 from the right (deeper), -1 from the left (back), 0 only fades */
-    @Volatile var enterDir = 0
-    /** the page last fully faded in: the one it covered is no longer drawn */
-    var shown by androidx.compose.runtime.mutableStateOf<Screen?>(null)
-
-    private fun kind(s: Screen) = s::class.simpleName ?: "page"
-
-    fun note(s: Screen, took: Float) {
-        // a page opened the first time also loads its code: that one counts for less once others are known
-        ms.merge(kind(s), took) { old, new -> old * 0.6f + new * 0.4f }
-    }
-
-    /** the time to wait, a few ms past what it took (never under a frame or over [MAX_WAIT]); [default] until known */
-    fun waitMs(s: Screen, default: Int): Int = ms[kind(s)]?.let { (it + 6).toInt().coerceIn(16, MAX_WAIT) } ?: default
-    const val MAX_WAIT = 160
+/** One page in the stack, built (see SykinoApp): how far it has faded in, and out once it's leaving. */
+internal class HostedPage(enter: Boolean, dir: Int) {
+    val appear = androidx.compose.animation.core.Animatable(if (enter) 0f else 1f)
+    val gone = androidx.compose.animation.core.Animatable(0f)
+    /** 1 glides in from the right, -1 glides out to the right (going back), 0 only fades */
+    var dir by androidx.compose.runtime.mutableIntStateOf(dir)
+    /** left the stack, fading out on top of the page below */
+    var exiting = false
 }

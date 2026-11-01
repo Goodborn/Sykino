@@ -774,19 +774,19 @@ private fun ListRow(api: Jellyfin, item: Item, onClick: () -> Unit) {
 @Composable
 fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = LocalShowTitles.current, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val focusedAny by source.collectIsFocusedAsState()
-    val focused = (focusedAny && LocalIsTv.current) || hovered   // title colour
+    // the title brightens with the remote on it or the mouse over it, set by the poster's drawing node
+    val lit = remember { androidx.compose.runtime.mutableStateOf(false) }
     val density = LocalDensity.current
     GetReady(api, item, source)
     Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp)).background(Jb.surface).posterEdge()) {
-            Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
-            gridPoster(api, item, with(density) { width.roundToPx() })?.let {
-                    RowImage(it, Modifier.fillMaxSize())
-                }
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp), lit = lit).background(Jb.surface).posterEdge()) {
+            // the name in the poster's place only when there's no poster (built for every one, it slowed each screenful)
+            val picture = gridPoster(api, item, with(density) { width.roundToPx() })
+            if (picture != null) RowImage(picture, Modifier.fillMaxSize())
+            else Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
         }
-        if (showTitles) Text(item.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        if (showTitles) androidx.compose.foundation.text.BasicText(item.name, Modifier.padding(top = 7.dp),
+            androidx.compose.material3.LocalTextStyle.current.merge(fontSize = 13.sp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
     }
 }

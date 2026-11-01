@@ -128,6 +128,17 @@ signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
 "$signer" verify --print-certs "$apk" | grep -q "CN=Android Debug" && { echo "release APK has the debug key"; exit 1; }
 
 cp "$apk" "$tmp/$apkname"
+# its start-up profiles (AGP writes one per profile format): handed to Android with an update, the app is compiled as it
+# installs instead of running uncompiled until the device has sat idle (Android 12+ reads format 015, 9 to 11 format 010)
+dmext=""; [ "$mode" = lan ] || dmext=.zip
+dms=""
+for f in app/build/outputs/apk/github/release/baselineProfiles/*/app-github-release.dm; do
+  [ -f "$f" ] || continue
+  case "$(unzip -p "$f" primary.prof | head -c 7 | tail -c 3)" in
+    015) sdk=31 ;; 010) sdk=28 ;; *) continue ;;
+  esac
+  cp "$f" "$tmp/Sykino-$sdk.dm$dmext"; dms="$dms Sykino-$sdk.dm$dmext"
+done
 fi
 
 # signed for password-free updates: the PC app installs only packages this key signed (the Linux one through
@@ -164,9 +175,9 @@ if [ $do_windows = 1 ]; then
   sign "$windows"
 fi
 # version.json: the platform not rebuilt keeps its entry as it was
-python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" "$windows" "$portable" <<'PY'
+python3 - "$code" "$name" "$apkname" "$notes" "$linux" "$tmp" "$old" "$do_android" "$head" "$windows" "$portable" "${dms:-}" <<'PY'
 import hashlib, json, sys
-code, name, apk, notes, linux, tmp, old, do_android, head, windows, portable = sys.argv[1:]
+code, name, apk, notes, linux, tmp, old, do_android, head, windows, portable, dms = sys.argv[1:]
 # only the current entries are kept
 v = {k: e for k, e in (json.load(open(old)) if old else {}).items() if k in ("app", "pc", "pcPortable", "windows")}
 # each platform keeps its recent notes, so someone who skipped updates sees everything since theirs
@@ -176,6 +187,8 @@ if do_android == "1":
     h = hashlib.sha256(open(f"{tmp}/{apk}", "rb").read()).hexdigest()
     v["app"] = {"versionCode": int(code), "versionName": name, "apk": apk, "notes": notes, "sha256": h, "commit": head,
                 "history": history(v.get("app", {}))}
+    dm = {f.split("-")[1].split(".")[0]: {"file": f, "sha256": hashlib.sha256(open(f"{tmp}/{f}", "rb").read()).hexdigest()} for f in dms.split()}
+    if dm: v["app"]["dm"] = dm
 if linux:
     h = hashlib.sha256(open(f"{tmp}/{linux}", "rb").read()).hexdigest()
     v["pc"] = {"versionCode": int(code), "versionName": name, "file": linux, "sig": linux + ".sig", "notes": notes, "sha256": h, "commit": head,
@@ -195,11 +208,13 @@ if [ "$mode" = container ]; then
   web=/usr/share/jellyfin/web/sykino-app/$sub
   docker exec "$dest" mkdir -p "$web"
   [ $do_android = 1 ] && docker cp "$tmp/$apkname" "$dest:$web$apkname"
+  for f in ${dms:-}; do docker cp "$tmp/$f" "$dest:$web$f"; done
   docker cp "$tmp/version.json" "$dest:${web}version.json"
 else
   mkdir -p "$dest"
   # APK first, version file last, so a phone never sees a version whose APK isn't there yet
   [ $do_android = 1 ] && cp "$tmp/$apkname" "$dest/$apkname.part" && mv "$dest/$apkname.part" "$dest/$apkname"
+  for f in ${dms:-}; do cp "$tmp/$f" "$dest/$f.part" && mv "$dest/$f.part" "$dest/$f"; done
   if [ -n "$linux" ]; then
     find "$dest" -maxdepth 1 -name 'sykino-*.pkg.tar.zst*' ! -name "$linux" ! -name "$linux.sig" -delete
     cp "$tmp/$linux.sig" "$dest/$linux.sig"
@@ -251,7 +266,7 @@ for t in ["New", "Changed", "Removed", "Tweaks"]:
     gh release delete beta --repo Goodborn/Sykino --cleanup-tag --yes >/dev/null 2>&1 || true
   fi
   gh release create "$tag" --repo Goodborn/Sykino --target "$head" --title "$product $name" --notes "$body" "${kind[@]}" \
-    "$tmp/version.json" "$tmp/$apkname" "$tmp/$linux" "$tmp/$linux.sig" "$tmp/$id-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
+    "$tmp/version.json" "$tmp/$apkname" $(for f in ${dms:-}; do printf '%s ' "$tmp/$f"; done) "$tmp/$linux" "$tmp/$linux.sig" "$tmp/$id-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
     && echo "released $product $name on GitHub ($tag)" || echo "GitHub release failed (the home update service is still current)"
 fi
 echo "published $product $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"

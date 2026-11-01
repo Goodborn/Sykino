@@ -64,6 +64,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -887,29 +888,30 @@ private fun HeroOver(heroHeight: Dp, page: Dp?, onOver: (Float) -> Unit, hero: @
     }
 }
 
+// Light to build, as a film's page shows a screenful of these at once (on a TV about 18, which made its page wait):
+// the picture's grow and outline are the posters' own drawing node, the name brightens while drawing, and the
+// initials are only there for someone without a photo
 @Composable
 fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsHighlightedAsState()
-    val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(350), label = "s")
+    val lit = remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    Column(Modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+    val url = photo ?: api?.personImage(p, with(density) { (width * 1.3f).roundToPx() })
+    val style = androidx.compose.material3.LocalTextStyle.current
+    Column(Modifier.width(width).hoverable(source)
+        .clickable(interactionSource = source, indication = null, onClick = onClick)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(8.dp)).background(Jb.surface)
-                .focusRing(focused, RoundedCornerShape(8.dp), 3.dp),
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp), lit = lit).background(Jb.surface),
             contentAlignment = Alignment.Center,
         ) {
-            Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
-                color = Jb.textFaint, fontSize = 22.sp)
-            (photo ?: api?.personImage(p, with(density) { (width * 1.3f).roundToPx() }))?.let {
-                RowImage(it, Modifier.fillMaxSize())
-            }
+            if (url != null) RowImage(url, Modifier.fillMaxSize())
+            else androidx.compose.foundation.text.BasicText(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
+                style = style.merge(color = Jb.textFaint, fontSize = 22.sp))
         }
-        Text(p.name, color = if (focused) Jb.text else Jb.textDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        androidx.compose.foundation.text.BasicText(p.name, Modifier.padding(top = 7.dp), style.merge(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
         val role = p.role?.takeIf { it.isNotBlank() } ?: p.type.takeIf { it != "Actor" }
-        role?.let { Text(it, color = Jb.textFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        role?.let { androidx.compose.foundation.text.BasicText(it, style = style.merge(color = Jb.textFaint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 

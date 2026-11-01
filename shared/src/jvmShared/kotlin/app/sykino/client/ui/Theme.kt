@@ -140,6 +140,12 @@ fun <T> motion(spec: androidx.compose.animation.core.FiniteAnimationSpec<T>): an
  */
 val LocalPageLeaving = compositionLocalOf { false }
 
+/**
+ * The page is the one on top. The pages under it stay built (so Back shows them at once, see SykinoApp) but aren't
+ * seen: they don't answer Back, and their timed work (the banner turning, asking the server) waits until they're back.
+ */
+val LocalPageOnTop = compositionLocalOf { true }
+
 /** Flings glide further and ease out (off in performance mode). */
 @Composable
 fun rememberGlide(): FlingBehavior {

@@ -4,67 +4,129 @@
 package app.sykino.client.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import androidx.compose.ui.node.invalidateLayer
+import androidx.compose.ui.node.invalidateDraw
 
 /**
  * The poster hover, shared by everything you pick from a row: with a mouse it grows a little
  * and rises on a soft shadow; on a TV the remote's focus grows it with a white outline instead.
  * [strength] below 1 tones it down for bigger things, so they don't jump at you.
+ * Beautify off: the focus look comes at once, without the rise and shadow.
+ *
+ * All of it lives in one drawing node that follows the remote and the mouse by itself: building a poster sets up
+ * nothing else (four animations and two watchers each, before). A screenful of posters or a film's cast was built
+ * that much slower, and on a weak TV opening a film's page waited a tenth of a second on its cast alone.
  */
 @Composable
-fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Float = 1f): Modifier {
-    val isTv = LocalIsTv.current
-    val hovered by source.collectIsHoveredAsState()
-    val focusedAny by source.collectIsFocusedAsState()
-    // a mouse click focuses too, so the focus look is for the TV remote only
-    val focused = focusedAny && isTv
-    // toned-down hovers also ease in a little slower
-    // Beautify off: the focus look comes at once, without the rise and shadow
-    val perf = LocalPerformance.current
-    val smooth = motion(tween<Float>(if (strength < 1f) 420 else 320, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)))
-    val scale by animateFloatAsState(if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f,
-        if (isTv) motion(tween(340, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))) else smooth, label = "scale")
-    // the outline fades across as the remote moves, instead of jumping from poster to poster; read only while
-    // drawing, so the two tiles it fades between are just repainted, not built again on every frame of it
-    val outline = animateFloatAsState(if (focused) 1f else 0f, motion(tween(if (focused) 220 else 280, easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))), label = "outline")
-    val lift by animateFloatAsState(if (hovered && !focused && !perf) -8f * strength else 0f, smooth, label = "lift")
-    val depth by animateFloatAsState(if (hovered && !focused && !perf) strength else 0f, smooth, label = "depth")
-    // depth, not light: it rises on a soft dark shadow, no colour and no wash over the picture
-    return graphicsLayer {
-        scaleX = scale; scaleY = scale; translationY = lift.dp.toPx()
-        shadowElevation = 16.dp.toPx() * depth; this.shape = shape; clip = false
-        ambientShadowColor = Color.Black; spotShadowColor = Color.Black
-    }
-        .clip(shape)
-        .then(if (isTv) Modifier.drawWithCache {
-            // a 3 dp line inside the edge, as a border draws it: twice as wide along the edge, half of it
-            // cut off by the clip above
-            val edge = shape.createOutline(size, layoutDirection, this)
-            val line = Stroke(3.dp.toPx() * 2)
-            onDrawWithContent {
-                drawContent()
-                val a = outline.value
-                if (a > 0f) drawOutline(edge, Jb.focus.copy(alpha = a), style = line)
-            }
-        } else Modifier)
+fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Float = 1f, lit: androidx.compose.runtime.MutableState<Boolean>? = null): Modifier =
+    this then PosterHover(source, shape, strength, LocalIsTv.current, LocalPerformance.current, lit)
+
+private data class PosterHover(val source: InteractionSource, val shape: Shape, val strength: Float, val tv: Boolean, val still: Boolean,
+                               val lit: androidx.compose.runtime.MutableState<Boolean>?) :
+    androidx.compose.ui.node.ModifierNodeElement<PosterHoverNode>() {
+    override fun create() = PosterHoverNode(source, shape, strength, tv, still, lit)
+    override fun update(node: PosterHoverNode) { node.lit = lit; node.update(source, shape, strength, tv, still) }
 }
 
-/** A soft shadow into the edges of a poster (a touch at the top, more at the foot and the sides) and a hairline just inside, so it sits in the page rather than on it. */
+/** [lit]: set while the remote is on it (a TV) or the mouse over it, for its name under it to brighten while drawing. */
+private class PosterHoverNode(var source: InteractionSource, var shape: Shape, var strength: Float, var tv: Boolean, var still: Boolean,
+                              var lit: androidx.compose.runtime.MutableState<Boolean>?) :
+    Modifier.Node(), androidx.compose.ui.node.LayoutModifierNode, androidx.compose.ui.node.DrawModifierNode {
+    private val scale = androidx.compose.animation.core.Animatable(1f)
+    private val outline = androidx.compose.animation.core.Animatable(0f)
+    /** the mouse's rise: 0 to 1 */
+    private val rise = androidx.compose.animation.core.Animatable(0f)
+    private var focused = false
+    private var hovered = false
+    private var watching: kotlinx.coroutines.Job? = null
+    private val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
+    private val layer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+        val sc = scale.value
+        scaleX = sc; scaleY = sc
+        val r = rise.value
+        translationY = -8.dp.toPx() * strength * r
+        shadowElevation = 16.dp.toPx() * strength * r
+        shape = this@PosterHoverNode.shape; clip = true
+        ambientShadowColor = Color.Black; spotShadowColor = Color.Black
+    }
+
+    fun update(source: InteractionSource, shape: Shape, strength: Float, tv: Boolean, still: Boolean) {
+        val again = source != this.source
+        this.source = source; this.shape = shape; this.strength = strength; this.tv = tv; this.still = still
+        if (again && isAttached) { focused = false; hovered = false; watch() }
+        invalidateLayer(); invalidateDraw()
+    }
+
+    override fun onAttach() = watch()
+
+    private fun watch() {
+        watching?.cancel()
+        watching = coroutineScope.launch {
+            var focuses = 0; var hovers = 0
+            source.interactions.collect { i ->
+                when (i) {
+                    is androidx.compose.foundation.interaction.FocusInteraction.Focus -> focuses++
+                    is androidx.compose.foundation.interaction.FocusInteraction.Unfocus -> focuses--
+                    is androidx.compose.foundation.interaction.HoverInteraction.Enter -> hovers++
+                    is androidx.compose.foundation.interaction.HoverInteraction.Exit -> hovers--
+                    else -> return@collect
+                }
+                // a mouse click focuses too, so the focus look is for the TV remote only
+                val f = focuses > 0 && tv
+                val h = hovers > 0
+                if (f == focused && h == hovered) return@collect
+                focused = f; hovered = h
+                lit?.value = f || h
+                move()
+            }
+        }
+    }
+
+    private fun move() {
+        val target = if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f
+        coroutineScope.launch {
+            if (still) scale.snapTo(target)
+            else scale.animateTo(target, tween(if (tv) 340 else if (strength < 1f) 420 else 320, easing = ease))
+        }
+        // the outline fades across as the remote moves, instead of jumping from poster to poster
+        if (tv) coroutineScope.launch {
+            val to = if (focused) 1f else 0f
+            if (still) outline.snapTo(to) else outline.animateTo(to, tween(if (focused) 220 else 280, easing = ease))
+        }
+        // depth, not light: it rises on a soft dark shadow, no colour and no wash over the picture
+        coroutineScope.launch {
+            val to = if (hovered && !focused && !still) 1f else 0f
+            rise.animateTo(to, tween(if (strength < 1f) 420 else 320, easing = ease))
+        }
+    }
+
+    override fun androidx.compose.ui.layout.MeasureScope.measure(measurable: androidx.compose.ui.layout.Measurable,
+                                                                  constraints: androidx.compose.ui.unit.Constraints): androidx.compose.ui.layout.MeasureResult {
+        val p = measurable.measure(constraints)
+        return layout(p.width, p.height) { p.placeWithLayer(0, 0, layerBlock = layer) }
+    }
+
+    override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.draw() {
+        drawContent()
+        val a = outline.value
+        // a 3 dp line inside the edge, as a border draws it: twice as wide along the edge, half of it cut off by the clip
+        if (tv && a > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), Jb.focus.copy(alpha = a), style = Stroke(3.dp.toPx() * 2))
+    }
+}
+
 /**
  * A soft blend (a shade or fade) painted once into a small picture, which is then stretched over the place it covers.
  * Its steps are set in fractions of that place, so stretching keeps them where they are. Painting a blend with several
