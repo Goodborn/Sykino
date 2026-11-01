@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.remember
@@ -677,10 +678,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             // the remote can't wander into a page under the top one (back on top, the page puts it where it was itself)
             .focusProperties { onEnter = { if (!onTop) cancelFocusChange() } }
             .focusGroup()
-            // nor can a click or tap reach it through the top one
+            // nor can a click or tap reach it through the top one, nor a screen reader (TalkBack) read it out
             .then(if (onTop) Modifier else Modifier.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-            })
+            }.clearAndSetSemantics { })
         Box(pageModifier) {
         CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides h.exiting, app.sykino.client.ui.LocalPageOnTop provides onTop) {
         when (s) {
