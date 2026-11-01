@@ -501,7 +501,9 @@ fun HomeScreen(
                             flingBehavior = snap,
                             state = rowState,
                             // back to the same poster when the remote returns to this row
-                            modifier = Modifier.mouseDrag(rowState, snap).tvRow(),
+                            // the row is drawn once into a layer of its own, which then only moves as the page scrolls; only the row the remote is in
+                            // is drawn again (its poster growing): every poster redrawn on every frame was most of a weak TV chip's frame
+                            modifier = Modifier.paintOnce().mouseDrag(rowState, snap).tvRow(),
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {

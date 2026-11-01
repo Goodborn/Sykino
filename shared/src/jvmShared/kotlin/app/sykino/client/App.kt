@@ -657,7 +657,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             hosts.remove(page)
             exitsDone++
         }
+        // whether it's drawn at all and whether it's solid, as yes/no that change only when the answer does: read as the
+        // fade's progress itself, inside the page's layer, every step of a fade counted as the page changing, so the
+        // page fading out and the one held still underneath were painted afresh on every frame instead of reused
+        val seen by remember(above) { androidx.compose.runtime.derivedStateOf { h.appear.value > 0f && (above == null || above.exiting || above.appear.value < 1f) } }
+        val solid by remember { androidx.compose.runtime.derivedStateOf { h.appear.value < 1f || h.gone.value > 0f } }
         val pageModifier = Modifier.fillMaxSize()
+            // not drawn once the page above covers it, still built (see above)
+            .drawWithContent { if (seen) drawContent() }
             .graphicsLayer {
                 val k = h.appear.value; val out = h.gone.value
                 // the fade reaches its end before the glide does (a fade that lags reads as a pop)
@@ -670,11 +677,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     else if (wholeFade) androidx.compose.ui.graphics.CompositingStrategy.Auto
                     else androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
-            // not drawn once the page above covers it, still built (see above)
-            .drawWithContent { if (h.appear.value > 0f && (above == null || above.exiting || above.appear.value < 1f)) drawContent() }
             // every page is solid while it fades in or out, so the one underneath doesn't show through it (the player's
             // picture is a hole in the window that must stay clear); once in, the same colour is already underneath
-            .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (h.appear.value < 1f || h.gone.value > 0f) drawRect(Jb.bg) })
+            .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (solid) drawRect(Jb.bg) })
             // the remote can't wander into a page under the top one (back on top, the page puts it where it was itself)
             .focusProperties { onEnter = { if (!onTop) cancelFocusChange() } }
             .focusGroup()
@@ -682,8 +687,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             .then(if (onTop) Modifier else Modifier.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
             }.clearAndSetSemantics { })
+        val topState = remember { mutableStateOf(onTop) }
+        androidx.compose.runtime.SideEffect { topState.value = onTop }
         Box(pageModifier) {
-        CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides h.exiting, app.sykino.client.ui.LocalPageOnTop provides onTop) {
+        CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides h.exiting, app.sykino.client.ui.LocalPageOnTop provides onTop,
+            app.sykino.client.ui.LocalPageTop provides topState) {
         when (s) {
             Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
             Screen.Server -> ServerScreen(api, finder, onConnected = { reset(Screen.Login) }, onHelp = { go(Screen.ServerHelp) },
@@ -874,6 +882,6 @@ internal class HostedPage(enter: Boolean, dir: Int) {
     val gone = androidx.compose.animation.core.Animatable(0f)
     /** 1 glides in from the right, -1 glides out to the right (going back), 0 only fades */
     var dir by androidx.compose.runtime.mutableIntStateOf(dir)
-    /** left the stack, fading out on top of the page below */
-    var exiting = false
+    /** left the stack, fading out on top of the page below (watched: the page below starts drawing again then) */
+    var exiting by androidx.compose.runtime.mutableStateOf(false)
 }

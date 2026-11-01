@@ -146,6 +146,12 @@ val LocalPageLeaving = compositionLocalOf { false }
  */
 val LocalPageOnTop = compositionLocalOf { true }
 
+/**
+ * The same as [LocalPageOnTop], as one value a page keeps: read when something happens (a poster losing the remote
+ * as a film opens over its page) rather than while building, so nothing is built again when it changes.
+ */
+val LocalPageTop = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>> { androidx.compose.runtime.mutableStateOf(true) }
+
 /** Flings glide further and ease out (off in performance mode). */
 @Composable
 fun rememberGlide(): FlingBehavior {

@@ -32,13 +32,13 @@ import androidx.compose.ui.node.invalidateDraw
  */
 @Composable
 fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Float = 1f, lit: androidx.compose.runtime.MutableState<Boolean>? = null): Modifier =
-    this then PosterHover(source, shape, strength, LocalIsTv.current, LocalPerformance.current, lit)
+    this then PosterHover(source, shape, strength, LocalIsTv.current, LocalPerformance.current, lit, LocalPageTop.current)
 
 private data class PosterHover(val source: InteractionSource, val shape: Shape, val strength: Float, val tv: Boolean, val still: Boolean,
-                               val lit: androidx.compose.runtime.MutableState<Boolean>?) :
+                               val lit: androidx.compose.runtime.MutableState<Boolean>?, val top: androidx.compose.runtime.State<Boolean>) :
     androidx.compose.ui.node.ModifierNodeElement<PosterHoverNode>() {
-    override fun create() = PosterHoverNode(source, shape, strength, tv, still, lit)
-    override fun update(node: PosterHoverNode) { node.lit = lit; node.update(source, shape, strength, tv, still) }
+    override fun create() = PosterHoverNode(source, shape, strength, tv, still, lit).also { it.top = top }
+    override fun update(node: PosterHoverNode) { node.lit = lit; node.top = top; node.update(source, shape, strength, tv, still) }
 }
 
 /** [lit]: set while the remote is on it (a TV) or the mouse over it, for its name under it to brighten while drawing. */
@@ -52,6 +52,9 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
     private var focused = false
     private var hovered = false
     private var watching: kotlinx.coroutines.Job? = null
+    /** whether its page is on top: one that just went under another (a film opening over Home) settles at once, as its
+     * easing back would paint the page underneath afresh on every frame of the new page's fade */
+    var top: androidx.compose.runtime.State<Boolean>? = null
     private val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
     private val layer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
         val sc = scale.value
@@ -96,6 +99,7 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
     }
 
     private fun move() {
+        val still = still || top?.value == false
         val target = if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f
         coroutineScope.launch {
             if (still) scale.snapTo(target)
