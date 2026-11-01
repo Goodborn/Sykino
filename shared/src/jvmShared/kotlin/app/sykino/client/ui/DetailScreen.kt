@@ -221,7 +221,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
 
         val tall = maxWidth < maxHeight * 0.8f
         Box(Modifier.fillMaxWidth().height(maxHeight * 0.8f).paintOnce()) {
-            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
+            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500, quick = api.background(item, 400, tall)) }
             // the picture evenly across, as it is: only a soft shade at the top (the icons) and the bottom fading into the
             // page, which keeps the title and words at its foot readable
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
