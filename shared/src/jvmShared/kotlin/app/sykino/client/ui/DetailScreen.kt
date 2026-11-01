@@ -199,7 +199,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // the same side margin as Home, so the title doesn't move sideways when a film opens from there
         val isTv = LocalIsTv.current
         // the heart in the top corner, mirroring Back ([PageBack]: 6 dp in on a narrow window, else 14)
-        val heartUp = !isTv
+        val adminUp = !isTv
         val backIn = if (with(androidx.compose.ui.platform.LocalDensity.current) {
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp) 6.dp else 14.dp
         val gutter = pageGutter(maxWidth, compact)
@@ -255,15 +255,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
-                  // a phone and a PC: the heart up in the top right, Back's button level with it, the same distance in
-                  // from the other side, an admin's Edit and Delete beside it (a TV keeps them in the row, where the remote goes)
-                  if (heartUp) Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
+                  // a phone and a PC: an admin's Edit and Delete up in the top right, Back's button level with them, the
+                  // same distance in from the other side (a TV keeps them in the row, where the remote goes)
+                  if (adminUp && api.session.isAdmin && !item.isEpisode) Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
                       .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn),
                       horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                      if (api.session.isAdmin && !item.isEpisode) app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
-                      if (api.session.isAdmin && item.type == "Movie") app.sykino.client.PlayerButton(JbIcons.trash, "Delete from the server", { deleting = true }, glass = true)
-                      app.sykino.client.PlayerButton(if (item.favorite) JbIcons.heartFilled else JbIcons.heart,
-                          if (item.favorite) "Remove from favorites" else "Add to favorites", ::toggleFavorite, on = item.favorite, glass = true)
+                      app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
+                      if (item.type == "Movie") app.sykino.client.PlayerButton(JbIcons.trash, "Delete from the server", { deleting = true }, glass = true)
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   Column(arrive.padding(start = g, end = g, bottom = 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
@@ -334,14 +332,14 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             scope.launch { if (!api.setPlayed(item, now) && item.played == now) item = item.copy(played = was.played, positionTicks = was.positionTicks) }
                         }, icon = JbIcons.check, round = true, iconSize = 22.dp, tint = if (item.played) Jb.accent else null,
                             description = if (item.played) "Mark as unwatched" else "Mark as watched")
-                        if (!heartUp) JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
+                        JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
-                        if (!heartUp && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
+                        if (!adminUp && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
                         // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
-                        if (!heartUp && api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
+                        if (!adminUp && api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
                             iconSize = 22.dp, description = "Delete from the server")
                     }
                     // a phone: Play, then the round buttons spread evenly over the rest of the line (their 24 dp icons
