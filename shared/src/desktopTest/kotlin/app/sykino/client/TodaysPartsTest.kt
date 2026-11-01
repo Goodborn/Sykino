@@ -52,13 +52,15 @@ class TodaysPartsTest {
 
     @Test
     fun theHealthLightSaysTheWorstThing() {
+        // past the first minutes after Sykino starts, when nothing is called down yet
+        HealthLight.started = System.currentTimeMillis() - 60 * 60_000L
         assertEquals(HealthLight.Level.Green, HealthLight.of(listOf(up(Service.Radarr)), null).level)
         val vpn = HealthLight.of(listOf(down(Service.Seerr), down(Service.Vpn)), null)
         assertEquals(HealthLight.Level.Red, vpn.level)
         assertTrue(vpn.sentence!!.contains("VPN"))
         val full = HealthLight.of(listOf(down(Service.Seerr)), DiskGuard.State(10 * DiskGuard.GB, paused = true, keepGoing = false))
         assertEquals(HealthLight.Fix.FreeUp, full.fix)
-        val low = HealthLight.of(emptyList(), DiskGuard.State(40 * DiskGuard.GB, paused = false, keepGoing = false))
+        val low = HealthLight.of(emptyList(), DiskGuard.State(25 * DiskGuard.GB, paused = false, keepGoing = false))   // under the 30 GB warning, over the 20 GB pause
         assertEquals(HealthLight.Level.Orange, low.level)
     }
 

@@ -54,7 +54,8 @@ object HealthLight {
     private const val PATIENCE = 3 * 60_000L
     /** How long an update is given: Sykino just started (perhaps just updated), or a service updating itself. */
     private const val SETTLE = 5 * 60_000L
-    private val started = System.currentTimeMillis()
+    /** When this run of Sykino started (tests move it back, past the first minutes' wait). */
+    internal var started = System.currentTimeMillis()
     /** Per service: the version last seen answering, and until when it's left alone (it updated, or is updating). */
     private val versions = HashMap<String, String>()
     private val settling = HashMap<String, Long>()

@@ -140,6 +140,8 @@ class SetupWizardTest {
         onNodeWithText("Set it all up").assertIsEnabled().performScrollTo().performClick()
         // a firewall here: the commands for the house, then "Open them for me"
         waitUntil(timeoutMillis = 3000) { onAllNodesWithText("Let your family in").fetchSemanticsNodes().isNotEmpty() }
+        // the commands themselves are behind "Show the commands"
+        onNodeWithText("Show the commands").performScrollTo().performClick()
         onNodeWithText("sudo ufw allow from 192.168.1.0/24 to any app Jellyfin-Sykino comment Jellyfin").assertExists()
         onNodeWithText("Open them for me").performScrollTo().performClick()
         // then the films going in; the family needn't wait for every one
