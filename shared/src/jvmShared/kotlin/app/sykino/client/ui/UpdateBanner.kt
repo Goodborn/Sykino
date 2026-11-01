@@ -49,6 +49,8 @@ import app.sykino.client.keepsFocus
 class UpdateState {
     var available by mutableStateOf<Updater.Update?>(null)
     var checked by mutableStateOf(false)
+    /** About's last check reached no update source. */
+    var unreachable by mutableStateOf(false)
     var progress by mutableStateOf<Float?>(null)
     var error by mutableStateOf<String?>(null)
     var dismissed by mutableStateOf(false)

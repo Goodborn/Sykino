@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -63,7 +64,8 @@ class UpdaterTest {
         assertEquals("home v7", pick(null, release(7)), "GitHub not answering")
         assertEquals("github v9", pick(release(9), null), "no home service")
         assertEquals(null, pick(null, null))
-        assertTrue(Updater.unreachable)
+        val main = standIn(null).also { System.setProperty("jb.update.primary", it) }
+        assertFalse(Updater.lookup(api("http://127.0.0.1:9"), "android", 1, from = listOf(main, standIn(null))).reached)
     }
 
     @Test

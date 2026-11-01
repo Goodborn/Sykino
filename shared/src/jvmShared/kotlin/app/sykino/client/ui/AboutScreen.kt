@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Updater
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -120,7 +121,13 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
                         checking = true
                         scope.launch {
                             // shows what's new and waits for Install; already installed: offer the restart again
-                            if (!updater.installed) updater.available = Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta)
+                            if (!updater.installed) {
+                                var c = Updater.lookup(api, platform.updateChannel, platform.versionCode, beta = platform.beta)
+                                // nothing answered: the connection may only just be coming back (a phone's VPN), ask once more
+                                if (!c.reached) { delay(2000); c = Updater.lookup(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }
+                                updater.available = c.update
+                                updater.unreachable = !c.reached
+                            }
                             updater.dismissed = false
                             updater.checked = true
                             checking = false
@@ -131,7 +138,7 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             if (platform.canUpdate && updater.checked && updater.available == null) {
                 RowLine()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val (dot, line) = if (Updater.unreachable) warn to "Couldn't check for updates right now. Try again in a moment."
+                    val (dot, line) = if (updater.unreachable) warn to "Couldn't check for updates right now. Try again in a moment."
                         else good to "You have the newest version."
                     Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
                     Spacer(Modifier.width(10.dp))

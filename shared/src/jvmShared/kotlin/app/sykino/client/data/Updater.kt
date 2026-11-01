@@ -95,9 +95,8 @@ object Updater {
         (0 until a.length()).map { a.getJSONObject(it) }.map { Release(0, it.optString("versionName"), it.optString("notes")) }.filter { it.notes.isNotBlank() }
     }.getOrDefault(emptyList())
 
-    /** True when the last check couldn't reach any update source. */
-    var unreachable = false
-        private set
+    /** What a check found: a newer [update] or none, and whether any update source answered at all ([reached]). */
+    data class Checked(val update: Update?, val reached: Boolean)
 
     /**
      * [channel] picks the entry for this kind of app; [installed] is this build's number; [beta]: Sykino Beta, which
@@ -105,9 +104,15 @@ object Updater {
      * the first home source that answers are both asked and the newer release wins, so neither can
      * hold the other back; a tie goes to the home one, which is closer.
      */
-    suspend fun check(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null, beta: Boolean = false): Update? = withContext(Dispatchers.IO) {
-        unreachable = false
-        if (api.session.serverUrl.isEmpty()) return@withContext null
+    suspend fun check(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null, beta: Boolean = false): Update? =
+        lookup(api, channel, installed, from, beta).update
+
+    /**
+     * [check], also saying whether anything answered. Each caller gets its own answer: the app's own check when it
+     * wakes (often before the phone's VPN is back) used to overwrite About's, which then said it couldn't check.
+     */
+    suspend fun lookup(api: Jellyfin, channel: String, installed: Long, from: List<String>? = null, beta: Boolean = false): Checked = withContext(Dispatchers.IO) {
+        if (api.session.serverUrl.isEmpty()) return@withContext Checked(null, false)
         val primary = primary(beta)
         var newest: Update? = null
         for (base in from ?: sources(api.session, beta)) {
@@ -123,8 +128,7 @@ object Updater {
             if (newest == null || found.versionCode >= newest.versionCode) newest = found
             if (base != primary) break
         }
-        if (newest == null) unreachable = true
-        newest?.takeIf { it.versionCode > installed }
+        Checked(newest?.takeIf { it.versionCode > installed }, newest != null)
     }
 
     /**
