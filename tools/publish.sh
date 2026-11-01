@@ -238,22 +238,24 @@ else
 fi
 # the release on GitHub: the apps ask it as well as the home update service (Updater.check)
 if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
-  # only what people download, under names that stay the same: the phone/TV app, the Windows installer and the
-  # Linux app for any distro (installed with one command). The Arch package, .sig files and start-up profiles stay on the
-  # home update service; here each signature is written into version.json, which the apps' updater reads.
+  # only what people download, under names that stay the same: the phone/TV app, the Windows installer, the Arch package
+  # and the Linux app for any other distro (the README's one line picks between those two). .sig files and start-up
+  # profiles stay on the home update service; here each signature is written into version.json, which the updater reads.
   extra=()
-  win="${product// /}.msi" lin="$id-linux-x86_64.tar.gz"
+  # (the Arch package's name keeps the "-<something>-x86_64" shape its root helper insists on)
+  win="${product// /}.msi" lin="$id-linux-x86_64.tar.gz" arch="$id-latest-x86_64.pkg.tar.zst"
   [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/$win" && sign "$win" && extra+=("$tmp/$win")
+  cp "$tmp/$linux" "$tmp/$arch" && sign "$arch" && extra+=("$tmp/$arch")
   [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/$lin" && sign "$lin" && extra+=("$tmp/$lin")
   mkdir -p "$tmp/gh"
-  python3 - "$tmp" "$apkname" "$([ -n "$windows" ] && echo "$win")" "$([ -n "$portable" ] && echo "$lin")" <<'GH'
+  python3 - "$tmp" "$apkname" "$([ -n "$windows" ] && echo "$win")" "$([ -n "$portable" ] && echo "$lin")" "$arch" <<'GH'
 import base64, json, sys
-tmp, apk, win, lin = sys.argv[1:]
+tmp, apk, win, lin, arch = sys.argv[1:]
 v = json.load(open(f"{tmp}/version.json"))
 gh = {}
 if "app" in v:
     gh["app"] = {k: x for k, x in v["app"].items() if k != "dm"}; gh["app"]["apk"] = apk
-for key, name in (("windows", win), ("pcPortable", lin)):
+for key, name in (("windows", win), ("pcPortable", lin), ("pc", arch)):
     if name and key in v:
         e = {k: x for k, x in v[key].items() if k != "sig"}
         e["file"] = name; e["sigData"] = base64.b64encode(open(f"{tmp}/{name}.sig", "rb").read()).decode()
