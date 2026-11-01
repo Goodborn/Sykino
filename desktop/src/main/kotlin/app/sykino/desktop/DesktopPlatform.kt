@@ -157,7 +157,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             // signed with Sykino's release key, checked here before anything runs as root: the update service
             // is plain http on the home network, so whatever answers there could hand over any package. Without
             // a good signature nothing is installed (never the password-asking pacman instead)
-            val signature = update.sigUrl?.let { url ->
+            val signature = update.sigData ?: update.sigUrl?.let { url ->
                 runCatching { api.http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } }.getOrNull()
             }
             if (signature == null || !signedBySykino(file.name, sum, signature)) {

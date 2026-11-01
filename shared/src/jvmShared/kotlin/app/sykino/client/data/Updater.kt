@@ -15,6 +15,8 @@ object Updater {
     data class Update(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String, val sha256: String? = null,
                       /** The PC package's signature, which the password-free installer insists on. */
                       val sigUrl: String? = null,
+                      /** The same signature written into version.json itself (GitHub's releases, so they list no .sig files). */
+                      val sigData: ByteArray? = null,
                       /** Android: the app's start-up profile for this build, per oldest Android it suits (see [Profile]). */
                       val profiles: List<Profile> = emptyList())
 
@@ -95,7 +97,8 @@ object Updater {
             val found = entry(api, base, channel)?.let { o ->
                 Update(o.optLong("versionCode"), o.optString("versionName"), base + o.optString("apk", o.optString("file", "Sykino.apk")),
                     notesSince(o, installed), o.optString("sha256").ifEmpty { null }, o.optString("sig").ifEmpty { null }?.let { base + it },
-                    o.optJSONObject("dm")?.let { dm -> dm.keys().asSequence().mapNotNull { k ->
+                    sigData = o.optString("sigData").ifEmpty { null }?.let { runCatching { java.util.Base64.getDecoder().decode(it) }.getOrNull() },
+                    profiles = o.optJSONObject("dm")?.let { dm -> dm.keys().asSequence().mapNotNull { k ->
                         val p = dm.optJSONObject(k) ?: return@mapNotNull null
                         Profile(k.toIntOrNull() ?: return@mapNotNull null, base + p.optString("file"), p.optString("sha256"))
                     }.toList() }.orEmpty())

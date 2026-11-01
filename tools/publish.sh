@@ -238,10 +238,29 @@ else
 fi
 # the release on GitHub: the apps ask it as well as the home update service (Updater.check)
 if [ "$github" = 1 ] && [ -n "$linux" ] && [ $do_android = 1 ]; then
-  cp "$tmp/$linux" "$tmp/$id-x86_64.pkg.tar.zst"   # stable names for the README's download buttons
+  # only what people download, under names that stay the same: the phone/TV app, the Windows installer and the
+  # Linux app for any distro (installed with one command). The Arch package, .sig files and start-up profiles stay on the
+  # home update service; here each signature is written into version.json, which the apps' updater reads.
   extra=()
-  [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/${product// /}.msi" && extra=("$tmp/$windows" "$tmp/$windows.sig" "$tmp/${product// /}.msi")
-  [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/$id-linux-x86_64.tar.gz" && extra+=("$tmp/$portable" "$tmp/$portable.sig" "$tmp/$id-linux-x86_64.tar.gz")
+  win="${product// /}.msi" lin="$id-linux-x86_64.tar.gz"
+  [ -n "$windows" ] && cp "$tmp/$windows" "$tmp/$win" && sign "$win" && extra+=("$tmp/$win")
+  [ -n "$portable" ] && cp "$tmp/$portable" "$tmp/$lin" && sign "$lin" && extra+=("$tmp/$lin")
+  mkdir -p "$tmp/gh"
+  python3 - "$tmp" "$apkname" "$([ -n "$windows" ] && echo "$win")" "$([ -n "$portable" ] && echo "$lin")" <<'GH'
+import base64, json, sys
+tmp, apk, win, lin = sys.argv[1:]
+v = json.load(open(f"{tmp}/version.json"))
+gh = {}
+if "app" in v:
+    gh["app"] = {k: x for k, x in v["app"].items() if k != "dm"}; gh["app"]["apk"] = apk
+for key, name in (("windows", win), ("pcPortable", lin)):
+    if name and key in v:
+        e = {k: x for k, x in v[key].items() if k != "sig"}
+        e["file"] = name; e["sigData"] = base64.b64encode(open(f"{tmp}/{name}.sig", "rb").read()).decode()
+        import hashlib; e["sha256"] = hashlib.sha256(open(f"{tmp}/{name}", "rb").read()).hexdigest()
+        gh[key] = e
+json.dump(gh, open(f"{tmp}/gh/version.json", "w"))
+GH
   # readable notes for the release page: headings and bullets, admin-only lines marked as such
   body=$(printf '%s\n' "$notes" | python3 -c '
 import sys
@@ -266,7 +285,7 @@ for t in ["New", "Changed", "Removed", "Tweaks"]:
     gh release delete beta --repo Goodborn/Sykino --cleanup-tag --yes >/dev/null 2>&1 || true
   fi
   gh release create "$tag" --repo Goodborn/Sykino --target "$head" --title "$product $name" --notes "$body" "${kind[@]}" \
-    "$tmp/version.json" "$tmp/$apkname" $(for f in ${dms:-}; do printf '%s ' "$tmp/$f"; done) "$tmp/$linux" "$tmp/$linux.sig" "$tmp/$id-x86_64.pkg.tar.zst" "${extra[@]}" >/dev/null \
+    "$tmp/gh/version.json" "$tmp/$apkname" "${extra[@]}" >/dev/null \
     && echo "released $product $name on GitHub ($tag)" || echo "GitHub release failed (the home update service is still current)"
 fi
 echo "published $product $name ($code):$([ $do_android = 1 ] && echo " phone/TV")$([ -n "$linux" ] && echo " PC")$([ -n "$windows" ] && echo " Windows") -> $dest"
