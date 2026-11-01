@@ -53,7 +53,9 @@ import kotlinx.coroutines.launch
  * on this computer) and Details (title and story, e.g. to say it is dubbed). [onDone] gets the item as the server now has it.
  */
 @Composable
-fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit) {
+fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit,
+              /** A film: Delete from the server at the foot, which asks first. */
+              onDelete: (() -> Unit)? = null) {
     var tab by remember { mutableStateOf(0) }
     PopupSheet(onDismiss) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -71,6 +73,17 @@ fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -
                 0 -> IdentifyTab(api, item, onDone)
                 1 -> PosterTab(api, item, onDone)
                 else -> DetailsTab(api, item, onDone)
+            }
+            if (onDelete != null) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickableQuiet(onDelete).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.Icon(JbIcons.trash, null, Modifier.size(20.dp), tint = Jb.danger)
+                    Column(Modifier.weight(1f)) {
+                        Text("Delete from the server", fontSize = 15.sp, color = Jb.danger, fontWeight = FontWeight.Medium)
+                        Text("Gone for everyone. Asks first.", fontSize = 13.sp, color = Jb.textDim)
+                    }
+                }
             }
         }
     }

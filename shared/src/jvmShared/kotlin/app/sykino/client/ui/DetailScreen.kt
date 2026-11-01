@@ -199,7 +199,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // the same side margin as Home, so the title doesn't move sideways when a film opens from there
         val isTv = LocalIsTv.current
         // the heart in the top corner, mirroring Back ([PageBack]: 6 dp in on a narrow window, else 14)
-        val adminUp = !isTv
         val backIn = if (with(androidx.compose.ui.platform.LocalDensity.current) {
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp) 6.dp else 14.dp
         val gutter = pageGutter(maxWidth, compact)
@@ -255,14 +254,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
-                  // a phone and a PC: an admin's Edit and Delete up in the top right, Back's button level with them, the
-                  // same distance in from the other side (a TV keeps them in the row, where the remote goes)
-                  if (adminUp && api.session.isAdmin && !item.isEpisode) Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
-                      .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn),
-                      horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                      app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
-                      if (item.type == "Movie") app.sykino.client.PlayerButton(JbIcons.trash, "Delete from the server", { deleting = true }, glass = true)
-                  }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   // a phone: the title, its line and the buttons sit close above the story below them
                   Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
@@ -337,11 +328,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
-                        if (!adminUp && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
+                        if (api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
-                        // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
-                        if (!adminUp && api.session.isAdmin && item.type == "Movie") JbButton(null, { deleting = true }, icon = JbIcons.trash, round = true,
-                            iconSize = 22.dp, description = "Delete from the server")
                     }
                     // a phone: Play, then the round buttons spread evenly over the rest of the line (their 24 dp icons
                     // have room to sit closer than the 52 dp buttons). When that would leave each less than 40 dp (a
@@ -481,7 +469,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             EditSheet(api, item, onDone = { fresh ->
                 identify = false; item = fresh
                 synchronized(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
-            }, onDismiss = { identify = false })
+            }, onDismiss = { identify = false },
+                // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
+                onDelete = if (item.type == "Movie") ({ identify = false; deleting = true }) else null)
         }
         Leaving(about) { AboutSheet(item, compact, onGenre = { about = false; onGenre(it) }, onDismiss = { about = false }) }
         Leaving(versionMenu) {
@@ -501,7 +491,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                 },
                 onDismiss = { deleting = false },
-                detail = "The film and its subtitles are deleted for everyone, with its downloads, and nothing downloads it again. It shows as Request, so it can be asked for again.",
+                detail = "This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.",
                 image = api.backdrop(item, 800),
             )
         }
