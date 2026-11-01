@@ -618,7 +618,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
             .widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AnimatedContent(
             item,
-            transitionSpec = { fadeIn(if (perf) snap() else tween(320, delayMillis = 100)) togetherWith fadeOut(if (perf) snap() else tween(140)) },
+            transitionSpec = { val now = perf || DrawSpeed.slow; fadeIn(if (now) snap() else tween(320, delayMillis = 100)) togetherWith fadeOut(if (now) snap() else tween(140)) },
             contentKey = { it?.id },
             label = "hero",
         ) { it ->
@@ -762,7 +762,7 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         for (i in from until minOf(pool.size, from + 8)) {
             val on = i == state.bannerAt
-            val width by androidx.compose.animation.core.animateDpAsState(if (on) 24.dp else 5.dp, tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "dot")
+            val width by androidx.compose.animation.core.animateDpAsState(if (on) 24.dp else 5.dp, if (DrawSpeed.slow) snap() else tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "dot")
             Box(
                 Modifier.height(44.dp).then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     state.bannerJumped = System.currentTimeMillis(); state.bannerAt = i; state.featured = pool[i]

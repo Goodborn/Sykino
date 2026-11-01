@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private fun watchDrawSpeed() {
         val prefs = getSharedPreferences("device", MODE_PRIVATE)
         app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", false))
+        android.util.Log.i("Sykino", "drawing at start: " + if (app.sykino.client.ui.DrawSpeed.slow) "lighter (slow device)" else "full")
         val thread = android.os.HandlerThread("frames").apply { start() }
         window.addOnFrameMetricsAvailableListener({ _, m, _ ->
             if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@addOnFrameMetricsAvailableListener
