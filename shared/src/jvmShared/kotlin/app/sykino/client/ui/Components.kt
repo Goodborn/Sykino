@@ -426,29 +426,19 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
 
 /** Background picture: a poster fits the width and fades out below; a backdrop fills the box. */
 @Composable
-fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false,
-                  /** A small copy shown until [url] arrives: a big picture the server hasn't made at that size yet takes a while. */
-                  quick: String? = null) {
+fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false) {
     val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
         .crossfade(crossfadeMs).build()
-    var sharp by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
-    val picture: @Composable (Modifier, Alignment) -> Unit = { m, a ->
-        Box(m) {
-            if (quick != null && quick != url && !sharp) coil3.compose.AsyncImage(quick, null, Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = a)
-            coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                alignment = a, onSuccess = { sharp = true })
-        }
-    }
     if (poster) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-        picture(Modifier.fillMaxSize(), Alignment.Center)
+        coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             // a long, soft fade at the top: the icons sit on it and no edge shows behind them
             0f to (if (fadeTop) Jb.bg else Color.Transparent),
             (if (fadeTop) 0.07f else 0f) to (if (fadeTop) Jb.bg.copy(alpha = 0.8f) else Color.Transparent),
             (if (fadeTop) 0.2f else 0f) to Color.Transparent,
             0.55f to Color.Transparent, 1f to Jb.bg)))
-    } else picture(Modifier.fillMaxSize(), Alignment.TopCenter)
+    } else coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(),
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopCenter)
 }
 
 
