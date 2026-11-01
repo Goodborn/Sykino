@@ -846,7 +846,14 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         }
     }
 
+    // one Back press reaches this twice on newer Android (the remote's key below and Android's back callback): it
+    // counted as two steps, so a press with the controls up both hid them and closed the player, and a press without
+    // closed the player and the film's page under it
+    val lastBack = remember { longArrayOf(0) }
     fun goBack() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBack[0] < 300) return
+        lastBack[0] = now
         when {
             still.active -> carryOn()
             lock.locked -> lock.poked++

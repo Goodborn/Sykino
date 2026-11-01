@@ -582,8 +582,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // The pages stack up (Home, a film, the player) and every page under the top one stays built, only no longer
     // drawn once the one above has fully faded in: Back shows the page below at once, where it was and with the remote
     // on the poster it left from, instead of building it again (on a weak TV that froze for half a second). Only the
-    // page being left fades and glides out. Under the player just the page right below it stays (the player wants
-    // the memory). Going deeper glides in a little from the right; the player and tab to tab only fade.
+    // page being left fades and glides out (the pages hold little memory: their pictures are the picture cache's).
+    // Going deeper glides in a little from the right; the player and tab to tab only fade.
     fun fadeMs(s: Screen) = when { perf -> 0; tv -> 260; s is Screen.Player -> 320; else -> 300 }
     fun Screen.isTab() = this is Screen.Home || (this is Screen.Browse && genre == null)
     // A phone or TV fades by dimming each thing a page draws (cheap for their graphics chips). The PC fades the whole
@@ -614,9 +614,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
         before[0] = now
     }
-    // what's built, bottom to top: the stack (under the player only the page right below it), then the pages going out
-    val topIsPlayer = stack.last() is Screen.Player
-    val built = now.filterIndexed { i, _ -> !topIsPlayer || i >= now.lastIndex - 1 } + hosts.filter { it.value.exiting }.keys
+    // what's built, bottom to top: the stack, then the pages going out
+    val built = now + hosts.filter { it.value.exiting }.keys
     hosts.keys.retainAll(built.toSet())
     Box(
         Modifier.fillMaxSize().background(Jb.bg)
