@@ -264,7 +264,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                       if (item.type == "Movie") app.sykino.client.PlayerButton(JbIcons.trash, "Delete from the server", { deleting = true }, glass = true)
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
-                  Column(arrive.padding(start = g, end = g, bottom = 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
+                  // a phone: the title, its line and the buttons sit close above the story below them
+                  Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // the poster behind already shows the title artwork: plain text here then
                     val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)
@@ -384,7 +385,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 }
               }, lower = {
                 Scaled(tvScale) {
-                Column(arrive.padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
+                Column(arrive.padding(top = if (compact) 0.dp else 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp)) {
                   Column(
                     Modifier.padding(horizontal = g).widthIn(max = 680.dp),
                     verticalArrangement = Arrangement.spacedBy(if (short) 7.dp else 11.dp),
