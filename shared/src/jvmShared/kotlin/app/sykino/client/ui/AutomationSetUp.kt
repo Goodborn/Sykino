@@ -48,7 +48,7 @@ import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.SetupStep
 import kotlinx.coroutines.launch
 
-private enum class AutoPhase { Ask, Firewall, Work, Done }
+private enum class AutoPhase { Ask, Firewall, Work, Restart, Done }
 
 /**
  * "Set it up" on the PC that runs Jellyfin: what automation is, where new films go, the owner's password once
@@ -56,7 +56,9 @@ private enum class AutoPhase { Ask, Firewall, Work, Done }
  * own setup. [onConnect]: the services are already on this PC, connect those instead of installing them again.
  */
 @Composable
-internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () -> Unit, onBack: () -> Unit) {
+internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () -> Unit, onBack: () -> Unit,
+                             /** Back after the computer restarted in the middle of it: said so, the rest as before. */
+                             resumed: Boolean = false) {
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller ?: return
     val scope = rememberCoroutineScope()
@@ -78,6 +80,8 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
         phase = AutoPhase.Work
         scope.launch {
             val problem = setup.run(api.session.userName, password, openFirewall, work, folders)
+            // Windows has to restart first: a screen of its own with Restart now (Sykino comes back here by itself)
+            if (problem != null && installer.restartPending) { phase = AutoPhase.Restart; return@launch }
             if (problem != null) { work.fail(problem); return@launch }
             work.step(SetupStep.Connect); work.fraction(1f)
             kotlinx.coroutines.delay(600)
@@ -99,6 +103,12 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                         .padding(horizontal = if (compact) 16.dp else 24.dp).padding(top = 4.dp, bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         Text("New films by themselves", fontSize = if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                        if (resumed) GroupCard {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Welcome back: Windows is ready", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Type your password once more and press Set it all up. It carries on where it stopped.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 19.sp)
+                            }
+                        }
                         Summary()
                         val c = check
                         val f = folders
@@ -135,6 +145,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                     onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = AutoPhase.Ask },
                     what = "requests", notNow = "Not now: only this PC can ask for films")
                 AutoPhase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = AutoPhase.Ask })
+                AutoPhase.Restart -> RestartStep(compact, onRestart = { installer.restartNow() }, onLater = onBack)
                 AutoPhase.Done -> AutomationDone(compact, onDone)
             }
         }
@@ -167,6 +178,29 @@ private fun Where(f: AutoFolders, freeGb: Long?) {
             }
             freeGb?.let { Text("$it GB free on that drive", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 4.dp)) }
         }
+    }
+}
+
+/**
+ * Windows has to restart once before Docker can run (its Linux part was just put in): Restart now, and Sykino opens
+ * again by itself afterwards, straight back at the set-up. Later leaves it; Set it up again carries on whenever.
+ */
+@Composable
+private fun RestartStep(compact: Boolean, onRestart: () -> String?, onLater: () -> Unit) {
+    var problem by remember { mutableStateOf<String?>(null) }
+    var going by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).heightIn(min = 400.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("One restart, then it carries on", fontSize = if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+        Text("Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. " +
+            "Sykino opens again by itself afterwards, right back here, so you only type your password once more.",
+            fontSize = 16.sp, color = Jb.textDim, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp).widthIn(max = 480.dp))
+        problem?.let { Text(it, fontSize = 14.sp, color = bad, modifier = Modifier.padding(top = 12.dp).widthIn(max = 480.dp)) }
+        Text("Save anything open in other apps first.", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 12.dp))
+        Box(Modifier.padding(top = 28.dp).widthIn(max = 360.dp)) {
+            GoButton(if (going) "Restarting…" else "Restart now", !going) { going = true; problem = onRestart(); if (problem != null) going = false }
+        }
+        Box(Modifier.padding(top = 12.dp)) { GlassButton("Later", null, onLater) }
     }
 }
 

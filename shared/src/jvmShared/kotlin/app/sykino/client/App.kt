@@ -374,6 +374,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // film, everyone in it gets the player on that film
     val signedIn = session.token.isNotEmpty() && screen !is Screen.Login && screen !is Screen.Server && screen !is Screen.Loading
     LaunchedEffect(signedIn) { if (signedIn) syncPlay.connect() else syncPlay.disconnect() }
+    // the computer restarted in the middle of automation's set-up (Windows): straight back to it
+    LaunchedEffect(signedIn, session.isAdmin) {
+        if (signedIn && session.isAdmin && platform.automationInstaller?.resumeAfterRestart() == true) {
+            app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.setUp = true
+            go(Screen.Admin)
+        }
+    }
     // the PC's refresh button or F5: every list fresh, and the server asked to look at its folders
     val refreshAsked = app.sykino.client.data.LibraryChanged.asked
     LaunchedEffect(refreshAsked) { if (refreshAsked > 0 && signedIn) app.sykino.client.data.LibraryChanged.refreshNow(api) }

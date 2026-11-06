@@ -340,6 +340,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
                 Phase.Done -> Done(name.trim(), reachAt, compact, filled, found = found, onDone = onDone, note = when {
                     !(asksAuto && automate) -> null
+                    autoProblem != null && autoInstaller?.restartPending == true ->
+                        "Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up."
                     autoProblem != null -> "Automation didn't finish: $autoProblem Try again in Server admin → Automation."
                     else -> "New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources."
                 })

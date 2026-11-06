@@ -121,7 +121,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // requests waiting for a yes, for the rail (null: automation isn't set up)
     var automationCount by remember { mutableStateOf<Int?>(null) }
     // automation being set up on this PC (over everything); the page loads afresh once it's done
-    var settingUp by remember { mutableStateOf(false) }
+    // (straight into it when the computer restarted in the middle of it)
+    val resumed = remember { AdminStart.setUp.also { AdminStart.setUp = false } }
+    var settingUp by remember { mutableStateOf(resumed) }
     var automationRound by remember { mutableIntStateOf(0) }
     // connecting services that already run somewhere (over everything, like the set-up)
     var connecting by remember { mutableStateOf(false) }
@@ -267,7 +269,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
 
     librariesPopups.value?.invoke()
     Leaving(settingUp) {
-        AutomationSetUp(api, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
+        AutomationSetUp(api, resumed = resumed, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
     }
     Leaving(addingSource) {
         AddSource(api, ::tell, edit = sourceId) { added -> addingSource = false; if (added) automationRound++ }

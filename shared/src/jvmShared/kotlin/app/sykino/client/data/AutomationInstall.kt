@@ -108,6 +108,13 @@ interface AutomationInstaller {
      */
     suspend fun update(progress: SetupProgress): String? = null
 
+    /** Set-up stopped because the computer has to restart first (Windows: its Linux part, Docker Desktop). */
+    val restartPending: Boolean get() = false
+    /** Restarts the computer now; Sykino opens by itself afterwards and goes back to the set-up. Null when it's restarting, else why not. */
+    fun restartNow(): String? = "Restart the computer, then open Sykino."
+    /** True once after the computer restarted in the middle of set-up: Sykino goes straight back to it. */
+    fun resumeAfterRestart(): Boolean = false
+
     /** Starts [s] again (stopped or stuck), when Sykino put it on this PC. Null when it answers again, else what's wrong. */
     suspend fun restart(s: Service): String? = "Only the server's own computer can restart it."
     /** The folders it was set up with (null: not set up here, or before Sykino kept them). */

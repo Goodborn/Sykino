@@ -292,6 +292,8 @@ internal object AdminStart {
     var tab: Int? = null
     /** Automation's page to open on (its tab's name, "Health"), once. */
     var automationTab: String? = null
+    /** Straight into automation's set-up (the computer restarted in the middle of it), once. */
+    var setUp: Boolean = false
 }
 
 /** Admins: how many requests wait for their yes (0 for everyone else), looked at once a minute while the app is on screen. */

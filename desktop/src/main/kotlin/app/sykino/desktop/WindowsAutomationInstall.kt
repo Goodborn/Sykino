@@ -59,6 +59,32 @@ class WindowsAutomationInstaller(
 
     override fun installed() = record.exists()
 
+    /** Left when set-up stopped for a restart: the next start of Sykino goes straight back to the set-up (once). */
+    private val resume = File(root, "resume-setup")
+    override var restartPending = false
+        private set
+
+    override fun resumeAfterRestart(): Boolean = resume.isFile && resume.delete()
+
+    /**
+     * Set-up waits for a restart: however Windows gets restarted (Restart now, the Start menu, an update), Sykino opens
+     * by itself once they've signed in again (Run once: Windows removes the entry itself) and goes back to the set-up.
+     */
+    private fun waitForRestart() {
+        restartPending = true
+        root.mkdirs(); resume.writeText(System.currentTimeMillis().toString())
+        Os.windowsExe?.let { exe ->
+            server.run(listOf("reg", "add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "/v", "Sykino", "/t", "REG_SZ",
+                "/d", "\"${exe.path}\"", "/f"), 20, quiet = true)
+        }
+    }
+
+    override fun restartNow(): String? {
+        if (!restartPending) return "Nothing needs a restart."
+        return if (server.run(listOf("shutdown", "/r", "/t", "5", "/c", "Sykino: restarting to finish setting up. Sykino opens again by itself."), 20, quiet = true) == 0) null
+        else "Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself."
+    }
+
     private fun recorded() = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
     private fun volume(s: Service) = AutomationStack.container(s, prefix)
 
@@ -165,24 +191,33 @@ class WindowsAutomationInstaller(
      */
     private suspend fun ensureDocker(openFirewall: Boolean, progress: SetupProgress): String? {
         val installedDocker = WindowsDocker.installed()
+        // Docker Desktop runs its apps in Windows' own Linux part (WSL): without it, it only shows "WSL isn't installed"
+        val linux = WindowsDocker.wslReady()
         var restart = false
+        restartPending = false
         val firewall = (if (lookAtFirewall) WindowsDocker.jellyfinEntry() else emptyList()) +
             (if (openFirewall) WindowsDocker.firewallCommands(ports().values.toList(), Discovery_hasTailscale()) else emptyList())
-        if (!installedDocker || openFirewall && lookAtFirewall || lookAtFirewall && !firewallEntryThere()) {
+        if (!installedDocker || !linux || openFirewall && lookAtFirewall || lookAtFirewall && !firewallEntryThere()) {
             val user = (System.getenv("USERDOMAIN")?.let { "$it\\" } ?: "") + System.getProperty("user.name")
             val watch = object : SetupProgress by progress {
                 override fun log(line: String) { if (line.trim() == WindowsDocker.RESTART) restart = true else progress.log(line) }
             }
-            if (installedDocker) progress.log("Letting the apps reach Jellyfin…")
-            server.asAdmin(WindowsDocker.setupScript(!installedDocker, user, firewall), watch, "Getting Docker Desktop ready stopped with an error.")
+            if (installedDocker && linux) progress.log("Letting the apps reach Jellyfin…")
+            server.asAdmin(WindowsDocker.setupScript(!installedDocker, user, firewall, wsl = !linux), watch, "Getting Docker Desktop ready stopped with an error.")
                 ?.let { return it }
+        }
+        // Windows' Linux part needs a restart before it works: say so, with Restart now (Sykino carries on by itself after)
+        if (restart || !WindowsDocker.wslReady()) {
+            waitForRestart()
+            return RESTART_WORDS
         }
         if (dockerUp()) return null
         progress.step(SetupStep.Automation)
         progress.log("Starting Docker Desktop…")
         runCatching { ProcessBuilder(WindowsDocker.app).start() }
         repeat(100) { if (dockerUp(10)) return null; delay(3000) }
-        return if (restart || !installedDocker) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
+        if (!installedDocker) { waitForRestart(); return RESTART_WORDS }
+        return if (restart) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
         else "Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again."
     }
 
@@ -525,6 +560,9 @@ class WindowsAutomationInstaller(
  * What the Windows automation setup needs that can be checked without Windows: where Docker Desktop is, how the
  * Windows folders show up inside the containers, and the PowerShell behind its one Yes.
  */
+/** Said when set-up has to wait for a restart (the set-up screen shows Restart now with it). */
+private const val RESTART_WORDS = "Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here."
+
 object WindowsDocker {
     private val programFiles get() = System.getenv("ProgramFiles") ?: "C:\\Program Files"
     val app: String get() = "$programFiles\\Docker\\Docker\\Docker Desktop.exe"
@@ -539,6 +577,15 @@ object WindowsDocker {
     const val DOCKER_RANGES = "172.16.0.0/12,192.168.0.0/16,10.0.0.0/8"
 
     fun installed() = File(cliPath).isFile || File(app).isFile
+
+    /**
+     * Windows' Linux part (WSL 2) is really there, not only the stand-in that asks to "press any key to install": the
+     * WSL app (Program Files\\WSL), or an older Windows 10's own WSL 2 kernel.
+     */
+    fun wslReady(): Boolean {
+        val windir = System.getenv("SystemRoot") ?: "C:\\Windows"
+        return File("$programFiles\\WSL\\wsl.exe").isFile || File("$windir\\System32\\lxss\\tools\\kernel").isFile
+    }
     /** Docker's command: its full path (this program started before Docker was there, so its PATH has no Docker). */
     fun cli() = if (File(cliPath).isFile) cliPath else "docker"
 
@@ -605,16 +652,26 @@ object WindowsDocker {
      * downloaded and installed silently ([docker]), [user] allowed to use it, and the firewall lines. Prints [RESTART]
      * when Windows says it must restart first.
      */
-    fun setupScript(docker: Boolean, user: String, firewall: List<String>): String = buildString {
+    fun setupScript(docker: Boolean, user: String, firewall: List<String>, wsl: Boolean = docker): String = buildString {
         val q = WindowsInstall::quote
         appendLine("Say ${q(JellyfinInstall.MARK + "Prepare")}")
         firewall.forEach(::appendLine)
-        if (!docker) return@buildString
+        if (!docker && !wsl) return@buildString
         appendLine("\$restart = \$false")
-        for (f in listOf("Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform")) {
-            appendLine("\$r = Enable-WindowsOptionalFeature -Online -FeatureName ${q(f)} -NoRestart -All -WarningAction SilentlyContinue")
-            appendLine("if (\$r.RestartNeeded) { \$restart = \$true }")
+        if (wsl) {
+            for (f in listOf("Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform")) {
+                appendLine("\$r = Enable-WindowsOptionalFeature -Online -FeatureName ${q(f)} -NoRestart -All -WarningAction SilentlyContinue")
+                appendLine("if (\$r.RestartNeeded) { \$restart = \$true }")
+            }
+            // the WSL app itself (no Linux distribution: Docker Desktop brings its own), from GitHub rather than the Store,
+            // with nothing waiting for a key press; it's what "wsl --install" by hand would have done
+            appendLine("Say 'Installing Windows Subsystem for Linux…'")
+            appendLine("\$w = Start-Process -FilePath (Join-Path \$env:SystemRoot 'System32\\wsl.exe') -ArgumentList '--install','--no-distribution','--web-download' -Wait -PassThru -WindowStyle Hidden")
+            appendLine("if (\$w.ExitCode -ne 0) { \$w = Start-Process -FilePath (Join-Path \$env:SystemRoot 'System32\\wsl.exe') -ArgumentList '--update','--web-download' -Wait -PassThru -WindowStyle Hidden }")
+            appendLine("Say ('WSL: ' + \$w.ExitCode)")
+            appendLine("if (-not (Test-Path (Join-Path \$env:ProgramFiles 'WSL\\wsl.exe'))) { \$restart = \$true }")
         }
+        if (!docker) { appendLine("if (\$restart) { Say ${q(RESTART)} }"); return@buildString }
         appendLine("Say ${q(JellyfinInstall.MARK + "Automation")}")
         appendLine("\$dir = Join-Path \$env:ProgramData ('Sykino-setup-' + [guid]::NewGuid())")
         appendLine("New-Item -ItemType Directory -Path \$dir | Out-Null")
