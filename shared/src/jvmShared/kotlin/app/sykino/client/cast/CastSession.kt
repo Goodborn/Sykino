@@ -489,7 +489,19 @@ class CastSession internal constructor(
 
     private fun act(block: suspend (Receiver) -> Unit) {
         val r = receiver ?: return
-        scope.launch { runCatching { block(r) }.onFailure { log("button: $it") } }
+        scope.launch {
+            runCatching { block(r) }.onFailure {
+                log("button: $it")
+                // never a silent nothing: the person knows the TV didn't take it, and what still works
+                say("${target.name} didn't take that. Its own remote still works.")
+            }
+        }
+    }
+
+    /** A short line on the remote, gone after a few seconds (unless something newer replaced it). */
+    private fun say(text: String) {
+        note = text
+        scope.launch { delay(7000); if (note == text) note = null }
     }
 
     fun playPause() = if (!ready) Unit else act { r ->
@@ -514,7 +526,8 @@ class CastSession internal constructor(
                 // the TV won't jump in this stream: the next, easier kind starts from there
                 log("jump failed: $it")
                 val rung = media?.rung ?: 0
-                if (r is Dlna && rung + 1 < CastPlan.TRIES) { remote = remote.copy(positionMs = to, buffering = true); reload(to, rung + 1) }
+                if (r is Dlna && rung + 1 < CastPlan.TRIES) { note = "Jumping…"; remote = remote.copy(positionMs = to, buffering = true); reload(to, rung + 1) }
+                else say("${target.name} didn't take the jump. Its own remote still works.")
             }
         }
     }
@@ -537,6 +550,16 @@ class CastSession internal constructor(
             if (r is AppRemote && r.setText(i)) return@launch
             if (r is Chromecast && m != null && !m.burnt && (i == null || m.textTracks.any { it.id == i }) && r.setText(i)) {
                 media = m.copy(activeText = i); return@launch
+            }
+            // a DLNA TV without HLS can't show picture subtitles (DVD, PGS) at all: starting the film again would bring
+            // the same picture without them, and some TVs answer a restart partway with "file not supported"
+            if (r is Dlna && m != null && !m.burnt && m.subtitleFile == null) {
+                val codec = i?.let { n -> source?.subtitles?.firstOrNull { it.index == n }?.codec }
+                val cantShow = i == null || (codec != null && !CastPlan.isText(codec) && (r.hlsType == null || m.rung > 1))
+                if (cantShow) {
+                    if (i != null) say("${target.name} can't show these subtitles. Text subtitles work.")
+                    return@launch
+                }
             }
             reload(positionNow(), m?.rung ?: 0)
         }

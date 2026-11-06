@@ -187,7 +187,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         val dur = state.value.durationMs
         state.update {
             it.copy(
-                positionMs = rel ?: it.positionMs,
+                positionMs = jumpingTo ?: rel ?: it.positionMs,
                 durationMs = if (it.durationMs > 0) it.durationMs else total ?: 0,
                 playing = playing || waiting,
                 buffering = waiting || (!progressed && !stopped),
@@ -214,9 +214,9 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
      * Jumps to [ms] and checks the TV's clock got there (a few tries: some TVs ignore a jump while still loading). True
      * when it did, or when a newer jump took over; false when the TV won't jump in this stream.
      */
-    private suspend fun seekChecked(ms: Long): Boolean {
+    private suspend fun seekChecked(ms: Long, tries: Int = 4): Boolean {
         val gen = ++seekGen
-        repeat(4) {
+        repeat(tries) {
             runCatching { seekNow(ms) }
             repeat(12) {
                 delay(500)
@@ -228,15 +228,32 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         return gen != seekGen
     }
 
-    override suspend fun play() = withContext(Dispatchers.IO) { soap(device.transport, AVT, "Play", "<Speed>1</Speed>"); state.update { it.copy(playing = true, at = System.nanoTime()) }; Unit }
+    // TVs may answer OK and do nothing: checked by asking the TV what it does now (a few seconds), so the remote
+    // never shows paused while the film plays on
+    override suspend fun play() = withContext(Dispatchers.IO) {
+        soap(device.transport, AVT, "Play", "<Speed>1</Speed>")
+        if (!becomes { it == "PLAYING" || it == "TRANSITIONING" }) throw IOException("The TV didn't play")
+        state.update { it.copy(playing = true, at = System.nanoTime()) }; Unit
+    }
     override suspend fun pause() = withContext(Dispatchers.IO) {
         soap(device.transport, AVT, "Pause", "")
+        if (!becomes { it == "PAUSED_PLAYBACK" || it == "PAUSED" || it == "STOPPED" }) throw IOException("The TV didn't pause")
         state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) }; Unit
+    }
+    private suspend fun becomes(ok: (String) -> Boolean): Boolean {
+        var heard = false
+        repeat(8) { val t = transportState(); if (t != null) heard = true; if (t?.let(ok) == true) return true; delay(400) }
+        // a TV that never says what it does: taken on its word
+        return !heard
     }
     override suspend fun seek(ms: Long) = withContext(Dispatchers.IO) {
         state.update { it.copy(positionMs = ms, at = System.nanoTime()) }
-        if (!seekChecked(ms)) throw IOException("The TV didn't jump")
+        jumpingTo = ms
+        try { if (!seekChecked(ms, tries = 2)) throw IOException("The TV didn't jump") } finally { if (jumpingTo == ms) jumpingTo = null }
     }
+
+    /** A jump on its way: the TV's clock (still the old spot) isn't shown meanwhile, so the bar doesn't snap back. */
+    @Volatile private var jumpingTo: Long? = null
     override suspend fun setVolume(level: Float) = withContext(Dispatchers.IO) {
         val r = device.rendering ?: return@withContext
         soap(r, RC, "SetVolume", "<Channel>Master</Channel><DesiredVolume>${(level.coerceIn(0f, 1f) * 100).toInt()}</DesiredVolume>")

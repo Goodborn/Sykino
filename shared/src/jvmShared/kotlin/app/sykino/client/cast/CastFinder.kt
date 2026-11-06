@@ -122,9 +122,20 @@ object CastFinder {
         data class Entry(var name: String, var model: String?, val ways: MutableList<Way> = mutableListOf())
         val byHost = LinkedHashMap<String, Entry>()
         for ((name, c) in casts) byHost.getOrPut(c.host) { Entry(name, c.model) }.ways += c
-        for (d in dlna) byHost.getOrPut(d.host) { Entry(d.name, d.model) }.apply { if (model == null) model = d.model }.ways += Way.Upnp(d)
+        // a TV's Chromecast often answers from another address than its DLNA player (IPv6, an old address, wired and
+        // Wi-Fi): any of its addresses joins them, else the same name when that TV has no DLNA player yet. Two entries
+        // with one name let the person pick the DLNA one, where pause, jumps and subtitles barely work
+        fun castOf(host: String) = byHost.values.firstOrNull { e -> e.ways.any { it is Way.Cast && host in it.hosts } }
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        for (d in dlna) {
+            val e = byHost[d.host] ?: castOf(d.host)
+                ?: byHost.values.filter { e -> norm(e.name) == norm(d.name) && e.ways.any { it is Way.Cast } && e.ways.none { it is Way.Upnp } }.singleOrNull()
+                ?: byHost.getOrPut(d.host) { Entry(d.name, d.model) }
+            if (e.model == null) e.model = d.model
+            e.ways += Way.Upnp(d)
+        }
         for ((ip, a) in apps) {
-            val e = ip?.let { byHost[it] }
+            val e = ip?.let { byHost[it] ?: castOf(it) }
             // with the TV's Chromecast or DLNA player when it's the same device; else on its own (every app can show
             // one address when the server runs in Docker)
             if (e != null && e.ways.none { it is Way.App }) e.ways.add(0, a) else byHost.getOrPut("app:${a.deviceId}") { Entry(a.device, a.client) }.ways += a
