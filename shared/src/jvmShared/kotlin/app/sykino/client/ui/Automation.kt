@@ -921,6 +921,32 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     var problem by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableStateOf(0) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // switched off by the owner; and what Prowlarr says about it now (null: still looking)
+    var off by remember { mutableStateOf(keys.flareOff) }
+    var flare by remember { mutableStateOf<app.sykino.client.data.ArrClient.Flare?>(null) }
+    var looked by remember { mutableStateOf(0) }
+    var switching by remember { mutableStateOf(false) }
+    val prowlarr = keys[Service.Prowlarr]?.let { app.sykino.client.data.ArrClient(it) }
+    val scope = rememberActionScope()
+    LaunchedEffect(on, off, looked) {
+        flare = null
+        if (!on || off || prowlarr == null) return@LaunchedEffect
+        flare = runCatching { prowlarr.flare() }.getOrElse { app.sykino.client.data.ArrClient.Flare(false, 0, 0, it.message ?: "Prowlarr didn't answer.") }
+    }
+    fun switch(to: Boolean) {
+        if (api == null || prowlarr == null || switching) return
+        switching = true
+        scope.launch {
+            val error = runCatching {
+                prowlarr.setFlare(to)
+                val now = api.automationKeys() ?: keys
+                api.saveAutomationKeys(now.copy(flareOff = !to))
+            }.exceptionOrNull()
+            if (error == null) off = !to else problem = error.message
+            switching = false
+            looked++
+        }
+    }
     LaunchedEffect(tries) {
         if (on || installer == null || api == null) return@LaunchedEffect
         adding = true
@@ -936,14 +962,36 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("FlareSolverr", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 when {
-                    adding -> Spinner(18.dp)
-                    on -> StatusChip("On", Color(0xFF8FD2B0))
+                    adding || switching -> Spinner(18.dp)
+                    on && off -> StatusChip("Off", Jb.textDim)
+                    on && flare == null -> Spinner(18.dp)
+                    on && flare?.problem == null && flare?.linked == true -> StatusChip("Working", Color(0xFF8FD2B0))
+                    on -> StatusChip("Not working", bad)
                     else -> StatusChip("Not set up", Color(0xFFE8C27E))
                 }
             }
             Text("Some sites first check that a person, not a program, is visiting (the \"Checking your browser\" page). " +
                 "Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site " +
                 "shows it, so your sources keep working.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+            if (on && prowlarr != null) {
+                ToggleRow("Use it for my sources", !off, ::switch)
+                val f = flare
+                when {
+                    off -> Text("Off: sources that show a site check find nothing until it's on again.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                    f == null -> Text("Asking Prowlarr…", fontSize = 12.5.sp, color = Jb.textFaint)
+                    f.problem != null -> {
+                        Text(f.problem, fontSize = 13.sp, color = bad, lineHeight = 18.sp)
+                        GlassButton("Check again", JbIcons.refresh, { looked++ }, small = true)
+                    }
+                    !f.linked -> {
+                        Text("Prowlarr has it but doesn't use it for any source.", fontSize = 13.sp, color = bad, lineHeight = 18.sp)
+                        GlassButton("Fix it", JbIcons.refresh, { switch(true) }, small = true)
+                    }
+                    else -> Text("Prowlarr reached it just now. ${f.tagged} of ${f.total} sources go through it when a site checks for a person.",
+                        fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                }
+                problem?.let { Text(it, fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
+            }
             if (!on && !adding && keys.installed) {
                 // Sykino set these apps up: it adds FlareSolverr itself, never by hand (that could make a second one)
                 problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }

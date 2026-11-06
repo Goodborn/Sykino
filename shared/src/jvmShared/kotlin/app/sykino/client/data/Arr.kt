@@ -544,6 +544,50 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         arr("$api/tag").objects().firstOrNull { it.optString("label") == FLARE_TAG }?.optInt("id")
     }.getOrNull()
 
+    /**
+     * FlareSolverr as Prowlarr has it: whether it's linked (its proxy carries the tag), how many sources of [total]
+     * go through it, and Prowlarr's own test of it (null problem: it answered).
+     */
+    data class Flare(val linked: Boolean, val tagged: Int, val total: Int, val problem: String?)
+
+    suspend fun flare(): Flare {
+        val tag = flareTag()
+        val proxy = arr("$api/indexerproxy").objects().firstOrNull { it.optString("implementation") == "FlareSolverr" }
+        val sources = arr("$api/indexer").objects()
+        fun JSONObject.tags() = optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()
+        val linked = proxy != null && tag != null && tag in proxy.tags()
+        val tagged = if (tag == null) 0 else sources.count { tag in it.tags() }
+        val problem = when {
+            proxy == null -> "Prowlarr doesn't have it."
+            !linked -> null
+            else -> try {
+                val r = patient.send("POST", "$api/indexerproxy/test", proxy)
+                if (r.code in 200..299) null else reason(r.text) ?: "Prowlarr couldn't reach it."
+            } catch (e: ServiceException) { if (e.status == -1) "It's taking long to answer." else e.message }
+        }
+        return Flare(linked, tagged, sources.size, problem)
+    }
+
+    /** Sources no longer go through FlareSolverr ([on] false), or all of them do again. */
+    suspend fun setFlare(on: Boolean) {
+        fun JSONObject.tags() = optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()
+        val tag = if (on) flareTagMade() else flareTag() ?: return
+        fun moved(o: JSONObject): JSONObject? {
+            val t = o.tags()
+            return when {
+                on && tag !in t -> o.put("tags", JSONArray(t + tag))
+                !on && tag in t -> o.put("tags", JSONArray(t - tag))
+                else -> null
+            }
+        }
+        for (p in arr("$api/indexerproxy").objects().filter { it.optString("implementation") == "FlareSolverr" })
+            moved(p)?.let { ok("PUT", "$api/indexerproxy/${p.optInt("id")}?forceSave=true", it) }
+        for (ix in arr("$api/indexer").objects())
+            moved(ix)?.let { runCatching { ok("PUT", "$api/indexer/${ix.optInt("id")}?forceSave=true", it) } }
+        // and new sources aren't tagged for it while it's off
+        if (!on) runCatching { ok("DELETE", "$api/tag/$tag") }
+    }
+
     /** That tag, made when missing (for connecting FlareSolverr). */
     suspend fun flareTagMade(): Int = flareTag() ?: JSONObject(ok("POST", "$api/tag", JSONObject().put("label", FLARE_TAG))).optInt("id")
 

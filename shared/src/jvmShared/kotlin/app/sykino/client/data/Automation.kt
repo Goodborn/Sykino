@@ -120,7 +120,8 @@ data class ServiceLink(val service: Service, val url: String, val key: String = 
  * read those, so the owner's phone and TV get them without typing anything, and nobody else's device ever sees
  * a key.
  */
-data class AutomationKeys(val links: List<ServiceLink> = emptyList(), val installed: Boolean = false) {
+/** [flareOff]: the owner switched FlareSolverr off (Prowlarr doesn't send sources through it, and a setup doesn't turn it back on). */
+data class AutomationKeys(val links: List<ServiceLink> = emptyList(), val installed: Boolean = false, val flareOff: Boolean = false) {
     operator fun get(s: Service) = links.firstOrNull { it.service == s }
     /** The download program in use (the first one, when several are linked). */
     val downloader get() = links.firstOrNull { it.service.downloads && it.service != Service.Sabnzbd }
@@ -130,14 +131,14 @@ data class AutomationKeys(val links: List<ServiceLink> = emptyList(), val instal
     fun with(link: ServiceLink) = copy(links = links.filter { it.service != link.service } + link)
     fun without(s: Service) = copy(links = links.filter { it.service != s })
 
-    fun toJson(): String = JSONObject().put("v", 1).put("installed", installed)
+    fun toJson(): String = JSONObject().put("v", 1).put("installed", installed).put("flareOff", flareOff)
         .put("links", JSONArray(links.map { it.toJson() })).toString()
 
     companion object {
         fun fromJson(text: String?): AutomationKeys = runCatching {
             val o = JSONObject(text ?: return AutomationKeys())
             val a = o.optJSONArray("links") ?: JSONArray()
-            AutomationKeys((0 until a.length()).mapNotNull { ServiceLink.fromJson(a.getJSONObject(it)) }, o.optBoolean("installed"))
+            AutomationKeys((0 until a.length()).mapNotNull { ServiceLink.fromJson(a.getJSONObject(it)) }, o.optBoolean("installed"), o.optBoolean("flareOff"))
         }.getOrDefault(AutomationKeys())
     }
 }

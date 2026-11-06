@@ -269,13 +269,18 @@ fun HomeScreen(
     }
     // films added or deleted anywhere (another device, Radarr, the disk): a quick look now and then, the rows load
     // again only when something changed (the live connection usually says so first; this is for when it didn't)
-    LaunchedEffect(api.session.serverUrl, api.session.userId) {
-        var last = api.libraryStamp()
+    // only while Sykino is in front (in the background it asks nothing), and once at once when it comes back
+    val inFront = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    var lastStamp by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(api.session.serverUrl, api.session.userId, inFront) {
+        if (!inFront) return@LaunchedEffect
         while (true) {
+            val now = api.libraryStamp()
+            if (now != null) {
+                if (lastStamp != null && now != lastStamp) app.sykino.client.data.LibraryChanged.bump()
+                lastStamp = now
+            }
             kotlinx.coroutines.delay(45_000)
-            val now = api.libraryStamp() ?: continue
-            if (last != null && now != last) app.sykino.client.data.LibraryChanged.bump()
-            last = now
         }
     }
     // pull down at the top: find the server again (it may have moved while offline), then every

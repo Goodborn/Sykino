@@ -196,7 +196,7 @@ class Wiring(
             addOnce(p, "applications", s.name, s.label, ways.first(), ways.drop(1), extra = { it.put("syncLevel", "fullSync") })
         }
         // FlareSolverr: sources tagged with it (Sykino tags each it adds) get past sites' "are you a person?" checks
-        if (link(Service.FlareSolverr) != null) {
+        if (link(Service.FlareSolverr) != null && !keys.flareOff) {
             val tag = p.flareTagMade()
             val ways = routes(Service.FlareSolverr).map { mapOf("host" to it.trimEnd('/') + "/", "requestTimeout" to 60) }
             addOnce(p, "indexerproxy", "FlareSolverr", "FlareSolverr", ways.first(), ways.drop(1), extra = { it.put("tags", JSONArray().put(tag)) })
