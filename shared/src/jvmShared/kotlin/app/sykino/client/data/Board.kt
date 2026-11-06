@@ -155,9 +155,19 @@ class Board(val keys: AutomationKeys) {
      * looked for. True when it's on its way, false when an episode wasn't found yet (Sonarr keeps looking).
      */
     suspend fun getIt(m: Missing): Boolean {
-        if (m.tmdbId != null) { seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected"); return true }
+        if (m.tmdbId != null) {
+            seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected")
+            // asked for: now whether any source has a copy (Radarr looks everywhere), so a no is said, not left as "on its way"
+            return radarr?.let { runCatching { it.fetchFilm(m.tmdbId) }.getOrNull() } ?: true
+        }
         return (sonarr ?: error("Sonarr isn't connected")).fetchEpisode(m.id)
     }
+
+    /** Films asked for that no source had a copy of yet (TMDB ids); empty when Radarr can't say. */
+    suspend fun noCopyYet(): Set<Int> = radarr?.let { runCatching { it.noCopyYet() }.getOrNull() }.orEmpty()
+
+    /** Radarr looks for film [tmdbId] everywhere again now. */
+    suspend fun lookAgain(tmdbId: Int) { radarr?.lookAgain(tmdbId) ?: error("Radarr isn't connected") }
 
     /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */
     suspend fun places(api: Jellyfin, tv: Boolean): List<Place> =

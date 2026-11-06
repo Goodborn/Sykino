@@ -429,6 +429,50 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         return id in runCatching { queuedIds() }.getOrDefault(emptySet())
     }
 
+    /**
+     * Radarr: film [tmdbId] just asked for (Seerr hands it over within moments), looked for everywhere now. True when a
+     * copy is downloading (or already here), false when no source had one, null when Radarr never got the film.
+     */
+    suspend fun fetchFilm(tmdbId: Int): Boolean? {
+        var id: Int? = null
+        repeat(30) { if (id == null) { id = runCatching { filmId(tmdbId) }.getOrNull(); if (id == null) kotlinx.coroutines.delay(2000) } }
+        val film = id ?: return null
+        if (runCatching { hasFile(film) }.getOrDefault(false) || film in runCatching { queuedIds() }.getOrDefault(emptySet())) return true
+        val cmd = JSONObject(ok("POST", "$api/command", JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(listOf(film))))).optInt("id")
+        repeat(60) {
+            kotlinx.coroutines.delay(2000)
+            val state = runCatching { obj("$api/command/$cmd").optString("status") }.getOrDefault("")
+            if (state in setOf("completed", "failed", "aborted", "cancelled", "orphaned")) return@repeat
+        }
+        // a grab shows in the queue a moment after the search ends
+        repeat(3) {
+            if (film in runCatching { queuedIds() }.getOrDefault(emptySet()) || runCatching { hasFile(film) }.getOrDefault(false)) return true
+            kotlinx.coroutines.delay(2000)
+        }
+        return false
+    }
+
+    /**
+     * Radarr: the TMDB ids of films it wants and has looked for, but found no copy of: no file, nothing downloading.
+     * (Radarr keeps looking by itself as new copies turn up.)
+     */
+    suspend fun noCopyYet(): Set<Int> {
+        val queued = queuedIds()
+        val now = java.time.Instant.now()
+        return arr("$api/movie").objects().filter { m ->
+            m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optInt("id") !in queued && m.optBoolean("isAvailable", true) &&
+                // looked for at least once: its last search, else added over ten minutes ago (Seerr's add searches at once)
+                (m.optString("lastSearchTime").isNotBlank() ||
+                    runCatching { java.time.Instant.parse(m.optString("added")).isBefore(now.minusSeconds(600)) }.getOrDefault(false))
+        }.map { it.optInt("tmdbId") }.filter { it > 0 }.toSet()
+    }
+
+    /** Radarr: looks for film [tmdbId] everywhere again now (in the background; the queue shows what it finds). */
+    suspend fun lookAgain(tmdbId: Int) {
+        val id = filmId(tmdbId) ?: return
+        ok("POST", "$api/command", JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(listOf(id))))
+    }
+
     /** Stops wanting these [ids] (films for Radarr, episodes for Sonarr): they leave Missing and nothing looks for them. */
     suspend fun ignore(ids: List<Int>) {
         if (films) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(ids)).put("monitored", false))

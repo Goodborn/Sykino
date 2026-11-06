@@ -238,6 +238,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     // bytes left on the films' drive, for the warning over the requests
     var free by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    // films said yes to that no source had a copy of yet (TMDB ids): "No copy yet" on Requests, not "On its way"
+    var noCopy by remember { mutableStateOf(emptySet<Int>()) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
     // requests and health in the background (the rail's number, the warnings); the open tab more often
@@ -249,6 +251,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                     .onSuccess { waiting = it; seerrProblem = null }
                     .onFailure { seerrProblem = it.message ?: "Seerr didn't answer" }
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
+                if (recent.any { !it.tv }) noCopy = board.noCopyYet()
             }
             count(waiting?.size)
             waiting?.takeIf { it.isNotEmpty() }?.let { w -> places = w.map { it.tv }.distinct().associateWith { board.places(api, it) } }
@@ -287,7 +290,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, noCopy, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
                 ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
                     board.deleteFilm(api, r.tmdbId, r.jellyfinId)?.let { throw IllegalStateException(it) }
                     tell("${r.title} is deleted", false)
@@ -362,7 +365,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
 // --- Requests --------------------------------------------------------------------------------------
 
 @Composable
-private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
+private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, noCopy: Set<Int>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
                         quality: Pair<Quality?, String>?, free: Long?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
                         places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
     val scope = rememberActionScope()
@@ -432,11 +435,20 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             recent.forEachIndexed { i, r ->
                 if (i > 0) RowLine()
                 RequestRow(r, compact) {
-                    val (text, color) = when (r.state) {
-                        3 -> "Said no" to Jb.textFaint
-                        4 -> "Failed" to bad
+                    // said yes to, but none of the sources had a copy: said so, with a way to look again
+                    val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
+                        (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
+                    val (text, color) = when {
+                        r.state == 3 -> "Said no" to Jb.textFaint
+                        r.state == 4 -> "Failed" to bad
+                        none -> "No copy found yet" to Color(0xFFE6B36B)
                         else -> r.wanted.label() ?: ("On its way" to Color(0xFF8FB5E6))
                     }
+                    if (none) GlassButton("Look again", JbIcons.refresh, { scope.launch {
+                        runCatching { board.lookAgain(r.tmdbId) }
+                            .onSuccess { tell("Looking for ${r.title} everywhere again. Radarr also keeps looking by itself as new copies turn up.", false) }
+                            .onFailure { tell("Couldn't: ${it.message}", true) }
+                    } }, small = true)
                     StatusChip(text, color)
                     // a film said yes to, coming or here, can be deleted for good
                     if (!r.tv && r.state != 3 && r.wanted != app.sykino.client.data.Wanted.None)
@@ -747,8 +759,8 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
     val list = list.filter { key(it) !in ignored && key(it) !in fetched }
     if (list.isEmpty()) { NothingHere(JbIcons.check, "Nothing missing", "Every film of your franchises and every episode of your shows is on your server."); return }
     // three groups, each opened and closed by its heading: films, episodes, and what was asked for but has no copy yet
-    val waitingForCopy = list.filter { it.tmdbId == null && (it.wanted || key(it) in notFound) && key(it) !in looking }
-    val films = list.filter { it.tmdbId != null }
+    val waitingForCopy = list.filter { (key(it) in notFound || it.tmdbId == null && it.wanted) && key(it) !in looking }
+    val films = list.filter { it.tmdbId != null && it !in waitingForCopy }
     val episodes = list.filter { it.tmdbId == null && it !in waitingForCopy }
     var filmsOpen by remember { mutableStateOf(true) }
     var episodesOpen by remember { mutableStateOf(true) }
@@ -782,7 +794,12 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
                 runCatching { board.getIt(m) }
                     .onSuccess { onItsWay ->
                         if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("${m.title} is on its way", false) }
-                        else { notFound = notFound + k; tell("No copy of ${m.title} ${m.detail.orEmpty()} found right now. It waits under Waiting for a copy.", false) }
+                        else {
+                            notFound = notFound + k
+                            if (m.tmdbId != null) waitingOpen = true
+                            tell(if (m.tmdbId != null) "None of your sources has a copy of ${m.title} right now. Radarr keeps looking by itself; Requests shows it as No copy found yet."
+                                else "No copy of ${m.title} ${m.detail.orEmpty()} found right now. It waits under Waiting for a copy.", false)
+                        }
                     }
                     .onFailure { tell("Couldn't: ${it.message}", true) }
                 looking = looking - k
@@ -807,7 +824,7 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
     Group("Films", films, filmsOpen, { filmsOpen = !filmsOpen })
     Group("Episodes", episodes, episodesOpen, { episodesOpen = !episodesOpen })
     Group("Waiting for a copy", waitingForCopy, waitingOpen, { waitingOpen = !waitingOpen },
-        note = "Asked for, but none of your sources had a copy. Sonarr only notices new uploads (it checks every 15 minutes, " +
+        note = "Asked for, but none of your sources had a copy. Radarr and Sonarr only notice new uploads (it checks every 15 minutes, " +
             "for as long as they're wanted), so an older episode may never turn up by itself: Look again searches every source now.")
 }
 
