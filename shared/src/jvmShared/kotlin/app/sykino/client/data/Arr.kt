@@ -469,11 +469,30 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         o.put("enable", true).put("appProfileId", runCatching { arr("$api/appprofile").objects().first().optInt("id") }.getOrDefault(1))
         // through FlareSolverr when the site puts up a "checking your browser" page (Prowlarr only uses it then)
         flareTag()?.let { t -> o.put("tags", JSONArray((o.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()) + t)) }
-        for (path in listOf("$api/indexer/test", "$api/indexer")) {
-            val r = send("POST", path, o)
-            if (r.code !in 200..299) return reason(r.text) ?: "Prowlarr answered ${r.code}"
+        // trying a source can take a minute (FlareSolverr alone may wait 60 s on a site's check), so these wait
+        val name = o.optString("name")
+        val before = runCatching { arr("$api/indexer").objects().map { it.optInt("id") }.toSet() }.getOrNull()
+        val tried = try { patient.send("POST", "$api/indexer/test", o) } catch (e: ServiceException) {
+            if (e.status == -1) return "Prowlarr is still trying it after 3 minutes. The site may be down; try again later." else throw e
         }
+        if (tried.code !in 200..299) return reason(tried.text) ?: "Prowlarr answered ${tried.code}"
+        // just tried: saved without trying it a second time
+        val r = try { patient.send("POST", "$api/indexer?forceSave=true", o) } catch (e: ServiceException) {
+            // the answer got lost on the way: it may be in Prowlarr anyway, and is never sent twice
+            if (added(name, before)) return null else throw e
+        }
+        if (r.code !in 200..299) return if (added(name, before)) null else reason(r.text) ?: "Prowlarr answered ${r.code}"
         return null
+    }
+
+    /** Whether a source called [name] is in Prowlarr now that wasn't among [before] (looked at a few times, it may be saving). */
+    private suspend fun added(name: String, before: Set<Int>?): Boolean {
+        repeat(6) {
+            val now = runCatching { arr("$api/indexer").objects() }.getOrNull()
+            if (now != null && now.any { it.optString("name") == name && (before == null || it.optInt("id") !in before) }) return true
+            kotlinx.coroutines.delay(5000)
+        }
+        return false
     }
 
     /** The tag of Prowlarr's FlareSolverr (made with it when Sykino connects it); null when there's no FlareSolverr. */
@@ -495,8 +514,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
         o.put("enable", on)
         val id = o.optInt("id")
-        if (on) send("POST", "$api/indexer/test", o).let { if (it.code !in 200..299) return reason(it.text) ?: "Prowlarr answered ${it.code}" }
-        val r = send("PUT", "$api/indexer/$id", o)
+        if (on) patient.send("POST", "$api/indexer/test", o).let { if (it.code !in 200..299) return reason(it.text) ?: "Prowlarr answered ${it.code}" }
+        val r = patient.send("PUT", "$api/indexer/$id?forceSave=true", o)
         return if (r.code in 200..299) null else reason(r.text) ?: "Prowlarr answered ${r.code}"
     }
 

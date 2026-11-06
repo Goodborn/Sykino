@@ -142,7 +142,7 @@ data class AutomationKeys(val links: List<ServiceLink> = emptyList(), val instal
     }
 }
 
-/** A service said no (wrong key, wrong password) or answered with an error; [status] 0 = couldn't reach it. */
+/** A service said no (wrong key, wrong password) or answered with an error; [status] 0 = couldn't reach it, -1 = it was reached but didn't answer in time. */
 class ServiceException(val service: Service, val status: Int, message: String) : java.io.IOException(message) {
     /** Unreachable rather than refusing: down, wrong address, or a firewall. */
     val unreachable get() = status == 0
@@ -164,11 +164,19 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
         val alt = link.alt?.takeIf { !path.startsWith("http") }
         // the address that answered last time first, so being away from home costs one wait, not one per call
         val bases = if (alt != null && working[link.base] == alt) listOf(alt, link.base) else listOfNotNull(link.base, alt)
+        var slow = false
         for (base in bases) {
             try { return@withContext call(method, if (path.startsWith("http")) path else base + path, body, form, extra).also { if (alt != null) working[link.base] = base } }
-            catch (_: java.io.IOException) {}
+            catch (e: java.io.IOException) {
+                // reached, but the answer is taking long (a source being tried, a search): it's there, and a change
+                // may still go through, so it's never sent again to the other address (that could make it twice)
+                if (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) != true) {
+                    if (method != "GET") throw ServiceException(service, -1, "${service.label} is taking long to answer")
+                    slow = true
+                }
+            }
         }
-        throw ServiceException(service, 0, "Can't reach ${service.label}")
+        throw ServiceException(service, if (slow) -1 else 0, if (slow) "${service.label} is taking long to answer" else "Can't reach ${service.label}")
     }
 
     private fun call(method: String, url: String, body: Any?, form: Map<String, Any>?, extra: Map<String, String>): Response {

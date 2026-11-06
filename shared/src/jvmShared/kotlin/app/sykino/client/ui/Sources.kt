@@ -160,6 +160,7 @@ private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend 
     ToggleRow("On", on) { on = it }
     Fields(kind, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+    if (busy) Text("Prowlarr is trying the site. Some take up to a minute (those that check for a person first).", fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
     if (sure) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Remove ${kind.name}? Searches stop looking there. You can add it again any time.", fontSize = 13.5.sp, color = Jb.text, lineHeight = 19.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -197,6 +198,7 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
     if (kind.description.isNotBlank()) Text(kind.description, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
     Fields(kind, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
+    if (busy) Text("Prowlarr is trying the site. Some take up to a minute (those that check for a person first).", fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
         GlassButton("Back", JbIcons.back, onBack)
         GradientButton(if (busy) "Trying…" else "Try and add", {
