@@ -274,6 +274,35 @@ class Board(val keys: AutomationKeys) {
         return problems.firstOrNull()
     }
 
+    /**
+     * Deletes show [jellyfinId] for good, the same way as [deleteFilm]: every episode file (Sonarr's, or Jellyfin's when
+     * Sonarr doesn't have it), every download of it, and Seerr's record so it can be asked for again. Null when it's gone.
+     */
+    suspend fun deleteShow(api: Jellyfin, jellyfinId: String, tmdbIdGiven: Int?): String? {
+        val ids = runCatching {
+            api.getObj("/Items?Ids=$jellyfinId&Fields=ProviderIds&EnableImages=false").optJSONArray("Items").objects().firstOrNull()?.optJSONObject("ProviderIds")
+        }.getOrNull()
+        val tvdbId = ids?.optString("Tvdb")?.toIntOrNull()
+        val tmdbId = tmdbIdGiven ?: ids?.optString("Tmdb")?.toIntOrNull()
+        val problems = mutableListOf<String>()
+        val sonarr = sonarr
+        val id = if (sonarr != null && (tvdbId != null || tmdbId != null)) runCatching { sonarr.showId(tvdbId, tmdbId) }.getOrNull() else null
+        if (sonarr != null && id != null) {
+            val grabs = runCatching { sonarr.showDownloadIds(id) }.getOrDefault(emptySet())
+            val error = runCatching { sonarr.ok("DELETE", "${sonarr.api}/series/$id?deleteFiles=true&addImportListExclusion=false") }.exceptionOrNull()
+            if (error != null && runCatching { sonarr.showId(tvdbId, tmdbId) }.getOrNull() != null) problems += "Sonarr couldn't delete it: ${error.message}"
+            for (p in downloaders) runCatching { p.transfers().filter { it.id.lowercase() in grabs }.forEach { p.remove(it.id, files = true) } }
+        }
+        val error = runCatching { api.delete("/Items/$jellyfinId") }.exceptionOrNull()
+        if (error != null && api.stillThere(listOf(jellyfinId))?.contains(jellyfinId) != false) problems += "Jellyfin couldn't delete it: ${error.message}"
+        if (tmdbId != null) seerr?.let { s ->
+            runCatching { s.details(tmdbId, true)?.mediaId }.getOrNull()?.let { media -> if (!s.forget(media)) problems += "Seerr couldn't forget it" }
+        }
+        runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+        LibraryChanged.bump()
+        return problems.firstOrNull()
+    }
+
     companion object {
         /** Joins queue entries to transfers by the download's id (a torrent's hash, any case). */
         internal fun merge(queue: List<QueueEntry>, transfers: List<Transfer>): List<Fetching> {

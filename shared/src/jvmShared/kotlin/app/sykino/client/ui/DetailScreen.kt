@@ -477,7 +477,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 synchronized(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
             }, onDismiss = { identify = false },
                 // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
-                onDelete = if (item.type == "Movie") ({ identify = false; deleting = true }) else null)
+                onDelete = if (item.type == "Movie" || item.type == "Series") ({ identify = false; deleting = true }) else null)
         }
         Leaving(about) { AboutSheet(item, compact, onGenre = { about = false; onGenre(it) }, onDismiss = { about = false }) }
         Leaving(versionMenu) {
@@ -492,12 +492,14 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     deleting = false
                     scope.launch {
                         val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
-                        val problem = app.sykino.client.data.Board(keys).deleteFilm(api, item.tmdbId, item.id)
+                        val board = app.sykino.client.data.Board(keys)
+                        val problem = if (isSeries) board.deleteShow(api, item.id, item.tmdbId) else board.deleteFilm(api, item.tmdbId, item.id)
                         if (problem == null) onBack() else deleteProblem = problem
                     }
                 },
                 onDismiss = { deleting = false },
-                detail = "This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.",
+                detail = if (isSeries) "This can't be undone.\n\nIn short: every episode and its subtitles are removed for everyone, along with any downloads of the show. It won't download again by itself. It shows as Request, so anyone can ask for it again later."
+                    else "This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.",
                 image = api.backdrop(item, 800),
             )
         }

@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit,
-              /** A film: Delete from the server at the foot, which asks first. */
+              /** A film or show: Delete from the server at the foot, which asks first. */
               onDelete: (() -> Unit)? = null) {
     var tab by remember { mutableStateOf(0) }
     PopupSheet(onDismiss) {

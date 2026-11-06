@@ -323,6 +323,15 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         }
     }
 
+    /** Sonarr's id for the show with this TVDB (else TMDB) id; null when Sonarr doesn't have it. */
+    suspend fun showId(tvdbId: Int?, tmdbId: Int?): Int? = arr("$api/series").objects().firstOrNull {
+        (tvdbId != null && it.optInt("tvdbId") == tvdbId) || (tmdbId != null && it.optInt("tmdbId") == tmdbId)
+    }?.optInt("id")?.takeIf { it > 0 }
+
+    /** Every download Sonarr ever fetched for show [id], by the download program's id for it (lowercase). */
+    suspend fun showDownloadIds(id: Int): Set<String> =
+        arr("$api/history/series?seriesId=$id").objects().mapNotNull { it.optString("downloadId").ifBlank { null }?.lowercase() }.toSet()
+
     /** Every download Radarr ever fetched for film [id], by the download program's id for it (lowercase). */
     suspend fun downloadIds(id: Int): Set<String> =
         arr("$api/history/movie?movieId=$id").objects().mapNotNull { it.optString("downloadId").ifBlank { null }?.lowercase() }.toSet()
