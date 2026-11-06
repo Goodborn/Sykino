@@ -145,11 +145,21 @@ object ReadyAlerts {
         suspend fun note(r: FilmRequest, line: String) = nm.notify(r.id, base(r.id, r.jellyfinId)
             .setContentTitle(r.title.ifBlank { t("Your request") }).setContentText(t(line))
             .apply { poster(r.poster)?.let { setLargeIcon(it) } }.build())
-        if (ready.size <= 3) ready.forEach { note(it, "Ready to watch") }
-        else nm.notify(0, base(0, null).setContentTitle(t("${ready.size} of your requests are ready to watch"))
-            .setContentText(ready.joinToString(" · ") { it.title })
-            .setStyle(Notification.InboxStyle().also { s -> ready.take(6).forEach { s.addLine(it.title) } }).build())
-        approved.take(3).forEach { note(it, "Approved \u00b7 downloading") }
+        // two or more of a kind: one notification with their posters side by side, not one each
+        suspend fun pile(list: List<FilmRequest>, id: Int, title: String, line: String) {
+            val posters = PosterStrip.posters(list.map { it.poster })
+            val names = app.sykino.client.ui.namesInWords(list.map { it.title.ifBlank { t("Your request") } })
+            val b = base(id, null).setContentTitle(t(title)).setContentText(names)
+            posters.firstOrNull()?.let { b.setLargeIcon(it) }
+            val strip = PosterStrip.strip(posters)
+            if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(t(line)).bigLargeIcon(null as android.graphics.Bitmap?))
+            else b.setStyle(Notification.InboxStyle().also { s -> list.take(6).forEach { s.addLine(it.title) } })
+            nm.notify(id, b.build())
+        }
+        if (ready.size == 1) note(ready[0], "Ready to watch")
+        else if (ready.size >= 2) pile(ready, 0, "${ready.size} of your requests are ready to watch", "In your library now")
+        if (approved.size == 1) note(approved[0], "Approved \u00b7 downloading")
+        else if (approved.size >= 2) pile(approved, -1, "${approved.size} of your requests were approved", "Downloading · you'll hear when they're ready")
     }
 
     /** The poster as a small picture for the notification, or null when it can't be had quickly. */

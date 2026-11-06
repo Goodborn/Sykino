@@ -470,6 +470,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         val id = app.sykino.client.ui.Arrivals.open ?: return@LaunchedEffect
         if (!signedIn) return@LaunchedEffect
         app.sykino.client.ui.Arrivals.open = null
+        // a notification for several requests: the Requests page, where each gets its own yes
+        if (id == app.sykino.client.ui.Arrivals.REQUESTS) {
+            app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
+            go(Screen.Admin); return@LaunchedEffect
+        }
         runCatching { api.item(id) }.getOrNull()?.let { go(Screen.Details(it)) }
     }
     // a message from an admin (Admin → Message), over everything, the player too
@@ -835,12 +840,38 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.ui.UpdatedCard(updates, Modifier.padding(20.dp))
         // one at a time, and not over a film that's playing
         val arrival = arrivals.firstOrNull()?.takeIf { stack.last() !is Screen.Player && updates.justUpdated == null }
-        androidx.compose.animation.AnimatedVisibility(arrival != null, enter = fadeIn(), exit = fadeOut()) {
+        // two or more of a kind (ready, or approved) come as one card, not one after another
+        val pile = arrival?.let { a -> arrivals.filter { it.ready == a.ready } }?.takeIf { it.size >= 2 }
+        androidx.compose.animation.AnimatedVisibility(arrival != null && pile == null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(arrival) }.apply { arrival?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.ArrivalCard(shown, onWatch = {
                 arrivals.remove(shown)
                 scope.launch { openRequest(api, shown.request)?.let { go(Screen.Details(it)) } }
             }, onClose = { arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
+        }
+        androidx.compose.animation.AnimatedVisibility(pile != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(pile) }.apply { pile?.let { value = it } }.value
+            if (shown != null) {
+                val ready = shown.first().ready
+                fun watch(i: Int) {
+                    val r = shown.getOrNull(i)?.request ?: return
+                    arrivals.removeAll { it.request.id == r.id }
+                    scope.launch { openRequest(api, r)?.let { go(Screen.Details(it)) } }
+                }
+                app.sykino.client.ui.PileCard(
+                    eyebrow = if (ready) "${shown.size} READY TO WATCH" else "${shown.size} APPROVED",
+                    eyebrowColor = if (ready) app.sykino.client.ui.Jb.accent else androidx.compose.ui.graphics.Color(0xFF8FB5E6),
+                    posters = shown.map { it.request.poster },
+                    title = app.sykino.client.ui.namesInWords(shown.map { it.request.title.ifBlank { "Your request" } }),
+                    line = if (ready) "In your library now. Tap a poster to watch it." else "Downloading. You'll hear when they're ready.",
+                    onPoster = if (ready) ::watch else null, key = shown.size to ready,
+                    buttons = { main ->
+                        if (ready) {
+                            app.sykino.client.ui.JbButton("Later", { arrivals.removeAll { it.ready } })
+                            app.sykino.client.ui.JbButton("Watch the first", { watch(0) }, primary = true, modifier = main)
+                        } else app.sykino.client.ui.JbButton("OK", { arrivals.removeAll { !it.ready } }, primary = true, modifier = main)
+                    }, modifier = Modifier.padding(20.dp))
+            }
         }
         // a request waiting for the admin's yes, when there's no arrival to show
         val ask = asking.firstOrNull()?.takeIf { arrival == null && stack.last() !is Screen.Player && updates.justUpdated == null }
@@ -853,7 +884,29 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     disk = runCatching { diskGuard.look(api) }.getOrNull(); notice = "Downloads carry on" } },
                 onLater = { diskLater = shown.paused }, modifier = Modifier.padding(20.dp))
         }
-        androidx.compose.animation.AnimatedVisibility(ask != null, enter = fadeIn(), exit = fadeOut()) {
+        // two or more waiting: one card for them all, opening the Requests page where each gets its own yes
+        val askPile = asking.toList().takeIf { ask != null && it.size >= 2 }
+        androidx.compose.animation.AnimatedVisibility(askPile != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(askPile) }.apply { askPile?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.PileCard(
+                eyebrow = "${shown.size} REQUESTS",
+                eyebrowColor = app.sykino.client.ui.Jb.accent,
+                posters = shown.map { it.poster },
+                title = app.sykino.client.ui.namesInWords(shown.map { it.title.ifBlank { if (it.tv) "A show" else "A film" } }),
+                line = app.sykino.client.ui.namesInWords(shown.map { it.who.ifBlank { "Someone" } }) + " would like " +
+                    (if (shown.all { it.tv }) "these shows." else if (shown.none { it.tv }) "these films." else "these.") +
+                    (disk?.takeIf { it.low }?.let { " Only ${app.sykino.client.data.sizeWords(it.free)} left on the films' drive." } ?: ""),
+                key = shown.size,
+                buttons = { main ->
+                    app.sykino.client.ui.JbButton("Later", { asking.clear() })
+                    app.sykino.client.ui.JbButton("See them", {
+                        asking.clear()
+                        app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
+                        go(Screen.Admin)
+                    }, primary = true, modifier = main)
+                }, modifier = Modifier.padding(20.dp))
+        }
+        androidx.compose.animation.AnimatedVisibility(ask != null && askPile == null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(ask) }.apply { ask?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.AskCard(shown, onAnswer = { yes ->
                 asking.remove(shown)

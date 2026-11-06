@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +44,8 @@ data class Arrival(val request: FilmRequest, val ready: Boolean)
 /** Where the app is told to open a film from outside (a phone notification): its Jellyfin id, until it's opened. */
 object Arrivals {
     var open by mutableStateOf<String?>(null)
+    /** [open] set to this: the admin's Requests page (a notification for several requests). */
+    const val REQUESTS = "@requests"
 }
 
 /**
@@ -107,6 +110,68 @@ fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Uni
                 JbButton("Later", onLater)
                 JbButton("No", { onAnswer(false) })
                 JbButton("Yes", { onAnswer(true) }, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+            }
+        }
+    }
+}
+
+/** "Dune", "Dune and Up", "Dune, Up and Alien", "Dune, Up and 4 more": names said the way a person would. */
+fun namesInWords(names: List<String>, show: Int = 2): String {
+    val n = names.filter { it.isNotBlank() }.distinct()
+    return when {
+        n.isEmpty() -> ""
+        n.size == 1 -> n[0]
+        n.size <= show + 1 -> n.dropLast(1).joinToString(", ") + " and " + n.last()
+        else -> n.take(show).joinToString(", ") + " and ${n.size - show} more"
+    }
+}
+
+/**
+ * Up to four posters fanned out like cards in a hand, the first on top: what several films or shows at once look like
+ * in one card. [onTap]: a tap on one (its index), for the ones that open.
+ */
+@Composable
+fun PosterFan(posters: List<String?>, onTap: ((Int) -> Unit)? = null) {
+    val shown = posters.take(4)
+    val step = 16.dp
+    Box(Modifier.width(56.dp + step * (shown.size - 1).coerceAtLeast(0)).height(88.dp)) {
+        // drawn back to front, so the first is on top
+        shown.indices.reversed().forEach { i ->
+            val tilt = (i - (shown.size - 1) / 2f) * 5f
+            Box(Modifier.padding(start = step * i, top = 2.dp).width(56.dp).height(84.dp)
+                .graphicsLayer { rotationZ = tilt; shadowElevation = 6f; shape = RoundedCornerShape(8.dp); clip = true }
+                .background(Color(0xFF1C1A20)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                .then(if (onTap != null) Modifier.clickable { onTap(i) } else Modifier)) {
+                shown[i]?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+        }
+    }
+}
+
+/**
+ * Several at once, of one kind, in one card instead of one card each: their posters fanned out, how many in gold,
+ * their names in a line, and what to do. [eyebrow] "3 REQUESTS", [title] their names, [line] the short why.
+ */
+@Composable
+fun PileCard(eyebrow: String, eyebrowColor: Color, posters: List<String?>, title: String, line: String,
+             buttons: @Composable (main: Modifier) -> Unit, modifier: Modifier = Modifier, onPoster: ((Int) -> Unit)? = null, key: Any = title) {
+    val main = remember { FocusRequester() }
+    Row(
+        modifier.holdsRemote(main).widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp))
+            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PosterFan(posters, onPoster)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(eyebrow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = eyebrowColor)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line, fontSize = 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val first = rememberStartFocus(LocalIsTv.current, key)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                buttons(Modifier.startFocus(first).focusRequester(main))
             }
         }
     }

@@ -75,9 +75,49 @@ object RequestAlerts {
             }
         }
         val fresh = check.fresh(api) ?: return true
-        fresh.take(5).forEach { post(ctx, nm, it, drive?.takeIf { d -> d.low }?.free) }
+        // still showing from before (not answered yet): joined with the new ones when there are two or more in all
+        val before = runCatching { nm.activeNotifications.filter { it.tag == TAG || it.tag == PILE } }.getOrDefault(emptyList())
+        if (fresh.isNotEmpty() && fresh.size + before.count { it.tag == TAG } + (if (before.any { it.tag == PILE }) 2 else 0) >= 2)
+            pile(ctx, nm, fresh, before, drive?.takeIf { d -> d.low }?.free)
+        else fresh.take(5).forEach { post(ctx, nm, it, drive?.takeIf { d -> d.low }?.free) }
         check.told(fresh)
         return true
+    }
+
+    /**
+     * Two or more requests waiting: one notification for them all, "3 new requests", who asked for what in a line, the
+     * posters side by side when it's opened out; a tap opens the Requests page, where each gets its own yes. Ones shown
+     * before ([before]) fold into it and go.
+     */
+    private suspend fun pile(ctx: Context, nm: NotificationManager, fresh: List<FilmRequest>, before: List<android.service.notification.StatusBarNotification>, lowSpace: Long?) {
+        channel(nm)
+        fun line(r: FilmRequest) = t("${r.who.ifBlank { t("Someone") }} asked for ${r.title.ifBlank { t(if (r.tv) "a show" else "a film") }}")
+        // what the earlier ones said: each single one's title, and the earlier pile's own lines
+        val earlier = before.flatMap { sb ->
+            val x = sb.notification.extras
+            if (sb.tag == PILE) x.getCharSequenceArray(LINES)?.map { it.toString() }.orEmpty()
+            else listOfNotNull(x.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        }
+        val lines = (fresh.map(::line) + earlier).distinct()
+        val names = fresh.map { it.title.ifBlank { t(if (it.tv) "A show" else "A film") } }
+        val posters = PosterStrip.posters(fresh.map { it.poster })
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            ?.putExtra(ReadyAlerts.OPEN_ITEM, app.sykino.client.ui.Arrivals.REQUESTS)
+            ?.let { PendingIntent.getActivity(ctx, 7112, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        val text = app.sykino.client.ui.namesInWords(names) + (if (lines.size > fresh.size) t(" and ${lines.size - fresh.size} from before") else "") +
+            (lowSpace?.let { " · " + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: "")
+        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
+            .setContentTitle(t("${lines.size} requests waiting for your yes"))
+            .setContentText(text)
+            .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
+            .addAction(Notification.Action.Builder(null, t("See them"), open).build())
+            .addExtras(android.os.Bundle().apply { putCharSequenceArray(LINES, lines.toTypedArray()) })
+        posters.firstOrNull()?.let { b.setLargeIcon(it) }
+        val strip = PosterStrip.strip(posters)
+        if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(text).bigLargeIcon(null as android.graphics.Bitmap?))
+        else b.setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) } })
+        before.filter { it.tag == TAG }.forEach { nm.cancel(TAG, it.id) }
+        nm.notify(PILE, 0, b.build())
     }
 
     /** "Drive nearly full · 42 GB left"; a tap opens Sykino, where its card offers to free up space. */
@@ -129,6 +169,9 @@ object RequestAlerts {
     }
 
     private const val TAG = "ask"
+    /** The one notification for several requests, and its extra with who asked for what (to fold more into it later). */
+    private const val PILE = "asks"
+    private const val LINES = "app.sykino.asks.lines"
 
     private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
 }

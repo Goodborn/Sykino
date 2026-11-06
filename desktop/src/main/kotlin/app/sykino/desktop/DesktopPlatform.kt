@@ -79,6 +79,24 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         val check = app.sykino.client.data.AskCheck(prefs("ready"), session.serverId, session.userId, "pc")
         val fresh = check.fresh(api) ?: return false
         check.told(fresh)
+        // two or more at once: one notification for them all, opening the Requests page (each gets its own yes there)
+        if (fresh.size >= 2) {
+            Thread {
+                fun t(en: String) = app.sykino.client.ui.Words.tr(en)
+                val names = app.sykino.client.ui.namesInWords(fresh.map { it.title.ifBlank { t(if (it.tv) "a show" else "a film") } })
+                val who = app.sykino.client.ui.namesInWords(fresh.map { it.who.ifBlank { t("Someone") } })
+                val picked = runCatching {
+                    ProcessBuilder(listOf(send, "-a", Os.appName, "-A", "open=${t("See them")}", t("${fresh.size} new requests"), "$who: $names"))
+                        .redirectErrorStream(false).start().let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+                }.getOrNull()
+                if (picked == "open") javax.swing.SwingUtilities.invokeLater {
+                    app.sykino.client.ui.Arrivals.open = app.sykino.client.ui.Arrivals.REQUESTS
+                    window?.let { w -> (w as? java.awt.Frame)?.let { f -> if (f.state == java.awt.Frame.ICONIFIED) f.state = java.awt.Frame.NORMAL }; w.toFront(); w.requestFocus() }
+                }
+            }.apply { isDaemon = true }.start()
+            // (the app's own card for them all too, as below)
+            return false
+        }
         for (r in fresh.take(5)) Thread {
             fun t(en: String) = app.sykino.client.ui.Words.tr(en)
             val title = r.title.ifBlank { t(if (r.tv) "a show" else "a film") }
