@@ -864,7 +864,9 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
         adding = true
         val quiet = object : app.sykino.client.data.SetupProgress { override fun step(s: app.sykino.client.data.SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} }
         problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, null).addFlareSolverr(quiet) }.getOrElse { it.message ?: "it stopped" }
-        on = problem == null
+        // installed and kept is On, even when linking it to a source had a hiccup (the next setup look finishes that)
+        on = problem == null || runCatching { api.automationKeys()?.get(Service.FlareSolverr) }.getOrNull() != null
+        if (on) problem = null
         adding = false
     }
     GroupCard {
@@ -880,7 +882,12 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
             Text("Some sites first check that a person, not a program, is visiting (the \"Checking your browser\" page). " +
                 "Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site " +
                 "shows it, so your sources keep working.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
-            if (!on && !adding) {
+            if (!on && !adding && keys.installed) {
+                // Sykino set these apps up: it adds FlareSolverr itself, never by hand (that could make a second one)
+                problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
+                if (installer != null) GlassButton("Try again", JbIcons.refresh, { tries++ }, small = true)
+                else Text("Open Sykino on the server's computer: it adds it there by itself.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            } else if (!on && !adding) {
                 problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
                 Text("To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, " +
                     "add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.",

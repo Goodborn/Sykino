@@ -201,7 +201,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     }
 
     /** Calls that wait for every source to answer (a search), not the few seconds the rest get. */
-    private val patient by lazy { ArrClient(link, http.newBuilder().readTimeout(3, java.util.concurrent.TimeUnit.MINUTES).build()) }
+    private val patient by lazy { ArrClient(link, patientHttp) }
 
     /**
      * No longer wanted (its download was removed or deleted): the film, or [q]'s episode, is unmonitored, so Radarr
@@ -523,6 +523,9 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     suspend fun removeSource(id: Int) { ok("DELETE", "$api/indexer/$id") }
 
     companion object {
+        /** For calls that wait on a service trying something itself: a source, FlareSolverr, a search (up to 3 minutes). */
+        val patientHttp: okhttp3.OkHttpClient by lazy { ServiceHttp.client.newBuilder().readTimeout(3, java.util.concurrent.TimeUnit.MINUTES).build() }
+
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
         /** The Prowlarr tag that sends a source through FlareSolverr when its site checks for a person. */
         const val FLARE_TAG = "flaresolverr"

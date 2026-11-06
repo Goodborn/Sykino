@@ -52,7 +52,7 @@ class Wiring(
         keys.downloader?.takeIf { it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> step("One sign-in for the apps") { oneSignIn(q.user, q.password) } }
         link(Service.Radarr)?.let { r -> step("Connecting Radarr") { arr(ArrClient(r), films, "films") } }
         link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { arr(ArrClient(s), shows, "shows") } }
-        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)) } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p, ArrClient.patientHttp)) } }
         link(Service.Bazarr)?.let { b -> step("Connecting Bazarr") { bazarr(b) } }
         // Seerr's first sign-in needs the owner's password; later rounds (an extra added) leave Seerr as it is
         if (ownerPassword.isNotEmpty()) link(Service.Seerr)?.let { s -> step("Connecting Seerr") { seerr(s) } }
@@ -81,7 +81,7 @@ class Wiring(
         }
         link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); ArrClient(r).keepDeletedGone(); ArrClient(r).keepRenaming() } }
         link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); ArrClient(s).keepDeletedGone(); ArrClient(s).keepRenaming() } }
-        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p)); runCatching { ArrClient(p).restFailingSources() } } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p, ArrClient.patientHttp)); runCatching { ArrClient(p).restFailingSources() } } }
         for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
             runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
         }
