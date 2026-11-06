@@ -343,31 +343,20 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (isTv && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
                     }
-                    // a phone: Play, then the round buttons spread evenly over the rest of the line (their 24 dp icons
-                    // have room to sit closer than the 52 dp buttons). When that would leave each less than 40 dp (a
-                    // download button on a small phone, an admin's extra buttons) they all go together on a line under
-                    // Play, on the right, spread over the whole width only when they need it
+                    // a phone: Play, then the round buttons spread evenly over the rest of the line, always that one line (a
+                    // second line under Play hid a row of the backdrop). Their icons are smaller than their tap areas, so with
+                    // many buttons (download, an admin's extras) the areas narrow to share the line and the icons sit closer
                     if (compact) Layout(buttons, Modifier.padding(top = 6.dp).fillMaxWidth().enterFirst(playFocus.requester)) { ms, c ->
-                        val ps = ms.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
                         val w = c.maxWidth
-                        val gap = 10.dp.roundToPx()
-                        val first = ps.first(); val rest = ps.drop(1)
-                        val slot = if (rest.isEmpty()) 0 else (w - first.width - gap) / rest.size
-                        val lineH = maxOf(46.dp.roundToPx(), ps.maxOf { it.height })
-                        if (rest.isEmpty() || slot >= 40.dp.roundToPx()) layout(w, lineH) {
+                        val gap = 6.dp.roundToPx()
+                        val first = ms.first().measure(c.copy(minWidth = 0, minHeight = 0))
+                        val n = ms.size - 1
+                        val slot = if (n == 0) 0 else (w - first.width - gap) / n
+                        val rest = ms.drop(1).map { it.measure(c.copy(minWidth = 0, maxWidth = slot.coerceIn(0, 52.dp.roundToPx()), minHeight = 0)) }
+                        val lineH = maxOf(46.dp.roundToPx(), rest.maxOfOrNull { it.height } ?: 0, first.height)
+                        layout(w, lineH) {
                             first.place(0, (lineH - first.height) / 2)
                             rest.forEachIndexed { i, b -> b.place(first.width + gap + i * slot + (slot - b.width) / 2, (lineH - b.height) / 2) }
-                        } else layout(w, lineH * 2 + gap) {
-                            first.place(0, (lineH - first.height) / 2)
-                            val y = lineH + gap
-                            val natural = rest.sumOf { it.width } + gap * (rest.size - 1)
-                            if (natural <= w) {
-                                var x = w - natural
-                                rest.forEach { b -> b.place(x, y + (lineH - b.height) / 2); x += b.width + gap }
-                            } else {
-                                val each = w / rest.size
-                                rest.forEachIndexed { i, b -> b.place(i * each + (each - b.width) / 2, y + (lineH - b.height) / 2) }
-                            }
                         }
                     }
                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
