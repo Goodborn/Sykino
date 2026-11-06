@@ -83,6 +83,8 @@ object CastPlan {
         capBps: Long? = null,
         // what this TV shows ([TvCaps]): its best try is made for exactly that; null = unknown (a safe guess)
         tv: TvCaps? = null,
+        // a DLNA TV that doesn't show subtitles given as their own file: text subtitles drawn into the picture instead
+        drawText: Boolean = false,
     ): CastMedia {
         val s = api.session
         val key = "ApiKey=${s.token}"
@@ -95,11 +97,11 @@ object CastPlan {
         val sub = subs.firstOrNull { it.optInt("Index") == subtitleIndex }
         // text subtitles beside the picture on a Chromecast. A DLNA TV gets them drawn into the picture only in HLS: the
         // server stamps a drawn-in one long stream that starts partway with the wrong time for the picture (the sound
-        // ends up minutes off). Without HLS a TV gets text subtitles as their own file (most TVs show those), and picture
-        // subtitles (PGS) not at all.
+        // ends up minutes off). Without HLS a TV gets text subtitles as their own file (many TVs ignore those, so
+        // [drawText] draws them in instead: kept on the film's own clock, see [request]), and picture subtitles (PGS) not at all.
         val text = sub != null && isText(sub.optString("Codec"))
         val sideText = chromecast && text
-        val canDraw = chromecast || (hlsType != null && rung <= 1)
+        val canDraw = chromecast || (hlsType != null && rung <= 1) || (drawText && text)
         val sideFile = !chromecast && text && !canDraw
         val skipped = sub != null && !chromecast && !text && !canDraw
         val burn = sub != null && !sideText && !sideFile && !skipped
@@ -304,7 +306,10 @@ object CastPlan {
         else if (dlnaHls) transcode.put("Protocol", "hls").put("Container", "ts").put("VideoCodec", "h264").put("MinSegments", 1)
         // one long stream: its clock starts at 0 where it starts, as TVs expect (copied clocks are a known cause of sound
         // drifting after a jump)
-        else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264").put("CopyTimestamps", false)
+        // drifting after a jump). With subtitles drawn in, the film's own clock is kept: the server draws them by that
+        // clock and then moves the picture back to 0 by the start point, which on a reset clock put the picture minutes
+        // before the sound (a stream without a picture the TV calls unsupported)
+        else transcode.put("Protocol", "http").put("Container", "ts").put("VideoCodec", "h264").put("CopyTimestamps", burnSub != null)
         // subtitles are drawn into the picture only when picked for that ([burnSub]); otherwise none are (the server
         // can add a "forced" track by itself, which made it convert, and drawn-in ones break the timing of a long stream)
         val subs = JSONArray()
@@ -352,7 +357,7 @@ object CastPlan {
             .put("EnableDirectStream", rung == 0 && !noDirect)
             .put("EnableTranscoding", true)
             .put("AllowVideoStreamCopy", rung < 2)
-            .put("AllowAudioStreamCopy", rung < 2)
+            .put("AllowAudioStreamCopy", rung < 2 && !(burnSub != null && !chromecast && !dlnaHls))
             .put("AutoOpenLiveStream", true)
             .put("MaxStreamingBitrate", rate)
             .apply { if (rung >= 1) { put("MaxHeight", 1080); put("MaxWidth", 1920) } }

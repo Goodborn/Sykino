@@ -58,7 +58,7 @@ object Casting {
 
 class CastSession internal constructor(
     private val api: Jellyfin,
-    val target: CastTarget,
+    target: CastTarget,
     first: Item,
     private var sourceId: String?,
     audio: Int?,
@@ -118,8 +118,12 @@ class CastSession internal constructor(
     /** The film's position now (counted on while it plays). */
     fun positionNow() = remote.positionNow()
 
+    /** The TV and its ways, best first (its Chromecast may be added at the start, see [CastFinder.withChromecast]). */
+    var target by mutableStateOf(target); private set
+
     internal fun begin(startMs: Long) {
         run = scope.launch {
+            target = CastFinder.withChromecast(target)
             runCatching { api.item(item.id) }.getOrNull()?.let { full -> source = full.sources.firstOrNull { it.id == sourceId } ?: full.sources.firstOrNull() }
             // not picked: the person's usual (Jellyfin's pick for them); -1 = picked Off
             subtitleIndex = when (val picked = subtitleIndex) { null -> source?.defaultSubtitle?.takeIf { it >= 0 }; -1 -> null; else -> picked }
@@ -188,7 +192,9 @@ class CastSession internal constructor(
                     receiver = r
                 }
                 val tvBase = base ?: tvBase(w).also { base = it }
-                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty(), capBps = cap, tv = caps) }
+                val m = runCatching { CastPlan.media(api, item, rung, r is Chromecast, startMs, sourceId, audioIndex, subtitleIndex, tvBase, (r as? Dlna)?.hlsType, (r as? Dlna)?.formats.orEmpty(), capBps = cap, tv = caps,
+                    // many TVs ignore subtitles given as their own file: drawn into the picture, every TV shows them
+                    drawText = r is Dlna) }
                     .onFailure { log("no stream (try $rung): $it") }.getOrNull() ?: continue
                 log("${w.label} try ${m.rung}: ${m.contentType} ${if (m.converted) "converted" else "as it is"} ${m.url.substringAfter("?").replace(Regex("ApiKey=[^&]*"), "ApiKey=…")}")
                 media = m
@@ -229,7 +235,7 @@ class CastSession internal constructor(
     }
 
     /** This TV, for what it can show (kept per TV, see [TvMemory]). */
-    private val tvId = TvMemory.id(target)
+    private val tvId get() = TvMemory.id(target)
 
     /** Passes the film on from this device when the TV can't open the server (away from home, over Tailscale). */
     internal var relay: CastRelay? = null
@@ -357,7 +363,7 @@ class CastSession internal constructor(
         val ok = withTimeoutOrNull(ms) {
             while (true) {
                 val s = r.state.value
-                remote = s.copy(positionMs = s.positionMs + (media?.offsetMs ?: 0))
+                remote = s.copy(positionMs = s.positionMs + offsetFor(s.positionMs))
                 if (s.failed != null || s.closed) return@withTimeoutOrNull false
                 if (s.started) return@withTimeoutOrNull true
                 delay(250)
@@ -381,7 +387,7 @@ class CastSession internal constructor(
             var pingedAt = 0L
             while (isActive) {
                 val s = r.state.value
-                val off = media?.offsetMs ?: 0
+                val off = offsetFor(s.positionMs)
                 remote = s.copy(positionMs = s.positionMs + off, durationMs = if (item.runTimeTicks > 0) item.runTimeTicks / 10_000 else s.durationMs + off)
                 if (!r.playsFromServer) {
                     val now = System.currentTimeMillis()
@@ -435,6 +441,16 @@ class CastSession internal constructor(
     }
 
     private fun now() = System.currentTimeMillis()
+
+    /**
+     * What to add to the TV's clock for the film's: the start point of a stream that began partway. One with subtitles
+     * drawn in keeps the film's own clock (see [CastPlan]), and TVs that read the clock from the stream already count
+     * from the film's start: then nothing is added.
+     */
+    private fun offsetFor(tvMs: Long): Long {
+        val m = media ?: return 0
+        return if (m.burnt && !m.seekable && m.offsetMs > 0 && tvMs >= m.offsetMs - 15_000) 0 else m.offsetMs
+    }
     private var phoneFineSince = 0L
     private var pingedServerAt = 0L
 
@@ -585,7 +601,7 @@ class CastSession internal constructor(
 
     private suspend fun refreshNow(r: Receiver) {
         val s = r.state.value
-        remote = s.copy(positionMs = s.positionMs + (media?.offsetMs ?: 0), durationMs = remote.durationMs)
+        remote = s.copy(positionMs = s.positionMs + offsetFor(s.positionMs), durationMs = remote.durationMs)
     }
 
     /** Stops casting: the film stops on the TV ([stopTv]) or plays on there without the phone. */

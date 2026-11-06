@@ -45,7 +45,32 @@ data class CastTarget(val key: String, val name: String, val model: String?, val
 
 /** Finds what a film can be cast to: Chromecasts (mDNS), DLNA TVs (SSDP) and open Jellyfin apps (the server). */
 object CastFinder {
+    /** The device's multicast permission (Android), as the last search had it: a cast can look again by itself. */
+    private var lastLock: () -> AutoCloseable? = { null }
+
+    /**
+     * [t] with its Chromecast in front when it has none yet: a TV's DLNA player often answers a search before its
+     * Chromecast does, and the picker shows last time's list at once, so a quick tap could cast over DLNA only, where
+     * pause, jumps, subtitles and the film's volume barely work. Looks for a few seconds; [t] as it is when none.
+     */
+    suspend fun withChromecast(t: CastTarget, timeoutMs: Int = 2500): CastTarget = coroutineScope {
+        val dlna = t.ways.filterIsInstance<Way.Upnp>()
+        if (dlna.isEmpty() || t.ways.any { it is Way.Cast }) return@coroutineScope t
+        val lock = lastLock()
+        val casts = try {
+            val own = async(Dispatchers.IO) { runCatching { chromecasts(timeoutMs) }.getOrDefault(emptyList()) }
+            val system = async { runCatching { systemSearch?.invoke("_googlecast._tcp", timeoutMs) }.getOrNull().orEmpty() }
+            oneEach(own.await() + system.await())
+        } finally { lock?.close() }
+        val hosts = dlna.map { it.device.host }.toSet()
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val c = casts.firstOrNull { (_, c) -> c.hosts.any { it in hosts } } ?: casts.filter { (n, _) -> norm(n) == norm(t.name) }.singleOrNull()
+        Casting.log("looked again for ${t.name}'s Chromecast: ${if (c == null) "none (${casts.size} other)" else "found"}")
+        if (c == null) t else t.copy(ways = t.ways.filter { it is Way.App || it is Way.Wake } + c.second + t.ways.filter { it !is Way.App && it !is Way.Wake })
+    }
+
     suspend fun find(api: Jellyfin, multicastLock: () -> AutoCloseable?, timeoutMs: Int = 2500): List<CastTarget> = coroutineScope {
+        lastLock = multicastLock
         val lock = multicastLock()
         try {
             val own = async(Dispatchers.IO) { runCatching { chromecasts(timeoutMs) }.getOrDefault(emptyList()) }
