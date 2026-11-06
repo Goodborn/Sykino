@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import coil3.compose.AsyncImage
@@ -369,6 +370,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                         quality: Pair<Quality?, String>?, free: Long?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
                         places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
     val scope = rememberActionScope()
+    val api = LocalApi.current
     if (problem != null && waiting == null) {
         NothingHere(JbIcons.close, "Can't reach Seerr", "$problem. Check Seerr's address and API key (Seerr \u2192 Settings \u2192 General) with Change connections.")
         GlassButton("Change connections", JbIcons.gear, onEdit)
@@ -402,6 +404,36 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     }
     // the films' drive nearly full: said before any yes, with the way to make room
     if (free != null && free < app.sykino.client.data.DiskGuard.WARN && waiting.isNotEmpty()) LowSpace(free)
+    // each waiting request's likely size against the room where its yes would send it (Check space again looks anew)
+    var spaceLooks by remember { mutableIntStateOf(0) }
+    var room by remember { mutableStateOf(emptyMap<Int, app.sykino.client.data.SpaceNeed.Verdict>()) }
+    var lookingAgain by remember { mutableStateOf(false) }
+    // each one's length and seasons, from Seerr, once
+    val lengths = remember { mutableMapOf<String, app.sykino.client.data.More>() }
+    val wherePicked = waiting.associate { r -> r.id to (picked[r.id]?.takeIf { it in places[r.tv].orEmpty() } ?: defaultPlace(r, places[r.tv].orEmpty())) }
+    LaunchedEffect(waiting, wherePicked, quality, spaceLooks) {
+        val before = room
+        val q = quality?.first
+        // fresh free space for Check space again (Jellyfin's folders said how much was free when they were looked at)
+        val fresh = if (spaceLooks > 0 && api != null) mapOf(false to board.places(api, false), true to board.places(api, true)) else null
+        room = waiting.mapNotNull { r ->
+            val k = "${if (r.tv) "tv" else "movie"}/${r.tmdbId}"
+            val f = lengths[k] ?: runCatching { board.seerr?.more(r.tmdbId, r.tv) }.getOrNull()?.also { lengths[k] = it }
+            val place = wherePicked[r.id]?.let { p -> fresh?.get(r.tv)?.firstOrNull { it.arrPath == p.arrPath } ?: p }
+            runCatching { app.sykino.client.data.SpaceNeed.check(board, f, r.tv, r.seasons, q, place, r.rootFolder) }.getOrNull()?.let { r.id to it }
+        }.toMap()
+        if (lookingAgain) {
+            lookingAgain = false
+            val wasShort = before.filterValues { !it.fits }.keys
+            val nowFits = wasShort.filter { room[it]?.fits == true }
+            tell(when {
+                wasShort.isEmpty() -> "There's room for everything waiting"
+                nowFits.size == wasShort.size -> "There's room now: Yes is back"
+                nowFits.isNotEmpty() -> "Room for ${nowFits.size} of them now; the rest still need more space"
+                else -> "Still not enough room. Free up a little more, then check again"
+            }, false)
+        }
+    }
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
     else GroupCard {
         waiting.forEachIndexed { i, r ->
@@ -414,7 +446,20 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                     runCatching { board.seerr.decline(r.id) }.onSuccess { AskedFor.declined(r.tv, r.tmdbId); tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                     changed()
                 } }, small = true)
-                GradientButton("Yes", { onYes(r, place) })
+                // greyed while it wouldn't fit with room to spare; pressed anyway, it says why
+                val short = room[r.id]?.takeIf { !it.fits }
+                GradientButton("Yes", { if (short == null) onYes(r, place) else tell("Not enough room for ${r.title}. ${short.words()}", true) },
+                    Modifier.alpha(if (short == null) 1f else 0.35f))
+            }
+            room[r.id]?.takeIf { !it.fits }?.let { short ->
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Not enough room yet. ${short.words()} Make some space, then check again.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), lineHeight = 17.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GlassButton("Free up space", JbIcons.trash, { app.sykino.client.data.HealthLight.freeUp = true }, small = true)
+                        GlassButton("Check space again", JbIcons.refresh, { if (!lookingAgain) { lookingAgain = true; spaceLooks++ } }, small = true)
+                        if (lookingAgain) Spinner(18.dp)
+                    }
+                }
             }
             if (place != null) PlacePicker(place, options) { picked[r.id] = it }
         }

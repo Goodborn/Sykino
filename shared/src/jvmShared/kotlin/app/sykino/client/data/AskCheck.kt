@@ -49,6 +49,9 @@ suspend fun Jellyfin.answerRequest(id: Int, yes: Boolean): String? = runCatching
     if (!yes) { seerr.decline(id); return@runCatching }
     val r = seerr.requests("pending").firstOrNull { it.id == id } ?: return@runCatching   // answered already
     val place = defaultPlace(r, board.places(this, r.tv))
+    // never said yes to when it wouldn't fit (with room to spare): the Requests page says so, and checks again
+    val room = SpaceNeed.check(board, seerr.more(r.tmdbId, r.tv), r.tv, r.seasons, board.quality()?.first, place, r.rootFolder)
+    if (room != null && !room.fits) error("not enough room. ${room.words()} Free up space, then say yes on the Requests page")
     place?.let { board.keep(it, r.tv); seerr.placeIn(r.id, it.arrPath) }
     seerr.approve(r.id)
 }.exceptionOrNull()?.let { it.message ?: "Seerr didn't answer" }

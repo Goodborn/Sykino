@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.client.data.roomFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -195,7 +196,11 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             busy = true
             scope.launch {
                 val seerr = requests.seerr()
-                val state = if (seerr == null) null else runCatching { seerr.request(f.tmdbId, f.tv, if (f.tv && !allSeasons) picked.sorted().ifEmpty { listOf(1) } else emptyList()) }
+                val seasons = if (f.tv && !allSeasons) picked.sorted().ifEmpty { listOf(1) } else emptyList()
+                // asked for by someone it's said yes to at once: only when it fits with room to spare
+                val room = if (requests.autoApproved && api != null) runCatching { api.roomFor(f.tmdbId, f.tv, seasons) }.getOrNull() else null
+                if (room != null && !room.fits) { busy = false; said = "Not enough room for it yet. ${room.words()} Free up space first, then ask again."; return@launch }
+                val state = if (seerr == null) null else runCatching { seerr.request(f.tmdbId, f.tv, seasons) }
                 busy = false
                 said = when {
                     state == null -> "Can't reach the requests server right now."

@@ -156,7 +156,11 @@ class Board(val keys: AutomationKeys) {
      */
     suspend fun getIt(m: Missing): Boolean {
         if (m.tmdbId != null) {
-            seerr?.request(m.tmdbId, tv = false) ?: error("Seerr isn't connected")
+            val s = seerr ?: error("Seerr isn't connected")
+            // only when it fits, with room to spare (the same judging as a yes on Requests)
+            SpaceNeed.check(this, s.more(m.tmdbId, false), false, emptyList(), quality()?.first, null)?.takeIf { !it.fits }
+                ?.let { error("there isn't enough room for ${m.title}. ${it.words()} Free up space, then try again") }
+            s.request(m.tmdbId, tv = false)
             // asked for: now whether any source has a copy (Radarr looks everywhere), so a no is said, not left as "on its way"
             return radarr?.let { runCatching { it.fetchFilm(m.tmdbId) }.getOrNull() } ?: true
         }
@@ -176,6 +180,12 @@ class Board(val keys: AutomationKeys) {
     /** Bytes free on the fullest drive films and shows go to (Radarr's and Sonarr's folders); null when neither answers. */
     suspend fun freeBytes(): Long? = listOfNotNull(radarr, sonarr).flatMap { runCatching { it.rootFolders() }.getOrDefault(emptyList()) }
         .filter { it.reachable && it.free > 0 }.minOfOrNull { it.free }
+
+    /** Bytes free where Radarr ([tv] false) or Sonarr would put something: [rootFolder] when it names one, else its fullest folder. */
+    suspend fun freeFor(tv: Boolean, rootFolder: String? = null): Long? {
+        val folders = (if (tv) sonarr else radarr)?.let { runCatching { it.rootFolders() }.getOrNull() }?.filter { it.reachable && it.free > 0 } ?: return freeBytes()
+        return (rootFolder?.let { r -> folders.firstOrNull { it.path.trimEnd('/') == r.trimEnd('/') } } ?: folders.minByOrNull { it.free })?.free ?: freeBytes()
+    }
 
     /** Every transfer in the download programs, for pausing and resuming them all at once. */
     suspend fun transfers(): List<Transfer> = downloaders.flatMap { runCatching { it.transfers() }.getOrDefault(emptyList()) }
