@@ -95,6 +95,7 @@ fun main(args: Array<String>) {
                 else when (e.key) {
                     Key.Escape -> platform.back()
                     Key.F11 -> { platform.fullscreen.value = !platform.fullscreen.value; true }
+                    Key.F5 -> { app.sykino.client.data.LibraryChanged.ask(); true }
                     else -> false
                 }
             },

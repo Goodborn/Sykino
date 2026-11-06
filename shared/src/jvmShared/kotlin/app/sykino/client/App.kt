@@ -374,6 +374,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // film, everyone in it gets the player on that film
     val signedIn = session.token.isNotEmpty() && screen !is Screen.Login && screen !is Screen.Server && screen !is Screen.Loading
     LaunchedEffect(signedIn) { if (signedIn) syncPlay.connect() else syncPlay.disconnect() }
+    // the PC's refresh button or F5: every list fresh, and the server asked to look at its folders
+    val refreshAsked = app.sykino.client.data.LibraryChanged.asked
+    LaunchedEffect(refreshAsked) { if (refreshAsked > 0 && signedIn) app.sykino.client.data.LibraryChanged.refreshNow(api) }
     // everyone's smiley, for the faces on Server admin and in watch parties
     LaunchedEffect(signedIn, session.serverId) {
         if (signedIn) api.publicUsers().takeIf { it.isNotEmpty() }?.let { u -> app.sykino.client.ui.GenericAvatars.learn(u.map { it.id to it.name }) }

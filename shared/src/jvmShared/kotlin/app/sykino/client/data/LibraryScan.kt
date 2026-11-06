@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Films deleted from this device ([Board.deleteFilm]): [version] goes up each time, and Home and the film lists load
@@ -16,6 +17,40 @@ object LibraryChanged {
     var version by androidx.compose.runtime.mutableIntStateOf(0)
         private set
     fun bump() { version++ }
+
+    /** Asked for by hand (the PC's refresh button, F5): each ask goes up by one. */
+    var asked by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    fun ask() { asked++ }
+    var refreshing by mutableStateOf(false)
+        private set
+
+    /**
+     * Fresh lists now: the server found again, every list loaded again, and for an admin the server asked to look at its
+     * folders (films added or deleted on the disk), with the lists loaded once more after it's had a moment.
+     */
+    suspend fun refreshNow(api: Jellyfin) {
+        if (refreshing) return
+        refreshing = true
+        try {
+            runCatching { api.pickAddress() }
+            bump()
+            if (api.session.isAdmin) {
+                runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+                delay(6000)
+                bump()
+            }
+        } finally { refreshing = false }
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+    private var soon: kotlinx.coroutines.Job? = null
+
+    /** The server said films or shows came or went (its live connection): the lists load again, once for a burst of them. */
+    fun changedOnServer() {
+        soon?.cancel()
+        soon = scope.launch { delay(2500); bump() }
+    }
 }
 
 /**
