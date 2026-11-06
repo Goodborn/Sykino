@@ -222,7 +222,6 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         BarLogo(s, Modifier.align(Alignment.CenterStart))
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            RefreshButton(s)
             NotificationsButton(s)
             Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
                 .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
@@ -243,7 +242,6 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(6.dp))
         }
-        RefreshButton(s)
         NotificationsButton(s)
         // the big PC face hangs past the bar's line of words rather than making it taller
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
@@ -414,30 +412,6 @@ private fun SearchButton(current: Section, s: BarSizes, onSection: (Section) -> 
             Image(JbIcons.search, "Search", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || current == Section.Search) Jb.text else Jb.text.copy(alpha = 0.85f))))
         }
     }
-}
-
-/**
- * A PC only (a phone pulls its lists down, a TV has Back to Home): every list fresh, for films just added or deleted
- * that this screen hasn't seen yet. Spins while it works. F5 does the same.
- */
-@Composable
-private fun RefreshButton(s: BarSizes) {
-    val platform = app.sykino.client.LocalPlatform.current
-    if (!platform.isPc || LocalIsTv.current || s.phone) return
-    val busy = app.sykino.client.data.LibraryChanged.refreshing
-    // turns only while it works (a still bar draws nothing)
-    val turn = if (!busy) 0f else androidx.compose.animation.core.rememberInfiniteTransition(label = "refresh").animateFloat(0f, 360f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "turn").value
-    BarItem({ app.sykino.client.data.LibraryChanged.ask() }, hint = "Refresh (F5)") { lit ->
-        Box(Modifier.size(s.icon + 18.dp).clip(CircleShape)
-            .background(if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
-            .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
-            contentAlignment = Alignment.Center) {
-            Image(JbIcons.refresh, "Refresh", Modifier.size(s.icon - 2.dp).graphicsLayer { rotationZ = turn },
-                colorFilter = ColorFilter.tint(ink(if (lit || busy) Jb.text else Jb.text.copy(alpha = 0.85f))))
-        }
-    }
-    Spacer(Modifier.width(6.dp))
 }
 
 /** Fix on the health light: Free up space for the drive, else Automation's Health page. */
