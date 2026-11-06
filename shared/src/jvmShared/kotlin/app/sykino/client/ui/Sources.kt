@@ -92,7 +92,8 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int
                 }) { values, on ->
                     val c = prowlarr ?: return@EditSource "Prowlarr isn't connected."
                     c.saveSource(p, values, on)?.also { return@EditSource it }
-                    tell("${p.name} saved.", false)
+                    if (on) app.sykino.client.data.SourceChecks.check(c, edit)
+                    tell(if (on) "${p.name} saved. Sykino is trying it now; the list shows how it went." else "${p.name} saved.", false)
                     onClose(true)
                     null
                 }
@@ -132,8 +133,10 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int
                 GlassButton("Close", null, { onClose(false) })
             } else SourceForm(p, onBack = { picked = null }) { values ->
                 val c = prowlarr ?: return@SourceForm "Prowlarr isn't connected."
-                c.addSource(p, values)?.also { return@SourceForm it }
-                tell("${p.name} added. Radarr and Sonarr get it within a minute.", false)
+                val (id, refused) = c.addSource(p, values)
+                if (refused != null) return@SourceForm refused
+                if (id != null) app.sykino.client.data.SourceChecks.check(c, id)
+                tell("${p.name} added. Sykino is trying it now; the list shows how it went.", false)
                 onClose(true)
                 null
             }
@@ -141,7 +144,7 @@ internal fun AddSource(api: Jellyfin, tell: (String, Boolean) -> Unit, edit: Int
     }
 }
 
-/** A source already in: its fields as they're set, On, Save (tried by Prowlarr first) and Remove (asked first). */
+/** A source already in: its fields as they're set, On, Save (tried by Prowlarr afterwards) and Remove (asked first). */
 @Composable
 private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend () -> String?, onSave: suspend (Map<String, Any?>, Boolean) -> String?) {
     val scope = rememberCoroutineScope()
@@ -160,7 +163,6 @@ private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend 
     ToggleRow("On", on) { on = it }
     Fields(kind, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
-    if (busy) Text("Prowlarr is trying the site. Some take up to a minute (those that check for a person first).", fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
     if (sure) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Remove ${kind.name}? Searches stop looking there. You can add it again any time.", fontSize = 13.5.sp, color = Jb.text, lineHeight = 19.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -171,7 +173,7 @@ private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend 
         GlassButton("Remove", JbIcons.trash, { sure = true }, tint = bad)
         Box(Modifier.weight(1f))
         GlassButton("Close", null, onClose)
-        GradientButton(if (busy) "Trying…" else if (on) "Try and save" else "Save", { run { onSave(values.toMap(), on) } }, busy = busy)
+        GradientButton(if (busy) "Saving…" else "Save", { run { onSave(values.toMap(), on) } }, busy = busy)
     }
 }
 
@@ -187,7 +189,7 @@ private fun rememberValues(kind: SourceKind) = remember(kind) {
         }
     }
 
-/** The fields [kind] asks for (its own labels), filled in with its defaults, and "Try and add". */
+/** The fields [kind] asks for (its own labels), filled in with its defaults, and "Add". */
 @Composable
 private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map<String, Any?>) -> String?) {
     val scope = rememberCoroutineScope()
@@ -198,10 +200,9 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
     if (kind.description.isNotBlank()) Text(kind.description, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
     Fields(kind, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
-    if (busy) Text("Prowlarr is trying the site. Some take up to a minute (those that check for a person first).", fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
         GlassButton("Back", JbIcons.back, onBack)
-        GradientButton(if (busy) "Trying…" else "Try and add", {
+        GradientButton(if (busy) "Adding…" else "Add", {
             if (busy) return@GradientButton
             busy = true
             scope.launch { problem = runCatching { onAdd(values.toMap()) }.getOrElse { it.message }; busy = false }

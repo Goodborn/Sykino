@@ -162,11 +162,17 @@ class AutomationStackTest {
         p.indexers().filter { it.name == "Sykino test" }.forEach { p.ok("DELETE", "${p.api}/indexer/${it.id}") }
         val kind = p.catalogue().first { it.name == "Generic Torznab" }
         println("fields asked: ${kind.fields.map { it.optString("name") }}")
-        val wrong = p.addSource(kind, mapOf("baseUrl" to "http://nowhere.invalid:9", "apiKey" to "x"))
+        // added at once; a wrong address shows up in the try afterwards, in plain words
+        val (wrongId, refused) = p.addSource(kind, mapOf("baseUrl" to "http://nowhere.invalid:9", "apiKey" to "x"))
+        assertNull(refused); assertNotNull(wrongId)
+        val wrong = p.checkSource(wrongId!!)
         println("wrong address: $wrong")
         assertNotNull(wrong)
+        p.removeSource(wrongId)
         val named = org.json.JSONObject(kind.schema.toString()).put("name", "Sykino test")
-        assertNull(p.addSource(kind.copy(schema = named), mapOf("baseUrl" to env("SY_TEST_TORZNAB"), "apiKey" to "test")))
+        val (id, problem) = p.addSource(kind.copy(schema = named), mapOf("baseUrl" to env("SY_TEST_TORZNAB"), "apiKey" to "test"))
+        assertNull(problem); assertNotNull(id)
+        assertNull(p.checkSource(id!!))
         assertTrue(p.indexers().any { it.name == "Sykino test" && it.enabled })
         // Prowlarr hands it to Radarr and Sonarr by itself
         p.ok("POST", "${p.api}/command", org.json.JSONObject().put("name", "ApplicationIndexerSync"))

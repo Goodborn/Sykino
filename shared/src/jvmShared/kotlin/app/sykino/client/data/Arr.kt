@@ -504,39 +504,47 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     }.sortedBy { it.name.lowercase() }
 
     /**
-     * Adds a source from the catalogue, [values] by field name, after Prowlarr has tried it. Null when it's in, else
-     * Prowlarr's own reason ("Invalid username or password").
+     * Adds a source from the catalogue, [values] by field name, at once: Prowlarr's own try (a real search on the site)
+     * can take minutes or fail for reasons that don't make the source wrong (a slow site, a "checking your browser"
+     * page), so it's tried afterwards with [checkSource]. The new source's id, or the reason Prowlarr refused it
+     * (a field it can't take, say).
      */
-    suspend fun addSource(kind: SourceKind, values: Map<String, Any?>): String? {
+    suspend fun addSource(kind: SourceKind, values: Map<String, Any?>): Pair<Int?, String?> {
         val o = JSONObject(kind.schema.toString())
         for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
         o.put("enable", true).put("appProfileId", runCatching { arr("$api/appprofile").objects().first().optInt("id") }.getOrDefault(1))
         // through FlareSolverr when the site puts up a "checking your browser" page (Prowlarr only uses it then)
         flareTag()?.let { t -> o.put("tags", JSONArray((o.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getInt) } ?: emptyList()) + t)) }
-        // trying a source can take a minute (FlareSolverr alone may wait 60 s on a site's check), so these wait
         val name = o.optString("name")
         val before = runCatching { arr("$api/indexer").objects().map { it.optInt("id") }.toSet() }.getOrNull()
-        val tried = try { patient.send("POST", "$api/indexer/test", o) } catch (e: ServiceException) {
-            if (e.status == -1) return "Prowlarr is still trying it after 3 minutes. The site may be down; try again later." else throw e
-        }
-        if (tried.code !in 200..299) return reason(tried.text) ?: "Prowlarr answered ${tried.code}"
-        // just tried: saved without trying it a second time
         val r = try { patient.send("POST", "$api/indexer?forceSave=true", o) } catch (e: ServiceException) {
             // the answer got lost on the way: it may be in Prowlarr anyway, and is never sent twice
-            if (added(name, before)) return null else throw e
+            return addedId(name, before)?.let { it to null } ?: throw e
         }
-        if (r.code !in 200..299) return if (added(name, before)) null else reason(r.text) ?: "Prowlarr answered ${r.code}"
-        return null
+        if (r.code in 200..299) return runCatching { JSONObject(r.text).optInt("id") }.getOrNull() to null
+        return addedId(name, before)?.let { it to null } ?: (null to (reason(r.text) ?: "Prowlarr answered ${r.code}"))
     }
 
-    /** Whether a source called [name] is in Prowlarr now that wasn't among [before] (looked at a few times, it may be saving). */
-    private suspend fun added(name: String, before: Set<Int>?): Boolean {
+    /**
+     * Prowlarr tries source [id] (a real search on its site, up to 3 minutes). Null when it works, else what's wrong in
+     * plain words.
+     */
+    suspend fun checkSource(id: Int): String? {
+        val o = obj("$api/indexer/$id")
+        val r = try { patient.send("POST", "$api/indexer/test", o) } catch (e: ServiceException) {
+            return if (e.status == -1) plainSourceProblem("timed out") else e.message
+        }
+        return if (r.code in 200..299) null else plainSourceProblem(reason(r.text) ?: "Prowlarr answered ${r.code}")
+    }
+
+    /** The id of a source called [name] that's in Prowlarr now and wasn't among [before] (looked at a few times, it may be saving). */
+    private suspend fun addedId(name: String, before: Set<Int>?): Int? {
         repeat(6) {
             val now = runCatching { arr("$api/indexer").objects() }.getOrNull()
-            if (now != null && now.any { it.optString("name") == name && (before == null || it.optInt("id") !in before) }) return true
+            now?.firstOrNull { it.optString("name") == name && (before == null || it.optInt("id") !in before) }?.let { return it.optInt("id") }
             kotlinx.coroutines.delay(5000)
         }
-        return false
+        return null
     }
 
     /** The tag of Prowlarr's FlareSolverr (made with it when Sykino connects it); null when there's no FlareSolverr. */
@@ -602,7 +610,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         for (f in o.optJSONArray("fields").objects()) if (values.containsKey(f.optString("name"))) f.put("value", values[f.optString("name")] ?: JSONObject.NULL)
         o.put("enable", on)
         val id = o.optInt("id")
-        if (on) patient.send("POST", "$api/indexer/test", o).let { if (it.code !in 200..299) return reason(it.text) ?: "Prowlarr answered ${it.code}" }
+        // saved at once; tried afterwards ([checkSource]), as when it was added
         val r = patient.send("PUT", "$api/indexer/$id?forceSave=true", o)
         return if (r.code in 200..299) null else reason(r.text) ?: "Prowlarr answered ${r.code}"
     }
@@ -619,6 +627,22 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         const val FLARE_TAG = "flaresolverr"
         /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */
         const val PAUSED = "sykino-paused"
+
+        /** Prowlarr's reason a source failed its try, in words that say what it means for the person. */
+        internal fun plainSourceProblem(said: String): String {
+            val t = said.lowercase()
+            return when {
+                "timed out" in t || "timeout" in t || "taking long" in t ->
+                    "The site is slow to answer Prowlarr right now. It stays in and is tried again on every search."
+                "cloudflare" in t || "challenge" in t || "flaresolverr" in t || "403" in t || "blocked" in t ->
+                    "The site checks for a person first and won't let Prowlarr in. It may find nothing; you can keep it or remove it."
+                "password" in t || "username" in t || "api key" in t || "apikey" in t || "cookie" in t || "login" in t || "unauthorized" in t || "401" in t ->
+                    "The site didn't accept the sign-in details. Tap it to change them."
+                "unable to connect" in t || "unavailable" in t || "name or service" in t || "no such host" in t ->
+                    "The site isn't answering right now. It stays in and is tried again on every search."
+                else -> said
+            }
+        }
 
         internal fun reason(text: String): String? = runCatching {
             val t = text.trim()

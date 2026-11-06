@@ -887,12 +887,22 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
             // a tap opens it: change what it asks for, switch it off, or remove it
             Hit({ onOpen(x.id) }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // how its last try here went (added or saved just now), else what Prowlarr remembers
+                    val tried = app.sykino.client.data.SourceChecks.state[x.id]
                     Column(Modifier.weight(1f)) {
                         Text(x.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(x.protocol.replaceFirstChar { it.uppercase() }, fontSize = 12.5.sp, color = Jb.textFaint)
+                        when (tried) {
+                            is app.sykino.client.data.SourceChecks.Problem -> Text(tried.words, fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+                            app.sykino.client.data.SourceChecks.Checking -> Text("Prowlarr is trying it. Some sites take a minute or two.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
+                            else -> {}
+                        }
                     }
                     when {
                         !x.enabled -> StatusChip("Off", Jb.textFaint)
+                        tried == app.sykino.client.data.SourceChecks.Checking -> StatusChip("Checking…", Color(0xFF8FB5E6))
+                        tried is app.sykino.client.data.SourceChecks.Problem -> StatusChip("Not answering", Color(0xFFE8C27E))
+                        tried == app.sykino.client.data.SourceChecks.Works -> StatusChip("Working", Color(0xFF8FD2B0))
                         !x.ok -> StatusChip("Failing", bad)
                         else -> StatusChip("Working", Color(0xFF8FD2B0))
                     }
