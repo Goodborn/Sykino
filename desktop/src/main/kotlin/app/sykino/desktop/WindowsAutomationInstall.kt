@@ -95,6 +95,15 @@ class WindowsAutomationInstaller(
     /** Docker answering: its engine is running and this person may use it. */
     private fun dockerUp(seconds: Long = 15) = server.run(listOf(docker, "info", "--format", "{{.ServerVersion}}"), seconds, quiet = true) == 0
 
+    /** True once Docker answers; opens Docker Desktop itself when it's installed but not running (after a restart, say). */
+    private fun dockerStarted(): Boolean {
+        if (dockerUp()) return true
+        if (!WindowsDocker.installed()) return false
+        runCatching { ProcessBuilder(WindowsDocker.app).start() }
+        repeat(60) { if (dockerUp(10)) return true; Thread.sleep(3000) }
+        return false
+    }
+
     private fun docker(vararg args: String, seconds: Long = 120, log: ((String) -> Unit)? = null) =
         server.run(listOf(docker) + args, seconds, quiet = false, log = log)
 
@@ -306,7 +315,7 @@ class WindowsAutomationInstaller(
 
     override suspend fun restart(s: Service): String? = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext "Sykino didn't set ${s.label} up on this PC, so it can't restart it."
-        if (!dockerUp()) return@withContext "Docker Desktop isn't running. Open it, then try again."
+        if (!dockerStarted()) return@withContext "Docker Desktop didn't start. Open it from the Start menu, then try again."
         val keys = recorded()
         val order = if (s == Service.QBittorrent && keys[Service.Vpn] != null) listOf(Service.Vpn, s) else listOf(s)
         for (x in order) if (docker("restart", AutomationStack.container(x, prefix), seconds = 120) != 0) return@withContext "${x.label} couldn't be restarted."
@@ -320,7 +329,7 @@ class WindowsAutomationInstaller(
             if (Service.Vpn in t && vpn != null) (t - Service.QBittorrent).sortedBy { it != Service.Vpn } + Service.QBittorrent else t
         }
         val keys = recorded()
-        if (!dockerUp()) return@withContext "Docker Desktop isn't running. Open it, then try again."
+        if (!dockerStarted()) return@withContext "Docker Desktop didn't start. Open it from the Start menu, then try again."
         server.recent.clear()
         progress.step(SetupStep.Automation)
         // every new version first (a failed download changes nothing), then each swapped, the old one kept aside
@@ -410,7 +419,7 @@ class WindowsAutomationInstaller(
 
     override suspend fun addUsenet(provider: UsenetProvider, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
-        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        if (!dockerStarted()) return@withContext null to "Docker Desktop didn't start. Open it from the Start menu, then try again."
         val setup = setupRecord(folders)
         val keys = recorded()
         val s = Service.Sabnzbd
@@ -432,7 +441,7 @@ class WindowsAutomationInstaller(
 
     override suspend fun setDownarr(d: DownarrSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
-        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        if (!dockerStarted()) return@withContext null to "Docker Desktop didn't start. Open it from the Start menu, then try again."
         val setup = setupRecord(folders)
         var keys = recorded()
         for (x in listOf(Service.Downarr, Service.JDownloader)) docker("rm", "-f", AutomationStack.container(x, prefix), seconds = 60)
@@ -462,7 +471,7 @@ class WindowsAutomationInstaller(
 
     override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
-        if (!dockerUp()) return@withContext null to "Docker Desktop isn't running. Open it, then try again."
+        if (!dockerStarted()) return@withContext null to "Docker Desktop didn't start. Open it from the Start menu, then try again."
         val setup = setupRecord(folders)
         var keys = recorded()
         val qbit = keys[Service.QBittorrent] ?: return@withContext null to "qBittorrent isn't Sykino's own here."
