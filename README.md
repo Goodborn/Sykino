@@ -50,6 +50,14 @@ Download **[Sykino.msi](https://github.com/Goodborn/Sykino/releases/latest/downl
 
 <p align="center"><sub>Sykino finds your home server by itself and tells you when there's an update. Your films stay on your own computer.</sub></p>
 
+<h2 align="center">Watch over it all with Goodiecat</h2>
+
+<p align="center">Sykino's server and its helpers (Seerr, Radarr, Sonarr, Prowlarr, qBittorrent…) on one page: what's running, what's down, how full the drives are and what's downloading, on your computer and your phone. Restart an app with a tap, and get told when one stops.<br>
+<b><a href="https://github.com/Goodborn/goodiecat">Get Goodiecat</a></b> · free and open source, set up with one line</p>
+
+<p align="center"><a href="https://github.com/Goodborn/goodiecat"><img src="screenshots/goodiecat-dashboard.webp" width="100%" alt="Goodiecat's dashboard on a computer and a phone: server health, every app with a green or red light, sources and downloads"></a></p>
+<p align="center"><a href="https://github.com/Goodborn/goodiecat"><img src="screenshots/goodiecat-app.webp" width="80%" alt="Goodiecat's phone app: open or restart an app, alerts when one goes down, setup in seconds"></a></p>
+
 <h2 align="center">Open source</h2>
 
 <p align="center">Every line of Sykino is here, under the <a href="LICENSE">GNU GPL 3.0</a>. Read it, build it yourself, or help make it better.<br>
