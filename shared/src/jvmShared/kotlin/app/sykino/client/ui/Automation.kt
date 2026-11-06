@@ -895,6 +895,7 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
                         when (tried) {
                             is app.sykino.client.data.SourceChecks.Problem -> Text(tried.words, fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
                             app.sykino.client.data.SourceChecks.Checking -> Text("Prowlarr is trying it. Some sites take a minute or two.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
+                            app.sykino.client.data.SourceChecks.Works -> Text("Prowlarr tried it just now: it found films there.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
                             else -> {}
                         }
                     }

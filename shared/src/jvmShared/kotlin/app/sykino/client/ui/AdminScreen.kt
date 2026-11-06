@@ -272,7 +272,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AutomationSetUp(api, resumed = resumed, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
     }
     Leaving(addingSource) {
-        AddSource(api, ::tell, edit = sourceId) { added -> addingSource = false; if (added) automationRound++ }
+        AddSource(api, ::tell, edit = sourceId) { added -> addingSource = false; if (added) { AdminStart.automationTab = "Sources"; automationRound++ } }
     }
     Leaving(connecting) {
         AutomationConnect(api, ::tell) { saved -> connecting = false; if (saved) automationRound++ }
