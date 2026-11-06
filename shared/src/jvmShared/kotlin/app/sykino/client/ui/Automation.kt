@@ -926,6 +926,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
                     Column(Modifier.weight(1f)) {
                         Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+                        ServiceAddress(h.link)
                         Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok || h.onlyOnServer) Jb.textFaint else bad, maxLines = 2)
                     }
                     // answering, but with something of its own to look at: not plain "Working"
@@ -951,6 +952,36 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton("Change connections", JbIcons.gear, onEdit)
         if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
+    }
+}
+
+/** Services with a page of their own to open in a browser (FlareSolverr, the VPN's control and JDownloader have none). */
+private val HAS_PAGE = setOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr, Service.QBittorrent,
+    Service.Sabnzbd, Service.Downarr, Service.Transmission, Service.Deluge, Service.UTorrent)
+
+/**
+ * Where a service is on the home network ("192.168.1.20:7878"), hidden until the eye is pressed, and Open for the ones
+ * with a page. On the server's own computer an address kept as 127.0.0.1 shows as its home-network address instead,
+ * so the one shown works from any device at home.
+ */
+@Composable
+private fun ServiceAddress(link: ServiceLink) {
+    val platform = LocalPlatform.current
+    val url = remember(link.url) {
+        val u = runCatching { java.net.URI(link.url) }.getOrNull()
+        val home = if (u?.host in app.sykino.client.data.LOOPBACK) app.sykino.client.data.Discovery.homeAddresses().firstOrNull()?.ip else null
+        if (u == null || home == null) link.base
+        else runCatching { java.net.URI(u.scheme, u.userInfo, home, u.port, u.path, u.query, u.fragment).toString().trimEnd('/') }.getOrDefault(link.base)
+    }
+    val address = remember(url) { url.removePrefix("http://").removePrefix("https://").trimEnd('/') }
+    if (address.isBlank() || link.service == Service.JDownloader) return
+    var shown by remember { mutableStateOf(false) }
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (shown) address else "\u2022".repeat(14), fontSize = 12.5.sp, color = Jb.textFaint,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        JbButton(null, { shown = !shown }, icon = if (shown) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 16.dp,
+            description = if (shown) "Hide the address" else "Show the address")
+        if (link.service in HAS_PAGE) GlassButton("Open", null, { platform.openUrl(url) }, small = true)
     }
 }
 
