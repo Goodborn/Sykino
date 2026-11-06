@@ -90,6 +90,7 @@ import coil3.request.crossfade
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.reachFrom
 import androidx.compose.runtime.rememberCoroutineScope
@@ -314,8 +315,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         }
                         // on a TV instead: the phone (or PC) becomes its remote
                         if (target != null && !LocalPlatform.current.isTv) JbButton(if (compact) null else "Cast", {
-                            CastUi.request = CastRequest(target, if (target.resumable) target.positionTicks / 10_000 else 0L,
-                                version, audioPick, subPick ?: -1)
+                            // where it was left as the server has it now: this page may be from before the last cast
+                            // or a watch elsewhere, and its own spot would start the film over (or from an old point)
+                            scope.launch {
+                                val now = withTimeoutOrNull(2500) { runCatching { api.item(target.id) }.getOrNull() } ?: target
+                                CastUi.request = CastRequest(now, if (now.resumable) now.positionTicks / 10_000 else 0L,
+                                    version, audioPick, subPick ?: -1)
+                            }
                         }, icon = JbIcons.cast, round = compact, description = "Play on a TV")
                         // download for offline viewing (phones, when the admin allows it)
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
