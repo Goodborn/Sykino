@@ -852,6 +852,16 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     // --- library ----------------------------------------------------------------
 
+    /**
+     * How many films and shows this person sees, and the newest one: changes whenever one is added or deleted (on any
+     * device, in Radarr, on the disk once Jellyfin noticed). Null when the server didn't answer.
+     */
+    suspend fun libraryStamp(): String? = runCatching {
+        val o = getObj("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=DateCreated" +
+            "&SortOrder=Descending&Limit=1&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=true")
+        "${o.optInt("TotalRecordCount")}|${o.optJSONArray("Items")?.optJSONObject(0)?.optString("Id").orEmpty()}"
+    }.getOrNull()
+
     suspend fun homeRows(): List<HomeRow> = coroutineScope {
         val u = "?userId=${session.userId}"
         val f = "&Fields=$FIELDS&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb,Logo"

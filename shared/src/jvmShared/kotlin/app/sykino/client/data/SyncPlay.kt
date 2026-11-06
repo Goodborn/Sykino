@@ -166,7 +166,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
             }
             // films or shows added to or deleted from the server: every list here loads again
             "LibraryChanged" -> msg.optJSONObject("Data")?.let { d ->
-                val n = listOf("ItemsAdded", "ItemsRemoved").sumOf { d.optJSONArray(it)?.length() ?: 0 }
+                val n = listOf("ItemsAdded", "ItemsRemoved", "FoldersAddedTo", "FoldersRemovedFrom").sumOf { d.optJSONArray(it)?.length() ?: 0 }
                 if (n > 0) LibraryChanged.changedOnServer()
             }
             "SyncPlayGroupUpdate" -> msg.optJSONObject("Data")?.let(::groupUpdate)

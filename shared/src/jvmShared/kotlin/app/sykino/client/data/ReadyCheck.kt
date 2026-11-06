@@ -28,6 +28,9 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
     private val askedKey = "${pre}asked:$serverId:$userId"
     private var me: Int? = null
 
+    /** Ready ones the lists already loaded again for (once each, not on every look until they're told). */
+    private val reloadedFor = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+
     /** Null when there's no Seerr to ask ([seerr] null: no way in yet), or it didn't answer. [known]: titles already looked up. */
     suspend fun look(seerr: SeerrClient?, known: MutableMap<String, Findable> = mutableMapOf()): Look? {
         if (seerr == null) return null
@@ -50,6 +53,8 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
         val told = prefs.getStringSet(seenKey)
         val toldYes = prefs.getStringSet(yesKey)
         val fresh = ready.filter { it.id.toString() !in told }
+        // a film or show just came in: every list here shows it now, not on the next pull
+        if (fresh.any { reloadedFor.add(it.id) }) LibraryChanged.changedOnServer()
         val approved = yes.filter { it.id.toString() !in toldYes }
         return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
             if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 })
