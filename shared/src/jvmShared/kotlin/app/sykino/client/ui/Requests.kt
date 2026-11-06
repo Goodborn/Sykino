@@ -164,7 +164,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
 
 /**
  * One film or show up close: its picture, its story, and "Ask for it" (a show asks for its first season, or every
- * season). Says what happens next: on its way, or waiting for the owner's yes.
+ * season; on the owner's devices, any episodes picked one by one, through Sonarr). Says what happens next: on its way, or waiting for the owner's yes.
  */
 @Composable
 internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Unit, onDismiss: () -> Unit) {
@@ -184,15 +184,55 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     val api = LocalApi.current
     var armed by remember { mutableStateOf(false) }
     var wanted by remember { mutableStateOf(f.wanted) }
-    val can = wanted == Wanted.None
+    // the owner's devices can pick single episodes (Seerr asks only for whole seasons, so Sonarr is told directly)
+    var sonarr by remember { mutableStateOf<app.sykino.client.data.ArrClient?>(null) }
+    LaunchedEffect(f.tmdbId) {
+        if (f.tv && api != null && api.session.isAdmin) sonarr = runCatching { api.automationKeys() }.getOrNull()
+            ?.reachFrom(api.session.serverUrl)?.get(app.sykino.client.data.Service.Sonarr)?.let { app.sykino.client.data.ArrClient(it) }
+    }
+    // a show partly here (or on its way) can still have more of its episodes picked
+    val more2 = sonarr != null && wanted in setOf(Wanted.Some, Wanted.Coming)
+    var byEpisode by remember { mutableStateOf(false) }
+    var eps by remember { mutableStateOf(mapOf<Int, Set<Int>>()) }
+    val episodeMode = byEpisode || (more2 && wanted != Wanted.None)
+    val can = wanted == Wanted.None || more2
     ConfirmDialog(
         text = listOfNotNull(f.title, f.year?.let { "($it)" }).joinToString(" "),
-        confirm = when { busy -> "Asking…"; said != null || !can -> "Close"; else -> "Ask for it" },
+        confirm = when {
+            busy -> "Asking…"; said != null || !can -> "Close"
+            episodeMode && sonarr != null -> eps.values.sumOf { it.size }.let { n -> if (n == 0) "Pick episodes" else if (n == 1) "Ask for 1 episode" else "Ask for $n episodes" }
+            else -> "Ask for it"
+        },
         image = f.backdrop ?: f.poster,
         onDismiss = onDismiss,
         onConfirm = {
             if (busy) return@ConfirmDialog
             if (said != null || !can) { onDismiss(); return@ConfirmDialog }
+            val son = sonarr
+            if (episodeMode && son != null) {
+                val picks = eps.filterValues { it.isNotEmpty() }
+                val count = picks.values.sumOf { it.size }
+                if (count == 0) { said = null; return@ConfirmDialog }
+                busy = true
+                scope.launch {
+                    val seerr = requests.seerr()
+                    val room = runCatching { api?.roomFor(f.tmdbId, true, picks.keys.sorted(), count) }.getOrNull()
+                    if (room != null && !room.fits) { busy = false; said = "Not enough room for them yet. ${room.words()} Free up space first, then ask again."; return@launch }
+                    val tvdb = seerr?.tvdbId(f.tmdbId)
+                    val result = if (tvdb == null) null else runCatching {
+                        val (profile, folder) = seerr.showDefaults()
+                        son.fetchEpisodes(tvdb, picks, profile, folder)
+                    }
+                    busy = false
+                    said = when {
+                        result == null -> "Can't find this show for Sonarr right now."
+                        result.isFailure -> result.exceptionOrNull()?.message ?: "That didn't work."
+                        else -> result.getOrNull().let { n -> if (n == 1) "On its way: 1 episode." else "On its way: $n episodes." } + " They show up in Sykino by themselves when they're here."
+                    }
+                    if (result?.isSuccess == true) { platform.readyAlertsChanged(true); onDone(f.copy(wanted = if (wanted == Wanted.Some) Wanted.Some else Wanted.Coming)) }
+                }
+                return@ConfirmDialog
+            }
             busy = true
             scope.launch {
                 val seerr = requests.seerr()
@@ -248,12 +288,29 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 maxLines = if (story) 12 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { story = !story }.padding(vertical = 2.dp))
             if (f.tv && can && said == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RailPill("Every season", allSeasons) { allSeasons = !allSeasons }
+                if (!episodeMode) RailPill("Every season", allSeasons) { allSeasons = !allSeasons }
                 // a season each, any number of them
-                (seasons.ifEmpty { listOf(1) }).forEach { n ->
+                if (!episodeMode) (seasons.ifEmpty { listOf(1) }).forEach { n ->
                     RailPill("Season $n", !allSeasons && n in picked) {
                         allSeasons = false
                         picked = if (n in picked && picked.size > 1) picked - n else picked + n
+                    }
+                }
+                if (sonarr != null && !more2) RailPill("Pick episodes", byEpisode) { byEpisode = !byEpisode }
+            }
+            // picking episodes: a row of numbers for each season (tap to pick, "All" for the whole season)
+            if (f.tv && can && said == null && episodeMode) {
+                val counts = more?.seasons.orEmpty()
+                if (counts.isEmpty()) Text("Loading the episodes…", fontSize = 13.sp, color = Jb.textDim)
+                counts.forEach { (n, total) ->
+                    val mine = eps[n].orEmpty()
+                    Text("Season $n" + if (mine.isNotEmpty()) "  ·  ${mine.size} picked" else "", fontSize = 13.sp, color = Jb.textDim, modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val all = (1..total.coerceAtLeast(1)).toSet()
+                        RailPill("All", mine == all) { eps = eps + (n to if (mine == all) emptySet() else all) }
+                        all.forEach { e ->
+                            RailPill("$e", e in mine) { eps = eps + (n to if (e in mine) mine - e else mine + e) }
+                        }
                     }
                 }
             }

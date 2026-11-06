@@ -473,6 +473,44 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         ok("POST", "$api/command", JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(listOf(id))))
     }
 
+    /**
+     * Sonarr: only these [episodes] (season number to episode numbers) of show [tvdbId] wanted from now on, and looked
+     * for now; the rest of the show stays as it was. A show Sonarr doesn't have yet is added with nothing else wanted
+     * (in [folder] with [profileId], else Sonarr's first), so it never fetches whole seasons. Returns how many episodes.
+     */
+    suspend fun fetchEpisodes(tvdbId: Int, episodes: Map<Int, Set<Int>>, profileId: Int? = null, folder: String? = null): Int {
+        var id = showId(tvdbId, null)
+        if (id == null) {
+            val found = arr("$api/series/lookup?term=" + java.net.URLEncoder.encode("tvdb:$tvdbId", "UTF-8")).objects().firstOrNull()
+                ?: throw ServiceException(service, 404, "Sonarr can't find this show")
+            val profile = profileId ?: qualityProfiles().firstOrNull()?.id ?: throw ServiceException(service, 400, "Sonarr has no quality profile")
+            val root = folder ?: rootFolders().firstOrNull()?.path ?: throw ServiceException(service, 400, "Sonarr has no folder for shows")
+            found.put("qualityProfileId", profile).put("rootFolderPath", root).put("monitored", true).put("seasonFolder", true)
+                .put("addOptions", JSONObject().put("monitor", "none").put("searchForMissingEpisodes", false).put("searchForCutoffUnmetEpisodes", false))
+            found.optJSONArray("seasons").objects().forEach { it.put("monitored", false) }
+            id = JSONObject(ok("POST", "$api/series", found)).optInt("id").takeIf { it > 0 } ?: throw ServiceException(service, 500, "Sonarr didn't add the show")
+        }
+        // a show just added has its episodes a few seconds later
+        var list = emptyList<JSONObject>()
+        repeat(30) {
+            if (list.isEmpty()) { list = runCatching { arr("$api/episode?seriesId=$id").objects() }.getOrDefault(emptyList()); if (list.isEmpty()) kotlinx.coroutines.delay(2000) }
+        }
+        val wanted = list.filter { episodes[it.optInt("seasonNumber")]?.contains(it.optInt("episodeNumber")) == true }.map { it.optInt("id") }
+        if (wanted.isEmpty()) throw ServiceException(service, 404, "Sonarr doesn't know these episodes yet")
+        val before = list.filter { it.optBoolean("monitored") }.map { it.optInt("id") }.toSet()
+        // the show and its picked seasons wanted, so Sonarr keeps looking by itself (Sonarr then wants every episode of
+        // a season it just turned on; those not picked, and not wanted before, are turned off again)
+        val show = obj("$api/series/$id")
+        show.put("monitored", true)
+        show.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") in episodes.keys }.forEach { it.put("monitored", true) }
+        ok("PUT", "$api/series/$id", show)
+        val off = list.filter { it.optInt("seasonNumber") in episodes.keys && it.optInt("id") !in wanted && it.optInt("id") !in before }.map { it.optInt("id") }
+        if (off.isNotEmpty()) ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(off)).put("monitored", false))
+        ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(wanted)).put("monitored", true))
+        searchNow(wanted)
+        return wanted.size
+    }
+
     /** Stops wanting these [ids] (films for Radarr, episodes for Sonarr): they leave Missing and nothing looks for them. */
     suspend fun ignore(ids: List<Int>) {
         if (films) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(ids)).put("monitored", false))

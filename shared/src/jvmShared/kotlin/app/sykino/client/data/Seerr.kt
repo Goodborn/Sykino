@@ -291,6 +291,17 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         obj("/api/v1/tv/$tmdbId").optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }.filter { it > 0 }.sorted()
     }.getOrDefault(emptyList())
 
+    /** A show's TVDB id (what Sonarr knows it by), from Seerr; null when it can't say. */
+    suspend fun tvdbId(tmdbId: Int): Int? = runCatching {
+        obj("/api/v1/tv/$tmdbId").optJSONObject("externalIds")?.optInt("tvdbId")?.takeIf { it > 0 }
+    }.getOrNull()
+
+    /** The Sonarr profile id and folder Seerr puts new shows in (its default server's); nulls when it has none. */
+    suspend fun showDefaults(): Pair<Int?, String?> = runCatching {
+        JSONArray(ok("GET", "/api/v1/settings/sonarr")).objects().firstOrNull { it.optBoolean("isDefault") && !it.optBoolean("is4k") }
+            ?.let { it.optInt("activeProfileId").takeIf { n -> n > 0 } to it.optString("activeDirectory").ifBlank { null } }
+    }.getOrNull() ?: (null to null)
+
     /** Where [tmdbId] stands: asked for, on its way (and how far its download is) or here. */
     suspend fun standing(tmdbId: Int, tv: Boolean): Standing {
         val info = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId").optJSONObject("mediaInfo") ?: return Standing(Wanted.None, null, null)

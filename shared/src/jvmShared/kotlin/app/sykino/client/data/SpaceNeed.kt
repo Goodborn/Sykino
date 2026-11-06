@@ -29,14 +29,14 @@ object SpaceNeed {
         Quality.Full1080, null -> if (tv) 65.0 else 125.0
     }
 
-    /** The bytes [f] likely takes in [q]: a film's length, else every episode of the [seasons] asked for (all when empty). */
-    fun bytes(tv: Boolean, seasons: List<Int>, f: More?, q: Quality?): Long {
+    /** The bytes [f] likely takes in [q]: a film's length, else [episodes] picked ones, else every episode of the [seasons] asked for (all when empty). */
+    fun bytes(tv: Boolean, seasons: List<Int>, f: More?, q: Quality?, episodes: Int? = null): Long {
         val minutes = if (!tv) (f?.runtime ?: 120).toDouble()
         else {
             val all = f?.seasons.orEmpty()
             val asked = if (seasons.isEmpty()) all else all.filter { it.first in seasons }
-            val episodes = asked.sumOf { it.second.coerceAtLeast(1) }.takeIf { it > 0 } ?: (seasons.size.coerceAtLeast(1) * 10)
-            episodes * (f?.runtime ?: 45).toDouble()
+            val count = episodes ?: asked.sumOf { it.second.coerceAtLeast(1) }.takeIf { it > 0 } ?: (seasons.size.coerceAtLeast(1) * 10)
+            count * (f?.runtime ?: 45).toDouble()
         }
         return (minutes * mbPerMinute(q, tv) * 1_000_000).toLong()
     }
@@ -45,8 +45,8 @@ object SpaceNeed {
      * The verdict for [f] (with [seasons]) going to [place] (Jellyfin's folder a yes sends it to), else to the folder
      * Radarr or Sonarr would use ([rootFolder], else the fullest one). Null when the free space can't be had.
      */
-    suspend fun check(board: Board, f: More?, tv: Boolean, seasons: List<Int>, quality: Quality?, place: Place?, rootFolder: String? = null): Verdict? {
-        val need = bytes(tv, seasons, f, quality)
+    suspend fun check(board: Board, f: More?, tv: Boolean, seasons: List<Int>, quality: Quality?, place: Place?, rootFolder: String? = null, episodes: Int? = null): Verdict? {
+        val need = bytes(tv, seasons, f, quality, episodes)
         place?.free?.takeIf { it > 0 }?.let { return Verdict(need, it, place.library.ifBlank { null }) }
         val free = board.freeFor(tv, rootFolder) ?: return null
         return Verdict(need, free, null)
@@ -57,10 +57,10 @@ object SpaceNeed {
  * Admins asking for [tmdbId] themselves (Seerr says yes to them at once): whether it fits, the same way a yes is judged.
  * Null when it can't be judged (no automation keys, a service not answering): then nothing is held back.
  */
-suspend fun Jellyfin.roomFor(tmdbId: Int, tv: Boolean, seasons: List<Int>): SpaceNeed.Verdict? {
+suspend fun Jellyfin.roomFor(tmdbId: Int, tv: Boolean, seasons: List<Int>, episodes: Int? = null): SpaceNeed.Verdict? {
     if (!session.isAdmin) return null
     val board = Board(automationKeys()?.reachFrom(session.serverUrl) ?: return null)
     val seerr = board.seerr ?: return null
-    return SpaceNeed.check(board, seerr.more(tmdbId, tv), tv, seasons, board.quality()?.first, null)
+    return SpaceNeed.check(board, seerr.more(tmdbId, tv), tv, seasons, board.quality()?.first, null, episodes = episodes)
 }
 
