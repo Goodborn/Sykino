@@ -447,11 +447,9 @@ fun HomeScreen(
                             crossfadeMs = if (perf || light) 0 else 400)
                     }
                 }
-                // lighter veils: the rotating backdrop should read clearly
+                // only a veil at the bottom (into the rows): nothing darkens or fades the left side
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                     0f to Color.Transparent, 0.62f to Color.Transparent, 1f to Jb.bg)))
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                    0f to Jb.bg.copy(alpha = 0.78f), 0.4f to Jb.bg.copy(alpha = 0.2f), 0.7f to Color.Transparent)))
             }
             // a flat colour, not a faded layer: cheap to redraw on every scroll frame (and not drawn at all at the top)
             Box(Modifier.fillMaxSize().drawBehind {
