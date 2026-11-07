@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         // posters and backdrops: more at once from the server (see Pictures); kept where Android keeps them
         app.sykino.client.data.Pictures.install(null)
         setContent {
-            CompositionLocalProvider(LocalPlatform provides platform) {
+            CompositionLocalProvider(LocalPlatform provides platform, androidx.compose.ui.platform.LocalDensity provides steadyDensity(platform.isTv)) {
                 SykinoTheme { SykinoApp(api, settings, test) }
             }
         }
@@ -81,6 +81,30 @@ class MainActivity : ComponentActivity() {
         // screen itself, and a TV's graphics chip was filling the screen with that same colour once more on every frame
         window.decorView.post { window.decorView.post { window.setBackgroundDrawable(null) } }
         watchDrawSpeed()
+    }
+
+    /**
+     * The phone's own text size and display size, kept within what Sykino's screens are laid out for. Text follows a
+     * bigger font setting up to [MAX_FONT_SCALE] (a little larger, never so big that buttons, rows and posters spill over),
+     * and a large display size still leaves the screen at least [MIN_WIDTH_DP] wide. Everything stays sharp: only the
+     * scale changes. A TV keeps its own (its layout is set for 960 x 540).
+     */
+    @androidx.compose.runtime.Composable
+    private fun steadyDensity(tv: Boolean): androidx.compose.ui.unit.Density {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        val conf = androidx.compose.ui.platform.LocalConfiguration.current
+        return androidx.compose.runtime.remember(d.density, d.fontScale, conf.smallestScreenWidthDp, tv) {
+            if (tv) d else {
+                val narrowPx = conf.smallestScreenWidthDp * d.density
+                val density = if (conf.smallestScreenWidthDp in 1 until MIN_WIDTH_DP) narrowPx / MIN_WIDTH_DP else d.density
+                androidx.compose.ui.unit.Density(density, d.fontScale.coerceIn(0.85f, MAX_FONT_SCALE))
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_FONT_SCALE = 1.15f
+        const val MIN_WIDTH_DP = 360
     }
 
     /** Each drawn frame's time on the graphics chip goes to [app.sykino.client.ui.DrawSpeed], which lightens the drawing on a slow device. */
