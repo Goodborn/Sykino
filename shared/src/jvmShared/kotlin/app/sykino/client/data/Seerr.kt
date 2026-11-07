@@ -39,6 +39,8 @@ data class Findable(
     val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null, val original: String? = null,
     /** TMDB's genre numbers (names from [SeerrClient.genreNames]); only search and Discover results carry them */
     val genreIds: List<Int> = emptyList(),
+    /** TMDB's score out of 10, when the list carried it. */
+    val rating: Double? = null,
 ) {
     companion object {
         const val IMAGES = "https://image.tmdb.org/t/p/"
@@ -54,7 +56,8 @@ data class Findable(
                 o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
                 Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
                 o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null },
-                o.optJSONArray("genreIds")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty())
+                o.optJSONArray("genreIds")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty(),
+                o.optDouble("voteAverage").takeIf { !it.isNaN() && it > 0 })
         }
     }
 }

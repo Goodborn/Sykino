@@ -548,19 +548,20 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
-                            if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
+                            val tops = row.top.take(TOP_SHOWN)
+                            if (tops.isNotEmpty()) itemsIndexed(tops, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
                                 // what the film's own page learned since (asked for, on its way)
                                 val e = top.copy(find = AskedFor.latest(top.find))
-                                // a wide spotlight card with its place in the list, as tall as the other rows' posters
-                                SpotlightCard(api, e, i + 1, if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f,
-                                    modifier = Modifier.rowEdges(i, row.top.size),
+                                // its place in the list as a big outlined numeral, the upright poster standing over it
+                                TopRankCard(api, e, i + 1, tileWidth * 0.58f * 1.5f,
+                                    modifier = Modifier.rowEdges(i, tops.size),
                                     onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
                             // the row on its way: plain tiles of the same size hold its place
                             if (row.waiting) items(6, contentType = { "waiting" }) {
                                 if (row.key == "top-new") {
-                                    val h = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
-                                    Box(Modifier.size(h * (16f / 9f), h).clip(RoundedCornerShape(14.dp)).background(Jb.surface))
+                                    val h = tileWidth * 0.58f * 1.5f
+                                    Box(Modifier.padding(start = h * 0.45f, top = 8.dp, bottom = 8.dp).size(h * (2f / 3f), h).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
                                 } else WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall)
                             }
                             itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->

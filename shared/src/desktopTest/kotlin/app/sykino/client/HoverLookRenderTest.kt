@@ -54,14 +54,14 @@ class HoverLookRenderTest {
         scene(1600, 900) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
             .run("hover_home", 40) { sendPointerEvent(PointerEventType.Move, Offset(System.getenv("JB_HOVER_X")?.toFloat() ?: 150f, System.getenv("JB_HOVER_Y")?.toFloat() ?: 700f)) }
         // spotlight cards: one on the server, one to ask for
-        val entries = films.take(3).mapIndexed { i, f ->
+        val entries = films.take(6).mapIndexed { i, f ->
             TopEntry(Findable(i + 1, false, f.name, f.year?.toString(), "", null, null, if (i == 1) Wanted.None else Wanted.Here, null), if (i == 1) null else f)
         }
-        scene(1100, 260) {
+        scene(1400, 300) {
             Row(Modifier.fillMaxSize().background(Jb.bg).padding(24.dp)) {
-                entries.forEachIndexed { i, e -> Box(Modifier.padding(end = 16.dp)) { SpotlightCard(api, e, i + 1, 190.dp, Modifier) {} } }
+                entries.forEachIndexed { i, e -> Box(Modifier.padding(end = 16.dp)) { TopRankCard(api, e, i + 1, 220.dp, Modifier) {} } }
             }
-        }.run("spotlight")
+        }.run("spotlight") { sendPointerEvent(PointerEventType.Move, Offset(175f, 150f)) }
         // the popup over a dark page
         val film = api.item(films.first().id)!!
         scene(1600, 900) {
