@@ -81,8 +81,6 @@ fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: 
             modifier = fieldModifier.weight(1f),
             decorationBox = { inner ->
                 Row(Modifier.fillMaxWidth().height(50.dp).graphicsLayer { scaleX = grow; scaleY = grow }
-                    .shadow(if (on) 24.dp else 16.dp, shape, ambientColor = if (on) Color.White.copy(alpha = 0.1f) else Color.Black,
-                        spotColor = if (on) Color.White.copy(alpha = 0.1f) else Color.Black)
                     .clip(shape).background(bg).border(1.dp, edge, shape).padding(start = 18.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Image(JbIcons.search, null, Modifier.size(19.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.6f)))

@@ -473,7 +473,7 @@ fun BrowseScreen(
         // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device)
         val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
-        // Search's filters, opened by the button beside its field (they also show once something is typed)
+        // Search's filters, shown only once the button beside its field is pressed
         var searchFilters by remember { mutableStateOf(false) }
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
@@ -520,14 +520,14 @@ fun BrowseScreen(
                         filtersOpen = searchFilters, onFilters = { searchFilters = !searchFilters }) { done() }
                     if (tvTyping) TypingStrip(api, holding ?: items, stripHeight, query.isNotBlank() && !loading && total == 0, onOpen)
                     // what the words are looked for in: the name unless picked otherwise (once something is typed)
-                    if (!tvTyping && (query.isNotBlank() || searchFilters)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!tvTyping && searchFilters) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Search by", fontSize = 14.sp, color = Jb.textDim)
                         SearchBy.entries.filter { it != SearchBy.Story || storySearch }.forEach { by ->
                             Chip(by.label, searchBy == by, arrow = false) { searchBy = by }
                         }
                     }
                 }
-                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && (query.isNotBlank() || searchFilters)))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && searchFilters))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
