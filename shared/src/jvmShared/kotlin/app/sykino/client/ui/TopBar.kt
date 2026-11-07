@@ -106,7 +106,8 @@ private val barSolid = Baked { drawRect(Brush.verticalGradient(0f to Jb.bg, 0.82
 /** Top bar for home and browse pages: logo, sections and the profile face. */
 @Composable
 fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, onSection: (Section) -> Unit,
-           onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null) {
+           onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null,
+           reachable: () -> Boolean = { true }) {
     var open by remember { mutableStateOf(false) }
     val tv = LocalIsTv.current
     val s = BarSizes(compact, tv, isWide(), modern = !compact && isModern())
@@ -116,7 +117,7 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
     val profile: @Composable (Frame) -> Unit = { frame ->
         ProfileButton(open, { open = !open }, onSettings, onLogout, s.face, frame) { open = false }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalBarDown provides page) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalBarDown provides page, LocalBarReachable provides reachable) {
     Column(
         Modifier.fillMaxWidth()
             // read while drawing, so the page scrolling only repaints the bar instead of rebuilding the page
@@ -133,6 +134,12 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
     }
     }
 }
+
+/**
+ * Whether the remote may go up into the bar: only once the page is scrolled to its top (Up from a row further
+ * down goes to the row above it, never straight to the bar over it).
+ */
+internal val LocalBarReachable = androidx.compose.runtime.compositionLocalOf<() -> Boolean> { { true } }
 
 /** Where Down goes from the bar's buttons: the page under it. */
 internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusRequester?> { null }
@@ -299,6 +306,7 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
     val isTv = LocalIsTv.current
     val h = rememberHint()
     val page = LocalBarDown.current
+    val reachable = LocalBarReachable.current
     val follows = isTv && tab != null && tab != Section.Search
     // the page just opened from this tab: the remote stays on it, and its pill is already there,
     // so it doesn't blink out and grow back while the new page takes over
@@ -306,6 +314,9 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
     var arriving by remember { mutableStateOf(fromBar) }
     // the tab OK was pressed on keeps its pill while its page gives way to the new one
     var leaving by remember { mutableStateOf(false) }
+    // Home stays built under the page it opened: back on top, the tab pressed then is just a tab again
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(onTop) { if (onTop) leaving = false }
     if (fromBar) LaunchedEffect(focused) { if (focused) arriving = false else { kotlinx.coroutines.delay(1200); arriving = false } }
     val back = rememberStartFocus(fromBar)
     val press = { if (follows && tab != current) { BarRemote.switched(tab!!); leaving = true }; onClick() }
@@ -322,7 +333,7 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
                     androidx.compose.ui.geometry.CornerRadius(size.height / 2))
             }
             // only the TV remote moves focus here; a click or tap mustn't leave an outline. Down: the page
-            .then(if (isTv) Modifier.focusProperties { if (page != null) down = page } else Modifier.focusProperties { canFocus = false })
+            .then(if (isTv) Modifier.focusProperties { if (page != null) down = page; canFocus = reachable() || focused } else Modifier.focusProperties { canFocus = false })
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = press),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalBarFocus provides k) { content(lit) }
