@@ -23,7 +23,9 @@ data class QueueEntry(
 }
 
 /** Coming out soon: a film's release ([service] Radarr) or an episode's air date (Sonarr). */
-data class Upcoming(val service: Service, val title: String, val detail: String?, val date: Instant, val has: Boolean, val tmdbId: Int?, val tvdbId: Int?)
+data class Upcoming(val service: Service, val title: String, val detail: String?, val date: Instant, val has: Boolean, val tmdbId: Int?, val tvdbId: Int?,
+                    /** The film's poster, or the show's for an episode (TMDB/TVDB, as Radarr and Sonarr have it). */
+                    val poster: String? = null)
 
 /** Wanted but not here yet. [id] is the film's (Radarr) or the episode's (Sonarr), for "Search now". */
 /**
@@ -362,18 +364,23 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     /** Films coming out, or episodes airing, from [from] for [days] days. */
     suspend fun calendar(from: LocalDate, days: Long = 14): List<Upcoming> {
         val q = "start=$from&end=${from.plusDays(days)}&unmonitored=false" + if (films) "" else "&includeSeries=true"
+        val start = from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+        val end = from.plusDays(days + 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+        fun posterOf(o: JSONObject?) = o?.optJSONArray("images").objects().firstOrNull { it.optString("coverType") == "poster" }
+            ?.optString("remoteUrl")?.takeIf { it.startsWith("http") }
         return arr("$api/calendar?$q").objects().mapNotNull { o ->
             if (films) {
-                val date = listOf("digitalRelease", "physicalRelease", "inCinemas").firstNotNullOfOrNull { k ->
-                    o.optString(k).ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                } ?: return@mapNotNull null
-                Upcoming(service, o.optString("title"), o.optInt("year").takeIf { it > 0 }?.toString(), date, o.optBoolean("hasFile"),
-                    o.optInt("tmdbId").takeIf { it > 0 }, null)
+                // the release that falls in these days (a film is listed for any of its three)
+                val (kind, date) = listOf("digitalRelease" to "At home", "physicalRelease" to "On disc", "inCinemas" to "In cinemas").mapNotNull { (k, label) ->
+                    o.optString(k).ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { label to it }
+                }.let { all -> all.firstOrNull { it.second >= start && it.second < end } ?: all.firstOrNull() } ?: return@mapNotNull null
+                Upcoming(service, o.optString("title"), listOfNotNull(kind, o.optInt("year").takeIf { it > 0 }?.toString()).joinToString(" · "),
+                    date, o.optBoolean("hasFile"), o.optInt("tmdbId").takeIf { it > 0 }, null, posterOf(o))
             } else {
                 val date = o.optString("airDateUtc").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@mapNotNull null
                 val s = o.optJSONObject("series")
                 Upcoming(service, s?.optString("title") ?: o.optString("title"), episodeLabel(o), date, o.optBoolean("hasFile"),
-                    null, s?.optInt("tvdbId")?.takeIf { it > 0 })
+                    null, s?.optInt("tvdbId")?.takeIf { it > 0 }, posterOf(s))
             }
         }.sortedBy { it.date }
     }

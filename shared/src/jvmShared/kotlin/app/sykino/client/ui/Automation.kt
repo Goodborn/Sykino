@@ -103,7 +103,7 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
     Requests("Requests", listOf(Service.Seerr), "Your family asks for films and shows. Say yes or no."),
     Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on."),
     Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now."),
-    Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes due in the next two weeks."),
+    Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes coming out, month by month. Pick a day to see what comes."),
     Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one."),
     Health("Health", emptyList(), "Whether each app is working, and what it does.");
 
@@ -222,7 +222,6 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var waiting by remember { mutableStateOf<List<FilmRequest>?>(null) }
     var recent by remember { mutableStateOf<List<FilmRequest>>(emptyList()) }
     var downloads by remember { mutableStateOf<List<Fetching>?>(null) }
-    var coming by remember { mutableStateOf<List<Upcoming>?>(null) }
     var missing by remember { mutableStateOf<List<Missing>?>(null) }
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
@@ -270,7 +269,6 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             app.sykino.client.AppVisibility.awaitVisible()
             when (tab) {
                 Tab.Downloads -> downloads = board.downloads()
-                Tab.Coming -> coming = board.upcoming()
                 Tab.Missing -> missing = board.missing(api)
                 Tab.Sources -> sources = board.indexers() ?: emptyList()
                 else -> {}
@@ -311,7 +309,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                     val now = board.qualityOf(d)
                     swap = Swap(d, now, now)
                 } }) { scope.launch { downloads = board.downloads() } }
-            Tab.Coming -> ComingTab(coming)
+            Tab.Coming -> ComingCalendar(board, compact)
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
@@ -487,7 +485,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                         r.state == 3 -> "Said no" to Jb.textFaint
                         r.state == 4 -> "Failed" to bad
                         none -> "No copy found yet" to Color(0xFFE6B36B)
-                        else -> r.wanted.label() ?: ("On its way" to Color(0xFF8FB5E6))
+                        else -> wantedLabel(r.tmdbId, r.tv, r.wanted) ?: ("On its way" to Color(0xFF8FB5E6))
                     }
                     if (none) GlassButton("Look again", JbIcons.refresh, { scope.launch {
                         runCatching { board.lookAgain(r.tmdbId) }
@@ -751,30 +749,6 @@ internal fun DownloadBar(fraction: Float, bad: Boolean, moving: Boolean, height:
 }
 
 // --- Coming up, Missing ----------------------------------------------------------------------------
-
-@Composable
-private fun ComingTab(list: List<Upcoming>?) {
-    if (list == null) { Waiting(); return }
-    if (list.isEmpty()) { NothingHere(JbIcons.tv, "Nothing in the next two weeks", "New episodes and films you follow show here before they come out."); return }
-    val day = DateTimeFormatter.ofPattern("EEEE d MMMM")
-    list.groupBy { it.date.atZone(ZoneId.systemDefault()).toLocalDate() }.forEach { (date, items) ->
-        Eyebrow(day.format(date), Modifier.padding(top = 4.dp))
-        GroupCard {
-            items.forEachIndexed { i, u ->
-                if (i > 0) RowLine()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(if (u.service == Service.Radarr) JbIcons.film else JbIcons.tv, Jb.textDim, 32.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(u.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        u.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    }
-                    if (u.has) StatusChip("Here", Color(0xFF8FD2B0))
-                }
-            }
-        }
-    }
-}
 
 /**
  * The gaps: films missing from franchises the server has, and episodes missing from its shows. Only listed; nothing

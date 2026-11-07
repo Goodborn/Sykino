@@ -121,8 +121,8 @@ class Board(val keys: AutomationKeys) {
         all - gone.toSet()
     }
 
-    suspend fun upcoming(from: LocalDate = LocalDate.now()): List<Upcoming> = coroutineScope {
-        listOfNotNull(radarr, sonarr).map { async { runCatching { it.calendar(from) }.getOrDefault(emptyList()) } }.awaitAll().flatten().sortedBy { it.date }
+    suspend fun upcoming(from: LocalDate = LocalDate.now(), days: Long = 14): List<Upcoming> = coroutineScope {
+        listOfNotNull(radarr, sonarr).map { async { runCatching { it.calendar(from, days) }.getOrDefault(emptyList()) } }.awaitAll().flatten().sortedBy { it.date }
     }
 
     /**
