@@ -106,6 +106,12 @@ fun main(args: Array<String>) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(s * 1000); platform.closePlayer?.invoke(); leaving = true }
             }
             platform.window = window
+            // a PC drawing without its graphics chip (no driver, a bare VM, remote desktop) gets the lighter drawing a
+            // slow phone or TV gets: blurs and soft shadows drawn in software cost tens of ms a frame
+            androidx.compose.runtime.LaunchedEffect(window) {
+                val api = runCatching { window.renderApi.name }.getOrNull()
+                if (api != null && api.startsWith("SOFTWARE")) app.sykino.client.ui.DrawSpeed.start(true)
+            }
             SubtitleDrop.install(window)
             if (Os.windows) androidx.compose.runtime.LaunchedEffect(window) { Win32.darkTitleBar(window) }
             // minimised: lookups that only feed the screen wait (see AppVisibility)
