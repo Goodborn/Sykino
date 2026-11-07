@@ -974,7 +974,7 @@ internal fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose
 
 /** "Download · 2.1 GB", its progress, or "Downloaded" (tap to delete). Only where downloads exist and are allowed. */
 @Composable
-private fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean) {
+internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean) {
     val downloads = app.sykino.client.LocalPlatform.current.downloads ?: return
     var allowed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { allowed = api.canDownload() }

@@ -656,6 +656,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     hosts.keys.retainAll(built.toSet())
     Box(
         Modifier.fillMaxSize().background(Jb.bg)
+            // Home blurs behind the film popup (a slow device keeps it sharp, under the popup's dimming only)
+            .then(if (infoPopup != null && !app.sykino.client.ui.DrawSpeed.slow) Modifier.blur(20.dp) else Modifier)
             // not drawn while the start animation hides it all (it was painted underneath on every frame)
             .drawWithContent { if (!(splash && app.sykino.client.ui.Intro.covering)) drawContent() }
             // "Updated to …" goes away at a click anywhere in the app, as well as at Got it; the click
@@ -831,7 +833,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
     // Home's ⓘ: the film's page as a popup over Home (only while Home is the page on top)
     if (stack.last() !is Screen.Home) infoPopup = null
-    infoPopup?.let { film -> app.sykino.client.ui.InfoPopup(onClose = { infoPopup = null }) { FilmPage(film, { infoPopup = null }, popup = true) } }
+    infoPopup?.let { film ->
+        app.sykino.client.ui.FilmPopup(api, film,
+            onPlay = { infoPopup = null; go(Screen.Player(it, fromStart = !it.resumable)) },
+            onFullPage = { infoPopup = null; go(Screen.Details(it)) },
+            onClose = { infoPopup = null })
+    }
     // Cast pressed: the TVs to pick from
     app.sykino.client.ui.CastUi.request?.let { req ->
         app.sykino.client.ui.CastPicker(api, req, onCast = { c ->

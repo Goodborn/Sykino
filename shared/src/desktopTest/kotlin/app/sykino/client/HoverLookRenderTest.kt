@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -66,8 +67,9 @@ class HoverLookRenderTest {
         val film = api.item(films.first().id)!!
         scene(1600, 900) {
             Box(Modifier.fillMaxSize().background(Jb.bg)) {
-                InfoPopup(onClose = {}) { DetailScreen(api, film, { _, _, _ -> }, {}, {}, {}) }
+                Box(Modifier.fillMaxSize().blur(20.dp)) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
+                FilmPopup(api, film, {}, {}, {})
             }
-        }.run("popup")
+        }.run("popup", 50)
     }
 }
