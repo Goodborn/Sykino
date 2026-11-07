@@ -109,7 +109,9 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
            onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null,
            reachable: () -> Boolean = { true },
            /** what the page draws under the bar, for the bar's see-through blur (null: plain dark glass) */
-           haze: dev.chrisbanes.haze.HazeState? = null) {
+           haze: dev.chrisbanes.haze.HazeState? = null,
+           /** the logo: a fresh look at the page (Home's rows, Continue watching included); null: just the logo */
+           onLogo: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val tv = LocalIsTv.current
     val s = BarSizes(compact, tv, isWide(), modern = !compact && isModern())
@@ -132,7 +134,7 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),
     ) {
-        Underline(current, s, down, onSection, profile, faceDown ?: page, haze)
+        Underline(current, s, down, onSection, profile, faceDown ?: page, haze, onLogo)
     }
     }
 }
@@ -149,7 +151,7 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 /** Plain tab words; the one you're on has a glowing gold line under it. Face in a brand ring. */
 @Composable
 private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
-                      faceDown: FocusRequester?, haze: dev.chrisbanes.haze.HazeState?) {
+                      faceDown: FocusRequester?, haze: dev.chrisbanes.haze.HazeState?, onLogo: (() -> Unit)?) {
     // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
     @Composable fun Pill(modifier: Modifier) {
         // one gold pill for the whole bar: it slides from the tab you were on to the new one
@@ -233,11 +235,12 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     }
     // the bar's buttons each send Down to the page themselves; the face sends it to [faceDown] (Home's watch party)
     if (s.modern) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        // the logo: Home, and on Home a fresh look at everything (Continue watching and the rest)
-        BarLogo(s, Modifier.align(Alignment.CenterStart)) { onSection(Section.Home) }
-        Pill(Modifier)
+        // the logo: a fresh look at the page (Continue watching and the rest)
+        BarLogo(s, Modifier.align(Alignment.CenterStart), onLogo)
+        // the tabs' pill sits at the right, an admin's bell just before it
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             NotificationsButton(s)
+            Pill(Modifier)
         }
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         // a phone: no logo, the tabs, search and face on one line (the tabs scroll sideways when a narrow phone, or
@@ -247,7 +250,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             Words(down.weight(1f).offset(x = (-14).dp).fadeEdges(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp))
         }
         else {
-            BarLogo(s, Modifier.offset(y = s.level)) { onSection(Section.Home) }
+            BarLogo(s, Modifier.offset(y = s.level), onLogo)
             Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
             Spacer(Modifier.weight(1f))
         }
@@ -349,9 +352,19 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
 
 /** The logo, just the logo, as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
 @Composable
-private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Logo(with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp, showName = false,
-        modifier.focusProperties { canFocus = false }.clickableQuiet(onClick))
+private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
+    val size = (with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp) * 1.3f
+    // a soft dark shadow and a faint light around it, so it sits on any picture instead of floating on it
+    Box(modifier.focusProperties { canFocus = false }.then(if (onClick != null) Modifier.clickableQuiet(onClick) else Modifier)
+        .drawBehind {
+            val r = this.size.minDimension / 2
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent,
+                center = center + androidx.compose.ui.geometry.Offset(0f, r * 0.08f), radius = r * 1.45f), r * 1.45f, center + androidx.compose.ui.geometry.Offset(0f, r * 0.08f))
+            drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.08f), 1f to Color.Transparent, center = center, radius = r * 1.25f), r * 1.25f)
+        }) {
+        Logo(size, showName = false)
+    }
+}
 
 /**
  * The bar's pill as frosted glass: what's under it shows through blurred (when the page shares its drawing in

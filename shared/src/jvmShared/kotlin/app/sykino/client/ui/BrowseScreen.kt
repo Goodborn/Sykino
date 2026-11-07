@@ -473,10 +473,6 @@ fun BrowseScreen(
         // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device)
         val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
-        // the last few searches, under an empty field; one is kept once the words have settled for a moment
-        val searchPrefs = LocalPlatform.current.prefs("search")
-        var recent by remember { mutableStateOf(RecentSearches.read(searchPrefs)) }
-        if (isSearch) LaunchedEffect(query) { delay(1800); if (query.isNotBlank()) recent = RecentSearches.add(searchPrefs, query) }
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
         val cell = gridCell(compact)
@@ -514,15 +510,12 @@ fun BrowseScreen(
                     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
                     // the keyboard's Search (or Done) puts it away and the remote goes down to what was found
-                    val done = { if (query.isNotBlank()) recent = RecentSearches.add(searchPrefs, query); keyboard?.hide()
-                        if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                    val done = { keyboard?.hide(); if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
                     if (tvTyping) JbField(query, { query = it }, searchBy.hint,
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                         imeAction = androidx.compose.ui.text.input.ImeAction.Search, onDone = { done() })
                     else SearchHero(query, { query = it }, searchBy.hint, compact, Modifier.focusRequester(searchFocus)) { done() }
                     if (tvTyping) TypingStrip(api, holding ?: items, stripHeight, query.isNotBlank() && !loading && total == 0, onOpen)
-                    // nothing typed yet: the last few searches
-                    if (!tvTyping && query.isBlank()) RecentSearchList(recent, onPick = { query = it }, onForget = { recent = RecentSearches.remove(searchPrefs, it) })
                     // what the words are looked for in: the name unless picked otherwise (once something is typed)
                     if (!tvTyping && query.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Search by", fontSize = 14.sp, color = Jb.textDim)
@@ -659,7 +652,7 @@ fun BrowseScreen(
         // the remote reaches the bar only from the page's top (its header with the filters in view)
         NavBar(section, { if (haze != null) 0f else 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
             when (layout) { Settings.Layout.Grid -> memory.grid.firstVisibleItemIndex; Settings.Layout.List -> memory.list.firstVisibleItemIndex
-                else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze)
+                else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze, onLogo = { scope.launch { refresh() } })
 
 
         Leaving(menu.takeIf { it == "random" }) { _ ->

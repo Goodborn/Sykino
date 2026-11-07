@@ -97,7 +97,6 @@ object JbIcons {
     val pinFilled = icon("pinFilled", "M9 4h6l-1 5.5 3 3V14H7v-1.5l3-3z" to true, "M12 14v6" to false)
     val chevron = icon("chevron", "M9 5l7 7-7 7" to false)
     val plus = icon("plus", "M12 5v14M5 12h14" to false)
-    val history = icon("history", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" to false, "M12 7.5V12l3 2" to false)
     val minus = icon("minus", "M5 12h14" to false)
     val pauseLine = icon("pauseLine", "M9 5v14M15 5v14" to false)
     val folder = icon("folder", "M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" to false)

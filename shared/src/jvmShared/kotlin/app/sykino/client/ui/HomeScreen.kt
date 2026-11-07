@@ -349,7 +349,7 @@ fun HomeScreen(
         }
     }
 
-    // The banner cycles on its own, crossfading every 10 s, through a shuffled mix of the rows and
+    // The banner cycles on its own, crossfading every 15 s (30 s with Beautify off), through a shuffled mix of the rows and
     // random picks from the whole library, so it isn't the same few films every time.
     // With Beautify off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
@@ -380,7 +380,7 @@ fun HomeScreen(
             .filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }
             .shuffled()
         if (pool.size < 2) return@LaunchedEffect
-        val every = if (perf) 30_000L else 10_000L
+        val every = if (perf) 30_000L else 15_000L
         state.bannerPool = pool
         state.bannerAt = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
@@ -627,14 +627,14 @@ fun HomeScreen(
             }
         }
 
-        // Home pressed while on Home does what pulling down does on a phone
+        // Home pressed while on Home does nothing; the logo gives a fresh look (as pulling down does on a phone)
         // the bar stays clear over the page (no dark band behind it once it scrolls)
-        NavBar(Section.Home, { 0f }, compact, gutter, { s -> if (s == Section.Home) scope.launch { refresh() } else onSection(s) }, onSettings, onSignOut, page,
+        NavBar(Section.Home, { 0f }, compact, gutter, { s -> if (s != Section.Home) onSection(s) }, onSettings, onSignOut, page,
             // only while the banner (and so the party) is there to land on
             faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null,
             // the remote goes up into the bar only from the banner, the page at its very top
             reachable = { state.heroFocused || (state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0) },
-            haze = haze)
+            haze = haze, onLogo = { scope.launch { refresh() } })
 
         // films still going in (after setup or a folder added): a small bar just under the top bar, right
         ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)

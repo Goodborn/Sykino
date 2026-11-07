@@ -40,29 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 
-/** The last few searches on this device, newest first. */
-object RecentSearches {
-    private const val KEY = "recent"
-    private const val KEEP = 3
-
-    fun read(prefs: app.sykino.client.Prefs): List<String> =
-        prefs.getString(KEY, null).orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }.take(KEEP)
-
-    fun add(prefs: app.sykino.client.Prefs, words: String): List<String> {
-        val w = words.trim()
-        if (w.length < 2) return read(prefs)
-        val next = (listOf(w) + read(prefs).filterNot { it.equals(w, ignoreCase = true) }).take(KEEP)
-        prefs.putString(KEY, next.joinToString("\n"))
-        return next
-    }
-
-    fun remove(prefs: app.sykino.client.Prefs, words: String): List<String> {
-        val next = read(prefs).filterNot { it == words }
-        prefs.putString(KEY, next.joinToString("\n"))
-        return next
-    }
-}
-
 /** Search's background: the soft colours of the film last on Home's banner, on near-black. */
 @Composable
 fun SearchAmbient(modifier: Modifier = Modifier) {
@@ -120,32 +97,5 @@ fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: 
                 }
             },
         )
-    }
-}
-
-/** Under an empty field: the last few searches, each one tap from running again (× forgets it). */
-@Composable
-fun RecentSearchList(recent: List<String>, onPick: (String) -> Unit, onForget: (String) -> Unit) {
-    if (recent.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Recent searches", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.widthIn(max = 576.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            recent.forEach { w ->
-                val source = remember { MutableInteractionSource() }
-                val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = if (lit) 0.09f else 0.04f))
-                    .hoverable(source).clickable(interactionSource = source, indication = null) { onPick(w) }
-                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(JbIcons.history, null, Modifier.size(17.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.5f)))
-                    Spacer(Modifier.width(12.dp))
-                    Text(w, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(32.dp).clip(CircleShape).clickable { onForget(w) }.semantics { contentDescription = "Forget" },
-                        contentAlignment = Alignment.Center) {
-                        Image(JbIcons.close, null, Modifier.size(13.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.5f)))
-                    }
-                }
-            }
-        }
     }
 }
