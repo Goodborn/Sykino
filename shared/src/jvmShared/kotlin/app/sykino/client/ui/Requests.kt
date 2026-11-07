@@ -196,6 +196,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
                 PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(6.dp))
             }
         }
+        Text(f.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(width))
         Text(listOfNotNull(f.year, if (f.tv) "Series" else "Film").joinToString(" · "), fontSize = 12.sp, color = Jb.textFaint, maxLines = 1)
     }
 }

@@ -56,7 +56,7 @@ import coil3.request.crossfade
 
 /** An actor (or director, writer): photo, born, biography, and what of theirs is on the server. */
 @Composable
-fun PersonScreen(api: Jellyfin, person: Person, onOpen: (Item) -> Unit, onBack: () -> Unit,
+fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (Item) -> Unit, onBack: () -> Unit,
                  /** Their picture from elsewhere (TMDB), for someone the server doesn't know: none of their films are here. */
                  photo: String? = null) {
     BackHandler(onBack = onBack)
@@ -124,7 +124,7 @@ fun PersonScreen(api: Jellyfin, person: Person, onOpen: (Item) -> Unit, onBack: 
             }
             itemsIndexed(films.orEmpty(), key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, film ->
                 Box(if (i == 0) Modifier.focusRequester(firstFilm) else Modifier) {
-                    PosterTile(api, film, if (compact) 104.dp else 150.dp) { onOpen(film) }
+                    PosterTile(api, film, if (compact) 104.dp else 150.dp, showTitles) { onOpen(film) }
                 }
             }
         }

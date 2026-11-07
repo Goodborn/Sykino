@@ -110,6 +110,9 @@ val LocalOpenAdmin = compositionLocalOf<() -> Unit> { {} }
 val LocalGoHome = compositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenDownloads = compositionLocalOf<() -> Unit> { {} }
 
+/** Show names under posters (Settings). */
+val LocalShowTitles = compositionLocalOf { false }
+
 /**
  * Performance mode (Beautify off): everything that moves on its own holds still, pictures and
  * pages change at once, and the glows and moving backdrops are left out, for slower TVs and phones.

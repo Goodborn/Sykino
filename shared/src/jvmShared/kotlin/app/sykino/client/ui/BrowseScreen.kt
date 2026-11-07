@@ -338,7 +338,7 @@ private fun TypingStrip(api: Jellyfin, found: List<Item>, height: Dp, nothing: B
     if (found.isEmpty()) return
     val width = height / 1.5f
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(found.take(30), key = { it.id }) { PosterTile(api, it, width) { onOpen(it) } }
+        items(found.take(30), key = { it.id }) { PosterTile(api, it, width, showTitles = false) { onOpen(it) } }
     }
 }
 
@@ -835,7 +835,7 @@ private fun ListRow(api: Jellyfin, item: Item, onClick: () -> Unit) {
 
 /** 2:3 poster with title below. */
 @Composable
-fun PosterTile(api: Jellyfin, item: Item, width: Dp, onClick: () -> Unit) {
+fun PosterTile(api: Jellyfin, item: Item, width: Dp, showTitles: Boolean = LocalShowTitles.current, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     // the title brightens with the remote on it or the mouse over it, set by the poster's drawing node
     val lit = remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -851,5 +851,8 @@ fun PosterTile(api: Jellyfin, item: Item, width: Dp, onClick: () -> Unit) {
             else Text(item.name, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             HoverInfo(reveal, item.name, item.year, item.communityRating, small = width < 120.dp)
         }
+        if (showTitles) androidx.compose.foundation.text.BasicText(item.name, Modifier.padding(top = 7.dp),
+            androidx.compose.material3.LocalTextStyle.current.merge(fontSize = 13.sp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
     }
 }

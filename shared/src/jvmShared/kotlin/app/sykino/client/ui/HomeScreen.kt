@@ -843,14 +843,19 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 contentAlignment = Alignment.Center,
             ) { Text("×", fontSize = 20.sp, color = Jb.text, modifier = Modifier.padding(bottom = 2.dp)) }
         }
+        if (LocalShowTitles.current) androidx.compose.foundation.text.BasicText(item.title, Modifier.padding(top = 10.dp),
+            androidx.compose.material3.LocalTextStyle.current.merge(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
     }
 }
 
-/** An empty tile as tall as a [Tile], holding a row's place while it loads. */
+/** An empty tile as tall as a [Tile] (its name line included), holding a row's place while it loads. */
 @Composable
 private fun WaitingTile(width: Dp, tall: Boolean) {
     Column(Modifier.width(width)) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f)))
+        // an invisible name line, so the row is exactly as tall as it will be
+        if (LocalShowTitles.current) Text(" ", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
     }
 }
 

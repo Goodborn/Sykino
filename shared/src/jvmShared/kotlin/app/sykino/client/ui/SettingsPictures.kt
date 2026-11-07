@@ -53,7 +53,7 @@ import app.sykino.client.res.preview_film
 import app.sykino.client.res.preview_home
 
 /** Which setting a picture shows. */
-internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Motion, Controls, Skip, Volume, SubSize, SubBox, Surround, Spoilers }
+internal enum class Look { HomePosters, ReadyAlerts, FilmInfo, Names, Motion, Controls, Skip, Volume, SubSize, SubBox, Surround, Spoilers }
 
 /**
  * What the pictures are painted over: [picture] (an address), or with none Big Buck Bunny, which ships with the app.
@@ -171,6 +171,7 @@ private fun Grid.draw(look: Look, option: Int, scene: Scene) = Box(Modifier.fill
             androidx.compose.animation.Crossfade(option, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(200), label = "quality") { QualityVariant(it, scene, true) }
             ChangesNote()
         }
+        Look.Names -> HomePage(1, scene, names = option == 1)
         Look.Spoilers -> SpoilersPicture(option == 1, scene)
         Look.Motion -> MotionPicture(option == 1, scene)
         Look.Controls -> {
