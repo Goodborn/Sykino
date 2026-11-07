@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -114,6 +115,8 @@ private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
+    /** The first row's real height in px once drawn (TV: its posters are set just above the screen's foot by it). */
+    var firstRowPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
     /** the films the banner turns through, and where it is in them (the dots under it) */
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
@@ -418,7 +421,11 @@ fun HomeScreen(
         val foot = 14.dp + (if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp)
         // a TV: the banner's words and the first row sit low too, the row's posters ending just above the screen's foot
         // (TV_POSTER_FOOT; the row's own 10dp padding below them may run past it), so most of the backdrop shows
-        val lift = if (isTv) (maxHeight - (TV_POSTER_FOOT - 10.dp) - heroHeight - firstRow - rowGap * 2).coerceAtLeast(0.dp)
+        // measured once drawn (the guess above can be off by a line's height); the posters' foot is the row's less its
+        // 10dp padding and the name line under the posters
+        val titlesBelow = if (LocalShowTitles.current) 30.dp else 0.dp
+        val rowMeasured = if (state.firstRowPx > 0) with(density) { state.firstRowPx.toDp() } else firstRow
+        val lift = if (isTv) (maxHeight - TV_POSTER_FOOT - heroHeight - (rowMeasured - 10.dp - titlesBelow) - rowGap * 2).coerceAtLeast(0.dp)
             else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
@@ -518,7 +525,7 @@ fun HomeScreen(
                 // every row is built alike, so one scrolled away is reused for the next instead of built anew
                 item(key = row.key, contentType = "row") {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
-                    Column {
+                    Column(if (isTv && row.key == rows.first().key) Modifier.onSizeChanged { if (it.height > 0) state.firstRowPx = it.height } else Modifier) {
                         // on a TV the remote goes straight from row to row, so the genre name isn't a stop
                         val isGenre = row.key.startsWith("genre-") && !isTv
                         Text(if (isGenre) row.title + "  ›" else row.title, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
@@ -710,7 +717,7 @@ internal val Reveal = object : BringIntoViewSpec {
 }
 
 /** On a TV, how far above the screen's foot the first row's posters end when Home is at the top. */
-private val TV_POSTER_FOOT = 16.dp
+private val TV_POSTER_FOOT = 8.dp
 
 /** The page doesn't scroll to what was pressed. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -836,7 +843,7 @@ private fun TopTile(api: Jellyfin, e: app.sykino.client.data.TopEntry, width: Dp
             (if (tall) f.poster ?: f.backdrop else f.backdrop ?: f.poster)?.let {
                 RowImage(it, Modifier.fillMaxSize())
             }
-            val (text, color) = f.wanted.label() ?: ("Request" to Jb.accent)
+            val (text, color) = wantedLabel(f.tmdbId, f.tv, f.wanted) ?: ("Request" to Jb.accent)
             PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp))
         }
         if (LocalShowTitles.current) Text(f.title, color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
