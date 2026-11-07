@@ -137,7 +137,7 @@ data class Item(
     val lastPlayed: Long = 0,
 ) {
     val isEpisode get() = type == "Episode"
-    /** Anime lives on the Anime tab only, never in Movies or Series: tagged Anime by the server (TheTVDB / Sonarr do),
+    /** Anime: tagged Anime by the server (TheTVDB / Sonarr do),
      *  or animation made in Japan (servers like TMDb only say "Animation"). */
     val isAnime: Boolean get() = genres.any { it.equals("Anime", ignoreCase = true) } ||
         (genres.any { it.equals("Animation", ignoreCase = true) } && origin.contains("ja"))

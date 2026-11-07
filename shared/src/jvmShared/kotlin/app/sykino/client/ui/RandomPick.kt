@@ -73,8 +73,8 @@ fun RandomPick(
     LaunchedEffect(skipSeen) {
         pool = null
         val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
-        val got = api.library(types, 0, f, limit = if (splitOff) 2000 else 400, random = true).first
-        pool = (if (splitOff) got.filter { it.isAnime == (section == Section.Anime) } else got).shuffled()
+        val got = api.library(types, 0, f, limit = 400, random = true).first
+        pool = got.shuffled()
     }
     val gap = 14.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {

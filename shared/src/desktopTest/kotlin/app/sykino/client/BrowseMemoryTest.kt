@@ -84,7 +84,7 @@ class BrowseMemoryTest {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                 SykinoTheme {
                     CompositionLocalProvider(LocalApi provides api, LocalSettings provides settings) {
-                        BrowseScreen(api, settings, Section.Anime, null, {}, {}, {}, {}, {}, memory = memory)
+                        BrowseScreen(api, settings, Section.Shows, null, {}, {}, {}, {}, {}, memory = memory)
                     }
                 }
             }

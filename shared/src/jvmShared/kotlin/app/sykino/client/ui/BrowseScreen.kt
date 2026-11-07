@@ -129,7 +129,7 @@ class BrowseMemory(base: Filter) {
     internal var generation = 0
     /** the [app.sykino.client.data.LibraryChanged] version the items were loaded after */
     internal var libraryVersion = app.sykino.client.data.LibraryChanged.version
-    /** how far into the server's list the loaded pages reach (Series and Anime split one list, so items.size is not it) */
+    /** how far into the server's list the loaded pages reach (with several genres picked some are left out here, so items.size is not it) */
     internal var fetched = 0
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
     val list = androidx.compose.foundation.lazy.LazyListState()
@@ -142,12 +142,12 @@ class BrowseMemory(base: Filter) {
  */
 suspend fun warmBrowse(api: app.sykino.client.data.Jellyfin, section: Section, posters: ((List<Item>) -> Unit)? = null) {
     val filter = Filter()
-    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> return }
-    val ask = if (section == Section.Anime) filter.copy(genre = "Anime|Animation") else filter
+    val types = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; else -> return }
+    val ask = filter
     val first = api.ahead(5 * 60_000L) { api.library(types, 0, ask, "", limit = 120).also { api.genres(types) } }
     // and the first screenful of their posters, so they're there in the tab's first frame instead of fading in after it
     // (Series and Anime share one list on the server: each keeps its own half, as the tab does)
-    first?.first?.let { list -> posters?.invoke(list.filter { it.isAnime == (section == Section.Anime) }.take(18)) }
+    first?.first?.let { list -> posters?.invoke(list.take(18)) }
 }
 
 /** A poster in the tabs' grid, as [PosterTile] asks for it ([cell] wide). */
@@ -158,9 +158,9 @@ internal fun gridPoster(api: app.sykino.client.data.Jellyfin, item: Item, cellPx
 internal fun gridCell(compact: Boolean) = if (compact) 104.dp else 150.dp
 
 enum class Section(val label: String) {
-    Home("Home"), Movies("Movies"), Shows("Series"), Anime("Anime"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
+    Home("Home"), Movies("Movies"), Shows("Series"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
     val icon get() = when (this) {
-        Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv; Anime -> JbIcons.spark
+        Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv
         Favorites -> JbIcons.heart; Franchises -> JbIcons.stack; Search -> JbIcons.search
     }
 }
@@ -346,7 +346,7 @@ fun BrowseScreen(
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
     // read when asked, so a page loading after a change always uses the type picked now
-    fun typesNow() = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; Section.Anime -> filter.kind.types; else -> "Movie,Series" }
+    fun typesNow() = when (section) { Section.Movies -> "Movie"; Section.Shows -> "Series"; else -> "Movie,Series" }
     val types = typesNow()
     var query by memory::query
     var searchBy by memory::searchBy
@@ -375,15 +375,13 @@ fun BrowseScreen(
             return
         }
         // rows need everything at once to group it by genre
-        // Series and Anime share one list on the server; each keeps its own half, so go on until a page has some
-        val split = section == Section.Movies || section == Section.Shows || section == Section.Anime || filter.also.isNotEmpty()
+        // several picked genres are checked here (the server takes any of them), so go on until a page has some
+        val split = filter.also.isNotEmpty()
         var count: Int
         val seen = items.map { it.id }.toHashSet()
         var added = 0
         while (true) {
-            // anime is always tagged Anime or Animation, so the server only sends those (any other genre picked is
-            // checked here instead), not the whole library to pick the few anime out of
-            val ask = if (section == Section.Anime && filter.genre == null) filter.copy(genre = "Anime|Animation") else filter
+            val ask = filter
             val got = api.library(typesNow(), if (split) memory.fetched else items.size, ask, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
             var found = got.first; count = got.second
             // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
@@ -391,7 +389,6 @@ fun BrowseScreen(
             if (gen != memory.generation) return
             // counted from what the server sent, not what was kept: the next page starts after it
             memory.fetched += got.first.size
-            if (split && section in setOf(Section.Movies, Section.Shows, Section.Anime)) found = found.filter { it.isAnime == (section == Section.Anime) }
             // the server's genre filter means "any of"; a film must have every picked genre, so the rest is checked here
             if (filter.also.isNotEmpty()) found = found.filter { p -> filter.also.all { a -> p.genres.any { it.equals(a, ignoreCase = true) } } }
             // shown as each page comes, so the first posters don't wait for the pages after them
@@ -403,7 +400,7 @@ fun BrowseScreen(
                 if (ranked != items.toList()) { items.clear(); items += ranked }
             }
             added += fresh.size
-            // a page with only a few of ours (anime among every film and show) isn't enough to fill the screen, which
+            // a page with only a few that fit the picked genres isn't enough to fill the screen, which
             // would also never ask for more: go on until there are a screenful or the list runs out
             if (!split || added >= 30 || memory.fetched >= count || got.first.isEmpty()) break
         }
@@ -506,7 +503,7 @@ fun BrowseScreen(
                         }
                     }
                 }
-                if (!tvTyping && (!isSearch || searchBy == SearchBy.Name)) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && (!isSearch || searchBy == SearchBy.Name)) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -632,7 +629,7 @@ fun BrowseScreen(
                 else -> memory.rows.firstVisibleItemIndex } == 0 })
 
         Leaving(menu.takeIf { it == "random" }) { _ ->
-            RandomPick(api, types, filter, section == Section.Movies || section == Section.Shows || section == Section.Anime,
+            RandomPick(api, types, filter, false,
                 section, onPick = { menu = null; onOpen(it) }, onDismiss = { menu = null })
         }
     }

@@ -338,7 +338,7 @@ fun HomeScreen(
             if (since < 4 * 60_000L) kotlinx.coroutines.delay(4 * 60_000L - since)
             app.sykino.client.AppVisibility.awaitVisible()
             warmed[owner] = System.currentTimeMillis()
-            for (s in listOf(Section.Movies, Section.Shows, Section.Anime)) runCatching { warmBrowse(api, s, posters) }
+            for (s in listOf(Section.Movies, Section.Shows)) runCatching { warmBrowse(api, s, posters) }
             runCatching { api.warmFranchises() }
         }
     }
@@ -366,7 +366,7 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         val resume = resumeIds(state.rows)
-        // films only: series and anime have their own tab
+        // films only
         val pool = (api.randomBackdrops(types = "Movie") + state.rows.orEmpty().filter { it.key != "resume" }.flatMap { it.items })
             .filter { it.type == "Movie" }
             .filterNot { it.inside(resume) }
