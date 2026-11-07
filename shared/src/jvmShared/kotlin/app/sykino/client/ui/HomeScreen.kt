@@ -596,7 +596,9 @@ fun HomeScreen(
         // Home pressed while on Home does what pulling down does on a phone
         NavBar(Section.Home, { (scrolled / barPx).coerceIn(0f, 1f) }, compact, gutter, { s -> if (s == Section.Home) scope.launch { refresh() } else onSection(s) }, onSettings, onSignOut, page,
             // only while the banner (and so the party) is there to land on
-            faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null)
+            faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null,
+            // the remote goes up into the bar only from the banner, the page at its very top
+            reachable = { state.heroFocused || (state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0) })
 
         // films still going in (after setup or a folder added): a small bar just under the top bar, right
         ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)

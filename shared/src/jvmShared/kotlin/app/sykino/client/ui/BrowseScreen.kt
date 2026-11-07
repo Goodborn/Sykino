@@ -170,6 +170,7 @@ internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: ()
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
+    val reachable = LocalBarReachable.current
     // lights up (a brand ring, a touch bigger) while pointed at, picked by the remote or open
     val lit by animateFloatAsState(if (focused || hovered || isOpen) 1f else 0f,
         tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "face")
@@ -178,7 +179,7 @@ internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: ()
         // dark rim lift it off the picture, and the brand look's champagne ring comes in only while it's lit
         val inset = if (frame == Frame.Ring) 4.5.dp else 0.dp
         Box(Modifier.hint(hint).size(size)
-            .then(if (LocalIsTv.current) Modifier else Modifier.focusProperties { canFocus = false })
+            .then(if (LocalIsTv.current) Modifier.focusProperties { canFocus = reachable() || focused } else Modifier.focusProperties { canFocus = false })
             .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onToggle)
             .semantics { contentDescription = "Profile and settings" }
             .graphicsLayer { val k = 1f + 0.06f * lit; scaleX = k; scaleY = k }
@@ -593,7 +594,10 @@ fun BrowseScreen(
             }
         }
         } }
-        NavBar(section, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page)
+        // the remote reaches the bar only from the page's top (its header with the filters in view)
+        NavBar(section, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
+            when (layout) { Settings.Layout.Grid -> memory.grid.firstVisibleItemIndex; Settings.Layout.List -> memory.list.firstVisibleItemIndex
+                else -> memory.rows.firstVisibleItemIndex } == 0 })
 
         Leaving(menu.takeIf { it == "random" }) { _ ->
             RandomPick(api, types, filter, section == Section.Movies || section == Section.Shows || section == Section.Anime,
