@@ -59,7 +59,8 @@ fun SearchAmbient(modifier: Modifier = Modifier) {
  * touch and lights its edge while typing in it.
  */
 @Composable
-fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: Boolean, fieldModifier: Modifier, onDone: () -> Unit) {
+fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: Boolean, fieldModifier: Modifier,
+               filtersOpen: Boolean = false, onFilters: (() -> Unit)? = null, onDone: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Find your next favourite", fontSize = if (compact) 26.sp else 36.sp, fontWeight = FontWeight.Bold, color = Color.White,
             textAlign = TextAlign.Center)
@@ -70,13 +71,14 @@ fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: 
         val bg by animateColorAsState(Color.White.copy(alpha = if (on) 0.10f else 0.05f), tween(300), label = "bg")
         val edge by animateColorAsState(Color.White.copy(alpha = if (on) 0.20f else 0.10f), tween(300), label = "edge")
         val shape = RoundedCornerShape(50)
+        Row(Modifier.widthIn(max = 576.dp + 60.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             value = query, onValueChange = onQuery, singleLine = true, interactionSource = source,
             textStyle = TextStyle(fontFamily = Jb.font, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium),
             cursorBrush = SolidColor(Jb.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false, showKeyboardOnFocus = !LocalIsTv.current),
             keyboardActions = KeyboardActions(onAny = { onDone() }),
-            modifier = fieldModifier.widthIn(max = 576.dp).fillMaxWidth(),
+            modifier = fieldModifier.weight(1f),
             decorationBox = { inner ->
                 Row(Modifier.fillMaxWidth().height(50.dp).graphicsLayer { scaleX = grow; scaleY = grow }
                     .shadow(if (on) 24.dp else 16.dp, shape, ambientColor = if (on) Color.White.copy(alpha = 0.1f) else Color.Black,
@@ -97,5 +99,19 @@ fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: 
                 }
             },
         )
+        // the filters (genre, year, quality…) open and close here, whether or not anything is typed
+        if (onFilters != null) {
+            Spacer(Modifier.width(10.dp))
+            val fs = remember { MutableInteractionSource() }
+            val lit = fs.collectIsHighlightedAsState().value || fs.collectIsHoveredAsState().value
+            Box(Modifier.size(50.dp).clip(CircleShape)
+                .background(when { filtersOpen -> Jb.accent; lit -> Color.White.copy(alpha = 0.14f); else -> Color.White.copy(alpha = 0.05f) })
+                .border(1.dp, if (filtersOpen) Jb.accent else Color.White.copy(alpha = 0.10f), CircleShape)
+                .hoverable(fs).clickable(interactionSource = fs, indication = null, onClick = onFilters)
+                .semantics { contentDescription = "Filters" }, contentAlignment = Alignment.Center) {
+                Image(JbIcons.filter, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(if (filtersOpen) Jb.onAccent else Color.White.copy(alpha = 0.8f)))
+            }
+        }
+        }
     }
 }

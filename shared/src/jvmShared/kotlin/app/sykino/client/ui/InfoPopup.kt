@@ -120,17 +120,9 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                     WhitePill(if (film.progress > 0.01f) "Resume" else "Play", Modifier.startFocus(first)) {
                         if (film.isFolderLike) onFullPage(film) else onPlay(film)
                     }
-                    var fav by remember(film.id, film.favorite) { mutableStateOf(film.favorite) }
-                    GlassRound(if (fav) JbIcons.check else JbIcons.plus, if (fav) "On My list" else "Add to My list", on = fav) {
-                        val to = !fav; fav = to
-                        scope.launch { if (!api.setFavorite(film, to)) fav = !to }
-                    }
                     if (!film.isFolderLike) DownloadButton(api, film, compact = true)
-                    var seen by remember(film.id, film.played) { mutableStateOf(film.played) }
-                    GlassRound(if (seen) JbIcons.eye else JbIcons.eyeOff, if (seen) "Watched" else "Mark as watched", on = seen) {
-                        val to = !seen; seen = to
-                        scope.launch { if (!api.setPlayed(film, to)) seen = !to }
-                    }
+                    // everything else (cast photos, versions, sound and subtitles, film series) is on the film's own page
+                    AllDetailsButton { onFullPage(film) }
                 }
                 Spacer(Modifier.height(18.dp))
                 // the facts and story on the left, the cast on the right (under each other on a phone)
@@ -163,11 +155,8 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                         if (actors.size > 8) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.55f), fontStyle = FontStyle.Italic)) { append(", more…") }
                     }, fontSize = 15.sp, lineHeight = 23.sp)
                 }
-                if (compact) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { facts(); cast() }
-                else Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    Box(Modifier.weight(1.55f)) { facts() }
-                    Box(Modifier.weight(1f)) { cast() }
-                }
+                // the story and facts, the cast's names under them
+                Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { facts(); cast() }
                 // films the server finds like it: a row of posters, one click shows that one here instead
                 if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(30.dp))
@@ -180,14 +169,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                         alike.take(per).forEach { a -> Box(Modifier.width(cardW)) { PosterTile(api, a, cardW) { film = a } } }
                     }
                 }
-                // room for the All details button, which stays in the corner
-                Spacer(Modifier.height(96.dp))
-            }
-            // everything else (cast photos, versions, sound and subtitles, film series) is on the film's own page:
-            // a champagne button that stays in the bottom right corner
-            Box(Modifier.align(Alignment.BottomEnd).then(if (compact) Modifier.navigationBarsPadding() else Modifier)
-                .padding(end = if (compact) 16.dp else 28.dp, bottom = if (compact) 16.dp else 26.dp)) {
-                AllDetailsButton { onFullPage(film) }
+                Spacer(Modifier.height(32.dp))
             }
             // close, top right
             Box(Modifier.align(Alignment.TopEnd).then(if (compact) Modifier.safeDrawingPadding() else Modifier).padding(16.dp)) {
@@ -226,21 +208,22 @@ private fun GlassRound(icon: androidx.compose.ui.graphics.vector.ImageVector, de
     }
 }
 
-/** "All details": the popup's way on to the film's full page, champagne so it can't be missed. */
+/** "All details": the card's way on to the film's full page, a clear glass pill beside Play. */
 @Composable
 private fun AllDetailsButton(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    Row(Modifier.height(48.dp).graphicsLayer { val k = if (lit) 1.05f else 1f; scaleX = k; scaleY = k }
-        .shadow(16.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
-        .background(if (lit) Color(0xFFF6E2B8) else Jb.accent)
+    Row(Modifier.height(46.dp).graphicsLayer { val k = if (lit) 1.05f else 1f; scaleX = k; scaleY = k }
+        .clip(RoundedCornerShape(50))
+        .background(Color.White.copy(alpha = if (lit) 0.24f else 0.12f))
+        .border(1.dp, Color.White.copy(alpha = if (lit) 0.5f else 0.25f), RoundedCornerShape(50))
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
         .padding(start = 18.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(JbIcons.info, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color.Black))
+        Image(JbIcons.info, null, Modifier.size(19.dp), colorFilter = ColorFilter.tint(Color.White))
         Spacer(Modifier.width(8.dp))
-        Text("All details", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+        Text("All details", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Spacer(Modifier.width(6.dp))
-        Image(JbIcons.chevron, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Color.Black))
+        Image(JbIcons.chevron, null, Modifier.size(15.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.8f)))
     }
 }
 
