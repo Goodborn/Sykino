@@ -351,6 +351,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 
     // the film on a TV: the remote shows the last one, so it can say how it ended
     var shownCast by remember { mutableStateOf<app.sykino.client.cast.CastSession?>(null) }
+    /** the film Home's ⓘ opened as a popup */
+    var infoPopup by remember { mutableStateOf<Item?>(null) }
     app.sykino.client.cast.Casting.skipMs = settings.skipSeconds * 1000L
     remember { app.sykino.client.cast.TvRemote.setUp(platform.prefs("tvRemote"), platform.beta) }
     remember { app.sykino.client.cast.TvMemory.prefs = platform.prefs("castTvs") }
@@ -610,6 +612,23 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // moving parts), which then popped in at full strength
     val wholeFade = platform.isPc
     val now = stack.mapIndexed { i, sc -> Page(sc, i + 1) }
+    // a film's page, as a page of its own or in the popup Home's ⓘ opens ([close] leaves it; going on from it closes the popup first)
+    @Composable
+    fun FilmPage(film: Item, close: () -> Unit, popup: Boolean = false) {
+        fun leave(then: () -> Unit) { if (popup) infoPopup = null; then() }
+        DetailScreen(api, film, onPlay = { item, fromStart, source -> leave { go(Screen.Player(item, fromStart || !item.resumable, source)) } },
+            onPerson = { p -> leave { go(Screen.People(p)) } }, onGenre = { g -> leave { go(Screen.Browse(Section.Movies, g)) } }, onBack = close,
+            onFranchise = { f -> leave { go(Screen.FranchiseOpen(f)) } },
+            onWatchTogether = { item, share ->
+                if (popup) infoPopup = null
+                scope.launch {
+                    val name = session.userName.ifEmpty { "My" }
+                    val from = if (item.resumable) item.positionTicks / 10_000 else 0L
+                    // sharing puts the film in the room's name, which everyone on the server can see
+                    syncPlay.startRoom(if (share) "$name's room · ${item.title}" else "$name's room", item, from)
+                }
+            })
+    }
     val hosts = remember { mutableMapOf<Page, HostedPage>() }
     val before = remember { arrayOf(emptyList<Page>()) }
     var exitsDone by remember { mutableIntStateOf(0) }
@@ -743,6 +762,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 api, home, updates,
                 onPlay = { go(Screen.Player(it, fromStart = !it.resumable)) },
                 onOpen = { go(Screen.Details(it)) },
+                onInfo = { infoPopup = it },
                 onGenre = { go(Screen.Browse(Section.Movies, it)) },
                 onSection = ::section,
                 onSettings = { go(Screen.Settings) },
@@ -764,17 +784,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 memory = remember(s) { browseMemory.getOrPut(s) { app.sykino.client.ui.BrowseMemory(
                     app.sykino.client.data.Filter(genre = s.genre, favorites = s.section == Section.Favorites)) } },
             )
-            is Screen.Details -> DetailScreen(api, s.item, onPlay = { item, fromStart, source -> go(Screen.Player(item, fromStart || !item.resumable, source)) },
-                onPerson = { go(Screen.People(it)) }, onGenre = { go(Screen.Browse(Section.Movies, it)) }, onBack = ::back,
-                onFranchise = { go(Screen.FranchiseOpen(it)) },
-                onWatchTogether = { film, share ->
-                    scope.launch {
-                        val name = session.userName.ifEmpty { "My" }
-                        val from = if (film.resumable) film.positionTicks / 10_000 else 0L
-                        // sharing puts the film in the room's name, which everyone on the server can see
-                        syncPlay.startRoom(if (share) "$name's room · ${film.title}" else "$name's room", film, from)
-                    }
-                })
+            is Screen.Details -> FilmPage(s.item, ::back)
             // once it's here, its real page takes this one's place
             is Screen.Wanted -> app.sykino.client.ui.WantedScreen(s.find, onOpen = { stack[stack.lastIndex] = Screen.Details(it) }, onBack = ::back,
                 onPerson = { p, photo -> go(Screen.People(p, photo)) })
@@ -820,6 +830,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
             app.sykino.client.ui.CastBar(api, casting, onOpen = { go(Screen.Cast) })
         }
+    // Home's ⓘ: the film's page as a popup over Home (only while Home is the page on top)
+    if (stack.last() !is Screen.Home) infoPopup = null
+    infoPopup?.let { film -> app.sykino.client.ui.InfoPopup(onClose = { infoPopup = null }) { FilmPage(film, { infoPopup = null }, popup = true) } }
     // Cast pressed: the TVs to pick from
     app.sykino.client.ui.CastUi.request?.let { req ->
         app.sykino.client.ui.CastPicker(api, req, onCast = { c ->
