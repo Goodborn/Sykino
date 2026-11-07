@@ -171,12 +171,10 @@ fun HomeScreen(
     // what they are now, not when Home first drew: at start-up Seerr's sign-in arrives a moment after Home
     val requestsNow by androidx.compose.runtime.rememberUpdatedState(requests)
     val canAskNow by androidx.compose.runtime.rememberUpdatedState(canAsk)
-    suspend fun topNewRow(): HomeRow? {
-        val requests = requestsNow
-        if (!canAskNow || requests == null) return null
-        val list = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
-        if (list.isEmpty()) return null
-        state.topNewAt = System.currentTimeMillis()
+    // the last list Seerr gave, kept on the device: when Seerr can't be reached the row shows that one instead
+    val topKept = LocalPlatform.current.let { p -> remember { p.prefs("home-top-kept") } }
+    val topKey = "${api.session.serverId}|${api.session.userId}"
+    suspend fun rowOf(list: List<app.sykino.client.data.Findable>): HomeRow {
         // the films already on the server are looked up all at once, not one after another, so the row is ready sooner
         val entries = kotlinx.coroutines.coroutineScope {
             list.map { f ->
@@ -187,6 +185,19 @@ fun HomeScreen(
             }.map { it.await() }
         }
         return HomeRow("top-new", "Top new releases", emptyList(), entries)
+    }
+    /** The list Seerr gave last time, as a row; null when none was kept. */
+    suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowOf(it) }
+    /** Seerr's list now, else (with [orKept]) the last one it gave; null when there's neither. */
+    suspend fun topNewRow(orKept: Boolean = false): HomeRow? {
+        val requests = requestsNow
+        if (!canAskNow) return null
+        if (requests == null) return if (orKept) keptRow() else null
+        val fresh = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
+        if (fresh.isEmpty()) return if (orKept) keptRow() else null
+        state.topNewAt = System.currentTimeMillis()
+        runCatching { topKept.putString(topKey, keepTop(fresh)) }
+        return rowOf(fresh)
     }
     // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer)
     LaunchedEffect(requests, canAsk) {
@@ -211,7 +222,7 @@ fun HomeScreen(
                 var top = topNewRow()
                 while (top == null) { kotlinx.coroutines.delay(700); top = topNewRow() }
                 top
-            }
+            } ?: topNewRow(orKept = true)
         }
         val fresh = app.sykino.client.data.Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
         val freshJob = scope.async { kotlinx.coroutines.withContext(fresh) { api.homeRows() } }
@@ -239,6 +250,9 @@ fun HomeScreen(
         kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
         // Top new releases is waited for only a moment past the animation…
         kotlinx.coroutines.withTimeoutOrNull(1500) { topJob.await() }?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
+        // still on its way: the list Seerr gave last time meanwhile (looked up on the server, so it can be opened)
+        if (!topJob.isCompleted)
+            keptRow().let { kept -> if (kept != null && !topJob.isCompleted) rows = rows.filterNot { it.key == "top-new" } + kept }
         // still on its way and nothing from the library in its place: its space is kept, so the rows below stay put when it comes
         if (!topJob.isCompleted && rows.none { it.key == "top-new" } && canAskNow && requestsNow != null)
             rows = rows + HomeRow("top-new", "Top new releases", emptyList(), waiting = true)
@@ -972,3 +986,22 @@ private fun PartyTicket(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, 
         HintBubble(hint, "Join ${r.who}'s watch party in ${r.film ?: "a film"}")
     }
 }
+
+/** Seerr's Top new releases list as kept on the device (see [keptTop]). */
+private fun keepTop(list: List<app.sykino.client.data.Findable>): String = org.json.JSONArray(list.map { f ->
+    org.json.JSONObject().put("id", f.tmdbId).put("title", f.title).put("year", f.year).put("overview", f.overview)
+        .put("poster", f.poster).put("backdrop", f.backdrop).put("wanted", f.wanted.name).put("mediaId", f.mediaId)
+        .put("date", f.date).put("original", f.original).put("genres", org.json.JSONArray(f.genreIds))
+}).toString()
+
+/** The list [keepTop] kept; empty when there's none (or it can't be read). */
+private fun keptTop(json: String?): List<app.sykino.client.data.Findable> = runCatching {
+    val a = org.json.JSONArray(json ?: return emptyList())
+    (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+        fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifBlank { null }
+        app.sykino.client.data.Findable(o.getInt("id"), false, o.optString("title"), str("year"), o.optString("overview"),
+            str("poster"), str("backdrop"), runCatching { app.sykino.client.data.Wanted.valueOf(o.optString("wanted")) }.getOrDefault(app.sykino.client.data.Wanted.None),
+            if (o.isNull("mediaId")) null else o.optInt("mediaId"), str("date"), str("original"),
+            o.optJSONArray("genres")?.let { g -> (0 until g.length()).map { g.optInt(it) } }.orEmpty())
+    }
+}.getOrDefault(emptyList())
