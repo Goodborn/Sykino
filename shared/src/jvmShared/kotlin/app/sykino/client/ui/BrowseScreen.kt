@@ -567,6 +567,9 @@ fun BrowseScreen(
                         if (!filter.favorites && filter.watched != Filter.Watched.Watched)
                             AskRow(query, compact, cell, wide = total == 0 && !loading, filter = filter)
                     }
+                    // the end of the list: the logo and name, and a way back up
+                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total)
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageEnd { scope.launch { grid.animateScrollToItem(0) } } }
                 }
             }
             Settings.Layout.List -> {
@@ -585,6 +588,7 @@ fun BrowseScreen(
                     item { header() }
                     items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
                     if (loading) item { Loading() }
+                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item { PageEnd { scope.launch { list.animateScrollToItem(0) } } }
                 }
             }
             Settings.Layout.Rows -> {
@@ -619,6 +623,7 @@ fun BrowseScreen(
                         }
                     }
                     if (loading) item { Loading() }
+                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item { PageEnd { scope.launch { memory.rows.animateScrollToItem(0) } } }
                 }
             }
         }
