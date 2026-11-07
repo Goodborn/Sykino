@@ -47,6 +47,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -678,6 +680,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         // page fading out and the one held still underneath were painted afresh on every frame instead of reused
         val seen by remember(above) { androidx.compose.runtime.derivedStateOf { h.appear.value > 0f && (above == null || above.exiting || above.appear.value < 1f) } }
         val solid by remember { androidx.compose.runtime.derivedStateOf { h.appear.value < 1f || h.gone.value > 0f } }
+        val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        var pageHasFocus by remember { mutableStateOf(false) }
         val pageModifier = Modifier.fillMaxSize()
             // not drawn once the page above covers it, still built (see above)
             .drawWithContent { if (seen) drawContent() }
@@ -698,11 +702,19 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (solid) drawRect(Jb.bg) })
             // the remote can't wander into a page under the top one (back on top, the page puts it where it was itself)
             .focusProperties { onEnter = { if (!onTop) cancelFocusChange() } }
+            .focusRequester(pageFocus)
+            .onFocusChanged { pageHasFocus = it.hasFocus }
             .focusGroup()
             // nor can a click or tap reach it through the top one, nor a screen reader (TalkBack) read it out
             .then(if (onTop) Modifier else Modifier.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
             }.clearAndSetSemantics { })
+        // a TV page that set no start of its own still gets the remote: left on the page underneath, the arrows moved nothing that shows
+        if (platform.isTv) LaunchedEffect(onTop) {
+            if (!onTop) return@LaunchedEffect
+            kotlinx.coroutines.delay(450)
+            if (!pageHasFocus) runCatching { pageFocus.requestFocus() }
+        }
         val topState = remember { mutableStateOf(onTop) }
         androidx.compose.runtime.SideEffect { topState.value = onTop }
         Box(pageModifier) {

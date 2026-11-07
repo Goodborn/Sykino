@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
@@ -138,6 +139,8 @@ internal fun FranchiseTile(api: Jellyfin, f: Franchise, width: Dp, tall: Boolean
 @Composable
 fun FranchisePage(api: Jellyfin, f: Franchise, onOpen: (Item) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    // the remote starts on the first film (without it, it stayed on the page underneath and the arrows moved nothing here)
+    val first = rememberStartFocus()
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
@@ -171,7 +174,9 @@ fun FranchisePage(api: Jellyfin, f: Franchise, onOpen: (Item) -> Unit, onBack: (
                         color = Jb.textDim, fontSize = 15.sp)
                 }
             }
-            items(f.films, key = { it.id }, contentType = { "item" }) { PosterTile(api, it, cell) { onOpen(it) } }
+            itemsIndexed(f.films, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, film ->
+                Box(if (i == 0) Modifier.startFocus(first) else Modifier) { PosterTile(api, film, cell) { onOpen(film) } }
+            }
         }
     }
 }
