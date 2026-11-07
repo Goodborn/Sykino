@@ -416,7 +416,10 @@ fun HomeScreen(
         val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile + (if (LocalShowTitles.current) 30.dp else 0.dp)
         // phones: the row's foot clears the gesture bar too, and a long phone may drop it further
         val foot = 14.dp + (if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp)
-        val lift = if (isTv) 0.dp else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
+        // a TV: the banner's words and the first row sit low too, the row's posters ending just above the screen's foot
+        // (TV_POSTER_FOOT; the row's own 10dp padding below them may run past it), so most of the backdrop shows
+        val lift = if (isTv) (maxHeight - (TV_POSTER_FOOT - 10.dp) - heroHeight - firstRow - rowGap * 2).coerceAtLeast(0.dp)
+            else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
         // How far the page has scrolled, in px (items above the first visible one are estimated
@@ -474,7 +477,8 @@ fun HomeScreen(
 
         val rows = state.rows
         val topKeep = with(density) { 110.dp.toPx() }
-        val bottomKeep = with(density) { 36.dp.toPx() }
+        // a TV keeps no more below a row than the first row has at the top, so landing on it doesn't push the page up
+        val bottomKeep = with(density) { (if (isTv) TV_POSTER_FOOT else 36.dp).toPx() }
         val rooms = openRooms()
         // a TV keeps the focused row whole; with a mouse or finger the page never moves by itself (rows still slide sideways to a poster)
         CompositionLocalProvider(LocalBringIntoViewSpec provides remember(topKeep, bottomKeep, isTv) { if (isTv) KeepVisible(topKeep, bottomKeep) else StayPut }) {
@@ -702,6 +706,9 @@ internal val Reveal = object : BringIntoViewSpec {
         }
     }
 }
+
+/** On a TV, how far above the screen's foot the first row's posters end when Home is at the top. */
+private val TV_POSTER_FOOT = 16.dp
 
 /** The page doesn't scroll to what was pressed. */
 @OptIn(ExperimentalFoundationApi::class)
