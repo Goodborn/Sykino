@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -57,9 +58,14 @@ fun PageEnd(onTop: () -> Unit) {
  */
 @Composable
 fun PageEndFill(top: () -> Int?, bottom: () -> Int, onTop: () -> Unit) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val room = androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { top()?.let { t -> (bottom() - t).coerceAtLeast(0) } ?: 0 } }
-    Box(Modifier.fillMaxWidth().heightIn(min = with(density) { room.value.toDp() }), contentAlignment = Alignment.BottomCenter) {
+    // read while measuring, never while building: scrolling moves [top] every frame, and read here it rebuilt the foot
+    // on each of those frames; now a move only measures it again (and its height only changes on a short page)
+    Box(Modifier.fillMaxWidth().layout { m, c ->
+        val room = top()?.let { t -> (bottom() - t).coerceAtLeast(0) } ?: 0
+        val min = maxOf(c.minHeight, if (c.hasBoundedHeight) minOf(room, c.maxHeight) else room)
+        val p = m.measure(c.copy(minHeight = min))
+        layout(p.width, p.height) { p.place(0, 0) }
+    }, contentAlignment = Alignment.BottomCenter) {
         PageEnd(onTop)
     }
 }
