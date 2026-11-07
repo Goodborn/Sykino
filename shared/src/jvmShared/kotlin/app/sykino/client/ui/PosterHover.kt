@@ -16,6 +16,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.node.invalidateLayer
 import androidx.compose.ui.node.invalidateDraw
@@ -31,14 +40,25 @@ import androidx.compose.ui.node.invalidateDraw
  * that much slower, and on a weak TV opening a film's page waited a tenth of a second on its cast alone.
  */
 @Composable
-fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Float = 1f, lit: androidx.compose.runtime.MutableState<Boolean>? = null): Modifier =
-    this then PosterHover(source, shape, strength, LocalIsTv.current, LocalPerformance.current, lit, LocalPageTop.current)
+fun Modifier.posterHover(source: InteractionSource, shape: Shape, strength: Float = 1f, lit: androidx.compose.runtime.MutableState<Boolean>? = null,
+                         reveal: HoverReveal? = null): Modifier =
+    this then PosterHover(source, shape, strength, LocalIsTv.current, LocalPerformance.current, lit, LocalPageTop.current, reveal)
+
+/**
+ * A poster's look under the mouse (or the remote): it dims, and a play circle with its name, year and rating slides
+ * up over it ([HoverInfo] draws it). Its parts are only built while it shows.
+ */
+class HoverReveal {
+    val amount = androidx.compose.animation.core.Animatable(0f)
+    var showing by androidx.compose.runtime.mutableStateOf(false)
+}
 
 private data class PosterHover(val source: InteractionSource, val shape: Shape, val strength: Float, val tv: Boolean, val still: Boolean,
-                               val lit: androidx.compose.runtime.MutableState<Boolean>?, val top: androidx.compose.runtime.State<Boolean>) :
+                               val lit: androidx.compose.runtime.MutableState<Boolean>?, val top: androidx.compose.runtime.State<Boolean>,
+                               val reveal: HoverReveal?) :
     androidx.compose.ui.node.ModifierNodeElement<PosterHoverNode>() {
-    override fun create() = PosterHoverNode(source, shape, strength, tv, still, lit).also { it.top = top }
-    override fun update(node: PosterHoverNode) { node.lit = lit; node.top = top; node.update(source, shape, strength, tv, still) }
+    override fun create() = PosterHoverNode(source, shape, strength, tv, still, lit).also { it.top = top; it.reveal = reveal }
+    override fun update(node: PosterHoverNode) { node.lit = lit; node.top = top; node.reveal = reveal; node.update(source, shape, strength, tv, still) }
 }
 
 /** [lit]: set while the remote is on it (a TV) or the mouse over it, for its name under it to brighten while drawing. */
@@ -55,11 +75,14 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
     /** whether its page is on top: one that just went under another (a film opening over Home) settles at once, as its
      * easing back would paint the page underneath afresh on every frame of the new page's fade */
     var top: androidx.compose.runtime.State<Boolean>? = null
+    var reveal: HoverReveal? = null
+    /** the slow settle of a poster growing under the mouse */
+    private val grow = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     private val ease = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
     private val layer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
         val sc = scale.value
         scaleX = sc; scaleY = sc
-        val r = rise.value
+        val r = if (reveal != null) 0f else rise.value
         translationY = -8.dp.toPx() * strength * r
         shadowElevation = 16.dp.toPx() * strength * r
         shape = this@PosterHoverNode.shape; clip = true
@@ -100,10 +123,19 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
 
     private fun move() {
         val still = still || top?.value == false
-        val target = if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f
+        val rv = reveal
+        val target = if (rv != null) (if (focused || hovered) 1f + 0.05f * strength else 1f)
+            else if (focused) 1f + 0.06f * strength else if (hovered) 1f + 0.045f * strength else 1f
         coroutineScope.launch {
             if (still) scale.snapTo(target)
+            else if (rv != null) scale.animateTo(target, tween(if (tv) 380 else 500, easing = grow))
             else scale.animateTo(target, tween(if (tv) 340 else if (strength < 1f) 420 else 320, easing = ease))
+        }
+        if (rv != null) coroutineScope.launch {
+            val on = focused || hovered
+            if (on) rv.showing = true
+            if (still) rv.amount.snapTo(if (on) 1f else 0f) else rv.amount.animateTo(if (on) 1f else 0f, tween(300, easing = ease))
+            if (!on) rv.showing = false
         }
         // the outline fades across as the remote moves, instead of jumping from poster to poster
         if (tv) coroutineScope.launch {
@@ -171,3 +203,55 @@ fun Modifier.posterEdge(): Modifier = drawWithCache {
         drawRect(Color.White.copy(alpha = 0.09f), style = line)
     }
 }
+
+private val veil = Baked {
+    drawRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height)))
+}
+
+/**
+ * What a poster shows under the mouse or the remote (see [Reveal]): dimmed to half, a soft light from its top corner,
+ * and a white play circle with the name, year and rating sliding up into the middle. [small]: a wide, short tile
+ * (one line of name, a smaller circle).
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title: String, year: Int?, rating: Double?, small: Boolean, line: String? = null) {
+    if (!r.showing) return
+    androidx.compose.foundation.layout.Box(Modifier.matchParentSize().graphicsLayer { alpha = r.amount.value }
+        .drawWithCache { onDrawBehind { drawRect(Color.Black.copy(alpha = 0.5f)); drawBaked(veil) } }) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.align(androidx.compose.ui.Alignment.Center).padding(horizontal = 10.dp)
+                .graphicsLayer { translationY = (1f - r.amount.value) * 16.dp.toPx() },
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        ) {
+            val circle = if (small) 38.dp else 48.dp
+            androidx.compose.foundation.layout.Box(
+                Modifier.graphicsLayer { val k = 1f + 0.1f * r.amount.value; scaleX = k; scaleY = k }
+                    .size(circle).androidxShadow(circle).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.foundation.Image(JbIcons.play, null, Modifier.size(circle * 0.46f).padding(start = 2.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black))
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(if (small) 6.dp else 10.dp))
+            Text(title, fontSize = if (small) 13.sp else 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White,
+                lineHeight = 17.sp, maxLines = if (small) 1 else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            val meta = line ?: year?.toString()
+            if (meta != null || rating != null) androidx.compose.foundation.layout.Row(Modifier.padding(top = 3.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                meta?.let { Text(it, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), maxLines = 1) }
+                if (meta != null && rating != null) androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                rating?.takeIf { it > 0 }?.let {
+                    Text("★", fontSize = 11.sp, color = Color(0xFFFACC15))
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(2.dp))
+                    Text("%.1f".format(java.util.Locale.ROOT, it), fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.androidxShadow(circle: androidx.compose.ui.unit.Dp) =
+    this.shadow(10.dp, androidx.compose.foundation.shape.CircleShape, ambientColor = Color.White.copy(alpha = 0.2f), spotColor = Color.White.copy(alpha = 0.2f))
