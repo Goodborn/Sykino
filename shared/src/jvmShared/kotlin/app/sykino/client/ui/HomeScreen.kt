@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
@@ -448,12 +449,18 @@ fun HomeScreen(
 
         // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
         val featured = state.featured
+        // its colours are what Search shows behind it too
+        LaunchedEffect(featured?.backdropHash) { featured?.backdropHash?.let { Ambient.last = it } }
+        // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device: too costly)
+        val haze = if (isTv || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
+        val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
         // a slow device (DrawSpeed) crossfades the banner at once and, once the rows fully cover the picture, no longer
         // draws it under them (only its last tenth still showed through)
         val light = DrawSpeed.slow
+        val screenH = maxHeight
         val coverPx = with(density) { maxHeight.toPx() }
         val covered by remember { derivedStateOf { scrolled >= coverPx } }
-        Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
+        Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds().then(hazed)) {
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
             state.backdropPx = px; state.backdropTall = tall
@@ -471,16 +478,19 @@ fun HomeScreen(
                     }
                 }
             }
-            // the film's picture itself, the first screen tall, scrolling up with the page as one piece (as a site's banner
-            // does): only its very foot softens into the colours, which carry on below it. Drawn once and only moved.
-            Box(Modifier.fillMaxSize().drawWithContent { if (!(light && covered)) drawContent() }
+            // the film's picture itself, a little taller than the screen, scrolling up with the page as one piece (as a
+            // site's banner does): from 40 % of its height it fades out, gone by its foot, into the colours below it,
+            // with a light darkening from the bottom and from the left for the words. Drawn once and only moved.
+            Box(Modifier.fillMaxWidth().height(screenH * 1.05f).drawWithContent { if (!(light && covered)) drawContent() }
                 .graphicsLayer { translationY = -scrolled }
                 .paintOnce()) {
                 Box(Modifier.fillMaxSize().padding(top = below)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
+                        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, startY = size.height, endY = 0f))
+                        drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
@@ -504,7 +514,7 @@ fun HomeScreen(
         LazyColumn(
             flingBehavior = rememberGlide(),
             state = state.listState,
-            modifier = Modifier.fillMaxSize().tvPage(page),
+            modifier = Modifier.fillMaxSize().tvPage(page).then(hazed),
             contentPadding = PaddingValues(bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
         ) {
@@ -623,7 +633,8 @@ fun HomeScreen(
             // only while the banner (and so the party) is there to land on
             faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null,
             // the remote goes up into the bar only from the banner, the page at its very top
-            reachable = { state.heroFocused || (state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0) })
+            reachable = { state.heroFocused || (state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0) },
+            haze = haze)
 
         // films still going in (after setup or a folder added): a small bar just under the top bar, right
         ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)

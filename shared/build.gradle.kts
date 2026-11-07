@@ -34,6 +34,9 @@ kotlin {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
                 implementation("com.squareup.okhttp3:okhttp:5.5.0")
                 implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+                // see-through blur behind the top bar and the search field
+                implementation("dev.chrisbanes.haze:haze:2.0.1")
+                implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
                 implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
                 implementation("org.json:json:20260814")
                 // the QR code a TV or PC shows for signing in with a phone (and the phone's own scanner reads)

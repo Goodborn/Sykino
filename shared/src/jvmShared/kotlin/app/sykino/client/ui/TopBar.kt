@@ -107,7 +107,9 @@ private val barSolid = Baked { drawRect(Brush.verticalGradient(0f to Jb.bg, 0.82
 @Composable
 fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, onSection: (Section) -> Unit,
            onSettings: () -> Unit, onLogout: () -> Unit, page: FocusRequester? = null, faceDown: FocusRequester? = null,
-           reachable: () -> Boolean = { true }) {
+           reachable: () -> Boolean = { true },
+           /** what the page draws under the bar, for the bar's see-through blur (null: plain dark glass) */
+           haze: dev.chrisbanes.haze.HazeState? = null) {
     var open by remember { mutableStateOf(false) }
     val tv = LocalIsTv.current
     val s = BarSizes(compact, tv, isWide(), modern = !compact && isModern())
@@ -124,13 +126,13 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
             .drawBehind {
                 // a soft shade from the top keeps the words readable over a bright picture; the page colour comes in
                 // under the bar as the page scrolls (both painted once, see [Baked])
-                drawBaked(barShade)
+                if (haze == null) drawBaked(barShade)
                 drawBaked(barSolid, alpha = solid())
             }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),
     ) {
-        Underline(current, s, down, onSection, profile, faceDown ?: page)
+        Underline(current, s, down, onSection, profile, faceDown ?: page, haze)
     }
     }
 }
@@ -147,7 +149,7 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 /** Plain tab words; the one you're on has a glowing gold line under it. Face in a brand ring. */
 @Composable
 private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
-                      faceDown: FocusRequester?) {
+                      faceDown: FocusRequester?, haze: dev.chrisbanes.haze.HazeState?) {
     // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
     @Composable fun Pill(modifier: Modifier) {
         // one gold pill for the whole bar: it slides from the tab you were on to the new one
@@ -156,8 +158,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         // a tab's words turn dark once the pill is under them
         fun on(t: Section) = covered(mark(), places[t])
         Row(
-            modifier.height(s.logo).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)).padding(4.dp)
+            modifier.height(s.logo).glassPill(haze).padding(4.dp)
                 .drawBehind { mark()?.let { m -> drawRoundRect(Jb.accent, m.topLeft, m.size, androidx.compose.ui.geometry.CornerRadius(m.height / 2)) } },
             horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -184,6 +185,12 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                         Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(Section.Search)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
                     }
                 }
+            }
+            // a fine divider, then the gear: the profile and settings menu (it was the face at the bar's end)
+            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(18.dp).background(Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0f)))))
+            Box(Modifier.then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) {
+                profile(Frame.Gear)
             }
         }
     }
@@ -226,12 +233,11 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     }
     // the bar's buttons each send Down to the page themselves; the face sends it to [faceDown] (Home's watch party)
     if (s.modern) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        BarLogo(s, Modifier.align(Alignment.CenterStart))
+        // the logo: Home, and on Home a fresh look at everything (Continue watching and the rest)
+        BarLogo(s, Modifier.align(Alignment.CenterStart)) { onSection(Section.Home) }
         Pill(Modifier)
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             NotificationsButton(s)
-            Box(Modifier.height(s.logo).wrapContentHeight(unbounded = true)
-                .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
         }
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         // a phone: no logo, the tabs, search and face on one line (the tabs scroll sideways when a narrow phone, or
@@ -241,7 +247,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             Words(down.weight(1f).offset(x = (-14).dp).fadeEdges(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp))
         }
         else {
-            BarLogo(s, Modifier.offset(y = s.level))
+            BarLogo(s, Modifier.offset(y = s.level)) { onSection(Section.Home) }
             Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
             Spacer(Modifier.weight(1f))
         }
@@ -252,7 +258,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         NotificationsButton(s)
         // the big PC face hangs past the bar's line of words rather than making it taller
         Box(Modifier.offset(y = s.level).height(s.logo).wrapContentHeight(unbounded = true)
-            .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Ring) }
+            .then(if (faceDown != null) Modifier.focusProperties { this.down = faceDown } else Modifier)) { profile(Frame.Gear) }
     }
 }
 
@@ -343,8 +349,25 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
 
 /** The logo, just the logo, as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
 @Composable
-private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier) =
-    Logo(with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp, showName = false, modifier)
+private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Logo(with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp, showName = false,
+        modifier.focusProperties { canFocus = false }.clickableQuiet(onClick))
+
+/**
+ * The bar's pill as frosted glass: what's under it shows through blurred (when the page shares its drawing in
+ * [haze]), a dark see-through tint over that, a fine light edge and a soft shadow under it.
+ */
+@Composable
+private fun Modifier.glassPill(haze: dev.chrisbanes.haze.HazeState?): Modifier {
+    val shape = RoundedCornerShape(50)
+    return this.shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
+        .clip(shape)
+        .then(if (haze != null) Modifier.hazeBlurGlass(haze) else Modifier.background(Color(0xFF0E0E10).copy(alpha = 0.62f)))
+        .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+        // a hairline of light along the top edge
+        .drawBehind { drawLine(Color.White.copy(alpha = 0.07f), androidx.compose.ui.geometry.Offset(size.height / 2, 0.5f),
+            androidx.compose.ui.geometry.Offset(size.width - size.height / 2, 0.5f), 1.dp.toPx()) }
+}
 
 /** The open tab's glowing gold line, hanging just under [tab] (its place in the bar) without taking room. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.goldLineUnder(tab: androidx.compose.ui.geometry.Rect) {
@@ -567,4 +590,4 @@ private fun InboxLine(n: app.sykino.client.data.Inbox.Note, modifier: Modifier, 
 }
 
 /** What goes around the profile face. */
-enum class Frame { None, Ring }
+enum class Frame { None, Ring, Gear }

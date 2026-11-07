@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -16,6 +18,8 @@ import kotlin.math.withSign
  * nothing but soft colour, no shapes: the backdrop's "light" behind Home's rows.
  */
 object Ambient {
+    /** The colours last shown behind Home (its banner film's), for Search's background. */
+    var last by androidx.compose.runtime.mutableStateOf<String?>(null)
     private val cache = HashMap<String, ImageBitmap?>()
 
     fun image(hash: String?): ImageBitmap? {

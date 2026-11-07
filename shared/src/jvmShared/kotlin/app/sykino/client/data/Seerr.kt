@@ -205,10 +205,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     suspend fun discover(row: String, language: String? = null, extra: String = "", page: Int = 1): List<Findable> =
         relayed(obj("/api/v1/discover/$row?page=$page" + lang(language) + extra).optJSONArray("results").objects().mapNotNull(Findable::of))
 
-    /** The Movies tab of Seerr as it opens (popular first, nothing filtered): the first few pages of it. */
-    suspend fun topNew(language: String? = null): List<Findable> =
-        (1..3).flatMap { runCatching { discover("movies", language, page = it) }.getOrDefault(emptyList()) }
+    /**
+     * Top new releases: films that came out in the last four months, most popular first (with a few votes, so not
+     * every obscure one). Seerr's plain Movies list is popular of all time, which put old films like The Dark Knight here.
+     */
+    suspend fun topNew(language: String? = null): List<Findable> {
+        val today = java.time.LocalDate.now()
+        val extra = "&sortBy=popularity.desc&primaryReleaseDateGte=${today.minusDays(120)}&primaryReleaseDateLte=$today&voteCountGte=20"
+        return (1..2).flatMap { runCatching { discover("movies", language, extra = extra, page = it) }.getOrDefault(emptyList()) }
             .filter { !it.tv }.distinctBy { it.tmdbId }.take(48)
+    }
 
     /** A TMDB collection's name and films: TMDB id, title, year, released yet, and Seerr's media status (5: on the server). */
     suspend fun collectionParts(id: Int): Pair<String, List<Part>> = obj("/api/v1/collection/$id").let { c ->

@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -177,6 +178,23 @@ internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: ()
     val lit by animateFloatAsState(if (focused || hovered || isOpen) 1f else 0f,
         tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "face")
     Box {
+        // the bar's gear (in place of the face): the same menu, a gear in a soft circle that lights up when pointed at
+        if (frame == Frame.Gear) {
+            Box(Modifier.hint(hint).size(40.dp)
+                .then(if (LocalIsTv.current) Modifier.focusProperties { canFocus = reachable() || focused } else Modifier)
+                .clip(CircleShape).background(when { isOpen -> Jb.accent; lit > 0.01f -> Color.White.copy(alpha = 0.10f + 0.1f * lit); else -> Color.Transparent })
+                .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onToggle)
+                .semantics { contentDescription = "Profile and settings" },
+                contentAlignment = Alignment.Center) {
+                Image(JbIcons.gear, null, Modifier.size(20.dp).graphicsLayer { rotationZ = 60f * lit },
+                    colorFilter = ColorFilter.tint(if (isOpen) Jb.onAccent else Color.White.copy(alpha = 0.75f + 0.25f * lit)))
+            }
+            if (!isOpen) HintBubble(hint, if (name.isEmpty()) "Profile and settings" else "$name · Profile and settings")
+            DropDown(isOpen, onClose, 48.dp) {
+                ProfileMenu(onClose = onClose, onAdvanced = { onClose(); onSettings() }, onLogout = { onClose(); onLogout() })
+            }
+            return@Box
+        }
         // every edge is drawn as a smooth circle rather than cut out, so nothing looks jagged: a soft shadow and a
         // dark rim lift it off the picture, and the brand look's champagne ring comes in only while it's lit
         val inset = if (frame == Frame.Ring) 4.5.dp else 0.dp
@@ -243,10 +261,7 @@ internal fun DropDown(open: Boolean, onDismiss: () -> Unit, below: Dp, content: 
                 scaleY = 0.92f + 0.08f * appear.value
             }
                 .width(IntrinsicSize.Max)   // as wide as its longest line, no empty space
-                .shadow(18.dp, RoundedCornerShape(18.dp))
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xF21C1C21), Color(0xF2141417))))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .glassMenu(RoundedCornerShape(18.dp))
                 .padding(vertical = 8.dp),
         ) { content() }
     }
@@ -453,6 +468,15 @@ fun BrowseScreen(
     if (!storySearch && searchBy == SearchBy.Story) searchBy = SearchBy.Name
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+        // Search lies on the soft colours of the film last on Home's banner
+        if (isSearch) SearchAmbient()
+        // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device)
+        val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
+        val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
+        // the last few searches, under an empty field; one is kept once the words have settled for a moment
+        val searchPrefs = LocalPlatform.current.prefs("search")
+        var recent by remember { mutableStateOf(RecentSearches.read(searchPrefs)) }
+        if (isSearch) LaunchedEffect(query) { delay(1800); if (query.isNotBlank()) recent = RecentSearches.add(searchPrefs, query) }
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
         val cell = gridCell(compact)
@@ -482,28 +506,32 @@ fun BrowseScreen(
                         HomeNextToBack()
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (title != null && !tvTyping) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (title != null && !tvTyping && !isSearch) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
                 }
                 if (isSearch) {
                     // opening Search puts the cursor in the field, ready to type
                     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
-                    JbField(query, { query = it }, searchBy.hint,
+                    // the keyboard's Search (or Done) puts it away and the remote goes down to what was found
+                    val done = { if (query.isNotBlank()) recent = RecentSearches.add(searchPrefs, query); keyboard?.hide()
+                        if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                    if (tvTyping) JbField(query, { query = it }, searchBy.hint,
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                        // the keyboard's Search (or Done) puts it away and the remote goes down to what was found
-                        onDone = { keyboard?.hide(); if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) })
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search, onDone = { done() })
+                    else SearchHero(query, { query = it }, searchBy.hint, compact, Modifier.focusRequester(searchFocus)) { done() }
                     if (tvTyping) TypingStrip(api, holding ?: items, stripHeight, query.isNotBlank() && !loading && total == 0, onOpen)
-                    // what the words are looked for in: the name unless picked otherwise
-                    if (!tvTyping) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // nothing typed yet: the last few searches
+                    if (!tvTyping && query.isBlank()) RecentSearchList(recent, onPick = { query = it }, onForget = { recent = RecentSearches.remove(searchPrefs, it) })
+                    // what the words are looked for in: the name unless picked otherwise (once something is typed)
+                    if (!tvTyping && query.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Search by", fontSize = 14.sp, color = Jb.textDim)
                         SearchBy.entries.filter { it != SearchBy.Story || storySearch }.forEach { by ->
                             Chip(by.label, searchBy == by, arrow = false) { searchBy = by }
                         }
                     }
                 }
-                if (!tvTyping && (!isSearch || searchBy == SearchBy.Name)) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && query.isNotBlank()))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -541,7 +569,7 @@ fun BrowseScreen(
 
         val onTop by remember { mutableStateOf(0f) }
         val page = remember { androidx.compose.ui.focus.FocusRequester() }
-        PullToRefresh(refresh, Modifier.fillMaxSize(), indicatorTop = top - 20.dp) { androidx.compose.runtime.CompositionLocalProvider(LocalImageRound provides refreshes) {
+        PullToRefresh(refresh, Modifier.fillMaxSize().then(hazed), indicatorTop = top - 20.dp) { androidx.compose.runtime.CompositionLocalProvider(LocalImageRound provides refreshes) {
         when (layout) {
             Settings.Layout.Grid -> {
                 val grid = memory.grid
@@ -629,9 +657,10 @@ fun BrowseScreen(
         }
         } }
         // the remote reaches the bar only from the page's top (its header with the filters in view)
-        NavBar(section, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
+        NavBar(section, { if (haze != null) 0f else 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
             when (layout) { Settings.Layout.Grid -> memory.grid.firstVisibleItemIndex; Settings.Layout.List -> memory.list.firstVisibleItemIndex
-                else -> memory.rows.firstVisibleItemIndex } == 0 })
+                else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze)
+
 
         Leaving(menu.takeIf { it == "random" }) { _ ->
             RandomPick(api, types, filter, false,
@@ -725,7 +754,7 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
         Column(
             Modifier.graphicsLayer { alpha = appear; scaleY = 0.94f + 0.06f * appear; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, 0f) }
                 .width(IntrinsicSize.Max).widthIn(min = 170.dp, max = 280.dp).heightIn(max = 340.dp)
-                .shadow(12.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Jb.surface)
+                .glassMenu(RoundedCornerShape(14.dp))
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 6.dp),
         ) {
             options.forEachIndexed { i, o ->

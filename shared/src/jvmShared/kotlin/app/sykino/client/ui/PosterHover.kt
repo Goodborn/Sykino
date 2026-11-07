@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import dev.chrisbanes.haze.blur.hazeBlur
 import androidx.compose.ui.node.invalidateLayer
 import androidx.compose.ui.node.invalidateDraw
 
@@ -84,7 +86,9 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
         scaleX = sc; scaleY = sc
         val r = if (reveal != null) 0f else rise.value
         translationY = -8.dp.toPx() * strength * r
-        shadowElevation = 16.dp.toPx() * strength * r
+        // a revealing poster has no shadow at rest; one comes in under it as it grows (not on a TV: too costly there)
+        val rv = reveal
+        shadowElevation = if (rv != null) (if (tv || strength == 0f) 0f else 22.dp.toPx() * rv.amount.value * strength) else 16.dp.toPx() * strength * r
         shape = this@PosterHoverNode.shape; clip = true
         ambientShadowColor = Color.Black; spotShadowColor = Color.Black
     }
@@ -255,3 +259,22 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
 
 private fun Modifier.androidxShadow(circle: androidx.compose.ui.unit.Dp) =
     this.shadow(10.dp, androidx.compose.foundation.shape.CircleShape, ambientColor = Color.White.copy(alpha = 0.2f), spotColor = Color.White.copy(alpha = 0.2f))
+
+/** Frosted glass over what a page shares in [haze]: blurred 20 dp, under a dark see-through tint (the bar, the search field). */
+fun Modifier.hazeBlurGlass(haze: dev.chrisbanes.haze.HazeState, tint: Color = Color(0xFF0E0E10).copy(alpha = 0.38f), radius: androidx.compose.ui.unit.Dp = 20.dp): Modifier =
+    this.then(Modifier.hazeBlur(dev.chrisbanes.haze.HazeInput.Sources(haze), dev.chrisbanes.haze.blur.HazeBlurStyle {
+        blurRadius(radius)
+        noiseFactor(0f)
+        colorEffects(listOf(dev.chrisbanes.haze.blur.HazeColorEffect.tint(tint)))
+    }))
+
+/**
+ * A menu or drop list as see-through dark glass: the page shows through it, darkened, under a fine light edge and a
+ * soft light along the top. (A menu opens in a layer of its own, which can't blur what's under it.)
+ */
+fun Modifier.glassMenu(shape: Shape): Modifier =
+    this.shadow(30.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+        .clip(shape)
+        .background(Color(0xFF0E0E10).copy(alpha = 0.78f))
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.White.copy(alpha = 0.06f), 0.4f to Color.Transparent))
+        .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
