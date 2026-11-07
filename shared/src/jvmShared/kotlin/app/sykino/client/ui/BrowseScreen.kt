@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -311,7 +313,22 @@ private fun MenuLine(label: String, icon: androidx.compose.ui.graphics.vector.Im
     }
 }
 
+/**
+ * Search on a TV while its keyboard is up: what was found so far as one row of posters, as tall as the room between
+ * the field and the keyboard allows. Back (or the keyboard's Search) puts the keyboard away and the full grid shows.
+ */
+@Composable
+private fun TypingStrip(api: Jellyfin, found: List<Item>, height: Dp, nothing: Boolean, onOpen: (Item) -> Unit) {
+    if (nothing) { Text("Nothing in your Library matches.", color = Jb.textDim, fontSize = 14.sp); return }
+    if (found.isEmpty()) return
+    val width = height / 1.5f
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(found.take(30), key = { it.id }) { PosterTile(api, it, width, showTitles = false) { onOpen(it) } }
+    }
+}
+
 /** Movies, shows, a genre or search, with filters and grid / rows / list layouts. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BrowseScreen(
     api: Jellyfin,
@@ -443,6 +460,17 @@ fun BrowseScreen(
         val gutter = pageGutter(maxWidth, compact)
         val cell = gridCell(compact)
         val top = barSpace(compact)
+        // a TV's keyboard covers the lower half of the screen: while it's up, Search drops its heading, its Search by and
+        // filter rows, and shows what it finds as one strip of posters between the field and the keyboard
+        val onTv = LocalIsTv.current
+        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val tvTyping = isSearch && onTv && (imeBottom > 60.dp || LocalPlatform.current.keyboardShown())
+        // a floating keyboard doesn't say how much it covers: count on the lower half
+        val covered = maxOf(imeBottom, maxHeight * 0.48f)
+        val stripHeight = (maxHeight - covered - top - 54.dp - 34.dp).coerceIn(90.dp, 300.dp)
+        val shown = if (tvTyping) emptyList() else holding ?: items
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         val title = when {
             genre != null -> genre
             isSearch -> "Search"
@@ -457,7 +485,7 @@ fun BrowseScreen(
                         HomeNextToBack()
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (title != null) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (title != null && !tvTyping) Text(title, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
                 }
                 if (isSearch) {
@@ -465,16 +493,20 @@ fun BrowseScreen(
                     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
                     JbField(query, { query = it }, searchBy.hint,
-                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                        // the keyboard's Search (or Done) puts it away and the remote goes down to what was found
+                        onDone = { keyboard?.hide(); if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) })
+                    if (tvTyping) TypingStrip(api, holding ?: items, stripHeight, query.isNotBlank() && !loading && total == 0, onOpen)
                     // what the words are looked for in: the name unless picked otherwise
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!tvTyping) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Search by", fontSize = 14.sp, color = Jb.textDim)
                         SearchBy.entries.filter { it != SearchBy.Story || storySearch }.forEach { by ->
                             Chip(by.label, searchBy == by, arrow = false) { searchBy = by }
                         }
                     }
                 }
-                if (!isSearch || searchBy == SearchBy.Name) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && (!isSearch || searchBy == SearchBy.Name)) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = section == Section.Anime, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -500,9 +532,9 @@ fun BrowseScreen(
                     }
                 })
                 // what's already here comes first, under its own heading; what isn't follows below
-                if (isSearch && query.isNotBlank() && (items.isNotEmpty() || total == 0))
+                if (isSearch && !tvTyping && query.isNotBlank() && (items.isNotEmpty() || total == 0))
                     Text("Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                if (total == 0 && !loading && (!isSearch || query.isNotBlank())) Text(when {
+                if (!tvTyping && total == 0 && !loading && (!isSearch || query.isNotBlank())) Text(when {
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
                     isSearch -> "Nothing in your Library matches."
                     else -> "Nothing found."
@@ -530,10 +562,10 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                    items(holding ?: items, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
+                    items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
                     if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                     // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
-                    if (isSearch && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (isSearch && !tvTyping && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
                         // a film that isn't here can't be a favourite or watched yet
                         if (!filter.favorites && filter.watched != Filter.Watched.Watched)
                             AskRow(query, compact, cell, wide = total == 0 && !loading, filter = filter)
@@ -554,15 +586,15 @@ fun BrowseScreen(
                     modifier = Modifier.fillMaxSize().tvPage(page),
                 ) {
                     item { header() }
-                    items(holding ?: items, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
+                    items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
                     if (loading) item { Loading() }
                 }
             }
             Settings.Layout.Rows -> {
-                val groups = remember(items.size, holding) {
+                val groups = remember(items.size, holding, tvTyping) {
                     val by = LinkedHashMap<String, MutableList<Item>>()
                     // a genre named twice in a film's details would put it in that row twice (two of one key crash the row)
-                    for (it in holding ?: items) for (g in it.genres.ifEmpty { listOf("Other") }.distinct()) by.getOrPut(g) { mutableListOf() }.add(it)
+                    for (it in shown) for (g in it.genres.ifEmpty { listOf("Other") }.distinct()) by.getOrPut(g) { mutableListOf() }.add(it)
                     by.entries.sortedByDescending { it.value.size }.map { it.key to it.value.toList() }
                 }
                 LazyColumn(
