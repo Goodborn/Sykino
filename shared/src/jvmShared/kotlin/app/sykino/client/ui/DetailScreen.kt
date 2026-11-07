@@ -310,13 +310,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                                 description = "Watch party")
                         // a film's sound and subtitles, each opening its list (sound only when there's a choice)
                         if (!isSeries) (item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull())?.let { s ->
-                            // a phone with both: one button for the two (their own buttons crowded the line Play shares)
-                            if (compact && s.audio.size > 1 && s.subtitles.isNotEmpty())
-                                JbButton(null, { trackMenu = "tracks" }, icon = JbIcons.subtitles, round = true, iconSize = 22.dp, description = "Sound and subtitles")
-                            else {
-                                if (s.audio.size > 1) JbButton(null, { trackMenu = "audio" }, icon = JbIcons.audio, round = true, iconSize = 22.dp, description = "Sound")
-                                if (s.subtitles.isNotEmpty()) JbButton(null, { trackMenu = "subs" }, icon = JbIcons.subtitles, round = true, iconSize = 22.dp, description = "Subtitles")
-                            }
+                            if (s.audio.size > 1) JbButton(null, { trackMenu = "audio" }, icon = JbIcons.audio, round = true, iconSize = 22.dp, description = "Sound")
+                            if (s.subtitles.isNotEmpty()) JbButton(null, { trackMenu = "subs" }, icon = JbIcons.subtitles, round = true, iconSize = 22.dp, description = "Subtitles")
                         }
                         // on a TV instead: the phone (or PC) becomes its remote
                         if (target != null && !LocalPlatform.current.isTv) JbButton(if (compact) null else "Cast", {
@@ -460,14 +455,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         }
         }
         val trackSource = item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull()
-        // the phone's one button for both: what each is now, a tap opens that list
-        Leaving(trackSource.takeIf { trackMenu == "tracks" }) { trackSource ->
-            val sub = subOf(trackSource, subPick)
-            ChoiceSheet("Sound and subtitles", listOf(
-                "Sound  ·  " + (audioOf(trackSource, audioPick)?.let { short(it) } ?: "Default"),
-                "Subtitles  ·  " + (sub?.let { short(it) } ?: "Off")), -1,
-                onPick = { trackMenu = if (it == 0) "audio" else "subs" }, onDismiss = { trackMenu = null })
-        }
         Leaving(trackSource.takeIf { trackMenu == "audio" }) { trackSource ->
             val list = trackSource.audio
             ChoiceSheet("Sound", list.map { long(it) }, list.indexOf(audioOf(trackSource, audioPick)),
