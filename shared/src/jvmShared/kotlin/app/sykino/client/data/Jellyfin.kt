@@ -910,7 +910,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 val from = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - days * 86_400_000))
                 itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$from&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f")
             }.getOrDefault(emptyList())
-            since(90).takeIf { it.size >= 5 } ?: since(365)
+            since(90).takeIf { it.size >= 5 } ?: since(365).takeIf { it.size >= 8 }
+                // still only a few: the newest films on the server by release date, so the row is never one lonely poster
+                ?: runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&SortBy=PremiereDate,DateCreated&SortOrder=Descending&Limit=24$f") }.getOrDefault(emptyList())
         }
         val libs = latest.awaitAll()
         val recent = libs.filter { it.key.startsWith("recent-") }
