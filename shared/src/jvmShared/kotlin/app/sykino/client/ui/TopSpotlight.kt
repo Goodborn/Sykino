@@ -44,7 +44,7 @@ internal const val TOP_SHOWN = 15
 
 /**
  * One of Top new releases: its place in the list as a tall champagne numeral drawn in outline, the upright poster
- * standing over the numeral's right side, and the score as a small ring in the poster's corner. Under the mouse or
+ * standing over the numeral's right side. Under the mouse or
  * the remote only the numeral fills in.
  */
 @Composable
@@ -83,28 +83,11 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
             .background(Jb.surface).border(1.dp, Color.White.copy(alpha = 0.1f), shape)) {
             Text(f.title, fontSize = 13.sp, color = Jb.textFaint, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (picture != null) RowImage(picture, Modifier.fillMaxSize())
-            (item?.communityRating ?: f.rating)?.takeIf { it > 0 }?.let { ScoreRing(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
             // only when it isn't here yet: where it stands
             if (item == null && f.wanted != Wanted.Here) {
                 val (text, color) = wantedLabel(f.tmdbId, f.tv, f.wanted) ?: ("Request" to accent)
                 PosterChip(text, color, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
             }
         }
-    }
-}
-
-/** A score out of 10 as a ring that fills that far: green from 7, amber from 5.5, red below. */
-@Composable
-private fun ScoreRing(score: Double, modifier: Modifier) {
-    val color = when { score >= 7.0 -> Color(0xFF4ADE80); score >= 5.5 -> Color(0xFFFACC15); else -> Color(0xFFF87171) }
-    Box(modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(24.dp)) {
-            val w = 2.2.dp.toPx()
-            val inset = w / 2
-            drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, Offset(inset, inset), Size(size.width - w, size.height - w), style = Stroke(w))
-            drawArc(color, -90f, (score / 10.0 * 360).toFloat(), false, Offset(inset, inset), Size(size.width - w, size.height - w),
-                style = Stroke(w, cap = StrokeCap.Round))
-        }
-        Text("%.1f".format(java.util.Locale.ROOT, score), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }

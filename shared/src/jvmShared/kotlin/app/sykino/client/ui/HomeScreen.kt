@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
@@ -438,8 +439,7 @@ fun HomeScreen(
                 }
             }
         }
-        // The backdrop stays put and darkens as the rows slide over it; by the time
-        // Continue watching has scrolled past it is nearly black (90 %).
+        // The backdrop stays put and fades into its own blurred colours as the rows slide over it.
         val dimPx = with(density) { (heroHeight * 0.85f).toPx() }
         val barPx = with(density) { 160.dp.toPx() }
 
@@ -456,24 +456,33 @@ fun HomeScreen(
             // upright phones: the poster starts just under the top icons and fades up into them
             val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
                 .asPaddingValues().calculateTopPadding() else 0.dp
-            // the page colour is painted inside this layer, which is drawn once and reused while the rows scroll over it,
-            // instead of filling the whole screen again on every frame
-            Box(Modifier.fillMaxSize().drawWithContent { if (!(light && covered)) drawContent() }.paintOnce().background(Jb.bg)) {
-                Box(Modifier.fillMaxSize().padding(top = below)) {
+            // the colours of the banner's film behind the whole page: the picture tiny and blurred, at half strength on
+            // near-black, so only its colour flows down behind the rows (asked for small, it is soft and cheap to draw)
+            Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
+                Crossfade(featured?.let { api.backdrop(it, 64) }, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { url ->
+                    if (url != null) coil3.compose.AsyncImage(url, null,
+                        Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.5f }.blur(60.dp),
+                        contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                }
+            }
+            // the film's picture itself, sharp on the first screen and fading into those colours at its foot; drawn once and
+            // reused while the rows scroll over it, and fading away as they do (the colours stay)
+            Box(Modifier.fillMaxSize().drawWithContent { if (!(light && covered)) drawContent() }
+                .graphicsLayer { alpha = 1f - (scrolled / dimPx).coerceIn(0f, 1f) }
+                .paintOnce()) {
+                Box(Modifier.fillMaxSize().padding(top = below)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
                         if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
                             crossfadeMs = if (perf || light) 0 else 400)
                     }
                 }
-                // only a veil at the bottom (into the rows): nothing darkens or fades the left side
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                    0f to Color.Transparent, 0.62f to Color.Transparent, 1f to Jb.bg)))
             }
-            // a flat colour, not a faded layer: cheap to redraw on every scroll frame (and not drawn at all at the top)
-            Box(Modifier.fillMaxSize().drawBehind {
-                val a = (scrolled / dimPx).coerceIn(0f, 1f) * 0.9f
-                if (a > 0.004f) drawRect(Jb.bg.copy(alpha = a))
-            })
         }
 
         val rows = state.rows
