@@ -42,16 +42,10 @@ import app.sykino.client.data.Wanted
 /** Top new releases shows at most this many. */
 internal const val TOP_SHOWN = 15
 
-/** The champagne light behind the poster the mouse (or remote) is on. */
-private val glow = Baked {
-    drawRect(Brush.radialGradient(listOf(Color(0xFFE8C98A).copy(alpha = 0.55f), Color(0xFFE8C98A).copy(alpha = 0.18f), Color.Transparent),
-        center = Offset(size.width / 2, size.height / 2), radius = size.minDimension / 2))
-}
-
 /**
  * One of Top new releases: its place in the list as a tall champagne numeral drawn in outline, the upright poster
  * standing over the numeral's right side, and the score as a small ring in the poster's corner. Under the mouse or
- * the remote the numeral fills in, the poster grows a little and a soft champagne light rises behind it.
+ * the remote only the numeral fills in.
  */
 @Composable
 internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp, modifier: Modifier, onClick: () -> Unit) {
@@ -72,9 +66,6 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
     val accent = Jb.accent
     Box(modifier.width(numW + posterW - under).height(posterHeight + 16.dp)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        // the light behind the poster
-        if (r.showing) Box(Modifier.align(Alignment.CenterEnd).offset(x = posterW * 0.25f).size(posterW * 1.5f, posterHeight * 1.25f)
-            .graphicsLayer { alpha = r.amount.value }.drawBehind { drawBaked(glow) })
         // the numeral: outline, filling in when lit
         Box(Modifier.align(Alignment.BottomStart).offset(y = numH * 0.1f)) {
             val style = TextStyle(fontSize = numSize, lineHeight = numSize, fontWeight = FontWeight.Black, letterSpacing = (-2).sp)
@@ -88,7 +79,7 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
         val px = with(density) { (posterW * 1.2f).roundToPx() }
         val picture = item?.let { api.poster(it, px) } ?: f.poster ?: f.backdrop
         Box(Modifier.align(Alignment.CenterEnd).size(posterW, posterHeight)
-            .posterHover(source, shape, reveal = r)
+            .posterHover(source, shape, strength = 0f, reveal = r)
             .background(Jb.surface).border(1.dp, Color.White.copy(alpha = 0.1f), shape)) {
             Text(f.title, fontSize = 13.sp, color = Jb.textFaint, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (picture != null) RowImage(picture, Modifier.fillMaxSize())

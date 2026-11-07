@@ -505,7 +505,7 @@ fun HomeScreen(
                         })
                     // wider screens: dropped below the banner, level with the first row's title (row gap + half its line, past the dots' 44dp press area);
                     // phones have no room beside a long title like "Continue watching", so they stay in the banner's foot
-                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = 30.dp))
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp).offset(y = if (compact) 6.dp else 54.dp))
                     // wider screens: the party cards stand in the banner's free corner, clear of the profile face above
                     if (!compact) RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp), focus = roomFocus)
