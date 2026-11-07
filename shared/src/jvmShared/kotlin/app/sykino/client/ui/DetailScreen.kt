@@ -961,7 +961,8 @@ internal fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose
             if (!expanded && cut == null && r.hasVisualOverflow)
                 cut = (r.getLineEnd(lines - 1, visibleEnd = true) - 10).coerceAtLeast(0)
         },
-        modifier = Modifier.animateContentSize().clickableQuiet { if (cut != null) expanded = !expanded },
+        // only a story with more to show can be picked (the remote skips one that fits)
+        modifier = Modifier.animateContentSize().then(if (cut != null) Modifier.clickableQuiet { expanded = !expanded } else Modifier),
     )
 }
 
