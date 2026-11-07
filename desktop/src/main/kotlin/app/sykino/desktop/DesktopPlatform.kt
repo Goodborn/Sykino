@@ -53,6 +53,24 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         .apply { mkdirs(); runCatching { Files.setPosixFilePermissions(toPath(), PosixFilePermissions.fromString("rwx------")) } }
 
     // one copy per file: two copies each wrote their own snapshot over the other's, so things already said came back
+    // the player (mpv) decodes every common format itself, on the graphics card where it can, and maps HDR to the screen
+    override fun deviceAbilities(): app.sykino.client.data.DeviceAbilities? = runCatching {
+        val mode = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode }.getOrNull()
+        val screen = mode?.takeIf { it.width > 0 }?.let { m ->
+            m.width.toString() + " × " + m.height + (if (m.refreshRate > 0) " · " + m.refreshRate + " Hz" else "")
+        }
+        val os = (if (Os.windows) "Windows" else "Linux") + (System.getProperty("os.version")?.takeIf { Os.windows }?.let { " $it" } ?: "")
+        fun all(names: List<String>, level: app.sykino.client.data.DeviceAbilities.Level, detail: String) = names.map { app.sykino.client.data.DeviceAbilities.Ability(it, level, detail) }
+        app.sykino.client.data.DeviceAbilities(listOf(deviceName, os).filter { it.isNotBlank() }.joinToString(" · "), screen, groups = listOf(
+            app.sykino.client.data.DeviceAbilities.Group("Picture", all(listOf("H.264", "HEVC", "HEVC 10-bit", "AV1", "VP9", "MPEG-2", "VC-1"), app.sykino.client.data.DeviceAbilities.Level.Full, "Graphics card where it can")),
+            app.sykino.client.data.DeviceAbilities.Group("HDR", all(listOf("HDR10", "HDR10+", "Dolby Vision", "HLG"), app.sykino.client.data.DeviceAbilities.Level.Helped, "Colours fitted to your screen")),
+            app.sykino.client.data.DeviceAbilities.Group("Sound", all(listOf("AAC", "Dolby Digital", "Dolby Digital+"), app.sykino.client.data.DeviceAbilities.Level.Full, "This computer plays it") +
+                // Atmos's height channels need a receiver; the computer plays the surround sound under them
+                app.sykino.client.data.DeviceAbilities.Ability("Dolby Atmos", app.sykino.client.data.DeviceAbilities.Level.Helped, "Its surround sound, without the height") +
+                all(listOf("Dolby TrueHD", "DTS", "DTS-HD", "FLAC", "Opus", "MP3"), app.sykino.client.data.DeviceAbilities.Level.Full, "This computer plays it")),
+        ))
+    }.getOrNull()
+
     override fun prefs(name: String): Prefs = synchronized(openPrefs) { openPrefs.getOrPut(File(dir, "$name.properties").absolutePath) { FilePrefs(File(dir, "$name.properties")) } }
 
     override fun openUrl(url: String) = Os.open(url)

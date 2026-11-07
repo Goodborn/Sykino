@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import androidx.compose.foundation.layout.isImeVisible
 import coil3.request.allowHardware
 import android.app.PendingIntent
 import android.app.UiModeManager
@@ -70,6 +71,12 @@ class AndroidPlatform(
             set(m) { runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
                 if (m) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI) } }
     }
+
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    @androidx.compose.runtime.Composable
+    override fun keyboardShown(): Boolean = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+
+    override fun deviceAbilities(): app.sykino.client.data.DeviceAbilities? = runCatching { DeviceCaps.abilities(context) }.getOrNull()
 
     override fun prefs(name: String): Prefs = AndroidPrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE))
     // this app's own lines from the system log (no permission needed for its own)

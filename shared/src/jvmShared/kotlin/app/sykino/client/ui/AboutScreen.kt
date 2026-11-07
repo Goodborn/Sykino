@@ -58,9 +58,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit, onBack: () -> Unit) {
     var credits by remember { mutableStateOf(false) }
+    var device by remember { mutableStateOf(AboutStart.device.also { AboutStart.device = false }) }
     BoxWithConstraints(Modifier.fillMaxSize().background(railBg)) {
-        BackHandler(onBack = { if (credits) credits = false else onBack() })
+        BackHandler(onBack = { if (credits) credits = false else if (device) device = false else onBack() })
         if (credits) { CreditsScreen { credits = false }; return@BoxWithConstraints }
+        if (device) { DeviceScreen { device = false }; return@BoxWithConstraints }
         val compact = maxWidth < 900.dp
         val tv = LocalIsTv.current
         CompositionLocalProvider(LocalApi provides api) {
@@ -84,7 +86,7 @@ fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit,
                     val room = maxHeight
                     Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
                         Box(Modifier.widthIn(max = if (tv) 500.dp else 540.dp).padding(vertical = 12.dp)) {
-                            AppInfo(api, updater, compact, onChangeServer) { credits = true }
+                            AppInfo(api, updater, compact, onChangeServer, onDevice = { device = true }) { credits = true }
                         }
                     }
                 }
@@ -92,6 +94,9 @@ fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit,
         }
     }
 }
+
+/** Tests: About opens straight on This device. */
+internal object AboutStart { var device = false }
 
 /** The day a version was made, read from its name ("2026.10.16-1945" → "16 Oct 2026"). */
 private fun releaseDay(versionName: String): String? {
@@ -103,7 +108,7 @@ private fun releaseDay(versionName: String): String? {
 
 /** Version and updates, the latest changes, then links, servers and licences. */
 @Composable
-private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onChangeServer: () -> Unit, onCredits: () -> Unit) {
+private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onChangeServer: () -> Unit, onDevice: () -> Unit, onCredits: () -> Unit) {
     val platform = LocalPlatform.current
     val tv = LocalIsTv.current
     val scope = rememberCoroutineScope()
@@ -164,6 +169,10 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
                     }
                 }
             }
+        }
+        // what this phone, TV or computer plays itself (picture, HDR, sound), at a glance
+        GroupCard {
+            GroupRow("This device", "What it plays: picture, HDR and sound", JbIcons.devices, onClick = onDevice) { Chevron() }
         }
         GroupCard {
             GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }

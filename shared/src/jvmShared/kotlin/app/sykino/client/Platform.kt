@@ -46,6 +46,13 @@ interface Platform {
     /** The device's own volume, 0..100 (a TV turned up and down from a phone casting to it); null when it has none. */
     val deviceVolume: DeviceVolume? get() = null
 
+    /** What this device plays itself (picture, HDR, sound, its screen), for the "This device" page; null when it can't tell. */
+    fun deviceAbilities(): app.sykino.client.data.DeviceAbilities? = null
+
+    /** The on-screen keyboard is up (a TV's keyboard may float over the page without saying how much it covers). */
+    @androidx.compose.runtime.Composable
+    fun keyboardShown(): Boolean = false
+
     fun prefs(name: String): Prefs
     /** The device's own recent log lines for this app, for a problem report (Android: logcat). */
     fun recentLog(): String = ""
