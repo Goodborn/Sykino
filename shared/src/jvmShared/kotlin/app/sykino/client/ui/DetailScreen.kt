@@ -1065,8 +1065,6 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
     ) {
         val mbps = s.bitrate.takeIf { it > 0 }?.let { "${(it / 1_000_000.0).let { v -> if (v >= 10) v.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, v) }} Mb/s" }
         val sound = audioOf(s, audioPick)
-        val subs = if (s.subtitles.isEmpty()) null else
-            (subOf(s, subPick)?.let { listOfNotNull(it.languageName, it.format).joinToString(" · ") } ?: "Off") + " · ${s.subtitles.size} available"
         if (style == app.sykino.client.data.Settings.FilmDetails.Tags) {
             // the languages as letters, the one playing bright: a tap on another switches straight away, the icon opens the full list.
             // What the file is (4K, Atmos…) already sits in the tags by the title
@@ -1076,9 +1074,10 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
             }
         } else {
             val rows = buildList<@Composable () -> Unit> {
+                // only what the file is: its picture and its sound's format (no languages, no subtitles: the sound and
+                // subtitle buttons by Play pick those)
                 add { CardRow("Picture", listOfNotNull(s.label, mbps).joinToString(" · "), if (versions) "Version" else null, onVersion) }
-                if (sound != null) add { CardRow("Sound", short(sound), if (s.audio.size > 1) "Change" else null, onAudio) }
-                subs?.let { add { CardRow("Subtitles", it, "Change", onSubs) } }
+                if (sound != null) listOfNotNull(sound.format, sound.channelLabel).joinToString(" ").ifBlank { null }?.let { add { CardRow("Sound", it, null, onAudio) } }
             }
             rows.forEachIndexed { i, row ->
                 if (lines && i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))

@@ -119,6 +119,8 @@ private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
+    /** A film card is open over Home: the banner holds still meanwhile. */
+    var held = false
     /** The banner's real height in px once drawn (how far the page has scrolled is counted from it). */
     var heroPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
@@ -354,7 +356,7 @@ fun HomeScreen(
     // With Beautify off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
     val context = LocalPlatformContext.current
-    // Home under a film's page or the player: the banner holds still until it's back on top
+    // Home under a film's page, the player or a film card: the banner holds still until it's back on top
     val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // into the picture cache, at the size the banner asks for, so it shows at once when its turn comes
     suspend fun preloadBanner(item: Item) {
@@ -394,7 +396,7 @@ fun HomeScreen(
             if (System.currentTimeMillis() - state.bannerJumped < 20_000) continue
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
-            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000 || !onTop.value) continue
+            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000 || !onTop.value || state.held) continue
             state.bannerAt = at
             state.featured = pool[at]
         }

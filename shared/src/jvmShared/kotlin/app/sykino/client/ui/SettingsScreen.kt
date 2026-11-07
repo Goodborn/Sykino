@@ -364,14 +364,37 @@ private fun Rail(p: Page, modifier: Modifier = Modifier) {
     Column(modifier.clip(shape).background(Color(0xD8101014)).border(1.dp, hairline2, shape)
         .enterOpen { focus[open] }
         .verticalScroll(rememberScrollState()).padding(8.dp)) {
-        var at = 0
+        // each topic is one row; only the open one shows its settings, inside it
+        val first = p.groups.runningFold(0) { n, gr -> n + gr.settings.size }
+        val groupOfOpen = first.indexOfLast { it <= open }.coerceIn(0, p.groups.lastIndex)
+        var expanded by remember { mutableStateOf(groupOfOpen) }
+        LaunchedEffect(groupOfOpen) { expanded = groupOfOpen }
         p.groups.forEachIndexed { g, group ->
-            Text(Words.tr(group.name).uppercase(), fontSize = 11.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp,
-                maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = if (g == 0) 6.dp else 14.dp, bottom = 5.dp))
-            group.settings.forEach { x ->
-                val i = at++
-                RailItem(p, x, i == open, Modifier.then(if (i == open) Modifier.startFocus(start) else Modifier).focusRequester(focus[i])) { p.onShow(i) }
+            val isOpen = g == expanded
+            RailGroup(group, isOpen, Modifier.padding(top = if (g == 0) 0.dp else 4.dp)) {
+                if (!isOpen) { expanded = g; p.onShow(first[g]) }
             }
+            if (isOpen) Column(Modifier.padding(start = 14.dp, top = 2.dp, bottom = 6.dp)) {
+                group.settings.forEachIndexed { k, x ->
+                    val i = first[g] + k
+                    RailItem(p, x, i == open, Modifier.then(if (i == open) Modifier.startFocus(start) else Modifier).focusRequester(focus[i])) { p.onShow(i) }
+                }
+            }
+        }
+    }
+}
+
+/** A topic in the rail: its icon, its name and an arrow that turns when it's open (its settings then show under it). */
+@Composable
+private fun RailGroup(group: Group, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 90f else 0f, tween(220), label = "turn")
+    Hit(onClick, RoundedCornerShape(12.dp), modifier.fillMaxWidth().height(44.dp)) { lit ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(group.icon, if (open || lit) Jb.text else Jb.textDim, 30.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(group.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (open || lit) Jb.text else Jb.textDim,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Image(JbIcons.chevron, null, Modifier.size(14.dp).graphicsLayer { rotationZ = turn }, colorFilter = ColorFilter.tint(Jb.textFaint))
         }
     }
 }

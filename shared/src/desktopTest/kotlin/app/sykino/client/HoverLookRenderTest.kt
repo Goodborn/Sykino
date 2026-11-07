@@ -58,6 +58,7 @@ class HoverLookRenderTest {
             .run("home_scrolled", 40) { repeat(2) { sendPointerEvent(PointerEventType.Scroll, Offset(800f, 450f), scrollDelta = Offset(0f, 3f)) } }
         Ambient.last = films.firstNotNullOfOrNull { api.item(it.id)?.backdropHash }
         scene(1600, 900) { BrowseScreen(api, settings, Section.Search, null, {}, {}, {}, {}, {}) }.run("search", 25)
+        scene(1600, 900) { SettingsScreen(api, settings, onBack = {}) }.run("settings", 20)
         // spotlight cards: one on the server, one to ask for
         val entries = films.take(6).mapIndexed { i, f ->
             TopEntry(Findable(i + 1, false, f.name, f.year?.toString(), "", null, null, if (i == 1) Wanted.None else Wanted.Here, null), if (i == 1) null else f)

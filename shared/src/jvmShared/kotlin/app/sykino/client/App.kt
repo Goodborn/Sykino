@@ -834,6 +834,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
     // Home's ⓘ: the film's page as a popup over Home (only while Home is the page on top)
     if (stack.last() !is Screen.Home) infoPopup = null
+    // the banner holds still while a film card is open over it
+    home.held = infoPopup != null
     infoPopup?.let { film ->
         app.sykino.client.ui.FilmPopup(api, film,
             onPlay = { infoPopup = null; go(Screen.Player(it, fromStart = !it.resumable)) },
