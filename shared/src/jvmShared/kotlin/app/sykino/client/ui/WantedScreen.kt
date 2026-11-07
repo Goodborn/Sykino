@@ -256,9 +256,11 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 Text(f.title, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp,
                     lineHeight = if (compact) 34.sp else 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FactLine(f, more)
-                f.wanted.label()?.let { (text, color) -> StatusChip(text, color) }
+                wantedLabel(f.tmdbId, f.tv, f.wanted)?.let { (text, color) -> StatusChip(text, color) }
+                if (f.tv && f.wanted == Wanted.Some) ShowGapsNote(f.tmdbId, jellyfinId)
                 if (f.overview.isNotBlank()) ExpandableText(f.overview, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim)
-                if (f.wanted == Wanted.Coming || f.wanted == Wanted.Some) DownloadCard(progress, more)
+                // a show partly here shows a download only while one runs (its "looking for a copy" would never end for an ongoing one)
+                if (f.wanted == Wanted.Coming || (f.wanted == Wanted.Some && progress != null)) DownloadCard(progress, more)
                 if (f.tv && f.wanted == Wanted.None) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RailPill("Every season", allSeasons) { allSeasons = !allSeasons }

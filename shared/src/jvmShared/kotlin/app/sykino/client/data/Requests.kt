@@ -166,6 +166,39 @@ class Requests(private val api: Jellyfin) {
     }
 
     /** Looks again next time (keys or a session changed). */
+    /**
+     * What of a show is really missing: the episodes already out that the server doesn't have, by season and number,
+     * checked against the server's own episodes when Seerr knows where the show is. Kept a few minutes; null when
+     * Seerr can't say.
+     */
+    suspend fun showGaps(tmdbId: Int, jellyfinId: String? = null): ShowGaps? {
+        gaps[tmdbId]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000 }?.let { return it.second }
+        val airing = seerr()?.airing(tmdbId) ?: return null
+        val id = jellyfinId ?: airing.jellyfinId
+        val have: Map<Int, Set<Int>>? = id?.let { runCatching { episodesOnServer(it) }.getOrNull() }
+        val missing = if (have == null) null else (1..airing.lastSeason).flatMap { n ->
+            val got = have[n].orEmpty()
+            (1..airing.airedIn(n)).filter { it !in got }.map { n to it }
+        }
+        return ShowGaps(airing, missing).also { gaps[tmdbId] = System.currentTimeMillis() to it }
+    }
+    private val gaps = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, ShowGaps>>()
+
+    /** The episode numbers the server really has (files, not the placeholders it can list), by season. */
+    private suspend fun episodesOnServer(seriesId: String): Map<Int, Set<Int>> {
+        val items = api.getObj("/Shows/$seriesId/Episodes?userId=${api.session.userId}&IsMissing=false&Fields=LocationType")
+            .optJSONArray("Items").objects()
+        val out = HashMap<Int, MutableSet<Int>>()
+        for (e in items) {
+            if (e.optString("LocationType") == "Virtual") continue
+            val season = e.optInt("ParentIndexNumber", -1).takeIf { it >= 0 } ?: continue
+            val from = e.optInt("IndexNumber", -1).takeIf { it > 0 } ?: continue
+            val to = e.optInt("IndexNumberEnd", from).coerceAtLeast(from)
+            out.getOrPut(season) { HashSet() }.addAll(from..to)
+        }
+        return out
+    }
+
     fun forget() { client = null; state = State.Looking }
 
     companion object {
@@ -231,4 +264,16 @@ private fun port(u: URI) = if (u.port > 0) u.port else if (u.scheme == "https") 
 /** Whether something listens at [host]:[port], within a second and a half. */
 private suspend fun answers(host: String, port: Int): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 1500) }; true }.getOrDefault(false)
+}
+
+/** A show's [airing] and the episodes out that aren't on the server ([missing]; null when the server couldn't be checked). */
+data class ShowGaps(val airing: Airing, val missing: List<Pair<Int, Int>>?) {
+    /** Nothing that's out is missing, and more is still to come: "Ongoing", not "Partly here". */
+    val ongoing get() = !airing.ended && (missing?.isEmpty() ?: airing.onlyWaitingForNew)
+    /** "S2 E5, E6 · S3 E1": the missing episodes, short. */
+    fun missingWords(max: Int = 8): String? {
+        val m = missing?.takeIf { it.isNotEmpty() } ?: return null
+        val parts = m.take(max).groupBy({ it.first }, { it.second }).map { (s, e) -> "S$s " + e.joinToString(", ") { "E$it" } }
+        return parts.joinToString(" · ") + if (m.size > max) " and ${m.size - max} more" else ""
+    }
 }

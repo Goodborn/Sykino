@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -60,6 +61,44 @@ internal fun Wanted.label(): Pair<String, Color>? = when (this) {
     Wanted.Some -> "Partly here" to Color(0xFF8FD2B0)
     Wanted.Here -> "On your server" to Color(0xFF8FD2B0)
     Wanted.Blocked -> "Can't be found" to bad
+}
+
+/**
+ * Under a show Seerr calls "partly here": which episodes that are out aren't on the server, or that it's still on air
+ * and every episode out so far is here (with when the next one comes).
+ */
+@Composable
+internal fun ShowGapsNote(tmdbId: Int, jellyfinId: String? = null) {
+    val requests = LocalRequests.current ?: return
+    val gaps by produceState<app.sykino.client.data.ShowGaps?>(null, tmdbId, jellyfinId) {
+        value = runCatching { requests.showGaps(tmdbId, jellyfinId) }.getOrNull()
+    }
+    val g = gaps ?: return
+    val next = g.airing.nextDate?.let { d ->
+        runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)) }.getOrNull()
+    }?.let { d -> "Next: " + listOfNotNull(g.airing.nextSeason?.let { "S$it" }, g.airing.nextEpisode?.let { "E$it" }).joinToString(" ") + " on $d" }
+    val missing = g.missingWords()
+    val line = when {
+        missing != null -> "Missing: $missing"
+        g.ongoing -> "Still airing: every episode out so far is here" + (next?.let { ". $it" } ?: "")
+        else -> null
+    } ?: return
+    Text(line, fontSize = 13.sp, lineHeight = 19.sp, color = if (missing != null) Color(0xFFE6B36B) else Jb.textDim)
+}
+
+/** A show still on air with every episode out so far on the server: what Seerr calls "partly here" is only that. */
+internal val ongoingLabel = "Ongoing" to Color(0xFF9CC9F0)
+
+/**
+ * The label as the person should read it: a show Seerr calls "partly here" says "Ongoing" when nothing that's out
+ * is missing and more episodes are still to come (looked up once per show, kept a few minutes).
+ */
+@Composable
+internal fun wantedLabel(tmdbId: Int, tv: Boolean, wanted: Wanted): Pair<String, Color>? {
+    val requests = LocalRequests.current
+    if (!tv || wanted != Wanted.Some || requests == null) return wanted.label()
+    val ongoing by produceState<Boolean?>(null, tmdbId) { value = runCatching { requests.showGaps(tmdbId)?.ongoing }.getOrNull() }
+    return if (ongoing == true) ongoingLabel else wanted.label()
 }
 
 /**
@@ -153,7 +192,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
             if (f.poster != null) coil3.compose.AsyncImage(f.poster, f.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text(f.title, fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (lit) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.08f)))
-            f.wanted.label()?.let { (text, color) ->
+            wantedLabel(f.tmdbId, f.tv, f.wanted)?.let { (text, color) ->
                 PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(6.dp))
             }
         }
@@ -254,7 +293,8 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             }
         },
         extra = {
-            wanted.label()?.let { (text, color) -> StatusChip(text, color) }
+            wantedLabel(f.tmdbId, f.tv, wanted)?.let { (text, color) -> StatusChip(text, color) }
+            if (f.tv && wanted == Wanted.Some) ShowGapsNote(f.tmdbId)
             // the facts first; the story is a line that opens when pressed
             val m = more
             val facts = listOfNotNull(

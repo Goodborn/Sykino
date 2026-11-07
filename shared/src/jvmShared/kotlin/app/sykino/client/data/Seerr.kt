@@ -286,6 +286,18 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         )
     }.getOrNull()
 
+    /**
+     * Where a show stands on TV (TMDB, by way of Seerr): which episode aired last, the next one, and how many episodes
+     * each season has and whether Seerr counts each as here. Kept a few minutes. Null for a film or when it can't say.
+     */
+    suspend fun airing(tmdbId: Int): Airing? {
+        airings[tmdbId]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
+        val a = runCatching { Airing.of(obj("/api/v1/tv/$tmdbId")) }.getOrNull() ?: return null
+        airings[tmdbId] = System.currentTimeMillis() to a
+        return a
+    }
+    private val airings = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Airing>>()
+
     /** The numbers of a show's seasons (specials, season 0, left out), as Seerr knows them; empty when it can't say. */
     suspend fun seasonNumbers(tmdbId: Int): List<Int> = runCatching {
         obj("/api/v1/tv/$tmdbId").optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }.filter { it > 0 }.sorted()
@@ -389,4 +401,51 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
 
     private fun lang(l: String?) = l?.takeIf { it.isNotBlank() }?.let { "&language=${enc(it)}" }.orEmpty()
+}
+
+/**
+ * A show's airing, for telling "partly here" (episodes really missing) from "ongoing" (Seerr counts the episodes
+ * announced but not out yet, so a show still on air never looks complete to it).
+ */
+data class Airing(
+    val ended: Boolean,
+    /** The last episode out: its season and number (0, 0 before the first one airs). */
+    val lastSeason: Int, val lastEpisode: Int,
+    /** The next one, as TMDB dates it (2026-11-12); null when none is announced. */
+    val nextDate: String?, val nextSeason: Int?, val nextEpisode: Int?,
+    /** Episodes per season (announced ones too) and Seerr's status for each (5 = all here). */
+    val seasonEpisodes: Map<Int, Int>, val seasonStatus: Map<Int, Int>,
+    /** The show on the Jellyfin server, when Seerr knows it. */
+    val jellyfinId: String? = null,
+) {
+    /** How many of a season's episodes are out by now. */
+    fun airedIn(season: Int): Int = when {
+        season < lastSeason -> seasonEpisodes[season] ?: 0
+        season == lastSeason -> lastEpisode
+        else -> 0
+    }
+
+    /** Still on air, and everything not here is the season airing now or later: what Seerr calls "partly here" is only that. */
+    val onlyWaitingForNew: Boolean get() = !ended && lastSeason > 0 && (1..lastSeason).all { n ->
+        val st = seasonStatus[n] ?: return@all seasonEpisodes[n] == null
+        st == 5 || (n == lastSeason && lastEpisode < (seasonEpisodes[n] ?: 0))
+    }
+
+    companion object {
+        internal fun of(o: JSONObject): Airing? {
+            if (!o.has("numberOfSeasons") && !o.has("seasons")) return null
+            val last = o.optJSONObject("lastEpisodeToAir")
+            val next = o.optJSONObject("nextEpisodeToAir")
+            val status = o.optString("status")
+            val ended = status.equals("Ended", true) || status.equals("Canceled", true) || status.equals("Cancelled", true) ||
+                (next == null && !o.optBoolean("inProduction", false) && status.isNotBlank() && !status.equals("Returning Series", true))
+            val eps = o.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") > 0 }
+                .associate { it.optInt("seasonNumber") to it.optInt("episodeCount") }
+            val st = o.optJSONObject("mediaInfo")?.optJSONArray("seasons").objects().filter { it.optInt("seasonNumber") > 0 }
+                .associate { it.optInt("seasonNumber") to it.optInt("status") }
+            return Airing(ended, last?.optInt("seasonNumber") ?: 0, last?.optInt("episodeNumber") ?: 0,
+                next?.optString("airDate")?.ifBlank { null }, next?.optInt("seasonNumber"), next?.optInt("episodeNumber"), eps, st,
+                o.optJSONObject("mediaInfo")?.optString("jellyfinMediaId")?.takeIf { it.isNotBlank() && it != "null" })
+        }
+    }
 }
