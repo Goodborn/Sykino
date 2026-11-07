@@ -44,7 +44,8 @@ internal const val TOP_SHOWN = 15
 
 /** The champagne light behind the poster the mouse (or remote) is on. */
 private val glow = Baked {
-    drawRect(Brush.radialGradient(listOf(Color(0xFFE8C98A).copy(alpha = 0.55f), Color(0xFFE8C98A).copy(alpha = 0.18f), Color.Transparent),
+    drawRect(Brush.radialGradient(0f to Color(0xFFE8C98A).copy(alpha = 0.62f), 0.35f to Color(0xFFE8C98A).copy(alpha = 0.38f),
+        0.7f to Color(0xFFE8C98A).copy(alpha = 0.12f), 1f to Color.Transparent,
         center = Offset(size.width / 2, size.height / 2), radius = size.minDimension / 2))
 }
 
@@ -69,13 +70,14 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
     val numW = digitW * rank.toString().length
     val under = digitW * 0.42f
     val accent = Jb.accent
-    Box(modifier.width(numW + posterW - under).height(posterHeight + 16.dp)
+    Box(modifier.width(numW + posterW - under).height(posterHeight + 40.dp)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         // the light behind the poster
-        if (on > 0f) Box(Modifier.align(Alignment.CenterEnd).offset(x = posterW * 0.25f).size(posterW * 1.5f, posterHeight * 1.25f)
+        // a wide soft haze, spilling past the poster on every side
+        if (on > 0f) Box(Modifier.align(Alignment.CenterEnd).offset(x = posterW * 0.7f).size(posterW * 2.4f, posterHeight + 40.dp)
             .graphicsLayer { alpha = on }.drawBehind { drawBaked(glow) })
         // the numeral: outline, filling in when lit
-        Box(Modifier.align(Alignment.BottomStart).offset(y = numH * 0.1f)) {
+        Box(Modifier.align(Alignment.BottomStart).offset(y = numH * 0.1f - 12.dp)) {
             val style = TextStyle(fontSize = numSize, lineHeight = numSize, fontWeight = FontWeight.Black, letterSpacing = (-2).sp)
             Text(rank.toString(), maxLines = 1, softWrap = false,
                 style = style.copy(color = accent.copy(alpha = 0.85f), drawStyle = Stroke(with(density) { 2.dp.toPx() })))
