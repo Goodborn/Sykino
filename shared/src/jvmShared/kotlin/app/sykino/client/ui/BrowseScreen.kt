@@ -818,7 +818,7 @@ fun PosterTile(api: Jellyfin, item: Item, width: Dp, onClick: () -> Unit) {
     GetReady(api, item, source)
     Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         val reveal = remember { HoverReveal() }
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).restingShadow(12.dp)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
             .posterHover(source, RoundedCornerShape(12.dp), lit = lit, reveal = reveal).background(Color.White.copy(alpha = 0.05f))) {
             // the name in the poster's place only when there's no poster (built for every one, it slowed each screenful)
             val picture = gridPoster(api, item, with(density) { width.roundToPx() })

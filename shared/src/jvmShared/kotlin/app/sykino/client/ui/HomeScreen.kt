@@ -550,8 +550,7 @@ fun HomeScreen(
                             // the row is drawn once into a layer of its own, which then only moves as the page scrolls; only the row the remote is in
                             // is drawn again (its poster growing): every poster redrawn on every frame was most of a weak TV chip's frame
                             modifier = Modifier.paintOnce().mouseDrag(rowState, snap).tvRow(),
-                            // room above for a poster growing under the mouse, and below for its resting shadow
-                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 14.dp, bottom = 30.dp),
+                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
                             val tops = row.top.take(TOP_SHOWN)
@@ -796,7 +795,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
         val reveal = remember { HoverReveal() }
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).restingShadow(12.dp)
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f)
             .posterHover(source, RoundedCornerShape(12.dp), lit = lit, reveal = reveal).background(Color.White.copy(alpha = 0.05f))) {
             val px = with(density) { (width * 1.1f).roundToPx() }
             // the name in the picture's place only when there's no picture (built for every tile, it slowed each row)
