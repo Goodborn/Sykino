@@ -162,16 +162,12 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
         fun yes(on: Boolean) = if (on) 1 else 0
         fun chatPic(show: Int, corner: Int, size: Int): @Composable (Int, Modifier) -> Unit = { i, m -> ChatPicture(i == 1, show, corner, size, scene, m) }
-        // grouped by where each one shows: Home, a film's page, the player and everywhere; Home's row order comes last
+        // grouped by where each one shows: everywhere, watch parties, Home's row order, and the rest under More
         val wide = listOf(
-            Group("Film pages", JbIcons.film, listOf(
-                Setting("Hide spoilers", "On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden", JbIcons.eyeOff,
-                    listOf("Off", "On"), yes(settings.hideSpoilers), pic(Look.Spoilers), switch = true) { settings.hideSpoilers = it == 1 },
-            )),
             Group("Everywhere", JbIcons.spark, listOfNotNull(
                 Setting("Language", "The language of Sykino's buttons, menus and messages. Film names and stories stay as the server has them", JbIcons.message,
                     AppLanguage.entries.map { it.native }, settings.language.ordinal, { _, m -> LanguagePicture(m) }) { settings.language = AppLanguage.entries[it] },
-                Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 10 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
+                Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 15 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
                 Setting("Ready alerts", "Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed", JbIcons.bell,
                     listOf("Off", "On"), yes(settings.readyAlerts), pic(Look.ReadyAlerts), switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
@@ -220,8 +216,10 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
                     listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
-                Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,
+                Setting("Quality labels", "How a film's page shows its picture and sound (4K, Dolby…)", JbIcons.stack,
                     listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
+                Setting("Hide spoilers", "On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden", JbIcons.eyeOff,
+                    listOf("Off", "On"), yes(settings.hideSpoilers), pic(Look.Spoilers), switch = true) { settings.hideSpoilers = it == 1 },
                 Setting("Play buttons", "Where play, pause and skip sit in the player", JbIcons.playLine,
                     Settings.ControlsAt.entries.map { it.short }, settings.controlsAt.ordinal, pic(Look.Controls)) { settings.controlsAt = Settings.ControlsAt.entries[it] },
             )),
@@ -231,7 +229,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             fun pick(vararg names: String) = names.mapNotNull { by[it] }
             val sorted = listOf(
                 Group("Home & browsing", JbIcons.rows, pick("Home posters", "Film names", "Home rows")),
-                Group("Film pages", JbIcons.film, pick("Hide spoilers", "Quality labels")),
+                Group("Film pages", JbIcons.film, pick("Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
                 Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "Ready alerts", "Notifications may come late")),
