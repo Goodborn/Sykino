@@ -67,6 +67,7 @@ class HoverLookRenderTest {
                 NavBar(Section.Home, { 0f }, false, 32.dp, {}, {}, {}, haze = hz)
             }
         }.run("bar_white", 5)
+        scene(1600, 900) { BrowseScreen(api, settings, Section.Movies, null, {}, {}, {}, {}, {}) }.run("series", 25)
         // spotlight cards: one on the server, one to ask for
         val entries = films.take(6).mapIndexed { i, f ->
             TopEntry(Findable(i + 1, false, f.name, f.year?.toString(), "", null, null, if (i == 1) Wanted.None else Wanted.Here, null), if (i == 1) null else f)

@@ -49,3 +49,17 @@ fun PageEnd(onTop: () -> Unit) {
         }
     }
 }
+
+/**
+ * [PageEnd] at the foot of a list: on a short page (a few series) it sits at the bottom of the screen rather than just
+ * under the last posters. [top] is where this item starts in the list (null while it's not shown), [bottom] where the
+ * list's visible part ends, both in px.
+ */
+@Composable
+fun PageEndFill(top: () -> Int?, bottom: () -> Int, onTop: () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val room = androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { top()?.let { t -> (bottom() - t).coerceAtLeast(0) } ?: 0 } }
+    Box(Modifier.fillMaxWidth().heightIn(min = with(density) { room.value.toDp() }), contentAlignment = Alignment.BottomCenter) {
+        PageEnd(onTop)
+    }
+}
