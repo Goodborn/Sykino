@@ -55,7 +55,7 @@ class HoverLookRenderTest {
         scene(1600, 900) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
             .run("hover_home", 40) { sendPointerEvent(PointerEventType.Move, Offset(System.getenv("JB_HOVER_X")?.toFloat() ?: 150f, System.getenv("JB_HOVER_Y")?.toFloat() ?: 700f)) }
         scene(1600, 900) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
-            .run("home_scrolled", 40) { repeat(6) { sendPointerEvent(PointerEventType.Scroll, Offset(800f, 450f), scrollDelta = Offset(0f, 3f)) } }
+            .run("home_scrolled", 40) { repeat(2) { sendPointerEvent(PointerEventType.Scroll, Offset(800f, 450f), scrollDelta = Offset(0f, 3f)) } }
         // spotlight cards: one on the server, one to ask for
         val entries = films.take(6).mapIndexed { i, f ->
             TopEntry(Findable(i + 1, false, f.name, f.year?.toString(), "", null, null, if (i == 1) Wanted.None else Wanted.Here, null), if (i == 1) null else f)

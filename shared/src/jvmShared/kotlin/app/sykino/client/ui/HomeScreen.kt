@@ -442,7 +442,6 @@ fun HomeScreen(
             }
         }
         // The backdrop stays put and fades into its own blurred colours as the rows slide over it.
-        val dimPx = with(density) { (heroHeight * 0.85f).toPx() }
         val barPx = with(density) { 160.dp.toPx() }
 
         // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
@@ -450,7 +449,8 @@ fun HomeScreen(
         // a slow device (DrawSpeed) crossfades the banner at once and, once the rows fully cover the picture, no longer
         // draws it under them (only its last tenth still showed through)
         val light = DrawSpeed.slow
-        val covered by remember { derivedStateOf { scrolled >= dimPx } }
+        val coverPx = with(density) { maxHeight.toPx() }
+        val covered by remember { derivedStateOf { scrolled >= coverPx } }
         Box(Modifier.fillMaxWidth().height(maxHeight).clipToBounds()) {
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
@@ -469,16 +469,16 @@ fun HomeScreen(
                     }
                 }
             }
-            // the film's picture itself, sharp on the first screen and fading into those colours at its foot; drawn once and
-            // reused while the rows scroll over it, and fading away as they do (the colours stay)
+            // the film's picture itself, the first screen tall, scrolling up with the page as one piece (as a site's banner
+            // does): only its very foot softens into the colours, which carry on below it. Drawn once and only moved.
             Box(Modifier.fillMaxSize().drawWithContent { if (!(light && covered)) drawContent() }
-                .graphicsLayer { alpha = 1f - (scrolled / dimPx).coerceIn(0f, 1f) }
+                .graphicsLayer { translationY = -scrolled }
                 .paintOnce()) {
                 Box(Modifier.fillMaxSize().padding(top = below)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Transparent),
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
