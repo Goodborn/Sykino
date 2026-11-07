@@ -78,7 +78,9 @@ fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit,
                         Text("About", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
                         Text("Sykino on this device", fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    // the small logo at the top right, as tall as the heading
+                    // This device (what it plays) as a round button beside the logo; the small logo at the top right, as tall as the heading
+                    RoundButton(JbIcons.devices, "This device: what it plays", size = 38.dp, onClick = { device = true })
+                    Spacer(Modifier.width(12.dp))
                     LogoMark(30.dp)
                 }
                 // the cards in the middle of the page; they scroll when taller than the screen
@@ -86,7 +88,7 @@ fun AboutScreen(api: Jellyfin, updater: UpdateState, onChangeServer: () -> Unit,
                     val room = maxHeight
                     Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), contentAlignment = Alignment.Center) {
                         Box(Modifier.widthIn(max = if (tv) 500.dp else 540.dp).padding(vertical = 12.dp)) {
-                            AppInfo(api, updater, compact, onChangeServer, onDevice = { device = true }) { credits = true }
+                            AppInfo(api, updater, compact, onChangeServer) { credits = true }
                         }
                     }
                 }
@@ -108,7 +110,7 @@ private fun releaseDay(versionName: String): String? {
 
 /** Version and updates, the latest changes, then links, servers and licences. */
 @Composable
-private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onChangeServer: () -> Unit, onDevice: () -> Unit, onCredits: () -> Unit) {
+private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onChangeServer: () -> Unit, onCredits: () -> Unit) {
     val platform = LocalPlatform.current
     val tv = LocalIsTv.current
     val scope = rememberCoroutineScope()
@@ -169,10 +171,6 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
                     }
                 }
             }
-        }
-        // what this phone, TV or computer plays itself (picture, HDR, sound), at a glance
-        GroupCard {
-            GroupRow("This device", "What it plays: picture, HDR and sound", JbIcons.devices, onClick = onDevice) { Chevron() }
         }
         GroupCard {
             GroupRow("Servers", "Switch, pin, or add your Tailscale address", onClick = onChangeServer) { Chevron() }
