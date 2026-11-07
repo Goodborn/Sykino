@@ -494,7 +494,7 @@ fun HomeScreen(
             item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo, playFocus = heroPlay,
+                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onOpen, onInfo, playFocus = heroPlay,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
@@ -652,7 +652,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onInfo: (Item) -> Unit,
+private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onOpen: (Item) -> Unit, onInfo: (Item) -> Unit,
                  playFocus: androidx.compose.ui.focus.FocusRequester, onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
     // the banner fills the screen: its words and buttons sit a little up from the foot
@@ -692,32 +692,21 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
         val play = playFocus
         if (item != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
-            JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
-                modifier = Modifier.focusRequester(play))
-            // one glass capsule: + puts it on My list (✓ once it's there), ⓘ opens its page as a popup over Home
+            // Open goes to the film's page; ⓘ shows it as a glass card over Home
             val film = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
-            HeroCapsule(api, film, onInfo = { onInfo(film) })
+            JbButton("Open", { onOpen(film) }, primary = true, modifier = Modifier.focusRequester(play))
+            HeroInfoButton(onInfo = { onInfo(film) })
         }
         }
         } }
     }
 }
 
-/** The banner's glass capsule beside Play: + (My list, ✓ when it's on it) and ⓘ (the film's page as a popup). */
+/** The banner's round glass ⓘ beside Open: the film as a glass card over Home. */
 @Composable
-private fun HeroCapsule(api: Jellyfin, film: Item, onInfo: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var fav by remember(film.id) { mutableStateOf(film.favorite) }
-    // the page's own copy knows whether it's on the list (the banner's may be from a row that doesn't say)
-    LaunchedEffect(film.id) { runCatching { api.item(film.id) }.getOrNull()?.let { fav = it.favorite } }
+private fun HeroInfoButton(onInfo: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    Row(Modifier.height(48.dp).clip(shape).background(Color.Black.copy(alpha = 0.38f)).border(1.dp, Color.White.copy(alpha = 0.16f), shape),
-        verticalAlignment = Alignment.CenterVertically) {
-        CapsuleHalf(if (fav) JbIcons.check else JbIcons.plus, if (fav) "On My list" else "Add to My list") {
-            val to = !fav; fav = to
-            scope.launch { if (!api.setFavorite(film, to)) fav = !to }
-        }
-        Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.18f)))
+    Box(Modifier.height(48.dp).clip(shape).background(Color.Black.copy(alpha = 0.38f)).border(1.dp, Color.White.copy(alpha = 0.16f), shape)) {
         CapsuleHalf(JbIcons.info, "More info", onInfo)
     }
 }
@@ -726,7 +715,7 @@ private fun HeroCapsule(api: Jellyfin, film: Item, onInfo: () -> Unit) {
 private fun CapsuleHalf(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    Box(Modifier.size(56.dp, 48.dp).background(if (lit) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+    Box(Modifier.size(48.dp, 48.dp).background(if (lit) Color.White.copy(alpha = 0.16f) else Color.Transparent)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Image(icon, null, Modifier.size(22.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (lit) Color.White else Jb.text))
