@@ -59,8 +59,9 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
     val item = e.item
     val posterW = posterHeight * (2f / 3f)
     val source = remember { MutableInteractionSource() }
-    val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    val on by animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 380 else 300), label = "lit")
+    // the poster's own drawing node follows the mouse and the remote and animates [r]; the card itself is never built
+    // again for it (that made the row stutter while dragged across, as each card passing under the mouse rebuilt it)
+    val r = remember { HoverReveal() }
     val density = LocalDensity.current
     // the numeral: about three quarters of the poster's height, its right part under the poster
     val numH = posterHeight * 0.78f
@@ -72,14 +73,14 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
     Box(modifier.width(numW + posterW - under).height(posterHeight + 16.dp)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
         // the light behind the poster
-        if (on > 0f) Box(Modifier.align(Alignment.CenterEnd).offset(x = posterW * 0.25f).size(posterW * 1.5f, posterHeight * 1.25f)
-            .graphicsLayer { alpha = on }.drawBehind { drawBaked(glow) })
+        if (r.showing) Box(Modifier.align(Alignment.CenterEnd).offset(x = posterW * 0.25f).size(posterW * 1.5f, posterHeight * 1.25f)
+            .graphicsLayer { alpha = r.amount.value }.drawBehind { drawBaked(glow) })
         // the numeral: outline, filling in when lit
         Box(Modifier.align(Alignment.BottomStart).offset(y = numH * 0.1f)) {
             val style = TextStyle(fontSize = numSize, lineHeight = numSize, fontWeight = FontWeight.Black, letterSpacing = (-2).sp)
             Text(rank.toString(), maxLines = 1, softWrap = false,
                 style = style.copy(color = accent.copy(alpha = 0.85f), drawStyle = Stroke(with(density) { 2.dp.toPx() })))
-            Text(rank.toString(), maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer { alpha = on },
+            Text(rank.toString(), maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer { alpha = r.amount.value },
                 style = style.copy(color = accent))
         }
         // the poster
@@ -87,8 +88,8 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
         val px = with(density) { (posterW * 1.2f).roundToPx() }
         val picture = item?.let { api.poster(it, px) } ?: f.poster ?: f.backdrop
         Box(Modifier.align(Alignment.CenterEnd).size(posterW, posterHeight)
-            .graphicsLayer { val k = 1f + 0.05f * on; scaleX = k; scaleY = k; shadowElevation = 18.dp.toPx() * on; this.shape = shape; clip = true }
-            .background(Jb.surface).border(1.dp, Color.White.copy(alpha = 0.08f + 0.12f * on), shape)) {
+            .posterHover(source, shape, reveal = r)
+            .background(Jb.surface).border(1.dp, Color.White.copy(alpha = 0.1f), shape)) {
             Text(f.title, fontSize = 13.sp, color = Jb.textFaint, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (picture != null) RowImage(picture, Modifier.fillMaxSize())
             (item?.communityRating ?: f.rating)?.takeIf { it > 0 }?.let { ScoreRing(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
