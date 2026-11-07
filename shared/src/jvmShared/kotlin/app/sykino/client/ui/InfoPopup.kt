@@ -162,10 +162,14 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                     Box(Modifier.weight(1.55f)) { facts() }
                     Box(Modifier.weight(1f)) { cast() }
                 }
-                Spacer(Modifier.height(22.dp))
-                // everything else (cast photos, versions, sound and subtitles, film series) is on its own page
-                GlassLink("All details", JbIcons.chevron) { onFullPage(film) }
-                Spacer(Modifier.height(30.dp))
+                // room for the All details button, which stays in the corner
+                Spacer(Modifier.height(96.dp))
+            }
+            // everything else (cast photos, versions, sound and subtitles, film series) is on the film's own page:
+            // a champagne button that stays in the bottom right corner
+            Box(Modifier.align(Alignment.BottomEnd).then(if (compact) Modifier.navigationBarsPadding() else Modifier)
+                .padding(end = if (compact) 16.dp else 28.dp, bottom = if (compact) 16.dp else 26.dp)) {
+                AllDetailsButton { onFullPage(film) }
             }
             // close, top right
             Box(Modifier.align(Alignment.TopEnd).then(if (compact) Modifier.safeDrawingPadding() else Modifier).padding(16.dp)) {
@@ -204,17 +208,21 @@ private fun GlassRound(icon: androidx.compose.ui.graphics.vector.ImageVector, de
     }
 }
 
+/** "All details": the popup's way on to the film's full page, champagne so it can't be missed. */
 @Composable
-private fun GlassLink(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun AllDetailsButton(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = if (lit) 0.2f else 0.08f))
-        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+    Row(Modifier.height(48.dp).graphicsLayer { val k = if (lit) 1.05f else 1f; scaleX = k; scaleY = k }
+        .shadow(16.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+        .background(if (lit) Color(0xFFF6E2B8) else Jb.accent)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
-        .padding(start = 18.dp, end = 12.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        .padding(start = 18.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(JbIcons.info, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color.Black))
+        Spacer(Modifier.width(8.dp))
+        Text("All details", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
         Spacer(Modifier.width(6.dp))
-        Image(icon, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.8f)))
+        Image(JbIcons.chevron, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Color.Black))
     }
 }
 

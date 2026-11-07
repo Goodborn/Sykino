@@ -496,7 +496,7 @@ fun HomeScreen(
             item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onOpen, onInfo, playFocus = heroPlay,
+                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo, playFocus = heroPlay,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
@@ -654,7 +654,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onOpen: (Item) -> Unit, onInfo: (Item) -> Unit,
+private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onInfo: (Item) -> Unit,
                  playFocus: androidx.compose.ui.focus.FocusRequester, onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
     val bottom = 18.dp
@@ -693,9 +693,10 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
         val play = playFocus
         if (item != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
-            // Open goes to the film's page; ⓘ shows it as a glass card over Home
+            // Play (or Resume); ⓘ shows the film as a glass card over Home
             val film = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
-            JbButton("Open", { onOpen(film) }, primary = true, modifier = Modifier.focusRequester(play))
+            JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
+                modifier = Modifier.focusRequester(play))
             HeroInfoButton(onInfo = { onInfo(film) })
         }
         }
@@ -703,7 +704,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
     }
 }
 
-/** The banner's round glass ⓘ beside Open: the film as a glass card over Home. */
+/** The banner's round glass ⓘ beside Play: the film as a glass card over Home. */
 @Composable
 private fun HeroInfoButton(onInfo: () -> Unit) {
     val shape = RoundedCornerShape(50)
