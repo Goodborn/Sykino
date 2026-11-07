@@ -50,7 +50,7 @@ class HomeDetailMatchTest {
                 runCatching { scene.close() }
             }
             val home = HomeState()
-            paint("match_${name}_home.png") { HomeScreen(api, home, UpdateState(), {}, {}, {}, {}, {}, {}) }
+            paint("match_${name}_home.png") { HomeScreen(api, home, UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
             val film = home.featured ?: continue
             paint("match_${name}_detail.png") { DetailScreen(api, film, { _, _, _ -> }, {}, {}, {}) }
         }

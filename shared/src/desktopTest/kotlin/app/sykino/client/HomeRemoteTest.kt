@@ -53,7 +53,7 @@ class HomeRemoteTest {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(true), LocalIsTv provides true) {
                     SykinoTheme {
                         CompositionLocalProvider(LocalApi provides api, LocalSettings provides settings) {
-                            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
                         }
                     }
                 }
@@ -106,7 +106,7 @@ class HomeRemoteTest {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(true), LocalIsTv provides true) {
                         SykinoTheme {
                             CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalSyncPlay provides sp) {
-                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
                             }
                         }
                     }

@@ -35,7 +35,7 @@ class HomeRenderTest {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(name == "tv")) {
                     SykinoTheme {
                         CompositionLocalProvider(LocalApi provides api, LocalSettings provides settings) {
-                            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
                         }
                     }
                 }

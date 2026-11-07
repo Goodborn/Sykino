@@ -69,7 +69,7 @@ class SiteShotsTest {
         check(hostSp.startRoom("Grandma's room · ${shared.name}", shared, 0)) { "couldn't open the party" }
         try {
             val sp = SyncPlay(api, scope)
-            paint(dir, "party-home", api, sp, seconds = 9) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}) }
+            paint(dir, "party-home", api, sp, seconds = 9) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
         } finally {
             hostSp.leave(); hostSp.disconnect()
         }

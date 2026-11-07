@@ -93,7 +93,7 @@ class AutomationRenderTest {
             }
         }
         paint(dir, "pc-home-requests", false, 1600, 1000, 1.25f, owner, seconds = 8) {
-            app.sykino.client.ui.HomeScreen(owner, app.sykino.client.ui.HomeState(), app.sykino.client.ui.UpdateState(), {}, {}, {}, {}, {}, {})
+            app.sykino.client.ui.HomeScreen(owner, app.sykino.client.ui.HomeState(), app.sykino.client.ui.UpdateState(), {}, {}, {}, {}, {}, {}, {})
         }
         paint(dir, "pc-add-source", false, 1600, 1000, 1.25f, owner, seconds = 6) {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {

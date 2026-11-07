@@ -71,9 +71,9 @@ class FeatureShotsTest {
         val bunny = films.first { it.name == "Big Buck Bunny" }.let { api.item(it.id) ?: it }
 
         paint(dir, "whos-watching", true) { LoginScreen(fresh(), onSignedIn = {}, onChangeServer = {}) }
-        paint(dir, "home", true, api = api, settings = settings, seconds = 6) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}) }
+        paint(dir, "home", true, api = api, settings = settings, seconds = 6) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
         paint(dir, "home-phone", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 6) {
-            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+            HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
         }
         paint(dir, "film", true, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}) }
         paint(dir, "profile", true, api = api, settings = settings, seconds = 6) { ProfileScreen(api, {}, {}, {}) }

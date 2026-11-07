@@ -46,7 +46,7 @@ class HomePartyRenderTest {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(size == "tv"), LocalSyncPlay provides sp) {
                         SykinoTheme {
                             CompositionLocalProvider(LocalApi provides api, LocalSettings provides settings) {
-                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
                             }
                         }
                     }

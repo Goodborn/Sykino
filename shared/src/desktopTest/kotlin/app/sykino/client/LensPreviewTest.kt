@@ -62,7 +62,7 @@ class LensPreviewTest {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                         SykinoTheme {
                             CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs())) {
-                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {})
+                                HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
                             }
                         }
                     }

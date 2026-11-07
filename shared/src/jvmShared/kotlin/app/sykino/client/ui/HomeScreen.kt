@@ -81,6 +81,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -151,6 +153,8 @@ fun HomeScreen(
     updates: UpdateState,
     onPlay: (Item) -> Unit,
     onOpen: (Item) -> Unit,
+    /** the banner's ⓘ: the film's page as a popup */
+    onInfo: (Item) -> Unit,
     onGenre: (String) -> Unit,
     onSection: (Section) -> Unit,
     onSettings: () -> Unit,
@@ -502,7 +506,7 @@ fun HomeScreen(
             item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onOpen,
+                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
@@ -549,13 +553,18 @@ fun HomeScreen(
                             if (row.top.isNotEmpty()) itemsIndexed(row.top, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
                                 // what the film's own page learned since (asked for, on its way)
                                 val e = top.copy(find = AskedFor.latest(top.find))
-                                val wide = !tall
-                                TopTile(api, e, if (tall) tileWidth * 0.58f else tileWidth, tall,
+                                // a wide spotlight card with its place in the list, as tall as the other rows' posters
+                                SpotlightCard(api, e, i + 1, if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f,
                                     modifier = Modifier.rowEdges(i, row.top.size),
                                     onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
                             // the row on its way: plain tiles of the same size hold its place
-                            if (row.waiting) items(6, contentType = { "waiting" }) { WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall) }
+                            if (row.waiting) items(6, contentType = { "waiting" }) {
+                                if (row.key == "top-new") {
+                                    val h = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
+                                    Box(Modifier.size(h * (16f / 9f), h).clip(RoundedCornerShape(14.dp)).background(Jb.surface))
+                                } else WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall)
+                            }
                             itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->
                                 val target = state.lastFocus
                                     ?.takeIf { (key, idx) -> rows.any { r -> r.key == key && idx < r.items.size } }
@@ -654,7 +663,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onOpen: (Item) -> Unit,
+private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onInfo: (Item) -> Unit,
                  onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
     val bottom = 18.dp
@@ -695,10 +704,42 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
             modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
             JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
                 modifier = Modifier.focusRequester(play))
-            JbButton("More info", { onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item) }, light = true)
+            // one glass capsule: + puts it on My list (✓ once it's there), ⓘ opens its page as a popup over Home
+            val film = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
+            HeroCapsule(api, film, onInfo = { onInfo(film) })
         }
         }
         } }
+    }
+}
+
+/** The banner's glass capsule beside Play: + (My list, ✓ when it's on it) and ⓘ (the film's page as a popup). */
+@Composable
+private fun HeroCapsule(api: Jellyfin, film: Item, onInfo: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var fav by remember(film.id) { mutableStateOf(film.favorite) }
+    // the page's own copy knows whether it's on the list (the banner's may be from a row that doesn't say)
+    LaunchedEffect(film.id) { runCatching { api.item(film.id) }.getOrNull()?.let { fav = it.favorite } }
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.height(48.dp).clip(shape).background(Color.Black.copy(alpha = 0.38f)).border(1.dp, Color.White.copy(alpha = 0.16f), shape),
+        verticalAlignment = Alignment.CenterVertically) {
+        CapsuleHalf(if (fav) JbIcons.check else JbIcons.plus, if (fav) "On My list" else "Add to My list") {
+            val to = !fav; fav = to
+            scope.launch { if (!api.setFavorite(film, to)) fav = !to }
+        }
+        Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.18f)))
+        CapsuleHalf(JbIcons.info, "More info", onInfo)
+    }
+}
+
+@Composable
+private fun CapsuleHalf(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
+    Box(Modifier.size(56.dp, 48.dp).background(if (lit) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Image(icon, null, Modifier.size(22.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (lit) Color.White else Jb.text))
     }
 }
 
@@ -757,7 +798,8 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp), lit = lit).background(Jb.surface).posterEdge()) {
+        val reveal = remember { HoverReveal() }
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp), lit = lit, reveal = reveal).background(Jb.surface).posterEdge()) {
             val px = with(density) { (width * 1.1f).roundToPx() }
             // the name in the picture's place only when there's no picture (built for every tile, it slowed each row)
             val picture = if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px)
@@ -780,6 +822,9 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             ) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(item.progress).background(Jb.accent))
             }
+            // under the mouse or the remote: dimmed, with a play circle, its name, year and rating
+            HoverInfo(reveal, item.title, if (item.isEpisode) null else item.year, if (item.isEpisode) null else item.communityRating, small = !tall,
+                line = if (item.isEpisode) listOfNotNull(item.parentIndexNumber?.let { "S$it" }, item.indexNumber?.let { "E$it" }).joinToString(" · ").ifEmpty { null } else null)
             // the web theme's ×; on a TV: hold OK
             if (onRemove != null && !isTv) Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).clip(CircleShape)
@@ -828,29 +873,6 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
 }
 
 /** A film in Top new releases: opens when the server has it, otherwise a "Request" mark and the ask sheet. */
-@Composable
-private fun TopTile(api: Jellyfin, e: app.sykino.client.data.TopEntry, width: Dp, tall: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val item = e.item
-    if (item != null) {
-        Tile(api, item, width, modifier, tall = tall, onFocus = {}, onClick = onClick)
-        return
-    }
-    val f = e.find
-    val source = remember { MutableInteractionSource() }
-    Column(modifier.width(width).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp)).background(Jb.surface).posterEdge()) {
-            Text(f.title, color = Jb.textFaint, fontSize = 14.sp, maxLines = 2, modifier = Modifier.align(Alignment.Center).padding(12.dp))
-            (if (tall) f.poster ?: f.backdrop else f.backdrop ?: f.poster)?.let {
-                RowImage(it, Modifier.fillMaxSize())
-            }
-            val (text, color) = wantedLabel(f.tmdbId, f.tv, f.wanted) ?: ("Request" to Jb.accent)
-            PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(8.dp))
-        }
-        if (LocalShowTitles.current) Text(f.title, color = Jb.textDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-    }
-}
-
 /** Which of Settings → Home rows a row is. */
 internal fun HomeRow.kind(): Settings.HomeRowKind = when {
     key == "resume" -> Settings.HomeRowKind.Resume
