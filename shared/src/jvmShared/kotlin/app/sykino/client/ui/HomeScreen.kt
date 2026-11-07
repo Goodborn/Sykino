@@ -117,8 +117,6 @@ private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
-    /** The first row's real height in px once drawn (TV: its posters are set just above the screen's foot by it). */
-    var firstRowPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
     /** the films the banner turns through, and where it is in them (the dots under it) */
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
@@ -399,6 +397,7 @@ fun HomeScreen(
     }
 
     val restore = remember { FocusRequester() }
+    val heroPlay = remember { FocusRequester() }
     val page = remember { FocusRequester() }
     // the first watch party on the banner, where Down from the profile face goes
     val roomFocus = remember { FocusRequester() }
@@ -416,19 +415,10 @@ fun HomeScreen(
         // the first screen shows the banner, Continue watching and Next up
         val heroHeight = when { compact -> maxHeight * 0.56f; short -> maxHeight * 0.5f; else -> maxHeight * 0.54f }
         val density = LocalDensity.current
-        // The first row sits low: its names end just above the screen's foot, so the next row's title only shows once you scroll.
-        // The gap goes between the banner and the row (a TV keeps banner and first row together, as it did).
+        // Home opens on the banner alone, the whole screen: the rows (Continue watching first) start just under the
+        // screen's foot and show once you scroll (or the remote goes down)
         val rowGap = if (compact) 12.dp else 20.dp
-        val firstTile = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
-        val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile
-        // phones: the row's foot clears the gesture bar too, and a long phone may drop it further
-        val foot = 14.dp + (if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp)
-        // a TV: the banner's words and the first row sit low too, the row's posters ending just above the screen's foot
-        // (TV_POSTER_FOOT; the row's own 10dp padding below them may run past it), so most of the backdrop shows
-        // measured once drawn (the guess above can be off by a line's height); the posters' foot is the row's less its 10dp padding
-        val rowMeasured = if (state.firstRowPx > 0) with(density) { state.firstRowPx.toDp() } else firstRow
-        val lift = if (isTv) (maxHeight - TV_POSTER_FOOT - heroHeight - (rowMeasured - 10.dp) - rowGap * 2).coerceAtLeast(0.dp)
-            else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
+        val lift = (maxHeight - heroHeight - rowGap * 2).coerceAtLeast(0.dp)
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
         // How far the page has scrolled, in px (items above the first visible one are estimated
@@ -504,7 +494,7 @@ fun HomeScreen(
             item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
                 Box {
-                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo,
+                    Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo, playFocus = heroPlay,
                         onButtonsFocused = {
                             state.heroFocused = it
                             // back on the banner: the whole backdrop shows again, as when Home opens
@@ -513,7 +503,7 @@ fun HomeScreen(
                         })
                     // wider screens: dropped below the banner, level with the first row's title (row gap + half its line, past the dots' 44dp press area);
                     // phones have no room beside a long title like "Continue watching", so they stay in the banner's foot
-                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp).offset(y = if (compact) 6.dp else 54.dp))
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = (heroHeight + liftSpace) * 0.1f + 30.dp))
                     // wider screens: the party cards stand in the banner's free corner, clear of the profile face above
                     if (!compact) RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp), focus = roomFocus)
@@ -527,7 +517,7 @@ fun HomeScreen(
                 // every row is built alike, so one scrolled away is reused for the next instead of built anew
                 item(key = row.key, contentType = "row") {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
-                    Column(if (isTv && row.key == rows.first().key) Modifier.onSizeChanged { if (it.height > 0) state.firstRowPx = it.height } else Modifier) {
+                    Column {
                         // on a TV the remote goes straight from row to row, so the genre name isn't a stop
                         val isGenre = row.key.startsWith("genre-") && !isTv
                         Text(if (isGenre) row.title + "  ›" else row.title, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
@@ -602,8 +592,8 @@ fun HomeScreen(
             if (rows != null && isTv && !restored) {
                 val fresh = state.lastFocus == null
                 delay(50)
-                restored = runCatching { restore.requestFocus() }.isSuccess
-                // first time in: the page stays at the top, the banner's title in full (the first row still shows below it)
+                // first time in: the remote starts on the banner's Play (the rows are below the screen); back on Home, where it was
+                restored = runCatching { (if (fresh) heroPlay else restore).requestFocus() }.isSuccess
                 if (restored && fresh) { delay(50); runCatching { state.listState.scrollToItem(0) } }
             }
         }
@@ -663,9 +653,10 @@ fun HomeScreen(
 
 @Composable
 private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onPlay: (Item) -> Unit, onInfo: (Item) -> Unit,
-                 onButtonsFocused: (Boolean) -> Unit = {}) {
+                 playFocus: androidx.compose.ui.focus.FocusRequester, onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
-    val bottom = 18.dp
+    // the banner fills the screen: its words and buttons sit a little up from the foot
+    val bottom = 18.dp + (height + drop) * 0.1f
     Box(Modifier.fillMaxWidth().heightIn(min = height + drop).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
         // a TV draws the title, words and buttons smaller (as on a film's page), so they sit lower and more of the backdrop shows
         val scale = if (LocalIsTv.current && short) TV_DETAIL_SCALE else 1f
@@ -698,7 +689,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
             }
         }
         // outside the fade, so the buttons (and the remote on them) stay put when the film changes
-        val play = remember { androidx.compose.ui.focus.FocusRequester() }
+        val play = playFocus
         if (item != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(top = 6.dp).enterFirst(play).onFocusChanged { onButtonsFocused(it.hasFocus) }) {
             JbButton(if (item.progress > 0.01f) "Resume" else "Play", { onPlay(item) }, icon = JbIcons.play, primary = true,
