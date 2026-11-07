@@ -411,7 +411,7 @@ fun HomeScreen(
         val gutter = pageGutter(w, compact)
         val tall = settings?.tallPosters == true
         val tileWidth = ((w - gutter * 2) / (if (compact) 2.25f else 5.2f)).coerceIn(140.dp, 340.dp)
-        // upright posters as a streaming site shows them: about six and a half across a wide screen, two and a half on a phone
+        // Top new releases' posters: about six and a half across a wide screen, two and a half on a phone (the other rows keep theirs)
         val posterW = ((w - gutter * 2) / (if (compact) 2.45f else 6.5f)).coerceIn(110.dp, 260.dp)
         // TVs are 540dp tall: keep hero + first row on one screen there.
         val short = maxHeight < 600.dp
@@ -552,7 +552,7 @@ fun HomeScreen(
                             modifier = Modifier.paintOnce().mouseDrag(rowState, snap).tvRow(),
                             // room above for a poster growing under the mouse, and below for its resting shadow
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 14.dp, bottom = 30.dp),
-                            horizontalArrangement = Arrangement.spacedBy(if (tall) (if (compact) 12.dp else 16.dp) else (tileWidth * 0.045f).coerceAtLeast(10.dp)),
+                            horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
                             val tops = row.top.take(TOP_SHOWN)
                             if (tops.isNotEmpty()) itemsIndexed(tops, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
@@ -568,7 +568,7 @@ fun HomeScreen(
                                 if (row.key == "top-new") {
                                     val h = posterW * 1.5f
                                     Box(Modifier.padding(start = h * 0.45f, top = 8.dp, bottom = 8.dp).size(h * (2f / 3f), h).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
-                                } else WaitingTile(if (tall) posterW else tileWidth, tall)
+                                } else WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall)
                             }
                             itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->
                                 val target = state.lastFocus
@@ -576,7 +576,7 @@ fun HomeScreen(
                                     ?: ((rows.firstOrNull { it.items.isNotEmpty() } ?: rows.first()).key to 0)
                                 val isRestore = target.first == row.key && target.second == i
                                 Tile(
-                                    api, item, if (tall) posterW else tileWidth,
+                                    api, item, if (tall) tileWidth * 0.58f else tileWidth,
                                     tall = tall,
                                     modifier = (if (isRestore) Modifier.focusRequester(restore) else Modifier).rowEdges(i, row.items.size),
                                     onFocus = { state.lastFocus = row.key to i },
