@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -53,7 +52,7 @@ import kotlinx.coroutines.launch
 
 /**
  * A film from Home's banner (its ⓘ) as a glass card over Home: Home blurs behind it, the film's picture fills the
- * card and turns to frosted glass towards the foot, where its words sit. Play, My list, download and watched are
+ * card (sharp, only darkened towards the foot where its words sit). Play, My list, download and watched are
  * right there; the cast's names and "All details" lead on to the film's full page. Back, × or a click outside close it.
  */
 @Composable
@@ -86,18 +85,8 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            // the picture, sharp at the top…
+            // the picture, sharp all the way down
             if (picture != null) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-            // …and the same picture frosted, faded in from the middle down: the glass the words sit on
-            if (picture != null && !DrawSpeed.slow) AsyncImage(picture, null,
-                Modifier.fillMaxSize().blur(36.dp)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color.Transparent, 0.62f to Color.Black, 1f to Color.Black),
-                            blendMode = BlendMode.DstIn)
-                    },
-                contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             // a soft darkening so the words read on any picture
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.05f), 0.4f to Color.Black.copy(alpha = 0.15f),
                 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.72f))))

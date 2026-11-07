@@ -170,11 +170,14 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                         // Home is an icon, spaced like the search icon at the other end
                         val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
                         Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
-                            Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(t)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+                            Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(t)) Jb.onAccent else ink(if (lit) Color.White else pillInk)))
                         }
                     } else BarItem({ onSection(t) }, tab = t, current = current) { lit ->
                         Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
-                            color = if (on(t)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim),
+                            color = if (on(t)) Jb.onAccent else ink(if (lit) Color.White else pillInk),
+                            // a faint shadow under the words keeps them clear over the brightest picture
+                            style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = if (on(t)) null else
+                                androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, 1f), 4f)),
                             modifier = Modifier.padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
                     }
                 }
@@ -184,7 +187,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                 BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
                     val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
                     Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
-                        Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(Section.Search)) Jb.onAccent else ink(if (lit) Jb.text else Jb.textDim)))
+                        Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(Section.Search)) Jb.onAccent else ink(if (lit) Color.White else pillInk)))
                     }
                 }
             }
@@ -285,6 +288,8 @@ private fun Modifier.fadeEdges(scroll: androidx.compose.foundation.ScrollState):
 /** How far the remote's white pill has come in on this bar item (0 to 1); its words and icons turn dark with it. */
 private val LocalBarFocus = androidx.compose.runtime.compositionLocalOf { 0f }
 private val barInk = Color(0xFF0B0B0E)
+/** The glass pill's tab words: near white, so they read over a bright picture too. */
+private val pillInk = Color.White.copy(alpha = 0.88f)
 
 /** [c], turning dark as the remote's white pill comes in behind it. */
 @Composable
@@ -368,7 +373,8 @@ private fun Modifier.glassPill(haze: dev.chrisbanes.haze.HazeState?): Modifier {
     val shape = RoundedCornerShape(50)
     return this.shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
         .clip(shape)
-        .then(if (haze != null) Modifier.hazeBlurGlass(haze) else Modifier.background(Color(0xFF0E0E10).copy(alpha = 0.62f)))
+        // dark enough that its words read over a white picture too
+        .then(if (haze != null) Modifier.hazeBlurGlass(haze, tint = Color(0xFF0E0E10).copy(alpha = 0.58f)) else Modifier.background(Color(0xFF0E0E10).copy(alpha = 0.7f)))
         .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
         // a hairline of light along the top edge
         .drawBehind { drawLine(Color.White.copy(alpha = 0.07f), androidx.compose.ui.geometry.Offset(size.height / 2, 0.5f),

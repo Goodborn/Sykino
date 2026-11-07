@@ -187,7 +187,7 @@ internal fun ProfileButton(isOpen: Boolean, onToggle: () -> Unit, onSettings: ()
                 .semantics { contentDescription = "Profile and settings" },
                 contentAlignment = Alignment.Center) {
                 Image(JbIcons.gear, null, Modifier.size(20.dp).graphicsLayer { rotationZ = 60f * lit },
-                    colorFilter = ColorFilter.tint(if (isOpen) Jb.onAccent else Color.White.copy(alpha = 0.75f + 0.25f * lit)))
+                    colorFilter = ColorFilter.tint(if (isOpen) Jb.onAccent else Color.White.copy(alpha = 0.9f + 0.1f * lit)))
             }
             if (!isOpen) HintBubble(hint, if (name.isEmpty()) "Profile and settings" else "$name · Profile and settings")
             DropDown(isOpen, onClose, 48.dp) {

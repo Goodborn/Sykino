@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -59,6 +60,13 @@ class HoverLookRenderTest {
         Ambient.last = films.firstNotNullOfOrNull { api.item(it.id)?.backdropHash }
         scene(1600, 900) { BrowseScreen(api, settings, Section.Search, null, {}, {}, {}, {}, {}) }.run("search", 25)
         scene(1600, 900) { SettingsScreen(api, settings, onBack = {}) }.run("settings", 20)
+        scene(1000, 160) {
+            val hz = dev.chrisbanes.haze.rememberHazeState()
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().hazeSource(hz).background(androidx.compose.ui.graphics.Color.White))
+                NavBar(Section.Home, { 0f }, false, 32.dp, {}, {}, {}, haze = hz)
+            }
+        }.run("bar_white", 5)
         // spotlight cards: one on the server, one to ask for
         val entries = films.take(6).mapIndexed { i, f ->
             TopEntry(Findable(i + 1, false, f.name, f.year?.toString(), "", null, null, if (i == 1) Wanted.None else Wanted.Here, null), if (i == 1) null else f)
