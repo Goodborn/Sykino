@@ -118,6 +118,8 @@ private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
+    /** The banner's real height in px once drawn (how far the page has scrolled is counted from it). */
+    var heroPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
     /** the films the banner turns through, and where it is in them (the dots under it) */
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
@@ -435,14 +437,14 @@ fun HomeScreen(
                 val first = info.visibleItemsInfo.firstOrNull()
                 if (ls.firstVisibleItemIndex == 0 || first == null) ls.firstVisibleItemScrollOffset.toFloat()
                 else {
-                    val hero = with(density) { (heroHeight + liftSpace).toPx() }
+                    // the banner's real height once drawn (a guess before), so the picture doesn't jump as it leaves
+                    val hero = state.heroPx.takeIf { it > 0 }?.toFloat() ?: with(density) { (heroHeight + liftSpace).toPx() }
                     val rowPx = (first.size + info.mainAxisItemSpacing).toFloat()
                     hero + info.mainAxisItemSpacing + (ls.firstVisibleItemIndex - 1) * rowPx + ls.firstVisibleItemScrollOffset
                 }
             }
         }
         // The backdrop stays put and fades into its own blurred colours as the rows slide over it.
-        val barPx = with(density) { 160.dp.toPx() }
 
         // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
         val featured = state.featured
@@ -508,7 +510,7 @@ fun HomeScreen(
         ) {
             item(key = "hero", contentType = "hero") {
                 // watch parties sit on the banner itself, in its free corner, so the rows below never move for them
-                Box {
+                Box(Modifier.onSizeChanged { state.heroPx = it.height }) {
                     Hero(api, featured, heroHeight, liftSpace, gutter, compact, short, onPoster = w < heroHeight + 80.dp, onPlay, onInfo, playFocus = heroPlay,
                         onButtonsFocused = {
                             state.heroFocused = it
@@ -616,7 +618,8 @@ fun HomeScreen(
         }
 
         // Home pressed while on Home does what pulling down does on a phone
-        NavBar(Section.Home, { (scrolled / barPx).coerceIn(0f, 1f) }, compact, gutter, { s -> if (s == Section.Home) scope.launch { refresh() } else onSection(s) }, onSettings, onSignOut, page,
+        // the bar stays clear over the page (no dark band behind it once it scrolls)
+        NavBar(Section.Home, { 0f }, compact, gutter, { s -> if (s == Section.Home) scope.launch { refresh() } else onSection(s) }, onSettings, onSignOut, page,
             // only while the banner (and so the party) is there to land on
             faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null,
             // the remote goes up into the bar only from the banner, the page at its very top
