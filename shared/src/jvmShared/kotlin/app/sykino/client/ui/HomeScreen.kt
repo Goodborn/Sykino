@@ -415,10 +415,12 @@ fun HomeScreen(
         // the first screen shows the banner, Continue watching and Next up
         val heroHeight = when { compact -> maxHeight * 0.56f; short -> maxHeight * 0.5f; else -> maxHeight * 0.54f }
         val density = LocalDensity.current
-        // Home opens on the banner alone, the whole screen: the rows (Continue watching first) start just under the
-        // screen's foot and show once you scroll (or the remote goes down)
+        // Home opens on the banner, nearly the whole screen: only the top of the first row (its name and the top of its
+        // posters) peeks up at the foot; the rest shows once you scroll (or the remote goes down). The banner's words and
+        // buttons stay where they are whatever the peek.
         val rowGap = if (compact) 12.dp else 20.dp
-        val lift = (maxHeight - heroHeight - rowGap * 2).coerceAtLeast(0.dp)
+        val peek = (maxHeight - rowGap) * 0.1f
+        val lift = (maxHeight - heroHeight - rowGap * 2 - peek).coerceAtLeast(0.dp)
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
         // How far the page has scrolled, in px (items above the first visible one are estimated
@@ -503,7 +505,7 @@ fun HomeScreen(
                         })
                     // wider screens: dropped below the banner, level with the first row's title (row gap + half its line, past the dots' 44dp press area);
                     // phones have no room beside a long title like "Continue watching", so they stay in the banner's foot
-                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = (heroHeight + liftSpace) * 0.1f + 30.dp))
+                    BannerDots(state, gutter, Modifier.align(Alignment.BottomEnd).padding(end = gutter - 8.dp, bottom = 30.dp))
                     // wider screens: the party cards stand in the banner's free corner, clear of the profile face above
                     if (!compact) RoomCards(rooms, gutter, w, compact, room = heroHeight - PARTY_TOP_CLEAR - 8.dp,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp), focus = roomFocus)
@@ -655,8 +657,7 @@ fun HomeScreen(
 private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, compact: Boolean, short: Boolean, onPoster: Boolean, onOpen: (Item) -> Unit, onInfo: (Item) -> Unit,
                  playFocus: androidx.compose.ui.focus.FocusRequester, onButtonsFocused: (Boolean) -> Unit = {}) {
     val perf = LocalPerformance.current
-    // the banner fills the screen: its words and buttons sit a little up from the foot
-    val bottom = 18.dp + (height + drop) * 0.1f
+    val bottom = 18.dp
     Box(Modifier.fillMaxWidth().heightIn(min = height + drop).padding(top = (if (short) 72.dp else 84.dp) + barExtra(compact))) {
         // a TV draws the title, words and buttons smaller (as on a film's page), so they sit lower and more of the backdrop shows
         val scale = if (LocalIsTv.current && short) TV_DETAIL_SCALE else 1f
