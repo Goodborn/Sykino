@@ -59,6 +59,7 @@ import app.sykino.client.data.Jellyfin
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.chrisbanes.haze.hazeSource
 
 /** Every film series with two or more films here. */
 /** The franchises loaded and where the page was scrolled, kept while it's in the back stack. */
@@ -80,6 +81,9 @@ fun FranchisesScreen(
     var list by memory::list
     LaunchedEffect(Unit) { if (list == null) list = api.franchises() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+        // the soft colours of the film last on Home's banner, as on Movies, Series and Search
+        SearchAmbient()
+        val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
         val cell = if (compact) 150.dp else 220.dp
@@ -91,7 +95,7 @@ fun FranchisesScreen(
             contentPadding = PaddingValues(start = gutter, end = gutter, top = barSpace(compact), bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp),
-            modifier = Modifier.fillMaxSize().tvPage(page),
+            modifier = Modifier.fillMaxSize().tvPage(page).then(if (haze != null) Modifier.hazeSource(haze) else Modifier),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -103,8 +107,8 @@ fun FranchisesScreen(
             }
             items(list.orEmpty(), key = { it.key }, contentType = { "item" }) { f -> FranchiseTile(api, f, cell) { onOpen(f) } }
         }
-        NavBar(Section.Franchises, { 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
-            reachable = { memory.grid.firstVisibleItemIndex == 0 })
+        NavBar(Section.Franchises, { if (haze != null) 0f else 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
+            reachable = { memory.grid.firstVisibleItemIndex == 0 }, haze = haze)
     }
 }
 

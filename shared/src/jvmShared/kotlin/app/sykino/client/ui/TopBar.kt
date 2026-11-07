@@ -354,14 +354,7 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
 @Composable
 private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
     val size = (with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp) * 1.3f
-    // a soft dark shadow and a faint light around it, so it sits on any picture instead of floating on it
-    Box(modifier.focusProperties { canFocus = false }.then(if (onClick != null) Modifier.clickableQuiet(onClick) else Modifier)
-        .drawBehind {
-            val r = this.size.minDimension / 2
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent,
-                center = center + androidx.compose.ui.geometry.Offset(0f, r * 0.08f), radius = r * 1.45f), r * 1.45f, center + androidx.compose.ui.geometry.Offset(0f, r * 0.08f))
-            drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.08f), 1f to Color.Transparent, center = center, radius = r * 1.25f), r * 1.25f)
-        }) {
+    Box(modifier.focusProperties { canFocus = false }.then(if (onClick != null) Modifier.clickableQuiet(onClick) else Modifier)) {
         Logo(size, showName = false)
     }
 }

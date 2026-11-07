@@ -468,8 +468,8 @@ fun BrowseScreen(
     if (!storySearch && searchBy == SearchBy.Story) searchBy = SearchBy.Name
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
-        // Search lies on the soft colours of the film last on Home's banner
-        if (isSearch) SearchAmbient()
+        // every list page lies on the soft colours of the film last on Home's banner
+        SearchAmbient()
         // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device)
         val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
