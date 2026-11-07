@@ -135,6 +135,8 @@ data class Item(
     val tmdbId: Int? = null,
     /** When it was last played (epoch ms, 0 = never). */
     val lastPlayed: Long = 0,
+    /** The backdrop's (or, without one, the poster's) colours in a few bytes, as the server keeps them (BlurHash). */
+    val backdropHash: String? = null,
 ) {
     val isEpisode get() = type == "Episode"
     /** Anime: tagged Anime by the server (TheTVDB / Sonarr do),
@@ -223,6 +225,10 @@ data class Item(
                 },
                 tmdbCollection = o.optJSONObject("ProviderIds")?.str("TmdbCollection"),
                 tmdbId = o.optJSONObject("ProviderIds")?.str("Tmdb")?.toIntOrNull(),
+                backdropHash = o.optJSONObject("ImageBlurHashes")?.let { h ->
+                    fun first(kind: String) = h.optJSONObject(kind)?.let { k -> k.keys().asSequence().firstOrNull()?.let { k.optString(it) } }?.ifBlank { null }
+                    first("Backdrop") ?: first("Primary")
+                },
                 originalTitle = o.str("OriginalTitle"),
                 sources = o.optJSONArray("MediaSources").objects().map(Source::from),
                 lastPlayed = ud?.str("LastPlayedDate")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,

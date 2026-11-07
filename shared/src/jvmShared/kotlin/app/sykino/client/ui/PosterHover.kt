@@ -255,3 +255,29 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
 
 private fun Modifier.androidxShadow(circle: androidx.compose.ui.unit.Dp) =
     this.shadow(10.dp, androidx.compose.foundation.shape.CircleShape, ambientColor = Color.White.copy(alpha = 0.2f), spotColor = Color.White.copy(alpha = 0.2f))
+
+/**
+ * A poster's soft shadow at rest, so it stands off the page a little (as a big, low shadow under a card): dark under
+ * its lower half and fading out around it. Painted once into a small picture and stretched under each poster, which a
+ * TV's chip draws for next to nothing (a real shadow per poster was too much for it).
+ */
+private val restShadow = Baked {
+    val n = size.width
+    // nested rounded rectangles, each a little smaller and darker: a soft edge without a blur
+    val steps = 14
+    for (i in 0 until steps) {
+        val inset = n * 0.22f * i / steps
+        drawRoundRect(Color.Black.copy(alpha = 0.055f), topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(n - inset * 2, n - inset * 2),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(n * 0.3f, n * 0.3f))
+    }
+}
+
+/** See [restShadow]: drawn under the poster, reaching [spread] past its sides and further below it. */
+fun Modifier.restingShadow(spread: androidx.compose.ui.unit.Dp): Modifier = this.drawWithCache {
+    val sp = spread.toPx()
+    onDrawBehind {
+        drawBaked(restShadow, topLeft = androidx.compose.ui.geometry.Offset(-sp, sp * 0.6f),
+            size = androidx.compose.ui.geometry.Size(size.width + sp * 2, size.height + sp * 1.4f))
+    }
+}

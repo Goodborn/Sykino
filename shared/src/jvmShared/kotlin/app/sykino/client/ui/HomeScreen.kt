@@ -411,6 +411,8 @@ fun HomeScreen(
         val gutter = pageGutter(w, compact)
         val tall = settings?.tallPosters == true
         val tileWidth = ((w - gutter * 2) / (if (compact) 2.25f else 5.2f)).coerceIn(140.dp, 340.dp)
+        // upright posters as a streaming site shows them: about six and a half across a wide screen, two and a half on a phone
+        val posterW = ((w - gutter * 2) / (if (compact) 2.45f else 6.5f)).coerceIn(110.dp, 260.dp)
         // TVs are 540dp tall: keep hero + first row on one screen there.
         val short = maxHeight < 600.dp
         // the first screen shows the banner, Continue watching and Next up
@@ -456,13 +458,15 @@ fun HomeScreen(
             // upright phones: the poster starts just under the top icons and fades up into them
             val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
                 .asPaddingValues().calculateTopPadding() else 0.dp
-            // the colours of the banner's film behind the whole page: the picture tiny and blurred, at half strength on
-            // near-black, so only its colour flows down behind the rows (asked for small, it is soft and cheap to draw)
+            // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
+            // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
-                Crossfade(featured?.let { api.backdrop(it, 64) }, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { url ->
-                    if (url != null) coil3.compose.AsyncImage(url, null,
-                        Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.5f }.blur(60.dp),
-                        contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                Crossfade(featured?.backdropHash, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { hash ->
+                    val img = remember(hash) { Ambient.image(hash) }
+                    if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize().then(if (light) Modifier else Modifier.blur(40.dp))) {
+                        drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                            alpha = 0.5f, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                    }
                 }
             }
             // the film's picture itself, sharp on the first screen and fading into those colours at its foot; drawn once and
@@ -546,24 +550,25 @@ fun HomeScreen(
                             // the row is drawn once into a layer of its own, which then only moves as the page scrolls; only the row the remote is in
                             // is drawn again (its poster growing): every poster redrawn on every frame was most of a weak TV chip's frame
                             modifier = Modifier.paintOnce().mouseDrag(rowState, snap).tvRow(),
-                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
+                            // room above for a poster growing under the mouse, and below for its resting shadow
+                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 14.dp, bottom = 30.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (tall) (if (compact) 12.dp else 16.dp) else (tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
                             val tops = row.top.take(TOP_SHOWN)
                             if (tops.isNotEmpty()) itemsIndexed(tops, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
                                 // what the film's own page learned since (asked for, on its way)
                                 val e = top.copy(find = AskedFor.latest(top.find))
                                 // its place in the list as a big outlined numeral, the upright poster standing over it
-                                TopRankCard(api, e, i + 1, tileWidth * 0.58f * 1.5f,
+                                TopRankCard(api, e, i + 1, posterW * 1.5f,
                                     modifier = Modifier.rowEdges(i, tops.size),
                                     onClick = { e.item?.let(onOpen) ?: openWanted?.invoke(e.find) ?: run { asking = e.find } })
                             }
                             // the row on its way: plain tiles of the same size hold its place
                             if (row.waiting) items(6, contentType = { "waiting" }) {
                                 if (row.key == "top-new") {
-                                    val h = tileWidth * 0.58f * 1.5f
+                                    val h = posterW * 1.5f
                                     Box(Modifier.padding(start = h * 0.45f, top = 8.dp, bottom = 8.dp).size(h * (2f / 3f), h).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
-                                } else WaitingTile(if (tall) tileWidth * 0.58f else tileWidth, tall)
+                                } else WaitingTile(if (tall) posterW else tileWidth, tall)
                             }
                             itemsIndexed(row.items, key = { _, it -> it.id }, contentType = { _, _ -> "tile" }) { i, item ->
                                 val target = state.lastFocus
@@ -571,7 +576,7 @@ fun HomeScreen(
                                     ?: ((rows.firstOrNull { it.items.isNotEmpty() } ?: rows.first()).key to 0)
                                 val isRestore = target.first == row.key && target.second == i
                                 Tile(
-                                    api, item, if (tall) tileWidth * 0.58f else tileWidth,
+                                    api, item, if (tall) posterW else tileWidth,
                                     tall = tall,
                                     modifier = (if (isRestore) Modifier.focusRequester(restore) else Modifier).rowEdges(i, row.items.size),
                                     onFocus = { state.lastFocus = row.key to i },
@@ -791,7 +796,8 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
     ) {
         val reveal = remember { HoverReveal() }
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).posterHover(source, RoundedCornerShape(10.dp), lit = lit, reveal = reveal).background(Jb.surface).posterEdge()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).restingShadow(12.dp)
+            .posterHover(source, RoundedCornerShape(12.dp), lit = lit, reveal = reveal).background(Color.White.copy(alpha = 0.05f))) {
             val px = with(density) { (width * 1.1f).roundToPx() }
             // the name in the picture's place only when there's no picture (built for every tile, it slowed each row)
             val picture = if (tall) api.poster(item, px) ?: api.wideImage(item, px) else api.wideImage(item, px)
@@ -831,7 +837,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
 @Composable
 private fun WaitingTile(width: Dp, tall: Boolean) {
     Column(Modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
+        Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f)))
     }
 }
 
