@@ -14,17 +14,24 @@ import kotlin.math.pow
 import kotlin.math.withSign
 
 /**
- * A picture's colours as a tiny image (4 x 3), from the BlurHash the server keeps for it. Stretched over the page it is
- * nothing but soft colour, no shapes: the backdrop's "light" behind Home's rows.
+ * A picture's colours as a small image, from the BlurHash the server keeps for it. Only its broadest colours are used
+ * (no shapes), decoded at enough points that it stretches over the page smooth on its own: no live blur to draw on
+ * every frame (costly on any device, and not drawn at all on older Android, where a tiny stretched image showed bands).
  */
 object Ambient {
     /** The colours last shown behind Home (its banner film's), for Search's background. */
     var last by androidx.compose.runtime.mutableStateOf<String?>(null)
-    private val cache = HashMap<String, ImageBitmap?>()
+    // the last few films' colours (the banner turns through a handful), oldest dropped first
+    private val cache = object : LinkedHashMap<String, ImageBitmap?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap?>?) = size > 24
+    }
 
     fun image(hash: String?): ImageBitmap? {
         if (hash.isNullOrBlank()) return null
-        return synchronized(cache) { cache.getOrPut(hash) { runCatching { paint(decode(hash, 4, 3)) }.getOrNull() } }
+        synchronized(cache) { if (cache.containsKey(hash)) return cache[hash] }
+        val img = runCatching { paint(decode(hash, 24, 16)) }.getOrNull()
+        synchronized(cache) { cache[hash] = img }
+        return img
     }
 
     private fun paint(px: Array<Array<Color>>): ImageBitmap {
@@ -48,10 +55,16 @@ object Ambient {
     }
     private fun signPow(v: Float, e: Float) = kotlin.math.abs(v).pow(e).withSign(v)
 
-    /** The standard BlurHash decoding, to [w] x [h] colours. */
+    /**
+     * The standard BlurHash decoding, to [w] x [h] colours, using at most its first 4 x 3 components (the broad
+     * colours; the finer ones would draw shapes).
+     */
     private fun decode(hash: String, w: Int, h: Int): Array<Array<Color>> {
         val size = b83(hash, 0, 1)
         val nx = size % 9 + 1; val ny = size / 9 + 1
+        val ux = minOf(nx, 4); val uy = minOf(ny, 3)
+        val cx = Array(w) { x -> FloatArray(ux) { i -> cos(PI * x * i / w).toFloat() } }
+        val cy = Array(h) { y -> FloatArray(uy) { j -> cos(PI * y * j / h).toFloat() } }
         require(hash.length == 4 + 2 * nx * ny)
         val maxAc = (b83(hash, 1, 2) + 1) / 166f
         val colors = Array(nx * ny) { i ->
@@ -66,8 +79,8 @@ object Ambient {
         }
         return Array(h) { y -> Array(w) { x ->
             var r = 0f; var g = 0f; var b = 0f
-            for (j in 0 until ny) for (i in 0 until nx) {
-                val basis = (cos(PI * x * i / w) * cos(PI * y * j / h)).toFloat()
+            for (j in 0 until uy) for (i in 0 until ux) {
+                val basis = cx[x][i] * cy[y][j]
                 val c = colors[i + j * nx]
                 r += c[0] * basis; g += c[1] * basis; b += c[2] * basis
             }

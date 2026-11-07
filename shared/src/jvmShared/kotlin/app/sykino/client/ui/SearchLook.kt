@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -45,8 +44,7 @@ import app.sykino.client.LocalPlatform
 fun SearchAmbient(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(Color(0xFF050505))) {
         val img = remember(Ambient.last) { Ambient.image(Ambient.last) }
-        if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()
-            .then(if (DrawSpeed.slow) Modifier else Modifier.blur(40.dp))) {
+        if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
                 alpha = 0.55f, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
         }

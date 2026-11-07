@@ -69,6 +69,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
     LaunchedEffect(showing) { scroll.scrollTo(0) }
     val scope = rememberCoroutineScope()
     val first = rememberStartFocus()
+    val isTv = LocalIsTv.current
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.45f)).tapToClose(onClose),
         contentAlignment = Alignment.Center) {
         val compact = maxWidth < 600.dp
@@ -80,7 +81,8 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
         Box(
             Modifier.size(w, h)
                 .graphicsLayer { val k = 0.95f + 0.05f * appear; scaleX = k; scaleY = k; translationY = (1f - appear) * 20.dp.toPx() }
-                .shadow(48.dp, shape).clip(shape).background(Color(0xFF101014))
+                // its deep shadow only where shadows are cheap (a TV's or a slow device's chip draws it on every frame of the opening)
+                .then(if (isTv || DrawSpeed.slow) Modifier else Modifier.shadow(48.dp, shape)).clip(shape).background(Color(0xFF101014))
                 .swallowsTaps()
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),

@@ -67,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.blur
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
@@ -474,7 +473,7 @@ fun HomeScreen(
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
                 Crossfade(featured?.backdropHash, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { hash ->
                     val img = remember(hash) { Ambient.image(hash) }
-                    if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize().then(if (light) Modifier else Modifier.blur(40.dp))) {
+                    if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                         drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
                             alpha = 0.5f, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
                     }

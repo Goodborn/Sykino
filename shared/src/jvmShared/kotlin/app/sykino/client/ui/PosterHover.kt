@@ -138,7 +138,8 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
         if (rv != null) coroutineScope.launch {
             val on = focused || hovered
             if (on) rv.showing = true
-            if (still) rv.amount.snapTo(if (on) 1f else 0f) else rv.amount.animateTo(if (on) 1f else 0f, tween(300, easing = ease))
+            // a device that can't keep up (DrawSpeed) shows it at once: a fade over the poster is a frame of extra drawing each step
+            if (still || DrawSpeed.slow) rv.amount.snapTo(if (on) 1f else 0f) else rv.amount.animateTo(if (on) 1f else 0f, tween(300, easing = ease))
             if (!on) rv.showing = false
         }
         // the outline fades across as the remote moves, instead of jumping from poster to poster
@@ -221,6 +222,8 @@ private val veil = Baked {
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title: String, year: Int?, rating: Double?, small: Boolean, line: String? = null) {
     if (!r.showing) return
+    // the circle's soft shadow only where shadows are cheap (a TV's or a slow device's chip pays for it every frame)
+    val shadowed = !LocalIsTv.current && !DrawSpeed.slow
     androidx.compose.foundation.layout.Box(Modifier.matchParentSize().graphicsLayer { alpha = r.amount.value }
         .drawWithCache { onDrawBehind { drawRect(Color.Black.copy(alpha = 0.5f)); drawBaked(veil) } }) {
         androidx.compose.foundation.layout.Column(
@@ -231,7 +234,7 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
             val circle = if (small) 38.dp else 48.dp
             androidx.compose.foundation.layout.Box(
                 Modifier.graphicsLayer { val k = 1f + 0.1f * r.amount.value; scaleX = k; scaleY = k }
-                    .size(circle).androidxShadow(circle).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White),
+                    .size(circle).then(if (shadowed) Modifier.androidxShadow(circle) else Modifier).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White),
                 contentAlignment = androidx.compose.ui.Alignment.Center,
             ) {
                 androidx.compose.foundation.Image(JbIcons.play, null, Modifier.size(circle * 0.46f).padding(start = 2.dp),
