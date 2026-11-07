@@ -60,8 +60,14 @@ import kotlinx.coroutines.launch
 fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (Item) -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val appear by rememberAppear()
+    // the film shown: the one opened, or one picked from "You might also like" below it
     var film by remember(start.id) { mutableStateOf(start) }
-    LaunchedEffect(start.id) { runCatching { api.item(start.id) }.getOrNull()?.let { film = it } }
+    val showing = film.id
+    LaunchedEffect(showing) { runCatching { api.item(showing) }.getOrNull()?.let { if (it.id == film.id) film = it } }
+    var alike by remember { mutableStateOf<List<Item>>(emptyList()) }
+    LaunchedEffect(showing) { alike = emptyList(); alike = runCatching { api.similar(showing, 12) }.getOrDefault(emptyList()).filter { it.id != showing }.take(6) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(showing) { scroll.scrollTo(0) }
     val scope = rememberCoroutineScope()
     val first = rememberStartFocus()
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.45f)).tapToClose(onClose),
@@ -97,7 +103,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.72f))))
             Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), shape))
 
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 20.dp else 40.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (compact) 20.dp else 40.dp)) {
                 Spacer(Modifier.height(h * (if (compact) 0.34f else 0.36f)))
                 // the name, as the film's logo when it has one
                 val logo = api.logo(film, 800)
@@ -161,6 +167,18 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 else Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                     Box(Modifier.weight(1.55f)) { facts() }
                     Box(Modifier.weight(1f)) { cast() }
+                }
+                // films the server finds like it: a row of posters, one click shows that one here instead
+                if (alike.isNotEmpty()) {
+                    Spacer(Modifier.height(30.dp))
+                    Text("You might also like", fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    val per = if (compact) 3 else 6
+                    val gap = if (compact) 10.dp else 14.dp
+                    val cardW = (w - (if (compact) 40.dp else 80.dp) - gap * (per - 1)) / per
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        alike.take(per).forEach { a -> Box(Modifier.width(cardW)) { PosterTile(api, a, cardW) { film = a } } }
+                    }
                 }
                 // room for the All details button, which stays in the corner
                 Spacer(Modifier.height(96.dp))

@@ -1015,6 +1015,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     fun chapterImage(itemId: String, index: Int, c: Chapter, width: Int): String? =
         c.imageTag?.let { "${session.serverUrl}/Items/$itemId/Images/Chapter/$index?maxWidth=${Pictures.step(width)}&tag=$it" }
 
+    /** Films (or shows) the server finds like [id]: same genres, people and so on. */
+    suspend fun similar(id: String, limit: Int = 12): List<Item> =
+        itemsOf("/Items/$id/Similar?userId=${session.userId}&limit=$limit&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop&ImageTypeLimit=1")
+
     suspend fun seasons(seriesId: String): List<Item> =
         itemsOf("/Shows/$seriesId/Seasons?userId=${session.userId}&Fields=$FIELDS")
 
