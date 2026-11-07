@@ -443,7 +443,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) { onPlay(ep, false, null) } } }
+                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) {
+                                // something is playing on a TV: the episode goes there too (the picker asks from where)
+                                if (!isTv && app.sykino.client.cast.Casting.session?.active == true) scope.launch {
+                                    val now = withTimeoutOrNull(2500) { runCatching { api.item(ep.id) }.getOrNull() } ?: ep
+                                    CastUi.request = CastRequest(now, if (now.resumable) now.positionTicks / 10_000 else 0L)
+                                } else onPlay(ep, false, null)
+                            } } }
                         }
                     }
                   }

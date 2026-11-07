@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -85,6 +86,12 @@ fun CastPicker(api: Jellyfin, request: CastRequest, onCast: (CastSession) -> Uni
         searching = false
     }
     val first = rememberStartFocus()
+    var chosen by remember { mutableStateOf(request.item) }
+    var chooseEp by remember { mutableStateOf(false) }
+    var fromStart by remember { mutableStateOf(false) }
+    // the episode's saved spot as the server has it (the request's own for the film it came with)
+    val resumeMs = if (chosen.id == request.item.id) request.startMs
+        else if (chosen.resumable) chosen.positionTicks / 10_000 else 0L
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.6f)).tapToClose(onDismiss),
         contentAlignment = Alignment.Center,
@@ -102,15 +109,23 @@ fun CastPicker(api: Jellyfin, request: CastRequest, onCast: (CastSession) -> Uni
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Play on a TV", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(request.item.title + (if (request.startMs > 60_000) " · from ${formatClock(request.startMs)}" else ""),
-                        fontSize = 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(chosen.title, fontSize = 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (searching) Spinner(20.dp)
             }
+            // what plays: the episode (another can be picked) and from where (the saved spot or the start)
+            CastWhat(api, chosen, chooseEp, resumeMs, fromStart,
+                onToggleEpisodes = { chooseEp = !chooseEp },
+                onEpisode = { chosen = it; chooseEp = false; fromStart = false },
+                onFromStart = { fromStart = it })
             Spacer(Modifier.height(6.dp))
-            found.forEachIndexed { i, t ->
-                TargetRow(t, if (i == 0) Modifier.startFocus(first) else Modifier) {
-                    onCast(Casting.start(api, t, request.item, request.startMs, request.sourceId, request.audio, request.subtitle))
+            // the TV already playing comes first
+            val playing = Casting.session?.takeIf { it.active }?.target?.key
+            found.sortedBy { it.key != playing }.forEachIndexed { i, t ->
+                TargetRow(t, if (i == 0) Modifier.startFocus(first) else Modifier, playingNow = t.key == playing) {
+                    val same = chosen.id == request.item.id
+                    onCast(Casting.start(api, t, chosen, if (fromStart) 0L else resumeMs,
+                        if (same) request.sourceId else null, if (same) request.audio else null, if (same) request.subtitle else null))
                 }
             }
             if (found.isEmpty() && !searching) {
@@ -128,8 +143,103 @@ fun CastPicker(api: Jellyfin, request: CastRequest, onCast: (CastSession) -> Uni
     }
 }
 
+/**
+ * The picker's "what plays" part: a series' episode, with every episode of the show to pick from, and Resume at the
+ * saved spot or From the start, so a cast never silently starts somewhere the person didn't mean.
+ */
 @Composable
-private fun TargetRow(t: CastTarget, modifier: Modifier, onClick: () -> Unit) {
+private fun CastWhat(api: Jellyfin, item: Item, open: Boolean, resumeMs: Long, fromStart: Boolean,
+                     onToggleEpisodes: () -> Unit, onEpisode: (Item) -> Unit, onFromStart: (Boolean) -> Unit) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (item.isEpisode && item.seriesId != null) {
+            val label = buildString {
+                item.parentIndexNumber?.let { append("S$it") }
+                item.indexNumber?.let { append(if (isEmpty()) "E$it" else ":E$it") }
+                if (isNotEmpty()) append(" · ")
+                append(item.name)
+            }
+            ChoiceRow(label, if (open) "Close" else "Other episode", onToggleEpisodes)
+            if (open) EpisodeChooser(api, item, onEpisode)
+        }
+        if (resumeMs > 60_000) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoicePill("Resume at ${formatClock(resumeMs)}", !fromStart, Modifier.weight(1f)) { onFromStart(false) }
+            ChoicePill("From the start", fromStart, Modifier.weight(1f)) { onFromStart(true) }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(label: String, action: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = if (lit) 0.12f else 0.06f))
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(action, fontSize = 12.5.sp, color = Jb.accent, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ChoicePill(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
+    Box(modifier.clip(RoundedCornerShape(50)).background(when { on -> Jb.accent.copy(alpha = 0.22f); lit -> Color.White.copy(alpha = 0.12f); else -> Color.White.copy(alpha = 0.06f) })
+        .border(1.dp, if (on) Jb.accent else Color.Transparent, RoundedCornerShape(50))
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (on) Jb.text else Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Every season of the show and its episodes, the one picked marked; watched ones dimmer, started ones with their spot. */
+@Composable
+private fun EpisodeChooser(api: Jellyfin, current: Item, onPick: (Item) -> Unit) {
+    val seriesId = current.seriesId ?: return
+    var seasons by remember(seriesId) { mutableStateOf<List<Item>?>(null) }
+    var season by remember(seriesId) { mutableStateOf(current.seasonId) }
+    var eps by remember { mutableStateOf<List<Item>?>(null) }
+    LaunchedEffect(seriesId) { seasons = runCatching { api.seasons(seriesId) }.getOrNull().orEmpty().also { l ->
+        if (season == null || l.none { it.id == season }) season = l.firstOrNull { it.indexNumber == current.parentIndexNumber }?.id ?: l.firstOrNull()?.id } }
+    LaunchedEffect(season) { eps = null; season?.let { id -> eps = runCatching { api.episodes(seriesId, id) }.getOrNull().orEmpty() } }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.04f)).padding(vertical = 6.dp)) {
+        val list = seasons
+        if (list == null) Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { Spinner(20.dp) }
+        else {
+            if (list.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                list.forEach { s -> ChoicePill(s.indexNumber?.let { "Season $it" } ?: s.name, s.id == season, Modifier) { season = s.id } }
+            }
+            val e = eps
+            if (e == null) Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { Spinner(20.dp) }
+            else e.forEach { ep ->
+                val source = remember { MutableInteractionSource() }
+                val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
+                val picked = ep.id == current.id
+                Row(Modifier.fillMaxWidth().background(when { picked -> Jb.accent.copy(alpha = 0.16f); lit -> Color.White.copy(alpha = 0.08f); else -> Color.Transparent })
+                    .hoverable(source).clickable(interactionSource = source, indication = null) { onPick(ep) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ep.indexNumber?.toString() ?: "·", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.width(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(ep.name, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (ep.played && !picked) Jb.textDim else Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val state = when {
+                            ep.resumable -> "Stopped at ${formatClock(ep.positionTicks / 10_000)}"
+                            ep.played -> "Watched"
+                            else -> null
+                        }
+                        state?.let { Text(it, fontSize = 11.5.sp, color = if (ep.resumable) Jb.accent else Jb.textFaint) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetRow(t: CastTarget, modifier: Modifier, playingNow: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val hovered by source.collectIsHoveredAsState()
@@ -152,7 +262,8 @@ private fun TargetRow(t: CastTarget, modifier: Modifier, onClick: () -> Unit) {
                 if (app != null) add(if (app.sykino) "Sykino is open" else "${app.client} is open")
                 addAll(t.ways.filter { it !is Way.App }.map { it.label })
             }.distinct().joinToString(" · ")
-            Text(how, fontSize = 12.5.sp, color = if (app?.sykino == true) Jb.accent else Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (playingNow) "Playing now · $how" else how, fontSize = 12.5.sp,
+                color = if (playingNow || app?.sykino == true) Jb.accent else Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Image(JbIcons.chevron, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
     }
