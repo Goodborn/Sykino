@@ -66,7 +66,7 @@ class WantedRenderTest {
             val person = ImageComposeScene(w, h, Density(d)) {
                 CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                     SykinoTheme { CompositionLocalProvider(LocalSettings provides Settings(ScreensTestPrefs())) {
-                        app.sykino.client.ui.PersonScreen(api, app.sykino.client.data.Person("", "Derek de Lint", "Role", "Actor", null), true, {}, {}, photo = pics.firstOrNull())
+                        app.sykino.client.ui.PersonScreen(api, app.sykino.client.data.Person("", "Derek de Lint", "Role", "Actor", null), {}, {}, photo = pics.firstOrNull())
                     } }
                 }
             }

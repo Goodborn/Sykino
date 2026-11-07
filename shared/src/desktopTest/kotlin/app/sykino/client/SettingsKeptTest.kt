@@ -58,14 +58,14 @@ class SettingsKeptTest {
         check(settings.filmDetails == Settings.FilmDetails.Glass) { "coming back to Quality labels keeps Glass, got ${settings.filmDetails}" }
 
         // a yes / no one: opening it doesn't flip it
-        val titles = settings.showTitles
-        dock("Film names")
-        check(settings.showTitles == titles) { "opening Film names leaves it as it was" }
+        val titles = settings.hideSpoilers
+        dock("Hide spoilers")
+        check(settings.hideSpoilers == titles) { "opening Hide spoilers leaves it as it was" }
         // clicking the one already open changes nothing: answers change only in the card beside the rail
-        dock("Film names")
-        check(settings.showTitles == titles) { "a second click on the open one leaves it as it was" }
-        dock("Film names")
-        check(settings.showTitles == titles) { "a third click on the open one leaves it as it was too" }
+        dock("Hide spoilers")
+        check(settings.hideSpoilers == titles) { "a second click on the open one leaves it as it was" }
+        dock("Hide spoilers")
+        check(settings.hideSpoilers == titles) { "a third click on the open one leaves it as it was too" }
     }
 
     @Test
@@ -80,7 +80,7 @@ class SettingsKeptTest {
         waitForIdle()
         for (group in listOf("FILM PAGES", "EVERYWHERE", "HOME LAYOUT", "MORE"))
             check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
-        for (name in listOf("Hide spoilers", "Language", "Beautify", "Home rows", "Film names", "Quality labels", "Play buttons"))
+        for (name in listOf("Hide spoilers", "Language", "Beautify", "Home rows", "Quality labels", "Play buttons"))
             check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
     }
 

@@ -20,7 +20,6 @@ class SettingsDefaultsTest {
         Settings(prefs)
         // read back as the next start sees it, not just as this one holds it
         val s = Settings(prefs)
-        assertEquals(true, s.showTitles)
         assertEquals(true, s.tallPosters)
         assertEquals(Settings.FilmDetails.Badges, s.filmDetails)
         assertEquals(listOf(Resume, TopNew, Recent, Genres, Shows), s.homeOrder)
@@ -30,7 +29,6 @@ class SettingsDefaultsTest {
     @Test
     fun freshTvKeepsItsOwn() {
         val s = Settings(ScreensTest.MemoryPrefs(), tv = true)
-        assertEquals(false, s.showTitles)
         assertEquals(false, s.tallPosters)
         assertEquals(Settings.FilmDetails.Tags, s.filmDetails)
         assertEquals(listOf(Resume, TopNew, Recent, Genres, Shows), s.homeOrder)
@@ -41,7 +39,6 @@ class SettingsDefaultsTest {
     fun installAlreadyThereIsLeftAlone() {
         val prefs = ScreensTest.MemoryPrefs().apply { putString("homeOrder", "Resume,Recent,TopNew,Genres,Shows"); putBoolean("recentUpDone", true) }
         val s = Settings(prefs)
-        assertEquals(false, s.showTitles)
         assertEquals(false, s.tallPosters)
         assertEquals(Settings.FilmDetails.Tags, s.filmDetails)
         // Continue watching and Top new releases go to the top once, on every device

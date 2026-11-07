@@ -216,8 +216,6 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
             )),
             // the rest, set once if ever: under More, out of the way
             Group("More", JbIcons.gear, listOf(
-                Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
-                    listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
                     listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
                 Setting("Quality labels", "How a film's page shows 4K, Dolby and its languages", JbIcons.stack,

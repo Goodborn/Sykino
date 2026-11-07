@@ -420,16 +420,14 @@ fun HomeScreen(
         // The gap goes between the banner and the row (a TV keeps banner and first row together, as it did).
         val rowGap = if (compact) 12.dp else 20.dp
         val firstTile = if (tall) tileWidth * 0.58f * 1.5f else tileWidth / 1.5f
-        val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile + (if (LocalShowTitles.current) 30.dp else 0.dp)
+        val firstRow = (if (compact) 26.dp else 30.dp) + 20.dp + firstTile
         // phones: the row's foot clears the gesture bar too, and a long phone may drop it further
         val foot = 14.dp + (if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp)
         // a TV: the banner's words and the first row sit low too, the row's posters ending just above the screen's foot
         // (TV_POSTER_FOOT; the row's own 10dp padding below them may run past it), so most of the backdrop shows
-        // measured once drawn (the guess above can be off by a line's height); the posters' foot is the row's less its
-        // 10dp padding and the name line under the posters
-        val titlesBelow = if (LocalShowTitles.current) 30.dp else 0.dp
+        // measured once drawn (the guess above can be off by a line's height); the posters' foot is the row's less its 10dp padding
         val rowMeasured = if (state.firstRowPx > 0) with(density) { state.firstRowPx.toDp() } else firstRow
-        val lift = if (isTv) (maxHeight - TV_POSTER_FOOT - heroHeight - (rowMeasured - 10.dp - titlesBelow) - rowGap * 2).coerceAtLeast(0.dp)
+        val lift = if (isTv) (maxHeight - TV_POSTER_FOOT - heroHeight - (rowMeasured - 10.dp) - rowGap * 2).coerceAtLeast(0.dp)
             else (maxHeight - foot - heroHeight - firstRow - rowGap * 2).coerceIn(0.dp, maxHeight * (if (compact) 0.3f else 0.16f))
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
@@ -832,19 +830,14 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 contentAlignment = Alignment.Center,
             ) { Text("×", fontSize = 20.sp, color = Jb.text, modifier = Modifier.padding(bottom = 2.dp)) }
         }
-        if (LocalShowTitles.current) androidx.compose.foundation.text.BasicText(item.title, Modifier.padding(top = 10.dp),
-            androidx.compose.material3.LocalTextStyle.current.merge(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
     }
 }
 
-/** An empty tile as tall as a [Tile] (its name line included), holding a row's place while it loads. */
+/** An empty tile as tall as a [Tile], holding a row's place while it loads. */
 @Composable
 private fun WaitingTile(width: Dp, tall: Boolean) {
     Column(Modifier.width(width)) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f).clip(RoundedCornerShape(10.dp)).background(Jb.surface))
-        // an invisible name line, so the row is exactly as tall as it will be
-        if (LocalShowTitles.current) Text(" ", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
     }
 }
 

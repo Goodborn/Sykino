@@ -28,11 +28,10 @@ fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100
 class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     // a fresh phone or PC (nothing saved yet: every earlier version saves Home's order on its first start) starts
-    // with the chosen look: film names on, upright posters, quality as badges, Top new releases right under
+    // with the chosen look: upright posters, quality as badges, Top new releases right under
     // Continue watching. Installs already there, and TVs, keep what they have.
     init {
         if (!tv && prefs.getString("homeOrder", null) == null) {
-            prefs.putBoolean("showTitles", true)
             prefs.putBoolean("tallPosters", true)
             prefs.putString("filmInfo", FilmDetails.Badges.name)
             prefs.putString("homeOrder", listOf(HomeRowKind.Resume, HomeRowKind.TopNew, HomeRowKind.Recent, HomeRowKind.Genres, HomeRowKind.Shows).joinToString(",") { it.name })
@@ -53,7 +52,6 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
     private val _passthrough = mutableStateOf(prefs.getBoolean("passthrough", true))
     // animations start off on a TV (most are slow), on elsewhere, until changed in Settings
     private val _performance = mutableStateOf(prefs.getBoolean("performance", tv))
-    private val _showTitles = mutableStateOf(prefs.getBoolean("showTitles", false))
     private val _layout = mutableStateOf(runCatching { Layout.valueOf(prefs.getString("layout", "Grid")!!) }.getOrDefault(Layout.Grid))
 
     enum class Layout { Grid, Rows, List }
@@ -274,9 +272,6 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         set(v) { _chatSize.value = v; prefs.putString("chatSize", v.name) }
 
     /** Names under the posters; off = pictures only. */
-    var showTitles: Boolean
-        get() = _showTitles.value
-        set(v) { _showTitles.value = v; prefs.putBoolean("showTitles", v) }
 
     /**
      * Every setting on the Settings page back as a fresh install has it (a TV its own way). The language stays:
@@ -290,7 +285,6 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         chatShow = ChatShow.Soft
         chatCorner = ChatCorner.BottomLeft
         chatSize = ChatSize.Medium
-        showTitles = !tv
         tallPosters = !tv
         filmDetails = if (tv) FilmDetails.Tags else FilmDetails.Badges
         controlsAt = ControlsAt.Middle

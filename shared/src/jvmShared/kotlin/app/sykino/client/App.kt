@@ -78,7 +78,6 @@ import app.sykino.client.ui.UpdateState
 import app.sykino.client.ui.Spinner
 import app.sykino.client.ui.Splash
 import app.sykino.client.ui.LocalPerformance
-import app.sykino.client.ui.LocalShowTitles
 import app.sykino.client.ui.PersonScreen
 import app.sykino.client.ui.FranchisesScreen
 import app.sykino.client.ui.FranchisePage
@@ -593,7 +592,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val perf = settings.performance
     val tv = app.sykino.client.ui.LocalIsTv.current
 
-    CompositionLocalProvider(LocalPerformance provides perf, LocalShowTitles provides settings.showTitles,
+    CompositionLocalProvider(LocalPerformance provides perf, 
         LocalSettings provides settings, LocalApi provides api,
         app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
@@ -790,7 +789,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onPerson = { p, photo -> go(Screen.People(p, photo)) })
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
-            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo)
+            is Screen.People -> PersonScreen(api, s.person, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo)
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
