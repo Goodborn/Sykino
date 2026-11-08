@@ -688,20 +688,23 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
                         search: Boolean = false,
                         onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
     val picked = listOfNotNull(filter.genre) + filter.also
-    val segmented: @Composable () -> Unit = {
+    // the chips sit on a dark see-through glass with white words, readable over any picture or colour behind them
+    val segmented: @Composable (Boolean) -> Unit = { stretch ->
         val labels = listOf("All", "Unwatched", "Watched", "Favorites")
         val at = when { filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
-        Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(3.dp)) {
+        Row((if (stretch) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(50)).background(chipGlass)
+            .border(1.dp, chipEdge, RoundedCornerShape(50)).padding(3.dp)) {
             labels.forEachIndexed { i, l ->
                 val source = remember { MutableInteractionSource() }
                 val focused by source.collectIsHighlightedAsState()
                 val bg by androidx.compose.animation.animateColorAsState(if (focused) Jb.focus else if (i == at) Jb.accent else Color.Transparent, tween(260), label = "seg")
-                val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else Jb.textDim, tween(260), label = "segInk")
+                val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else chipInk, tween(260), label = "segInk")
                 Text(l, fontSize = 14.sp, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).hoverable(source)
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = (if (stretch) Modifier.weight(Words.tr(l).length + 6f) else Modifier).clip(RoundedCornerShape(50)).background(bg).hoverable(source)
                         .clickable(interactionSource = source, indication = null) {
                             onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
-                        }.padding(horizontal = 14.dp, vertical = 7.dp))
+                        }.padding(horizontal = if (stretch) 2.dp else 14.dp, vertical = 7.dp))
             }
         }
     }
@@ -719,15 +722,21 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
     // always there, so the chips don't shift when a filter is picked; faded and inert while nothing is filtered
     val rest: @Composable () -> Unit = {
         val any = filter.copy(genre = if (genreChip) filter.genre else null, also = emptyList(), favorites = false).active || (genreChip && filter.also.isNotEmpty())
-        Chip("Clear", false, quiet = true, enabled = any, onClick = onClear)
+        // (on a phone, where it would sit on a line of its own, only once something is filtered)
+        if (!compact || any) Chip("Clear", false, quiet = true, enabled = any, onClick = onClear)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // wide: the pill on the left, the other filters grouped on the right; narrow: one row that slides
-        if (compact) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { segmented() }; item { kind() }; item { genresChip() }; item { years() }; item { quality() }; item { age() }; item { randomChip() }; item { Row { rest() } }
+        // wide: the pill on the left, the other filters grouped on the right; narrow (a phone): the pill across the
+        // width, and under it the other filters on as many lines as they need, all in view without sliding
+        if (compact) {
+            segmented(true)
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                kind(); genresChip(); years(); quality(); age(); randomChip(); rest()
+            }
         } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                segmented()
+                segmented(false)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
             }
@@ -786,21 +795,26 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
     }
 }
 
+/** The filter chips' dark glass, its fine edge and their white words: readable on bright and dark pictures alike. */
+private val chipGlass = Color.Black.copy(alpha = 0.34f)
+private val chipEdge = Color.White.copy(alpha = 0.14f)
+private val chipInk = Color.White.copy(alpha = 0.94f)
+
 @Composable
 private fun Chip(label: String, on: Boolean, quiet: Boolean = false, arrow: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     // the colour eases between lit and not instead of snapping
     val bg by androidx.compose.animation.animateColorAsState(
-        when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> Color.White.copy(alpha = 0.08f) }, tween(260), label = "chip")
-    val ink by androidx.compose.animation.animateColorAsState(if (focused || on) Jb.onAccent else Jb.textDim, tween(260), label = "chipInk")
+        when { focused -> Jb.focus; on -> Jb.accent; quiet -> Color.Transparent; else -> chipGlass }, tween(260), label = "chip")
+    val ink by androidx.compose.animation.animateColorAsState(if (focused || on) Jb.onAccent else chipInk, tween(260), label = "chipInk")
     val fade by androidx.compose.animation.core.animateFloatAsState(if (enabled) 1f else 0.35f, tween(260), label = "chipFade")
     Text(
         if (quiet || on || !arrow) label else "$label ▾", fontSize = 14.sp,
         color = ink,
         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier.alpha(fade).clip(RoundedCornerShape(50))
-            .background(bg)
+            .background(bg).then(if (!on && !focused && !quiet) Modifier.border(1.dp, chipEdge, RoundedCornerShape(50)) else Modifier)
             .hoverable(source).clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
