@@ -476,15 +476,19 @@ fun HomeScreen(
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
             state.backdropPx = px; state.backdropTall = tall
-            // upright phones: the poster starts just under the top bar (the status icons plus the bar's own row, on any
-            // phone and text size), so nothing of the film hides behind the tabs; its top fades in softly from there
-            val below = if (tall) androidx.compose.foundation.layout.WindowInsets.safeDrawing
-                .asPaddingValues().calculateTopPadding() + 50.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f) else 0.dp
+            // upright phones: the poster reaches the screen's top edge and fades in from it as softly as it fades out at
+            // its foot, see-through under the top bar (the status icons plus the bar's own row, on any phone and text
+            // size) and whole a little below it
+            val below = 0.dp
+            val barBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+                .asPaddingValues().calculateTopPadding() + 50.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+            val topFade = barBottom + 60.dp
             // ... and it stays sharp down to the first row's name, fading out below it into the film's colours: sized (and
             // cropped) to reach there on any phone, from where that row really starts (the banner's measured height)
             val rowTop = (if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace) + rowGap
             val fadeLen = 150.dp
-            val posterBox = (rowTop - below + fadeLen).coerceAtLeast(200.dp)
+            // never grown more than a fifth past the poster's own shape, so little of its sides is cut on a tall phone
+            val posterBox = (rowTop - below + fadeLen).coerceIn(200.dp, w * 1.5f * 1.2f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -509,8 +513,10 @@ fun HomeScreen(
                         drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, startY = size.height, endY = 0f))
                         drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
                         if (tall) {
-                            val from = ((rowTop - below).toPx() / size.height).coerceIn(0f, 0.99f)
-                            val to = ((rowTop - below + fadeLen).toPx() / size.height).coerceIn(from + 0.01f, 1f)
+                            // (a capped poster ends sooner: its fade then moves up to end at its foot)
+                            val toDp = minOf(rowTop - below + fadeLen, posterBox)
+                            val from = ((toDp - fadeLen).toPx() / size.height).coerceIn(0f, 0.99f)
+                            val to = (toDp.toPx() / size.height).coerceIn(from + 0.01f, 1f)
                             drawRect(Brush.verticalGradient(0f to Color.Black, from to Color.Black, (from + (to - from) * 0.45f) to Color.Black.copy(alpha = 0.5f), to to Color.Transparent),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         } else drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
@@ -518,7 +524,7 @@ fun HomeScreen(
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
                         if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
-                            crossfadeMs = if (perf || light) 0 else 400, height = if (tall) posterBox else null)
+                            crossfadeMs = if (perf || light) 0 else 400, height = if (tall) posterBox else null, topFade = topFade)
                     }
                 }
             }

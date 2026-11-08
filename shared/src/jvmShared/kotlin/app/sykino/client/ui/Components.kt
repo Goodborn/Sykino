@@ -426,7 +426,7 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
 
 /** Background picture: a poster fits the width and fades out below; a backdrop fills the box. */
 @Composable
-fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null) {
+fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null, topFade: Dp = 28.dp) {
     val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
         .crossfade(crossfadeMs).build()
     // the poster fades out to see-through (never to a colour), at its foot and, under a phone's top icons, at its top:
@@ -436,11 +436,11 @@ fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop:
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            // the top fade is a fixed 28dp whatever the poster's size, so it only softens the edge
-            val top = if (fadeTop) (28.dp.toPx() / size.height).coerceIn(0f, 0.2f) else 0f
+            // the top fade is a fixed length whatever the poster's size (as soft as the foot's: half-way at 55 %)
+            val top = if (fadeTop) (topFade.toPx() / size.height).coerceIn(0f, 0.45f) else 0f
             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
                 0f to (if (fadeTop) Color.Transparent else Color.Black),
-                top * 0.4f to (if (fadeTop) Color.Black.copy(alpha = 0.45f) else Color.Black),
+                top * 0.55f to (if (fadeTop) Color.Black.copy(alpha = 0.5f) else Color.Black),
                 top to Color.Black,
                 *(if (height != null) arrayOf(1f to Color.Black)
                   else arrayOf(0.5f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))),
