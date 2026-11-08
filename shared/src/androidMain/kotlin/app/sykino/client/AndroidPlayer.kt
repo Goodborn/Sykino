@@ -126,6 +126,8 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.media3.ui.compose.state.rememberPresentationState
 import app.sykino.client.data.Item
 import app.sykino.client.res.logo
@@ -952,12 +954,25 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 )
             },
     ) {
+        // bars in the film's own picture (a wide series made 16:9 with black in it) are cropped off in both modes, so it
+        // looks as it would where it's sent at its own shape: Fit shows the real picture as big as it fits, Fill really
+        // fills. Measured from the decoded frame itself, so the crop here doesn't change what's measured
+        val burned by rememberBurnedBars(current?.id)
+        val crop = if (burned >= 0.03f) burned.coerceAtMost(0.4f) else 0f
+        val shownSize = presentation.videoSizeDp?.let { if (crop > 0f) androidx.compose.ui.geometry.Size(it.width, it.height * (1 - 2 * crop)) else it }
         Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-            PlayerSurface(
-                player = player,
-                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                modifier = Modifier.resizeWithContentScale(viewMode.contentScale(), presentation.videoSizeDp),
-            )
+            Box(Modifier.resizeWithContentScale(viewMode.contentScale(), shownSize).clipToBounds()) {
+                PlayerSurface(
+                    player = player,
+                    surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                    // the whole frame, taller than the box by the bars, centred so they fall outside it
+                    modifier = Modifier.layout { m, c ->
+                        val h = (c.maxHeight / (1 - 2 * crop)).roundToInt()
+                        val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, h))
+                        layout(c.maxWidth, c.maxHeight) { placed.place(0, (c.maxHeight - h) / 2) }
+                    },
+                )
+            }
         }
         if (presentation.coverSurface) Box(Modifier.fillMaxSize().background(Color.Black))
 
@@ -981,10 +996,9 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         } }
         val shownCues = shiftedLines?.map { androidx.media3.common.text.Cue.Builder().setText(it.text).build() } ?: cues?.cues ?: emptyList()
         // in the black under the picture when there's room for two lines there (the film's own bars, or Fit's)
-        val burned by rememberBurnedBars(current?.id)
         var subArea by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        val place = subtitlePlace(subArea.width, subArea.height, presentation.videoSizeDp?.width ?: 0f, presentation.videoSizeDp?.height ?: 0f,
-            viewMode.contentScale(), burned, settings.subScale, if (isTv) 0.07f else 0.06f, SubtitleView.DEFAULT_TEXT_SIZE_FRACTION)
+        val place = subtitlePlace(subArea.width, subArea.height, shownSize?.width ?: 0f, shownSize?.height ?: 0f,
+            viewMode.contentScale(), if (crop > 0f) 0f else burned, settings.subScale, if (isTv) 0.07f else 0.06f, SubtitleView.DEFAULT_TEXT_SIZE_FRACTION)
         // picture subtitles (Blu-ray PGS, DVD) carry their own place and size, which the text settings don't reach:
         // each one is sized and moved here instead, from where it sits
         val pictureScale = settings.subScale / 1.1f
