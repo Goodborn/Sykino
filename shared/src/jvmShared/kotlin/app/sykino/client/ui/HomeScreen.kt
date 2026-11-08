@@ -479,19 +479,19 @@ fun HomeScreen(
             // upright phones: the poster reaches the screen's top edge and fades in from it as softly as it fades out at
             // its foot, see-through under the top bar (the status icons plus the bar's own row, on any phone and text
             // size) and whole a little below it
-            val below = 0.dp
             val barBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing
                 .asPaddingValues().calculateTopPadding() + 50.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+            // the picture starts a little lower (two fifths of the bar's height), so less of its top sits under the bar;
+            // it still fades in softly from there, so the top edge shows no cut
+            val below = if (tall) barBottom * 0.4f else 0.dp
             val topFade = barBottom + 60.dp
             // ... and it stays sharp down to the first row's name, fading out below it into the film's colours: sized (and
             // cropped) to reach there on any phone, from where that row really starts (the banner's measured height)
             val rowTop = (if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace) + rowGap
             val fadeLen = 150.dp
-            // the poster is never stretched (its sides stay whole): across the full width at its own shape, or (the
-            // "Phone banner" setting) the whole poster between the bar and the first row's name, centred
-            val whole = settings?.bannerWhole == true
+            // the poster is never stretched (its sides stay whole): across the full width at its own shape
             val needed = (rowTop - below + fadeLen).coerceAtLeast(200.dp)
-            val posterBox = if (whole) rowTop + 40.dp else w * 1.5f
+            val posterBox = w * 1.5f
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -520,22 +520,14 @@ fun HomeScreen(
                             val toDp = minOf(needed, posterBox)
                             val from = ((toDp - fadeLen).toPx() / size.height).coerceIn(0f, 0.99f)
                             val to = (toDp.toPx() / size.height).coerceIn(from + 0.01f, 1f)
-                            val t = (topFade.toPx() / size.height).coerceIn(0f, from * 0.9f)
+                            val t = ((topFade - below).coerceAtLeast(60.dp).toPx() / size.height).coerceIn(0f, from * 0.9f)
                             drawRect(Brush.verticalGradient(0f to Color.Transparent, t * 0.55f to Color.Black.copy(alpha = 0.5f), t to Color.Black, from to Color.Black, (from + (to - from) * 0.45f) to Color.Black.copy(alpha = 0.5f), to to Color.Transparent),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         } else drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
-                        if (url != null && tall && whole) Box(Modifier.fillMaxWidth().padding(top = barBottom + 8.dp), contentAlignment = Alignment.TopCenter) {
-                            // the whole poster between the bar and the first row's name, centred, its sides fading into the colours
-                            val fitH = rowTop - barBottom - 8.dp + 40.dp
-                            Box(Modifier.width(minOf(fitH * (2f / 3f), w)).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                                .drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) {
-                                BackdropImage(url, poster = true, crossfadeMs = if (perf || light) 0 else 400)
-                            }
-                        } else if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null,
+                        if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null,
                             crossfadeMs = if (perf || light) 0 else 400, height = if (tall) posterBox else null)
                     }
                 }

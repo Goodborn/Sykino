@@ -84,13 +84,6 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         get() = _tallPosters.value
         set(v) { _tallPosters.value = v; prefs.putBoolean("tallPosters", v) }
 
-    private val _bannerWhole = mutableStateOf(prefs.getBoolean("bannerWhole", false))
-
-    /** An upright phone's Home banner shows the whole poster between the bar and the first row (else: full width). */
-    var bannerWhole: Boolean
-        get() = _bannerWhole.value
-        set(v) { _bannerWhole.value = v; prefs.putBoolean("bannerWhole", v) }
-
     private val _homeOrder = mutableStateOf(readHomeOrder(prefs.getString("homeOrder", null)).let { saved ->
         // once: Recently added moves up to just under Continue watching, for orders saved before that was the way
         // (a fresh install has nothing saved to move: it starts on the default order)

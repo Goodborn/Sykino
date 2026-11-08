@@ -1515,7 +1515,3 @@ Gets past the checks some sites put up, so they keep working	Проходит п
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Некоторые сайты сначала проверяют, что заходит человек, а не программа (страница «Проверка браузера»). Без помощи Prowlarr там останавливается, и эти источники ничего не находят. FlareSolverr проходит эту проверку, только когда сайт её показывает, чтобы ваши источники продолжали работать.
 It couldn't be set up by itself: {}	Не удалось настроить автоматически: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Как сделать вручную на компьютере сервера: 1. Выполните это в терминале. 2. В Prowlarr откройте Settings → Indexers, добавьте FlareSolverr с хостом http://127.0.0.1:8191/ и тегом flaresolverr. 3. Присвойте каждому источнику тег flaresolverr.
-Phone banner	Баннер на телефоне
-Home's banner on a phone held upright: the poster across the whole width, or the whole poster with its title between the bar and the first row	Баннер главной страницы на телефоне в вертикальном положении: постер на всю ширину или весь постер с названием между панелью и первым рядом
-Full width	Во всю ширину
-Whole poster	Весь постер
