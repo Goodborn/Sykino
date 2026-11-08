@@ -122,6 +122,8 @@ class HomeState {
     var held = false
     /** The banner's real height in px once drawn (how far the page has scrolled is counted from it). */
     var heroPx by androidx.compose.runtime.mutableIntStateOf(0)
+    // the first row's real height once drawn (a phone's Home leaves room for all of it under the banner)
+    var firstRowPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
     /** the films the banner turns through, and where it is in them (the dots under it) */
     var bannerPool by mutableStateOf<List<Item>>(emptyList())
@@ -426,7 +428,13 @@ fun HomeScreen(
         // posters) peeks up at the foot; the rest shows once you scroll (or the remote goes down). The banner's words and
         // buttons stay where they are whatever the peek.
         val rowGap = if (compact) 12.dp else 20.dp
-        val peek = (maxHeight - rowGap) * 0.1f
+        // a phone shows the whole first row (its name, posters and words) under the banner, whatever the row or the
+        // screen: its measured height (a guess from the tile size before it's drawn), never more than 45 % of the screen
+        // (plus the phone's own bar at the foot, so the gesture line doesn't sit over the posters)
+        val firstRowDp = with(density) { state.firstRowPx.toDp() }
+        val navBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val peek = if (compact) ((if (state.firstRowPx > 0) firstRowDp else tileWidth * 0.75f + 70.dp) + navBar).coerceAtMost(maxHeight * 0.45f)
+            else (maxHeight - rowGap) * 0.1f
         val lift = (maxHeight - heroHeight - rowGap * 2 - peek).coerceAtLeast(0.dp)
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
         val liftSpace = if (lift > 0.dp) lift + rowGap else 0.dp
@@ -548,7 +556,8 @@ fun HomeScreen(
                 // every row is built alike, so one scrolled away is reused for the next instead of built anew
                 item(key = row.key, contentType = "row") {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
-                    Column {
+                    val isFirst = row.key == rows.first().key
+                    Column(if (isFirst && compact) Modifier.onSizeChanged { state.firstRowPx = it.height } else Modifier) {
                         // on a TV the remote goes straight from row to row, so the genre name isn't a stop
                         val isGenre = row.key.startsWith("genre-") && !isTv
                         Text(if (isGenre) row.title + "  ›" else row.title, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
