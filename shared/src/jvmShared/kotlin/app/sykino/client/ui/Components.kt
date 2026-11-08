@@ -426,20 +426,24 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
 
 /** Background picture: a poster fits the width and fades out below; a backdrop fills the box. */
 @Composable
-fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false) {
+fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null) {
     val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
         .crossfade(crossfadeMs).build()
     // the poster fades out to see-through (never to a colour), at its foot and, under a phone's top icons, at its top:
     // whatever lies behind it (the film's soft colours on Home) shows through with no edge or band, on any screen
-    if (poster) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+    // given a height, the poster fills that box (cropped) and only its top fades: the caller fades its foot
+    if (poster) Box(Modifier.fillMaxWidth().then(if (height != null) Modifier.height(height) else Modifier.aspectRatio(2f / 3f))
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
+            // the top fade is a fixed 28dp whatever the poster's size, so it only softens the edge
+            val top = if (fadeTop) (28.dp.toPx() / size.height).coerceIn(0f, 0.2f) else 0f
             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
                 0f to (if (fadeTop) Color.Transparent else Color.Black),
-                (if (fadeTop) 0.04f else 0f) to (if (fadeTop) Color.Black.copy(alpha = 0.35f) else Color.Black),
-                (if (fadeTop) 0.18f else 0f) to Color.Black,
-                0.5f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent),
+                top * 0.4f to (if (fadeTop) Color.Black.copy(alpha = 0.45f) else Color.Black),
+                top to Color.Black,
+                *(if (height != null) arrayOf(1f to Color.Black)
+                  else arrayOf(0.5f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) {
         coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
