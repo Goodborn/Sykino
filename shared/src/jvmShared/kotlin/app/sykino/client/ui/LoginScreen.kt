@@ -443,8 +443,6 @@ private fun Picker(api: Jellyfin, users: List<PublicUser>, compact: Boolean, err
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Who's watching?", fontSize = if (compact) 34.sp else 52.sp, fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-1).sp, color = Color.White)
-                Text("Pick your profile to start watching", color = nameGrey, fontSize = if (compact) 14.sp else 16.sp,
-                    modifier = Modifier.padding(top = 10.dp))
             }
         }
         Spacer(Modifier.height(if (compact) 36.dp else 50.dp))
