@@ -358,6 +358,14 @@ fun BrowseScreen(
     memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
 ) {
     BackHandler(onBack = onBack)
+    // opening a film (from Search above all) puts the on-screen keyboard away at once, so the film's page shows whole;
+    // a phone or tablet's typing field also lets go, so the keyboard doesn't come back behind it (a TV keeps its focus,
+    // to land back on the same spot)
+    val keyboardNow = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusNow = androidx.compose.ui.platform.LocalFocusManager.current
+    val tvNow = LocalIsTv.current
+    val openItem = onOpen
+    val onOpen: (Item) -> Unit = { keyboardNow?.hide(); if (!tvNow) focusNow.clearFocus(force = true); openItem(it) }
     val base = Filter(genre = genre, favorites = section == Section.Favorites)
     var filter by memory::filter
     // read when asked, so a page loading after a change always uses the type picked now
