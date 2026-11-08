@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Each drawn frame's time on the graphics chip goes to [app.sykino.client.ui.DrawSpeed], which lightens the drawing on a slow device. */
+    private var budgetLogged = false
+
     private fun watchDrawSpeed() {
         val prefs = getSharedPreferences("device", MODE_PRIVATE)
         app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", false))
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
             // the time this frame had, from the screen's refresh (a 120 Hz phone gives each frame half a 60 Hz one's)
             val budget = if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.DEADLINE) / 1_000_000f
                 else 1000f / (window.decorView.display?.refreshRate?.takeIf { it > 1f } ?: 60f)
+            if (!budgetLogged) { budgetLogged = true; android.util.Log.i("Sykino", "drawing: a frame's time here is %.1f ms".format(budget)) }
             app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f, budget)?.let {
                 prefs.edit().putBoolean("slowDrawing", it).apply()
                 android.util.Log.i("Sykino", if (it) "drawing: slow device, lighter drawing on" else "drawing: fast enough, full drawing")

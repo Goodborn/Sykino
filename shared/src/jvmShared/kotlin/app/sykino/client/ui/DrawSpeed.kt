@@ -23,6 +23,9 @@ object DrawSpeed {
     private var n = 0
     private var at = 0
 
+    private var triedFull = false
+    private var settled = false
+
     /** the slowness learnt last time, so the first moves after a start are already right */
     fun start(wasSlow: Boolean) { slow = wasSlow }
 
@@ -42,6 +45,11 @@ object DrawSpeed {
         val typical = recent.copyOf(n).sorted()[n / 2]
         val now = if (slow) typical > 9f else typical > 14f
         if (now == slow) return null
+        // the lighter drawing makes the frames quick, which looked like a fast device again, and back and forth it
+        // went every few seconds (each switch rebuilding the screen): one try at the full drawing per run, and a
+        // device that can't hold it keeps the lighter one until the next start
+        if (!now) { if (settled) return null; triedFull = true }
+        else if (triedFull) settled = true
         slow = now
         return now
     }
