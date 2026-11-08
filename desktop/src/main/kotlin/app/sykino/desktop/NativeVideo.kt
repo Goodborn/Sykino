@@ -217,9 +217,37 @@ internal object Layers {
     }
 }
 
+private val watched = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Window, Boolean>())
+private val refits = java.util.WeakHashMap<Window, Long>()
+
+/**
+ * In full screen a layer that the window manager shrank is put back over the whole screen. KWin won't
+ * take the layers (utility windows, see [noWindowAnimation]) into full screen and keeps them off the
+ * panel when the app window goes full screen, which left a black strip the panel's height under the
+ * picture; Java then believed the layer already had the size it asked for and never asked again.
+ */
+private fun refitWhenShrunk(d: Window, owner: Window) {
+    if (!watched.add(d)) return
+    d.addComponentListener(object : ComponentAdapter() {
+        override fun componentResized(e: ComponentEvent) = check()
+        override fun componentMoved(e: ComponentEvent) = check()
+        fun check() {
+            val screen = owner.graphicsConfiguration?.bounds ?: return
+            if (!Layers.fullscreen || !d.isShowing || d.bounds == screen) return
+            // at most a few times a second, should the window manager keep insisting
+            val now = System.currentTimeMillis()
+            if (now - (refits[d] ?: 0L) < 300) return
+            refits[d] = now
+            if (PlayerLog.layers) PlayerLog.write("layer ${d.javaClass.simpleName} shrunk to ${d.bounds}, back to $screen")
+            java.awt.EventQueue.invokeLater { if (Layers.fullscreen && d.isShowing) d.bounds = screen }
+        }
+    })
+}
+
 private fun place(d: Window, owner: Window) {
     // full screen: cover the panel too. Java's content bounds are off by the title bar, and
     // KWin keeps normal windows off the panel, so the layers are made full-screen windows
+    refitWhenShrunk(d, owner)
     val screen = owner.graphicsConfiguration?.bounds
     // asked for full screen, or the window as big as the screen (the window manager can hand back a window a title
     // bar short, which left a black strip under the picture)

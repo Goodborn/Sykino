@@ -574,8 +574,14 @@ private fun PlayerBody(
     // subtitles in the black under the picture when there's room for two lines there (the film's own bars, or the
     // window's), as on the TV and phone: the film's bars from a small copy of the picture now and then
     var burned by remember { mutableStateOf(0f) }
+    // Fill with bars in the film's own picture (a wide series made 16:9 with black in it): the bars are cropped off,
+    // so the picture really fills the screen. The fraction cut from top and bottom each; mpv's snapshots are of the
+    // cropped picture, so what they measure is turned back into the whole picture's bars
+    var cropped by remember { mutableStateOf(0f) }
     LaunchedEffect(current?.id) {
         burned = 0f
+        cropped = 0f
+        engine.set("video-crop", "")
         if (current == null) return@LaunchedEffect
         val shot = java.io.File(System.getProperty("java.io.tmpdir"), "sykino-bars-${ProcessHandle.current().pid()}.jpg")
         val seen = ArrayDeque<Float>()
@@ -583,7 +589,8 @@ private fun PlayerBody(
         delay(2500)
         try {
             while (isActive) {
-                withContext(Dispatchers.IO) { shotBars(engine, shot) }?.let { b ->
+                withContext(Dispatchers.IO) { shotBars(engine, shot) }?.let { inCrop ->
+                    val b = cropped + inCrop * (1 - 2 * cropped)
                     seen.addLast(b); taken++
                     if (seen.size > 15) seen.removeFirst()
                     burned = app.sykino.client.burnedBars(seen.toList())
@@ -592,16 +599,29 @@ private fun PlayerBody(
             }
         } finally { shot.delete() }
     }
+    LaunchedEffect(burned, viewMode) {
+        // bars under 3 % are left alone (a thin edge of the encode, or a dark scene's measuring)
+        val want = if (viewMode == ViewMode.Fill && burned >= 0.03f) burned else 0f
+        if (kotlin.math.abs(want - cropped) < 0.01f && (want == 0f) == (cropped == 0f)) return@LaunchedEffect
+        val w = engine.get("video-params/w")?.toIntOrNull() ?: 0
+        val h = engine.get("video-params/h")?.toIntOrNull() ?: 0
+        if (want > 0f && w > 0 && h > 0) {
+            val y = (h * want).roundToInt()
+            engine.set("video-crop", "${w}x${h - 2 * y}+0+$y")
+            PlayerLog.write("fill: the film's own bars cropped off (${y}px top and bottom of ${w}x$h)")
+        } else engine.set("video-crop", "")
+        cropped = if (w > 0 && h > 0) want else 0f
+    }
     LaunchedEffect(settings.subBackground) { subBox(settings.subBackground).forEach { (k, v) -> engine.set(k, v) } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.sykino.client.SubtitleRoom.now = null; app.sykino.client.SubtitleRoom.pictures = false } }
-    LaunchedEffect(burned, viewMode, settings.subPercent, settings.subLift) {
+    LaunchedEffect(burned, cropped, viewMode, settings.subPercent, settings.subLift) {
         var last = ""
         while (isActive) {
             val w = engine.get("osd-width")?.toIntOrNull() ?: 0
             val h = engine.get("osd-height")?.toIntOrNull() ?: 0
             // mpv's sizes are of a 720-high window: 22 above the bottom, 40 high
             val (pad, size) = app.sykino.client.subtitlePlace(w, h, engine.double("video-params/dw")?.toFloat() ?: 0f,
-                engine.double("video-params/dh")?.toFloat() ?: 0f, viewMode.contentScale(), burned, settings.subScale,
+                engine.double("video-params/dh")?.toFloat() ?: 0f, viewMode.contentScale(), if (cropped > 0f) 0f else burned, settings.subScale,
                 22 / 720f, 40 / (720f - 22))
             // Position. Higher: sub-pos, which styled subtitles follow too. Lower: plain ones get less room under them;
             // styled ones (which keep their own room, sub-margin-y doesn't reach them) are moved down by sub-pos past 100
