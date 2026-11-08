@@ -83,6 +83,11 @@ private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, v
     val text = when { wide || tv -> 17.sp; phone -> 14.sp; else -> 15.sp }
     val icon = when { wide || tv -> 22.dp; phone -> 19.dp; else -> 20.dp }
     val word = when { wide -> 21.sp; tv -> 20.sp; phone -> 18.sp; else -> 19.sp }
+    /** Side padding of the glass pill's icons and words: tighter on a phone, so the whole pill fits its width. */
+    val pillIcon = when { wide -> 18.dp; phone -> 8.dp; else -> 14.dp }
+    val pillWord = when { wide -> 20.dp; phone -> 8.dp; else -> 16.dp }
+    /** The pill's height: a little taller than a phone's logo, an easy thumb target. */
+    val pill = if (phone) 42.dp else logo
 }
 
 /** Room for the logo, a centred pill of tabs and the round buttons on one line. */
@@ -160,25 +165,21 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         // a tab's words turn dark once the pill is under them
         fun on(t: Section) = covered(mark(), places[t])
         Row(
-            modifier.height(s.logo).glassPill(haze).padding(4.dp)
+            modifier.height(s.pill).glassPill(haze).padding(4.dp)
                 .drawBehind { mark()?.let { m -> drawRoundRect(Jb.accent, m.topLeft, m.size, androidx.compose.ui.geometry.CornerRadius(m.height / 2)) } },
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+            // a phone's pill spans the bar, its buttons spread evenly across it (so it fits any phone's width)
+            horizontalArrangement = if (s.phone) Arrangement.SpaceBetween else Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { t ->
                 Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
-                    if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current) { lit ->
-                        // Home is an icon, spaced like the search icon at the other end
-                        val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
-                        Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
-                            Image(JbIcons.home, "Home", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(t)) Jb.onAccent else ink(if (lit) Color.White else pillInk)))
-                        }
-                    } else BarItem({ onSection(t) }, tab = t, current = current) { lit ->
+                    // Home is a word like the other tabs
+                    BarItem({ onSection(t) }, tab = t, current = current) { lit ->
                         Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
                             color = if (on(t)) Jb.onAccent else ink(if (lit) Color.White else pillInk),
                             // a faint shadow under the words keeps them clear over the brightest picture
                             style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = if (on(t)) null else
                                 androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, 1f), 4f)),
-                            modifier = Modifier.padding(horizontal = if (s.wide) 20.dp else 16.dp, vertical = 9.dp))
+                            modifier = Modifier.padding(horizontal = s.pillWord, vertical = 9.dp))
                     }
                 }
             }
@@ -186,7 +187,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
                 BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
                     val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
-                    Box(Modifier.padding(horizontal = if (s.wide) 18.dp else 14.dp, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(horizontal = s.pillIcon, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
                         Image(JbIcons.search, "Search", Modifier.size(icon), colorFilter = ColorFilter.tint(if (on(Section.Search)) Jb.onAccent else ink(if (lit) Color.White else pillInk)))
                     }
                 }
@@ -206,14 +207,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         Row(modifier.drawBehind { mark()?.let { goldLineUnder(it) } }, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 16.dp else 28.dp)) {
             tabs.forEach { t ->
                 Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
-                    if (t == Section.Home) BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
-                        val on = t == current
-                        val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("", fontSize = s.text, maxLines = 1, modifier = Modifier.width(icon).padding(vertical = 6.dp))
-                            Image(JbIcons.home, "Home", Modifier.offset(y = (-1.5).dp).size(icon), colorFilter = ColorFilter.tint(ink(if (on || lit) Jb.text else Jb.textDim)))
-                        }
-                    } else BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
+                    BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
                         // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
                         Text(t.label, fontSize = s.text, maxLines = 1, fontWeight = if (t == current) FontWeight.Bold else FontWeight.Medium,
                             color = ink(if (t == current || lit) Jb.text else Jb.textDim),
@@ -245,14 +239,15 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             NotificationsButton(s)
             Pill(Modifier)
         }
-    } else Row(verticalAlignment = Alignment.CenterVertically) {
-        // a phone: no logo, the tabs, search and face on one line (the tabs scroll sideways when a narrow phone, or
-        // an admin's bell and dot, leave them too little room)
-        if (s.phone) {
-            val scroll = rememberScrollState()
-            Words(down.weight(1f).offset(x = (-14).dp).fadeEdges(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp))
+    } else if (s.phone) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // a phone: the PC's glass pill (tabs, search, the gear) across the bar, with no logo for want of room
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            NotificationsButton(s)
+            Pill(Modifier.weight(1f))
         }
-        else {
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        // a PC window too narrow for the pill: the logo, the tabs as words, the face
+        run {
             BarLogo(s, Modifier.offset(y = s.level), onLogo)
             Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
             Spacer(Modifier.weight(1f))
