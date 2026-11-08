@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -241,10 +242,10 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         }
     } else if (s.phone) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // a phone: the PC's glass pill (tabs, search, the gear) across the bar, with no logo for want of room
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NotificationsButton(s)
-            Pill(Modifier.weight(1f))
-        }
+        // the bell (only when there is something to read) hangs just under the gear, outside the row, so the pill
+        // keeps the bar's whole width and the bar keeps its height
+        Pill(Modifier.fillMaxWidth())
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (-3).dp, y = s.pill + 6.dp).wrapContentSize(unbounded = true)) { NotificationsButton(s) }
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         // a PC window too narrow for the pill: the logo, the tabs as words, the face
         run {
@@ -512,8 +513,8 @@ private fun NotificationsButton(s: BarSizes) {
         BarItem({ open = !open }, hint = "Notifications") { lit ->
             Box(Modifier.size(s.icon + 18.dp)) {
                 Box(Modifier.matchParentSize().clip(CircleShape)
-                    .background(if (s.modern) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
-                    .then(if (s.modern) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
+                    .background(if (s.modern || s.phone) Color.Black.copy(alpha = 0.4f) else Color.Transparent)
+                    .then(if (s.modern || s.phone) Modifier.border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape) else Modifier),
                     contentAlignment = Alignment.Center) {
                     Image(JbIcons.bell, "Notifications", Modifier.size(s.icon), colorFilter = ColorFilter.tint(ink(if (lit || open) Jb.text else Jb.text.copy(alpha = 0.85f))))
                 }
