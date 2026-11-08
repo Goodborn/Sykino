@@ -77,7 +77,10 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
         val h = if (compact) maxHeight else min(maxHeight * 0.92f, 860.dp)
         val shape = RoundedCornerShape(if (compact) 0.dp else 26.dp)
         val px = with(LocalDensity.current) { w.roundToPx() }.coerceAtMost(1920)
-        val picture = api.backdrop(film, px)
+        // an upright card (a phone) shows the film's poster, a wide one its backdrop, as Home's banner does
+        val tall = w < h * 0.8f
+        val picture = api.background(film, px, tall)
+        val ambientHash = if (tall) film.posterHash ?: film.backdropHash else film.backdropHash
         Box(
             Modifier.size(w, h)
                 .graphicsLayer { val k = 0.95f + 0.05f * appear; scaleX = k; scaleY = k; translationY = (1f - appear) * 20.dp.toPx() }
@@ -87,11 +90,39 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            // the picture, sharp all the way down
-            if (picture != null) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-            // a soft darkening so the words read on any picture
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.05f), 0.4f to Color.Black.copy(alpha = 0.15f),
-                0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.72f))))
+            // as on Home: the film's own soft colours (its BlurHash stretched, at half strength on near-black) behind it all,
+            // and its picture at the top fading out into them, mostly gone by the Play row, so the words under it read clearly
+            val ambient = remember(ambientHash) { ambientHash?.let { Ambient.image(it) } }
+            Box(Modifier.fillMaxSize().background(Color(0xFF050505)))
+            if (ambient != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                drawImage(ambient, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    alpha = 0.5f, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+            }
+            if (picture != null) {
+                // a phone's poster sits a little higher and fades out sooner than Home's, so the story under Play is on its
+                // colours, not on the picture; its top fades softly under the status icons
+                if (tall) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer {
+                        translationY = -0.1f * size.height
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }.drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.16f to Color.Black, 0.4f to Color.Black,
+                            0.62f to Color.Black.copy(alpha = 0.55f), 0.8f to Color.Black.copy(alpha = 0.12f), 0.92f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }) {
+                    BackdropImage(picture, poster = false)
+                } else Box(Modifier.fillMaxWidth().height(h * 0.62f)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }) {
+                    BackdropImage(picture, poster = false)
+                }
+            }
+            // a light darkening from the foot, so the words read on any picture
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))))
             Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), shape))
 
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (compact) 20.dp else 40.dp)) {
@@ -116,7 +147,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                     AllDetailsButton { onFullPage(film) }
                 }
                 Spacer(Modifier.height(18.dp))
-                // the year, length, ratings, story and genres (the cast is on the film's own page)
+                // the year, length, ratings and story (genres and the cast is on the film's own page)
                 val facts: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,9 +163,6 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                         }
                         film.overview?.takeIf { it.isNotBlank() }?.let {
                             ExpandableText(it, lines = 4, fontSize = 15.sp, lineHeight = 23.sp, color = Color.White.copy(alpha = 0.88f))
-                        }
-                        film.genres.takeIf { it.isNotEmpty() }?.let {
-                            Text(it.take(4).joinToString(" · "), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
                         }
                     }
                 }

@@ -476,9 +476,8 @@ fun HomeScreen(
             val px = with(density) { w.roundToPx() }.coerceAtMost(1920)
             val tall = w < heroHeight + 80.dp
             state.backdropPx = px; state.backdropTall = tall
-            // upright phones: the poster starts just under the top icons and fades up into them
-            val below = if (tall) androidx.compose.foundation.layout.WindowInsets.statusBars
-                .asPaddingValues().calculateTopPadding() else 0.dp
+            // upright phones: the poster sits a little higher, its top cropped and fading softly under the top icons,
+            // so more of the film shows above the words and the first row
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -496,7 +495,7 @@ fun HomeScreen(
             Box(Modifier.fillMaxWidth().height(screenH * 1.05f).drawWithContent { if (!(light && covered)) drawContent() }
                 .graphicsLayer { translationY = -scrolled }
                 .paintOnce()) {
-                Box(Modifier.fillMaxSize().padding(top = below)
+                Box(Modifier.fillMaxSize()
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -506,8 +505,10 @@ fun HomeScreen(
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
-                        if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
-                            crossfadeMs = if (perf || light) 0 else 400)
+                        if (url != null) Box(if (tall) Modifier.fillMaxWidth().graphicsLayer { translationY = -0.04f * size.height } else Modifier) {
+                            BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
+                                crossfadeMs = if (perf || light) 0 else 400)
+                        }
                     }
                 }
             }
