@@ -263,8 +263,7 @@ fun JbField(
 /** Rotating arc in the logo's gold light, or [brush] (dark on a gold button, where gold wouldn't show). */
 @Composable
 fun Spinner(size: Dp = 36.dp, modifier: Modifier = Modifier, brush: androidx.compose.ui.graphics.Brush = Jb.logoGradient) {
-    val t = rememberInfiniteTransition(label = "spin")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
+    val angle by endlessWhile(true, 0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
     Canvas(modifier.size(size)) {
         val w = this.size.width / 10f
         drawArc(

@@ -251,7 +251,7 @@ private fun Poster(api: Jellyfin, item: Item, seed: Int) {
 /** Two slow, soft blooms drifting behind a calm page. */
 @Composable
 internal fun CalmGlow(modifier: Modifier = Modifier) {
-    if (LocalPerformance.current) return
+    if (LocalPerformance.current || !LocalPageOnTop.current) return
     val t = rememberInfiniteTransition(label = "glow")
     val a by t.animateFloat(0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "a")
     Canvas(modifier.fillMaxSize()) {

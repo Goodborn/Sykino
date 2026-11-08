@@ -732,7 +732,8 @@ internal fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60
 @Composable
 internal fun DownloadBar(fraction: Float, bad: Boolean, moving: Boolean, height: Dp = 8.dp) {
     val shown by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900), label = "fetch")
-    val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "sweep").animateFloat(0f, 1f,
+    // the light only runs while it's downloading (a still bar draws no frames)
+    val sweep by endlessWhile(moving, 0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)), label = "sweepAt")
     val color = if (bad) app.sykino.client.ui.bad else Jb.accent
     Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {

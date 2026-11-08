@@ -126,7 +126,18 @@ val LocalPerformance = compositionLocalOf { false }
 @Composable
 fun endless(from: Float, to: Float, spec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>, still: Float = from,
             label: String = "endless"): androidx.compose.runtime.State<Float> =
-    if (LocalPerformance.current) androidx.compose.runtime.rememberUpdatedState(still)
+    // also held on a page under another one: it isn't seen, and its clock would keep the app drawing every frame
+    if (LocalPerformance.current || !LocalPageOnTop.current) androidx.compose.runtime.rememberUpdatedState(still)
+    else androidx.compose.animation.core.rememberInfiniteTransition(label).animateFloat(from, to, spec, label)
+
+/**
+ * A never-ending animation that runs while [active] and its page is on top (also in performance mode: it shows that
+ * something is happening, a spinner say); otherwise it holds at [still] with no clock running.
+ */
+@Composable
+fun endlessWhile(active: Boolean, from: Float, to: Float, spec: androidx.compose.animation.core.InfiniteRepeatableSpec<Float>,
+                 still: Float = from, label: String = "endless"): androidx.compose.runtime.State<Float> =
+    if (!active || !LocalPageOnTop.current) androidx.compose.runtime.rememberUpdatedState(still)
     else androidx.compose.animation.core.rememberInfiniteTransition(label).animateFloat(from, to, spec, label)
 
 /** [spec] as it is, or at once in performance mode. */

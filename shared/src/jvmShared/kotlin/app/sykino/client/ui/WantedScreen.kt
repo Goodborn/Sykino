@@ -389,7 +389,7 @@ private fun DownloadCard(p: Progress?, m: More?) {
 /** No copy found yet: an empty track with a soft light gliding along it, so it plainly isn't stuck. */
 @Composable
 private fun LookingBar(moving: Boolean) {
-    val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "look").animateFloat(0f, 1f,
+    val sweep by endlessWhile(moving, 0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "lookAt")
     Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))
         .drawWithContent {
