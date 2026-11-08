@@ -578,45 +578,32 @@ private fun PlayerBody(
     // cropped picture, so what they measure is turned back into the whole picture's bars
     var cropped by remember { mutableStateOf(0f) }
     LaunchedEffect(current?.id) {
-        val film = current
-        // what this series or film was measured with last time, from the first frame (see Settings.barsFor)
-        val barsKey = film?.let { it.seriesId ?: it.id }
-        burned = barsKey?.let(settings::barsFor) ?: 0f
+        burned = 0f
         cropped = 0f
         engine.set("video-crop", "")
-        if (film == null) return@LaunchedEffect
+        if (current == null) return@LaunchedEffect
         val shot = java.io.File(System.getProperty("java.io.tmpdir"), "sykino-bars-${ProcessHandle.current().pid()}.jpg")
         val seen = ArrayDeque<Float>()
         var taken = 0
-        // soon after the picture starts, then every second until a few agree: a new film is cropped within a couple
-        // of seconds, a known one is already (and is checked the same way)
-        delay(700)
+        delay(2500)
         try {
             while (isActive) {
                 withContext(Dispatchers.IO) { shotBars(engine, shot) }?.let { inCrop ->
                     val b = cropped + inCrop * (1 - 2 * cropped)
                     seen.addLast(b); taken++
                     if (seen.size > 15) seen.removeFirst()
-                    // one snapshot alone isn't trusted (a logo, a dark scene); until a second, what's known stays
-                    if (seen.size >= 2) burned = app.sykino.client.burnedBars(seen.toList())
-                    if (taken >= 5 && barsKey != null) settings.rememberBars(barsKey, burned)
+                    burned = app.sykino.client.burnedBars(seen.toList())
                 }
-                delay(if (taken < 5) 1_000 else if (taken < 8) 3_000 else 20_000)
+                delay(if (taken < 8) 3_000 else 20_000)
             }
         } finally { shot.delete() }
     }
-    LaunchedEffect(burned, current?.id) {
+    LaunchedEffect(burned) {
         // bars under 3 % are left alone (a thin edge of the encode, or a dark scene's measuring)
         val want = if (burned >= 0.03f) burned else 0f
         if (kotlin.math.abs(want - cropped) < 0.01f && (want == 0f) == (cropped == 0f)) return@LaunchedEffect
-        // the picture's size is known once its first frame is decoded: from then on, as that frame comes up
-        var w = 0; var h = 0
-        for (i in 0 until 200) {
-            w = engine.get("video-params/w")?.toIntOrNull() ?: 0
-            h = engine.get("video-params/h")?.toIntOrNull() ?: 0
-            if (w > 0 && h > 0 || want == 0f) break
-            delay(25)
-        }
+        val w = engine.get("video-params/w")?.toIntOrNull() ?: 0
+        val h = engine.get("video-params/h")?.toIntOrNull() ?: 0
         if (want > 0f && w > 0 && h > 0) {
             val y = (h * want).roundToInt()
             engine.set("video-crop", "${w}x${h - 2 * y}+0+$y")

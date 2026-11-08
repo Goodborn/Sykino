@@ -957,8 +957,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         // bars in the film's own picture (a wide series made 16:9 with black in it) are cropped off in both modes, so it
         // looks as it would where it's sent at its own shape: Fit shows the real picture as big as it fits, Fill really
         // fills. Measured from the decoded frame itself, so the crop here doesn't change what's measured
-        val barsKey = current?.let { it.seriesId ?: it.id }
-        val burned by rememberBurnedBars(current?.id, barsKey?.let(settings::barsFor)) { b -> barsKey?.let { settings.rememberBars(it, b) } }
+        val burned by rememberBurnedBars(current?.id)
         val crop = if (burned >= 0.03f) burned.coerceAtMost(0.4f) else 0f
         val shownSize = presentation.videoSizeDp?.let { if (crop > 0f) androidx.compose.ui.geometry.Size(it.width, it.height * (1 - 2 * crop)) else it }
         Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {

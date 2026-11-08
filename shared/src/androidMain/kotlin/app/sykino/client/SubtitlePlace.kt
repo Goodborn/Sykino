@@ -27,27 +27,23 @@ import kotlin.coroutines.resume
  * alike; a full-frame logo, recap or titles, or a dark scene, doesn't throw it off (see [burnedBars]).
  */
 @Composable
-fun rememberBurnedBars(key: Any?, known: Float? = null, onSettled: (Float) -> Unit = {}): State<Float> {
-    // [known]: what this series or film was measured with last time, used from the first frame (see Settings.barsFor)
-    val bars = remember(key) { mutableFloatStateOf(known ?: 0f) }
+fun rememberBurnedBars(key: Any?): State<Float> {
+    val bars = remember(key) { mutableFloatStateOf(0f) }
     val root = LocalView.current.rootView
     LaunchedEffect(key) {
         val seen = ArrayDeque<Float>()
         var taken = 0
-        // soon after the picture starts, then every second until a few agree
-        delay(700)
+        delay(2500)
         while (isActive) {
             val frame = findSurface(root)?.let { copyOf(it) }
             frame?.let(::edgeBars)?.let { b ->
                 seen.addLast(b); taken++
                 if (seen.size > 15) seen.removeFirst()
-                // one snapshot alone isn't trusted (a logo, a dark scene); until a second, what's known stays
-                if (seen.size >= 2) bars.floatValue = burnedBars(seen.toList())
-                if (taken >= 5) onSettled(bars.floatValue)
+                bars.floatValue = burnedBars(seen.toList())
             }
             frame?.recycle()
             // often at first, then now and then for the rest of the film (a copy of 96 × 216 dots)
-            delay(if (taken < 5) 1_000 else if (taken < 8) 3_000 else 20_000)
+            delay(if (taken < 8) 3_000 else 20_000)
         }
     }
     return bars
