@@ -66,6 +66,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -428,14 +429,20 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
 fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false) {
     val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
         .crossfade(crossfadeMs).build()
-    if (poster) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+    // the poster fades out to see-through (never to a colour), at its foot and, under a phone's top icons, at its top:
+    // whatever lies behind it (the film's soft colours on Home) shows through with no edge or band, on any screen
+    if (poster) Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to (if (fadeTop) Color.Transparent else Color.Black),
+                (if (fadeTop) 0.04f else 0f) to (if (fadeTop) Color.Black.copy(alpha = 0.35f) else Color.Black),
+                (if (fadeTop) 0.18f else 0f) to Color.Black,
+                0.5f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
         coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-            // a long, soft fade at the top: the icons sit on it and no edge shows behind them
-            0f to (if (fadeTop) Jb.bg else Color.Transparent),
-            (if (fadeTop) 0.07f else 0f) to (if (fadeTop) Jb.bg.copy(alpha = 0.8f) else Color.Transparent),
-            (if (fadeTop) 0.2f else 0f) to Color.Transparent,
-            0.55f to Color.Transparent, 1f to Jb.bg)))
     } else coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(),
         contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopCenter)
 }

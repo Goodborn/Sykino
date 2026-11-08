@@ -451,7 +451,10 @@ fun HomeScreen(
         // Backdrop of the featured film, the whole screen tall (the rows sit on it), dimming as they scroll over it.
         val featured = state.featured
         // its colours are what Search shows behind it too
-        LaunchedEffect(featured?.backdropHash) { featured?.backdropHash?.let { Ambient.last = it } }
+        // the colours of the picture the banner really shows: an upright screen shows the poster (see below), whose
+        // colours can differ from the wide backdrop's, and fading it into the backdrop's colours left a seam
+        val ambientHash = if (w < heroHeight + 80.dp) featured?.posterHash ?: featured?.backdropHash else featured?.backdropHash
+        LaunchedEffect(ambientHash) { ambientHash?.let { Ambient.last = it } }
         // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device: too costly)
         val haze = if (isTv || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val hazed = if (haze != null) Modifier.hazeSource(haze) else Modifier
@@ -471,7 +474,7 @@ fun HomeScreen(
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
-                Crossfade(featured?.backdropHash, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { hash ->
+                Crossfade(ambientHash, animationSpec = if (light) snap() else motion(tween(1000)), label = "ambient") { hash ->
                     val img = remember(hash) { Ambient.image(hash) }
                     if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                         drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
