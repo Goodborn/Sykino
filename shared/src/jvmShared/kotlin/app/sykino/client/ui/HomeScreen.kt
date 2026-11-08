@@ -485,8 +485,13 @@ fun HomeScreen(
             // it still fades in softly from there, so the top edge shows no cut
             val below = if (tall) barBottom * 0.4f else 0.dp
             val topFade = barBottom + 60.dp
-            // the poster is never stretched (its sides stay whole): across the full width at its own shape
-            val posterBox = w * 1.5f
+            // the picture stays sharp past the Play button (the banner's measured foot) and only then fades, over a long
+            // eased curve; across the full width at the poster's own shape, a touch taller (at most 10 %, a sliver off
+            // each side) when that is what it takes to reach below Play
+            val fadeLen = 150.dp
+            val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
+            val sharpTo = heroFoot - below - 10.dp
+            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.5f, w * 1.65f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -514,7 +519,7 @@ fun HomeScreen(
                             // long, eased fades at both ends (no visible line where the picture meets the colours): in from
                             // the screen's top edge to a little below the bar, and out over the poster's lower half
                             val end = (posterBox.toPx() / size.height).coerceIn(0.2f, 1f)
-                            val outFrom = end * 0.5f
+                            val outFrom = ((posterBox - fadeLen).toPx() / size.height).coerceIn(0.1f, end - 0.01f)
                             val inTo = ((topFade + 60.dp - below).coerceAtLeast(90.dp).toPx() / size.height).coerceIn(0.05f, outFrom * 0.8f)
                             val n = 12
                             fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
