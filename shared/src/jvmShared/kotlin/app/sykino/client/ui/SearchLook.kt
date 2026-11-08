@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -110,4 +111,33 @@ fun SearchHero(query: String, onQuery: (String) -> Unit, hint: String, compact: 
         }
         }
     }
+}
+
+/**
+ * The soft top and bottom edges of a list page: the page's own colours ([SearchAmbient]) laid again over the screen's
+ * top (behind the bar) and bottom (behind the gesture bar), fading out with an eased curve, so tiles scrolling there
+ * melt into the colours instead of meeting a dark band or a hard line. Drawn once; it never moves.
+ */
+@Composable
+fun AmbientEdges() {
+    val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
+        58.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SearchAmbient(Modifier
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
+            val solidTo = (top.toPx() * 0.7f / h).coerceIn(0f, 0.3f)
+            val topTo = ((top + 56.dp).toPx() / h).coerceIn(solidTo + 0.01f, 0.4f)
+            val botFrom = (1f - (bottom + 44.dp).toPx() / h).coerceIn(0.6f, 0.99f)
+            val n = 10
+            val stops = buildList {
+                add(0f to Color.Black)
+                for (i in 0..n) { val x = i / n.toFloat(); add(solidTo + (topTo - solidTo) * x to Color.Black.copy(alpha = ease(1f - x))) }
+                for (i in 0..n) { val x = i / n.toFloat(); add(botFrom + (1f - botFrom) * x to Color.Black.copy(alpha = ease(x) * 0.9f)) }
+            }.toTypedArray()
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        })
 }

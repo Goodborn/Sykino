@@ -485,12 +485,7 @@ fun HomeScreen(
             // it still fades in softly from there, so the top edge shows no cut
             val below = if (tall) barBottom * 0.4f else 0.dp
             val topFade = barBottom + 60.dp
-            // ... and it stays sharp down to the first row's name, fading out below it into the film's colours: sized (and
-            // cropped) to reach there on any phone, from where that row really starts (the banner's measured height)
-            val rowTop = (if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace) + rowGap
-            val fadeLen = 150.dp
             // the poster is never stretched (its sides stay whole): across the full width at its own shape
-            val needed = (rowTop - below + fadeLen).coerceAtLeast(200.dp)
             val posterBox = w * 1.5f
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
@@ -516,13 +511,18 @@ fun HomeScreen(
                         drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, startY = size.height, endY = 0f))
                         drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
                         if (tall) {
-                            // (a capped poster ends sooner: its fade then moves up to end at its foot)
-                            val toDp = minOf(needed, posterBox)
-                            val from = ((toDp - fadeLen).toPx() / size.height).coerceIn(0f, 0.99f)
-                            val to = (toDp.toPx() / size.height).coerceIn(from + 0.01f, 1f)
-                            val t = ((topFade - below).coerceAtLeast(60.dp).toPx() / size.height).coerceIn(0f, from * 0.9f)
-                            drawRect(Brush.verticalGradient(0f to Color.Transparent, t * 0.55f to Color.Black.copy(alpha = 0.5f), t to Color.Black, from to Color.Black, (from + (to - from) * 0.45f) to Color.Black.copy(alpha = 0.5f), to to Color.Transparent),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            // long, eased fades at both ends (no visible line where the picture meets the colours): in from
+                            // the screen's top edge to a little below the bar, and out over the poster's lower half
+                            val end = (posterBox.toPx() / size.height).coerceIn(0.2f, 1f)
+                            val outFrom = end * 0.5f
+                            val inTo = ((topFade + 60.dp - below).coerceAtLeast(90.dp).toPx() / size.height).coerceIn(0.05f, outFrom * 0.8f)
+                            val n = 12
+                            fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
+                            val stops = buildList {
+                                for (i in 0..n) { val x = i / n.toFloat(); add(inTo * x to Color.Black.copy(alpha = ease(x))) }
+                                for (i in 0..n) { val x = i / n.toFloat(); add(outFrom + (end - outFrom) * x to Color.Black.copy(alpha = ease(1f - x))) }
+                            }.toTypedArray()
+                            drawRect(Brush.verticalGradient(*stops), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         } else drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {

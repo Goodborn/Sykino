@@ -107,7 +107,8 @@ fun FranchisesScreen(
             }
             items(list.orEmpty(), key = { it.key }, contentType = { "item" }) { f -> FranchiseTile(api, f, cell) { onOpen(f) } }
         }
-        NavBar(Section.Franchises, { if (haze != null) 0f else 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
+        AmbientEdges()
+        NavBar(Section.Franchises, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
             reachable = { memory.grid.firstVisibleItemIndex == 0 }, haze = haze)
     }
 }

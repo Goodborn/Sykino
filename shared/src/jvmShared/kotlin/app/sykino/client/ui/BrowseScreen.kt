@@ -655,7 +655,8 @@ fun BrowseScreen(
         }
         } }
         // the remote reaches the bar only from the page's top (its header with the filters in view)
-        NavBar(section, { if (haze != null) 0f else 1f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
+        AmbientEdges()
+        NavBar(section, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
             when (layout) { Settings.Layout.Grid -> memory.grid.firstVisibleItemIndex; Settings.Layout.List -> memory.list.firstVisibleItemIndex
                 else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze, onLogo = { scope.launch { refresh() } })
 
