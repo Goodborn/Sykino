@@ -563,8 +563,6 @@ private fun PlayerBody(
 
     LaunchedEffect(viewMode) {
         engine.set("panscan", if (viewMode == ViewMode.Fill) "1.0" else "0.0")
-        engine.set("keepaspect", if (viewMode == ViewMode.Stretch) "no" else "yes")
-        engine.set("video-unscaled", if (viewMode == ViewMode.Original) "yes" else "no")
     }
     // the settings in the player's own panel show on the film straight away
     LaunchedEffect(settings.subBackground) {
@@ -906,8 +904,7 @@ private fun PlayerBody(
                 subDelayNote = "Lines too early or too late? Nudge them for this film (Z and X work too)",
                 onDismiss = { menu = null; show() }, anchor = app.sykino.client.MenuAnchors[app.sykino.client.SETTINGS_MENU])
             VIEW_MENU -> OptionMenu("View", ViewMode.entries.map { it.label + when (it) {
-                ViewMode.Fit -> "  (whole picture)"; ViewMode.Fill -> "  (fill the screen, crops edges)"
-                ViewMode.Stretch -> "  (fill, stretched)"; ViewMode.Original -> "  (actual pixels)" } },
+                ViewMode.Fit -> "  (whole picture)"; ViewMode.Fill -> "  (fill the screen, crops edges)" } },
                 selected = viewMode.ordinal, onPick = { viewMode = ViewMode.entries[it]; settings.viewMode = viewMode.name; menu = null; show() },
                 onDismiss = { menu = null }, anchor = app.sykino.client.MenuAnchors[VIEW_MENU])
             SLEEP_MENU -> app.sykino.client.SleepMenu(

@@ -139,13 +139,12 @@ const val TEXT_MENU = 3
 /** One audio or subtitle track in the menu; [ref] is whatever the player needs to pick it. */
 data class TrackChoice(val label: String, val selected: Boolean, val ref: Any? = null)
 
-enum class ViewMode(val label: String) { Fit("Fit"), Fill("Fill"), Stretch("Stretch"), Original("Original") }
+/** Fit (the whole picture) and Fill (the screen, edges and a film's own black bars cropped), as the big streaming apps have. */
+enum class ViewMode(val label: String) { Fit("Fit"), Fill("Fill") }
 
 fun ViewMode.contentScale() = when (this) {
     ViewMode.Fit -> ContentScale.Fit
     ViewMode.Fill -> ContentScale.Crop
-    ViewMode.Stretch -> ContentScale.FillBounds
-    ViewMode.Original -> ContentScale.None
 }
 
 /** The player's look: black glass with a fine champagne edge; champagne is the accent: buttons are white, champagne when lit or on. */

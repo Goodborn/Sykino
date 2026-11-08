@@ -114,9 +114,9 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     private val _viewMode = mutableStateOf(prefs.getString("viewMode", "Fill")!!)
 
-    /** Player picture mode (Fit / Fill / Stretch / Original). */
+    /** Player picture mode (Fit / Fill); Stretch and Original, gone since 2026-11, read as Fit. */
     var viewMode: String
-        get() = _viewMode.value
+        get() = _viewMode.value.takeIf { it == "Fit" || it == "Fill" } ?: "Fit"
         set(v) { _viewMode.value = v; prefs.putString("viewMode", v) }
 
     /**

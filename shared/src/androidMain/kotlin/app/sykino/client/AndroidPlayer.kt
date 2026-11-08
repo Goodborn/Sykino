@@ -1182,8 +1182,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             FindLineDialog(api, playing, info?.mediaSourceId, onPick = { seekTo(it); menu = null; show() }, onDismiss = { menu = null })
         } else if (shown == VIEW_MENU) {
             OptionMenu("View", ViewMode.entries.map { it.label + when (it) {
-                ViewMode.Fit -> "  (whole picture)"; ViewMode.Fill -> "  (fill the screen, crops edges)"
-                ViewMode.Stretch -> "  (fill, stretched)"; ViewMode.Original -> "  (actual pixels)" } },
+                ViewMode.Fit -> "  (whole picture)"; ViewMode.Fill -> "  (fill the screen, crops edges)" } },
                 selected = viewMode.ordinal, onPick = { viewMode = ViewMode.entries[it]; settings.viewMode = viewMode.name; menu = null; show() }, onDismiss = { menu = null },
                 anchor = MenuAnchors[VIEW_MENU])
         } else if (shown == SETTINGS_MENU) {
