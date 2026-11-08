@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 /**
  * A film from Home's banner (its ⓘ) as a glass card over Home: Home blurs behind it, the film's picture fills the
  * card (sharp, only darkened towards the foot where its words sit). Play, My list, download and watched are
- * right there; the cast's names and "All details" lead on to the film's full page. Back, × or a click outside close it.
+ * right there; "All details" leads on to the film's full page. Back, × or a click outside close it.
  */
 @Composable
 fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (Item) -> Unit, onClose: () -> Unit) {
@@ -116,7 +116,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                     AllDetailsButton { onFullPage(film) }
                 }
                 Spacer(Modifier.height(18.dp))
-                // the facts and story on the left, the cast on the right (under each other on a phone)
+                // the year, length, ratings, story and genres (the cast is on the film's own page)
                 val facts: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -138,16 +138,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                         }
                     }
                 }
-                val actors = film.people.filter { it.type == "Actor" || it.type == "GuestStar" }.map { it.name }.distinct()
-                val cast: @Composable () -> Unit = {
-                    if (actors.isNotEmpty()) Text(buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.55f))) { append("Cast: ") }
-                        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) { append(actors.take(8).joinToString(", ")) }
-                        if (actors.size > 8) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.55f), fontStyle = FontStyle.Italic)) { append(", more…") }
-                    }, fontSize = 15.sp, lineHeight = 23.sp)
-                }
-                // the story and facts, the cast's names under them
-                Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { facts(); cast() }
+                Column(Modifier.widthIn(max = 720.dp)) { facts() }
                 // films the server finds like it: a row of posters, one click shows that one here instead
                 if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(30.dp))
