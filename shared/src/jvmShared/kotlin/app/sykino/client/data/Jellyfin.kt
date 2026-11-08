@@ -377,10 +377,12 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         http.newCall(req).execute().use { res -> if (!res.isSuccessful) throw ApiException(res.code, "HTTP ${res.code}") }
     }
 
-    internal suspend fun getObj(path: String) = JSONObject(call("GET", session.serverUrl + path))
+    // an answer is read into data off the drawing thread: a big one (a page of films, a whole library) parsed there
+    // held up the screen while Home or a list loaded, most on a TV or a weaker phone
+    internal suspend fun getObj(path: String) = call("GET", session.serverUrl + path).let { withContext(Dispatchers.Default) { JSONObject(it) } }
 
     /** [getObj] on a particular address (a server found but not connected to). */
-    private suspend fun getObjAt(address: String, path: String) = JSONObject(call("GET", address.trimEnd('/') + path))
+    private suspend fun getObjAt(address: String, path: String) = call("GET", address.trimEnd('/') + path).let { withContext(Dispatchers.Default) { JSONObject(it) } }
 
     private val policyLock = kotlinx.coroutines.sync.Mutex()
 
@@ -424,7 +426,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         post("/System/Configuration/branding", config)
     }
     internal suspend fun delete(path: String) = call("DELETE", session.serverUrl + path)
-    internal suspend fun getArr(path: String) = JSONArray(call("GET", session.serverUrl + path))
+    internal suspend fun getArr(path: String) = call("GET", session.serverUrl + path).let { withContext(Dispatchers.Default) { JSONArray(it) } }
     internal suspend fun getText(path: String) = call("GET", session.serverUrl + path)
 
     /**
@@ -886,7 +888,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             .map { v ->
                 async {
                     val items = try {
-                        getArr("/Items/Latest$u&parentId=${v.getString("Id")}&Limit=24$f").objects().parsed()
+                        getArr("/Items/Latest$u&parentId=${v.getString("Id")}&Limit=24$f").objects().parsedOff()
                     } catch (_: Exception) { emptyList() }
                     val movies = v.optString("CollectionType") == "movies"
                     HomeRow(
@@ -1051,7 +1053,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
         q.append("&StartIndex=$start&Limit=$limit")
         val o = getObj(q.toString())
-        o.optJSONArray("Items").objects().parsed() to o.optInt("TotalRecordCount")
+        o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
     } catch (_: Exception) { emptyList<Item>() to 0 }
 
     /** Film series with 2+ films: Jellyfin collections plus TMDB series, named from the shared title. */
@@ -1210,8 +1212,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** Up to 10 genre rows (8+ films each), each film in one row only, short rows dropped. */
     suspend fun genreRows(): List<HomeRow> {
-        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&Limit=4000" +
+        // a random 1500 at most: the rows are a shuffled pick anyway, and a big library (10 000+ films) no longer
+        // sends thousands of films with their stories each time Home loads (nor only its first ones by name)
+        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=1500" +
             "&Fields=Genres,ProductionYear,OfficialRating,Overview&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        return withContext(Dispatchers.Default) { genreRowsOf(movies) }
+    }
+
+    private fun genreRowsOf(movies: List<Item>): List<HomeRow> {
         val byGenre = HashMap<String, MutableList<Item>>()
         for (m in movies.distinctBy { it.id }) for (g in m.genres.distinct()) byGenre.getOrPut(g) { mutableListOf() }.add(m)
         val names = byGenre.keys.filter { byGenre[it]!!.size >= 8 }.sortedByDescending { byGenre[it]!!.size }.take(10)
@@ -1264,7 +1272,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     } catch (_: Exception) { null }
 
     internal suspend fun itemsOf(path: String): List<Item> = try {
-        getObj(path).optJSONArray("Items").objects().parsed()
+        getObj(path).optJSONArray("Items").objects().parsedOff()
     } catch (_: Exception) {
         emptyList()
     }
@@ -1274,6 +1282,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * scan) is left out, instead of the whole row or page coming up empty.
      */
     private fun List<JSONObject>.parsed(): List<Item> = mapNotNull { runCatching { fromServer(it) }.getOrNull() }.distinctBy { it.id }
+    /** [parsed], off the drawing thread. */
+    private suspend fun List<JSONObject>.parsedOff(): List<Item> = withContext(Dispatchers.Default) { parsed() }
 
     /** The item as the server has it, plus an early stop only this device remembers ([Session.earlyStop]). */
     private fun fromServer(o: JSONObject): Item {
