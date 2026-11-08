@@ -148,12 +148,10 @@ fun ViewMode.contentScale() = when (this) {
     ViewMode.Original -> ContentScale.None
 }
 
-/** The player's look: black glass with a fine champagne edge; champagne is the accent, the play button stays white. */
+/** The player's look: black glass with a fine champagne edge; champagne is the accent: buttons are white, champagne when lit or on. */
 val playerGlass = Color(0xF20D0D0D)
 val playerEdge = Color(0x33E8C27E)
 private val playerInk = Color(0xFF0D0D0D)
-/** The tool icons: a warm cream instead of plain white. */
-private val playerCream = Color(0xFFF6E7C8)
 private val champagneLight = Color(0xFFF5DFB2)
 
 /** A group of tool buttons, loose on the film in champagne. */
@@ -163,13 +161,13 @@ fun ToolGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
 
 /**
  * A round icon button on the film: see-through until the mouse (or a remote's focus) lights it;
- * [on] fills it white, for things that are switched on. With a [label] it's a pill with words.
+ * [on] fills it champagne, for things that are switched on. With a [label] it's a pill with words.
  */
 @Composable
 fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                  size: androidx.compose.ui.unit.Dp = 44.dp, iconSize: androidx.compose.ui.unit.Dp = 22.dp, on: Boolean = false,
                  badge: String? = null, label: String? = null, solid: Boolean = false,
-                 // play, pause and the skips: always today's white look, whatever the player buttons look like
+                 // kept for the callers: every button now shares one look (white, champagne when lit or on)
                  classic: Boolean = false,
                  // over a picture that can be white (a film's page): a dark glass circle with a fine edge behind it
                  glass: Boolean = false) {
@@ -178,20 +176,14 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
     val focused = source.collectIsFocusedAsState().value && LocalIsTv.current
     val pressed by source.collectIsPressedAsState()
     val lit = hovered || focused
-    val white = on || solid
     // the small round buttons grow on a TV, so they can be seen and aimed at from the sofa
     val k = if (LocalIsTv.current && size < 60.dp) 1.3f else 1f
     val size = size * k
     val iconSize = iconSize * k
-    // the tools are champagne; play, pause and the skips keep the white look
-    val champagne = !(classic || solid)
-    val bgTarget = if (!champagne) when {
-        white && lit -> Color(0xFFE6E6E6)
-        white -> Color.White
-        lit -> Color.White.copy(alpha = 0.16f)
-        else -> Color.White.copy(alpha = 0f)
-    } else when {
-        // on: champagne; under the mouse or remote: a champagne glow
+    // every button is white at rest; under the mouse or remote, and when switched on, it turns champagne
+    val bgTarget = when {
+        // the big play / pause disc: white, champagne when lit
+        solid -> if (lit) champagneLight else Color.White
         on -> if (lit) champagneLight else Jb.accent
         glass && lit -> Color(0xFF2A2620).copy(alpha = 0.75f)
         glass -> Color.Black.copy(alpha = 0.42f)
@@ -199,12 +191,18 @@ fun PlayerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, descript
         else -> Jb.accent.copy(alpha = 0f)
     }
     val bg by androidx.compose.animation.animateColorAsState(bgTarget, tween(160), label = "bg")
-    val ink = if (!champagne) (if (white) playerInk else Color.White) else if (on) Jb.onAccent else if (lit) champagneLight else playerCream
+    val inkTarget = when {
+        solid -> playerInk
+        on -> Jb.onAccent
+        lit -> champagneLight
+        else -> Color.White
+    }
+    val ink by androidx.compose.animation.animateColorAsState(inkTarget, tween(160), label = "ink")
     val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else if (lit) 1.06f else 1f, tween(180), label = "scale")
     val hint = app.sykino.client.ui.rememberHint()
     val shape = if (label == null) CircleShape else RoundedCornerShape(50)
-    // what the remote is on: a ring (white, champagne on the tools)
-    val ring = if (!champagne) (if (white) Color(0xFF7A7A7A) else Color.White) else if (on) champagneLight else Jb.accent
+    // what the remote is on: a champagne ring (white round a champagne fill)
+    val ring = if (on || solid) Color.White else Jb.accent
     Box(
         modifier.hint(hint).scale(scale)
             .then(if (label == null) Modifier.size(size) else Modifier.height(size))
