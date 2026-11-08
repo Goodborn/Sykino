@@ -27,12 +27,16 @@ object DrawSpeed {
     fun start(wasSlow: Boolean) { slow = wasSlow }
 
     /**
-     * One drawn frame's time on the graphics chip, in ms. Returns the new state when it changed (to be kept for the
-     * next start), else null. A frame takes 16.7 ms at 60 Hz: slow from a typical frame of 14 ms, fast again below 9.
+     * One drawn frame's time on the graphics chip, in ms, and the time the screen gave it ([budgetMs]: 16.7 at 60 Hz,
+     * 8.3 at 120 Hz). Returns the new state when it changed (to be kept for the next start), else null. Counted as at
+     * 60 Hz: slow from a typical frame of 14 ms there (84 % of the budget), fast again below 9 (54 %); a 120 Hz phone
+     * is judged by its own, shorter budget, or it could stutter all the time and still count as fast.
      */
     @Synchronized
-    fun frame(gpuMs: Float): Boolean? {
-        recent[at] = gpuMs; at = (at + 1) % recent.size
+    fun frame(gpuMs: Float, budgetMs: Float = 16.7f): Boolean? {
+        // a frame's deadline outside what a screen does (unknown, or a phone idling its screen at a few Hz) counts as 60 Hz
+        val budget = if (budgetMs in 6f..34f) budgetMs else 16.7f
+        recent[at] = gpuMs * 16.7f / budget; at = (at + 1) % recent.size
         if (n < recent.size) n++
         if (n < 45 || at % 15 != 0) return null
         val typical = recent.copyOf(n).sorted()[n / 2]

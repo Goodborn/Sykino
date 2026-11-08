@@ -119,7 +119,10 @@ class MainActivity : ComponentActivity() {
             // shows up as the wait while handing over (on a TV that was 30 ms, with only 1–2 ms counted as the chip's own)
             val ns = m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION) + m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION) +
                 (if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.GPU_DURATION) else 0L)
-            app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f)?.let {
+            // the time this frame had, from the screen's refresh (a 120 Hz phone gives each frame half a 60 Hz one's)
+            val budget = if (android.os.Build.VERSION.SDK_INT >= 31) m.getMetric(android.view.FrameMetrics.DEADLINE) / 1_000_000f
+                else 1000f / (window.decorView.display?.refreshRate?.takeIf { it > 1f } ?: 60f)
+            app.sykino.client.ui.DrawSpeed.frame(ns / 1_000_000f, budget)?.let {
                 prefs.edit().putBoolean("slowDrawing", it).apply()
                 android.util.Log.i("Sykino", if (it) "drawing: slow device, lighter drawing on" else "drawing: fast enough, full drawing")
             }
