@@ -35,6 +35,9 @@ class VideoWindow(private val owner: Window, onReady: (Long) -> Unit) {
     private val canvas = VideoCanvas(onReady)
     val window: Dialog = Dialog(owner, Dialog.ModalityType.MODELESS).apply {
         isUndecorated = true
+        // not resizable (as the controls layer): KWin keeps a resizable window's size within the screen minus the
+        // panel, so in full screen the picture stopped a panel's height short of the bottom with black under it
+        isResizable = false
         title = "Sykino"
         background = Color.BLACK
         Layers.passFocusOn(this)
