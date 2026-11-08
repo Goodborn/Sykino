@@ -122,7 +122,7 @@ class HomeState {
     var held = false
     /** The banner's real height in px once drawn (how far the page has scrolled is counted from it). */
     var heroPx by androidx.compose.runtime.mutableIntStateOf(0)
-    // the first row's real height once drawn (a phone's Home leaves room for all of it under the banner)
+    // the first row's name line, measured once drawn (a phone's Home shows that row down to its posters' foot)
     var firstRowPx by androidx.compose.runtime.mutableIntStateOf(0)
     var featured by mutableStateOf<Item?>(null)
     /** the films the banner turns through, and where it is in them (the dots under it) */
@@ -428,12 +428,16 @@ fun HomeScreen(
         // posters) peeks up at the foot; the rest shows once you scroll (or the remote goes down). The banner's words and
         // buttons stay where they are whatever the peek.
         val rowGap = if (compact) 12.dp else 20.dp
-        // a phone shows the whole first row (its name, posters and words) under the banner, whatever the row or the
-        // screen: its measured height (a guess from the tile size before it's drawn), never more than 45 % of the screen
-        // (plus the phone's own bar at the foot, so the gesture line doesn't sit over the posters)
-        val firstRowDp = with(density) { state.firstRowPx.toDp() }
-        val navBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val peek = if (compact) ((if (state.firstRowPx > 0) firstRowDp else tileWidth * 0.75f + 70.dp) + navBar).coerceAtMost(maxHeight * 0.45f)
+        // a phone shows the first row under the banner down to the foot of its posters (their names just below the
+        // screen's edge), whatever the row or the screen: the row's name line (measured once drawn) + the row's top
+        // padding + its posters' height
+        val titleDp = if (state.firstRowPx > 0) with(density) { state.firstRowPx.toDp() } else 26.dp
+        val firstPosterH = when {
+            state.rows?.firstOrNull()?.key == "top-new" -> posterW * 1.5f + 8.dp
+            tall -> tileWidth * 0.58f * 1.5f
+            else -> tileWidth / 1.5f
+        }
+        val peek = if (compact) (titleDp + 10.dp + firstPosterH + 4.dp).coerceAtMost(maxHeight * 0.45f)
             else (maxHeight - rowGap) * 0.1f
         val lift = (maxHeight - heroHeight - rowGap * 2 - peek).coerceAtLeast(0.dp)
         // the old spacer's height plus the list gap it came with, now part of the banner so the title and buttons ride down with the row
@@ -557,11 +561,12 @@ fun HomeScreen(
                 item(key = row.key, contentType = "row") {
                     val rowState = state.rowStates.getOrPut(row.key) { aheadState() }
                     val isFirst = row.key == rows.first().key
-                    Column(if (isFirst && compact) Modifier.onSizeChanged { state.firstRowPx = it.height } else Modifier) {
+                    Column {
                         // on a TV the remote goes straight from row to row, so the genre name isn't a stop
                         val isGenre = row.key.startsWith("genre-") && !isTv
                         Text(if (isGenre) row.title + "  ›" else row.title, fontSize = if (compact) 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(start = gutter, bottom = 2.dp)
+                                .then(if (isFirst && compact) Modifier.onSizeChanged { state.firstRowPx = it.height } else Modifier)
                                 .then(if (isGenre) Modifier.clickableQuiet { onGenre(row.title) } else Modifier))
                         EagerSideways {
                         // the extra top/bottom padding is part of the row, so there's more to grab when swiping
