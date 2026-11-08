@@ -114,6 +114,16 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     private val _viewMode = mutableStateOf(prefs.getString("viewMode", "Fill")!!)
 
+    /**
+     * Black bars in a series' (or a film's) own picture, as a fraction of its height at each edge, as last measured
+     * (see burnedBars): cropped from the first frame when it plays again or the next episode starts, instead of
+     * after the few seconds measuring takes. Episodes of one series share their format, so a series is one entry.
+     */
+    fun barsFor(key: String): Float? = prefs.getString("bars.$key", null)?.toFloatOrNull()
+    fun rememberBars(key: String, bars: Float) {
+        if (barsFor(key)?.let { kotlin.math.abs(it - bars) < 0.005f } != true) prefs.putString("bars.$key", "%.3f".format(java.util.Locale.ROOT, bars))
+    }
+
     /** Player picture mode (Fit / Fill); Stretch and Original, gone since 2026-11, read as Fit. */
     var viewMode: String
         get() = _viewMode.value.takeIf { it == "Fit" || it == "Fill" } ?: "Fit"
