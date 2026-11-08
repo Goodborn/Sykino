@@ -731,8 +731,10 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
         if (compact) {
             segmented(true)
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                kind(); genresChip(); years(); quality(); age(); randomChip(); rest()
+            if (random) DiceCentred({ Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { kind(); genresChip(); years() } },
+                { randomChip() }, { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quality(); age(); rest() } })
+            else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                kind(); genresChip(); years(); quality(); age(); rest()
             }
         } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -790,6 +792,36 @@ private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit
                     Image(JbIcons.check, null, Modifier.padding(start = 10.dp).size(16.dp).graphicsLayer { alpha = tick; scaleX = 0.6f + 0.4f * tick; scaleY = 0.6f + 0.4f * tick },
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.accent))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A phone's second line of filters with the dice in the middle of the screen: the filters before it end at its left,
+ * the ones after it start at its right. Where that doesn't fit, the filters are centred on their own line and the
+ * dice centred under them.
+ */
+@Composable
+private fun DiceCentred(left: @Composable () -> Unit, dice: @Composable () -> Unit, right: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout({ Box { left() }; Box { dice() }; Box { right() } }, Modifier.fillMaxWidth()) { ms, c ->
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val (l, d, r) = ms.map { it.measure(loose) }
+        val gap = 8.dp.roundToPx(); val w = c.maxWidth
+        val lw = if (l.width > 0) l.width + gap else 0; val rw = if (r.width > 0) r.width + gap else 0
+        val line = maxOf(l.height, d.height, r.height)
+        when {
+            maxOf(lw, rw) * 2 + d.width <= w -> layout(w, line) {
+                val dx = (w - d.width) / 2
+                l.place(dx - lw, (line - l.height) / 2); d.place(dx, (line - d.height) / 2); r.place(dx + d.width + gap, (line - r.height) / 2)
+            }
+            // too narrow: the filters on one line (or two), centred, and the dice centred under them
+            lw + r.width <= w -> layout(w, maxOf(l.height, r.height) + gap + d.height) {
+                val first = maxOf(l.height, r.height); val x = (w - lw - r.width) / 2
+                l.place(x, (first - l.height) / 2); r.place(x + lw, (first - r.height) / 2); d.place((w - d.width) / 2, first + gap)
+            }
+            else -> layout(w, l.height + r.height + d.height + gap * 2) {
+                l.place((w - l.width) / 2, 0); r.place((w - r.width) / 2, l.height + gap); d.place((w - d.width) / 2, l.height + r.height + gap * 2)
             }
         }
     }
