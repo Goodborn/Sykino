@@ -279,8 +279,8 @@ private fun Grid.TopTabs() = Row(Modifier.padding(start = d(12), top = d(8)), ve
 private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().background(Color(if (on) 0x99050506 else 0xF20B0B0E)))
     if (on) {
-        val clock = androidx.compose.animation.core.rememberInfiniteTransition(label = "motion")
-        val t by clock.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        // held still on a page under another one (see endlessWhile)
+        val t by endlessWhile(true, 0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
             androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
         val stars = androidx.compose.runtime.remember { val r = java.util.Random(11); List(34) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, r.nextFloat(), 0.6f + r.nextFloat() * 1.2f) } }
         Canvas(Modifier.fillMaxSize()) {
@@ -304,8 +304,7 @@ private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMax
     }
     // three posters; the middle one is picked (its rise read only while drawing, not built again every frame)
     val rise = if (on) {
-        val clock = androidx.compose.animation.core.rememberInfiniteTransition(label = "rise")
-        clock.animateFloat(0.55f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        endlessWhile(true, 0.55f, 1f, androidx.compose.animation.core.infiniteRepeatable(
             androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "rise")
     } else null

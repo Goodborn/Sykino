@@ -164,9 +164,10 @@ fun RandomPick(
 @Composable
 private fun SpinButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val champagne = Jb.accent
-    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "spinHint").animateFloat(0f, 1f,
+    // both hold still on a page under another one (unseen, they'd keep the app drawing every frame)
+    val t by endlessWhile(true, 0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearOutSlowInEasing)), label = "ring")
-    val tilt by androidx.compose.animation.core.rememberInfiniteTransition(label = "tiltHint").animateFloat(-12f, 12f,
+    val tilt by endlessWhile(true, -12f, 12f,
         androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "tilt")
     Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
