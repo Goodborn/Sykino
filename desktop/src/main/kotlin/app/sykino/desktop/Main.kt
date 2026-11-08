@@ -111,6 +111,8 @@ fun main(args: Array<String>) {
             androidx.compose.runtime.LaunchedEffect(window) {
                 val api = runCatching { window.renderApi.name }.getOrNull()
                 if (api != null && api.startsWith("SOFTWARE")) app.sykino.client.ui.DrawSpeed.start(true)
+                // otherwise the PC learns from its own frames whether it keeps up (see FrameWatch)
+                else FrameWatch.install(window)
             }
             SubtitleDrop.install(window)
             if (Os.windows) androidx.compose.runtime.LaunchedEffect(window) { Win32.darkTitleBar(window) }
