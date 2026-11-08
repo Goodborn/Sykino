@@ -139,7 +139,7 @@ const val TEXT_MENU = 3
 /** One audio or subtitle track in the menu; [ref] is whatever the player needs to pick it. */
 data class TrackChoice(val label: String, val selected: Boolean, val ref: Any? = null)
 
-/** Fit (the whole picture) and Fill (the screen, edges and a film's own black bars cropped), as the big streaming apps have. */
+/** Fit (the whole picture) and Fill (the screen, edges cropped), as the big streaming apps have. */
 enum class ViewMode(val label: String) { Fit("Fit"), Fill("Fill") }
 
 fun ViewMode.contentScale() = when (this) {
