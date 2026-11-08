@@ -1515,3 +1515,7 @@ Gets past the checks some sites put up, so they keep working	Kalon kontrollet q�
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Disa faqe kontrollojnë fillimisht nëse po i viziton një person dhe jo një program (faqja "Po kontrollohet shfletuesi"). Pa ndihmë, Prowlarr ndalet aty dhe ato burime nuk gjejnë asgjë. FlareSolverr e kalon atë kontroll, vetëm kur një faqe e shfaq, që burimet e tua të vazhdojnë të punojnë.
 It couldn't be set up by itself: {}	Nuk u ngrit dot vetë: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Për ta bërë me dorë në kompjuterin e serverit: 1. Ekzekuto këtë në një terminal. 2. Në Prowlarr hap Settings → Indexers, shto FlareSolverr me hostin http://127.0.0.1:8191/ dhe etiketën flaresolverr. 3. Jepi çdo burimi etiketën flaresolverr.
+Phone banner	Baneri në telefon
+Home's banner on a phone held upright: the poster across the whole width, or the whole poster with its title between the bar and the first row	Baneri i faqes kryesore në një telefon të mbajtur drejt: posteri në gjithë gjerësinë, ose i gjithë posteri me titullin e tij midis shiritit dhe rreshtit të parë
+Full width	Gjerësi e plotë
+Whole poster	I gjithë posteri

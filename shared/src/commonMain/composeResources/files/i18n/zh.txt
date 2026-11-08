@@ -1515,3 +1515,7 @@ Gets past the checks some sites put up, so they keep working	通过某些网站�
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	有些网站会先检查访问者是人而不是程序（“正在检查浏览器”页面）。没有帮助时，Prowlarr 会停在那里，这些来源什么也找不到。FlareSolverr 只在网站显示检查时帮你通过，让你的来源继续工作。
 It couldn't be set up by itself: {}	无法自动设置：{}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	在服务器电脑上手动设置：1. 在终端中运行这条命令。2. 在 Prowlarr 中打开 Settings → Indexers，添加 FlareSolverr，主机为 http://127.0.0.1:8191/，标签为 flaresolverr。3. 给每个来源加上标签 flaresolverr。
+Phone banner	手机横幅
+Home's banner on a phone held upright: the poster across the whole width, or the whole poster with its title between the bar and the first row	竖握手机时首页的横幅：海报铺满整个宽度，或在顶栏和第一行之间显示带标题的完整海报
+Full width	全宽
+Whole poster	完整海报

@@ -216,6 +216,8 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,
                     listOf("Wide", "Upright"), yes(settings.tallPosters), pic(Look.HomePosters)) { settings.tallPosters = it == 1 },
+                *(if (phoneLayout) arrayOf(Setting("Phone banner", "Home's banner on a phone held upright: the poster across the whole width, or the whole poster with its title between the bar and the first row", JbIcons.film,
+                    listOf("Full width", "Whole poster"), yes(settings.bannerWhole), { i, m -> BannerPicture(i == 1, m) }) { settings.bannerWhole = it == 1 }) else emptyArray()),
                 Setting("Quality labels", "How a film's page shows its picture and sound (4K, Dolby…)", JbIcons.stack,
                     listOf("Labels", "List", "Glass", "Badges"), settings.filmDetails.ordinal, pic(Look.FilmInfo)) { settings.filmDetails = Settings.FilmDetails.entries[it] },
                 Setting("Hide spoilers", "On a show's page, episodes you haven't watched yet keep their picture blurred and their story hidden", JbIcons.eyeOff,
@@ -228,7 +230,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         val groups = if (!(phoneLayout && maxWidth < 600.dp)) wide else wide.flatMap { it.settings }.associateBy { it.name }.let { by ->
             fun pick(vararg names: String) = names.mapNotNull { by[it] }
             val sorted = listOf(
-                Group("Home & browsing", JbIcons.rows, pick("Home posters", "Film names", "Home rows")),
+                Group("Home & browsing", JbIcons.rows, pick("Home posters", "Phone banner", "Film names", "Home rows")),
                 Group("Film pages", JbIcons.film, pick("Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
@@ -681,4 +683,25 @@ private fun RowOrder(labels: List<String>, lit: Int, small: Boolean, vertical: B
     }
     if (vertical) Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) { chips() }
     else Row(horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { chips() }
+}
+
+
+/** The phone banner setting's picture: a phone with its banner poster across the width or whole under the bar. */
+@Composable
+private fun BannerPicture(whole: Boolean, modifier: Modifier) {
+    Box(modifier.background(Color(0xFF0C0C10)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxHeight(0.86f).aspectRatio(0.48f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF2A2140))) {
+            val poster = Brush.verticalGradient(listOf(Color(0xFFE8B04A), Color(0xFFC0503A), Color(0xFF2A2140)))
+            if (whole) Box(Modifier.fillMaxWidth(0.62f).fillMaxHeight(0.5f).align(Alignment.TopCenter).offset(y = 26.dp)
+                .clip(RoundedCornerShape(4.dp)).background(poster))
+            else Box(Modifier.fillMaxWidth().fillMaxHeight(0.66f).background(poster))
+            // the bar's pill
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).fillMaxWidth(0.84f).height(9.dp)
+                .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)))
+            // the first row
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(3) { Box(Modifier.size(22.dp, 32.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) }
+            }
+        }
+    }
 }

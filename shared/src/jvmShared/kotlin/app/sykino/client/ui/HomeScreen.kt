@@ -487,8 +487,11 @@ fun HomeScreen(
             // cropped) to reach there on any phone, from where that row really starts (the banner's measured height)
             val rowTop = (if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace) + rowGap
             val fadeLen = 150.dp
-            // never grown more than a fifth past the poster's own shape, so little of its sides is cut on a tall phone
-            val posterBox = (rowTop - below + fadeLen).coerceIn(200.dp, w * 1.5f * 1.2f)
+            // the poster is never stretched (its sides stay whole): across the full width at its own shape, or (the
+            // "Phone banner" setting) the whole poster between the bar and the first row's name, centred
+            val whole = settings?.bannerWhole == true
+            val needed = (rowTop - below + fadeLen).coerceAtLeast(200.dp)
+            val posterBox = if (whole) rowTop + 40.dp else w * 1.5f
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -514,17 +517,26 @@ fun HomeScreen(
                         drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
                         if (tall) {
                             // (a capped poster ends sooner: its fade then moves up to end at its foot)
-                            val toDp = minOf(rowTop - below + fadeLen, posterBox)
+                            val toDp = minOf(needed, posterBox)
                             val from = ((toDp - fadeLen).toPx() / size.height).coerceIn(0f, 0.99f)
                             val to = (toDp.toPx() / size.height).coerceIn(from + 0.01f, 1f)
-                            drawRect(Brush.verticalGradient(0f to Color.Black, from to Color.Black, (from + (to - from) * 0.45f) to Color.Black.copy(alpha = 0.5f), to to Color.Transparent),
+                            val t = (topFade.toPx() / size.height).coerceIn(0f, from * 0.9f)
+                            drawRect(Brush.verticalGradient(0f to Color.Transparent, t * 0.55f to Color.Black.copy(alpha = 0.5f), t to Color.Black, from to Color.Black, (from + (to - from) * 0.45f) to Color.Black.copy(alpha = 0.5f), to to Color.Transparent),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         } else drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
-                        if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null, fadeTop = tall,
-                            crossfadeMs = if (perf || light) 0 else 400, height = if (tall) posterBox else null, topFade = topFade)
+                        if (url != null && tall && whole) Box(Modifier.fillMaxWidth().padding(top = barBottom + 8.dp), contentAlignment = Alignment.TopCenter) {
+                            // the whole poster between the bar and the first row's name, centred, its sides fading into the colours
+                            val fitH = rowTop - barBottom - 8.dp + 40.dp
+                            Box(Modifier.width(minOf(fitH * (2f / 3f), w)).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) {
+                                BackdropImage(url, poster = true, crossfadeMs = if (perf || light) 0 else 400)
+                            }
+                        } else if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null,
+                            crossfadeMs = if (perf || light) 0 else 400, height = if (tall) posterBox else null)
                     }
                 }
             }
