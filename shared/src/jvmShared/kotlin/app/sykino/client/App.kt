@@ -469,8 +469,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 // posters they asked for say approved or on its way without opening the film first
                 app.sykino.client.ui.AskedFor.sync(look.mine)
             }
-            // soon after a yes while one waits for it; once a minute while one downloads
-            kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.asking) 20_000L else if (look.waiting) 60_000L else 300_000L)
+            // soon after a yes while one waits for it; once a minute while one downloads; at once when something is asked for
+            val seen = app.sykino.client.data.ReadyCheck.asked.value
+            kotlinx.coroutines.withTimeoutOrNull(if (look == null) 600_000L else if (look.asking) 20_000L else if (look.waiting) 60_000L else 300_000L) {
+                app.sykino.client.data.ReadyCheck.asked.first { it != seen }
+                // (Seerr takes a moment to list a new request)
+                kotlinx.coroutines.delay(3_000)
+            }
         }
     }
     // the PC minimised: the cards above can't be seen and their looks wait, so every 10 minutes the same looks run

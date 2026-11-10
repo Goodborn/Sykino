@@ -122,8 +122,10 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
                             onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    // read again after a VPN, Usenet or direct downloads is switched on or off here: the health list shows it at once
+    var changed by remember { mutableIntStateOf(0) }
     val platform = LocalPlatform.current
-    LaunchedEffect(Unit) {
+    LaunchedEffect(changed) {
         val raw = runCatching { api.automationKeys() }.getOrNull()
         keys = raw?.reachFrom(api.session.serverUrl)
         loaded = true
@@ -147,7 +149,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     if (k == null || k.empty) {
         count(null)
         AutomationOff(compact, onSetUp, onConnect)
-    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved)
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ })
 }
 
 /**
@@ -213,7 +215,7 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
-                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit) {
+                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit, onKeysChanged: () -> Unit = {}) {
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -320,7 +322,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                         refresh++
                     }
                 })
-                if (keys.installed) Upkeep(api, tell, onChanged = { refresh++ }, onRemoved = onRemoved)
+                if (keys.installed) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
             }
         }
     }

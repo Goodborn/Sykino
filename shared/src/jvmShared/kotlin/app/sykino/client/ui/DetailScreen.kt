@@ -269,7 +269,16 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   // a phone: the title, its line and the buttons sit close above the story below them
-                  Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
+                  Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f)
+                    // a soft dark glow behind the words only, fading out well past them: on a bright picture (sky, snow)
+                    // the shadow under the letters alone left the year and story grey on white
+                    .drawBehind {
+                        val reach = 140.dp.toPx()
+                        val w = size.width + reach * 2; val h = size.height + reach * 2
+                        drawRect(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.55f to Color.Black.copy(alpha = 0.24f), 1f to Color.Transparent,
+                            center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2), radius = maxOf(w, h) / 2),
+                            topLeft = androidx.compose.ui.geometry.Offset(-reach, -reach), size = androidx.compose.ui.geometry.Size(w, h))
+                    },
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // the poster behind already shows the title artwork: plain text here then
                     val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)

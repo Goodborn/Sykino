@@ -162,6 +162,13 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     @Suppress("UNUSED_PARAMETER")
     private suspend fun follows(api: Jellyfin, seriesId: String, asked: Boolean, eps: List<Item>): Boolean {
         val ids = eps.map { it.id }.toSet()
+        // they've watched some of it: Jellyfin's Next up for one show gives a never-started show's first episode
+        // (disableFirstEpisode only counts without seriesId), which would tell everyone about every new show
+        val started = runCatching {
+            api.getObj("/Items?userId=$userId&ParentId=$seriesId&Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&Limit=1&EnableImages=false")
+                .optInt("TotalRecordCount") > 0
+        }.getOrNull() ?: return false
+        if (!started) return false
         val next = runCatching {
             api.getObj("/Shows/NextUp?userId=$userId&seriesId=$seriesId&Limit=1&enableRewatching=false&disableFirstEpisode=true&EnableImages=false")
                 .optJSONArray("Items").objects().firstOrNull()?.optString("Id")

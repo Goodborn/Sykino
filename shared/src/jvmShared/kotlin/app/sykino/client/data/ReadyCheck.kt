@@ -83,6 +83,11 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
 
     companion object {
         /**
+         * Counts what was asked for from this app: the app looks again at once instead of at its next turn (up to ten
+         * minutes away), so a film that downloads in a minute is told as it comes in.
+         */
+        val asked = kotlinx.coroutines.flow.MutableStateFlow(0)
+        /**
          * One per film or show, for saying it: a show's requests (each season asked for on its own is a request of
          * its own) fold into the first, named with their seasons, "Lupin · Season 1", "Lupin · Seasons 1, 2".
          */

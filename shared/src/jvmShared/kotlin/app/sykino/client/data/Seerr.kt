@@ -349,6 +349,7 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
         // someone already asked: it's on the list either way
         if (r.code == 409) return 1
         if (r.code !in 200..299) throw ServiceException(service, r.code, if (r.code == 403) "You can't ask for films here" else "Seerr answered ${r.code}")
+        ReadyCheck.asked.value++
         return JSONObject(r.text).optInt("status", 1)
     }
 
