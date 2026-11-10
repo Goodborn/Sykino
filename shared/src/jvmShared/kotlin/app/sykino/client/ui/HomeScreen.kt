@@ -225,9 +225,10 @@ fun HomeScreen(
             kotlinx.coroutines.delay(300_000)
             // (not while a film plays over Home either: it keeps the network and the device to itself)
             app.sykino.client.AppVisibility.awaitQuiet()
-            val loaded = state.loaded ?: continue
-            if (System.currentTimeMillis() - state.topNewAt < TOP_NEW_EVERY_MS) continue
+            if (state.loaded == null || System.currentTimeMillis() - state.topNewAt < TOP_NEW_EVERY_MS) continue
             val top = topNewRow() ?: continue
+            // Home as it is now, not as it was before Seerr was asked (a film stopped meanwhile stays gone)
+            val loaded = state.loaded ?: continue
             state.loaded = loaded.filterNot { it.key == "top-new" } + top
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
@@ -331,13 +332,22 @@ fun HomeScreen(
         if (watchVersion == watchShown[0]) return@LaunchedEffect
         // not while another film plays (the next episode started): once the player has closed
         app.sykino.client.AppVisibility.awaitQuiet()
-        val before = state.loaded ?: return@LaunchedEffect
+        state.loaded ?: return@LaunchedEffect
         val fresh = runCatching { api.homeRows() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         watchShown[0] = watchVersion
-        // loaded again meanwhile (a refresh, a library change): that one is newer still
-        if (state.loaded !== before) return@LaunchedEffect
-        val top = before.firstOrNull { it.key == "top-new" && (it.top.isNotEmpty() || it.waiting) }
-        val rows = if (top != null) fresh.filterNot { it.key == "top-new" } + top else fresh
+        // what's on Home now, which may have changed while the server was asked (Top new releases, a library change):
+        // its rows stay, with how far in everything is from this answer, and Continue watching as the server has it now
+        // (dropping the answer instead left a finished episode there)
+        val now = state.loaded ?: return@LaunchedEffect
+        val byKey = fresh.associateBy { it.key }
+        val rows = now.mapNotNull { r ->
+            when {
+                r.key == "top-new" && (r.top.isNotEmpty() || r.waiting) -> r
+                r.key in byKey -> byKey.getValue(r.key)
+                r.key == "resume" -> null
+                else -> r
+            }
+        } + fresh.filter { f -> now.none { it.key == f.key } }
         state.loaded = rows
         state.rows = arrange(rows, state.genres, order())
     }
