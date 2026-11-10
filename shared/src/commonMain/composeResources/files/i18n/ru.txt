@@ -1677,3 +1677,7 @@ Couldn't find that on the server.	Не удалось найти это на с�
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr не смог открыть этот сайт, поэтому он не добавлен. Сайт может быть недоступен, или его блокирует ваш интернет-провайдер (VPN это обходит). Попробуйте позже.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Сайт не принял данные для входа, поэтому он не добавлен. Проверьте их и попробуйте снова.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Сайт сначала проверяет, человек ли вы, и не пускает Prowlarr, поэтому он не добавлен.
+About 10 minutes · Windows asks you to allow it twice	Около 10 минут · Windows дважды попросит разрешения
+About 10 minutes · this PC asks for its password once	Около 10 минут · этот ПК один раз спросит пароль
+Under 5 minutes · Windows asks you to allow it once	Меньше 5 минут · Windows один раз попросит разрешения
+Under 5 minutes · this PC asks for its password once	Меньше 5 минут · этот ПК один раз спросит пароль

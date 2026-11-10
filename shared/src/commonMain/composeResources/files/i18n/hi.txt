@@ -1677,3 +1677,7 @@ Couldn't find that on the server.	सर्वर पर यह नहीं म
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr इस साइट तक नहीं पहुँच सका, इसलिए इसे नहीं जोड़ा गया। साइट बंद हो सकती है, या आपका इंटरनेट प्रदाता इसे रोक रहा हो (VPN से यह रुकावट हट जाती है)। बाद में फिर कोशिश करें।
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	साइट ने साइन-इन की जानकारी नहीं मानी, इसलिए इसे नहीं जोड़ा गया। जानकारी जाँचें और फिर कोशिश करें।
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	साइट पहले जाँचती है कि आप इंसान हैं और Prowlarr को अंदर नहीं आने देती, इसलिए इसे नहीं जोड़ा गया।
+About 10 minutes · Windows asks you to allow it twice	लगभग 10 मिनट · Windows दो बार अनुमति माँगेगा
+About 10 minutes · this PC asks for its password once	लगभग 10 मिनट · यह PC एक बार अपना पासवर्ड माँगेगा
+Under 5 minutes · Windows asks you to allow it once	5 मिनट से कम · Windows एक बार अनुमति माँगेगा
+Under 5 minutes · this PC asks for its password once	5 मिनट से कम · यह PC एक बार अपना पासवर्ड माँगेगा

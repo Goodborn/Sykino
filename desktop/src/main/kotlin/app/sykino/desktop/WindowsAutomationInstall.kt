@@ -39,6 +39,9 @@ import java.io.File
  * shared at /data/… inside (see [WindowsDocker.layout]). [server] lends its Yes window and ways of running things.
  * The other parameters are for tests, which install into a corner of their own.
  */
+/** About what Docker Desktop and Windows' Linux part take on the drive once installed (GB). */
+private const val DOCKER_GB = 8L
+
 class WindowsAutomationInstaller(
     private val server: WindowsServerInstaller,
     private val root: File = File(System.getenv("LOCALAPPDATA") ?: (System.getProperty("user.home") + "\\AppData\\Local"), "Sykino\\automation"),
@@ -116,10 +119,13 @@ class WindowsAutomationInstaller(
         val up = installedDocker && dockerUp()
         val free = existing(File(folders.films))?.usableSpace?.div(1_000_000_000)
         val facts = if (installedDocker) "" else server.output(WindowsInstall.powershell(WindowsDocker.FACTS), 30).orEmpty()
+        // Docker Desktop and Windows' Linux part take about 8 GB of the room asked for: once they're in (after the
+        // restart, say) that part is used, so the rest isn't stopped for lacking it again
+        val needGb = if (installedDocker) minFreeGb - DOCKER_GB else minFreeGb
         val missing = when {
             !installedDocker && !WindowsDocker.canRunLinux(facts) ->
                 "This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again."
-            free != null && free < minFreeGb -> "It needs at least $minFreeGb GB free on your films' drive ($free GB now)."
+            free != null && free < needGb -> "It needs at least $needGb GB free on your films' drive ($free GB now)."
             else -> null
         }
         val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())

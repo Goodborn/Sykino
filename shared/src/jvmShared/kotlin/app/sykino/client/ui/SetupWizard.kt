@@ -327,8 +327,16 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                             GoButton("Set it all up", q1 && q2 && q3) {
                                 if (here && check?.firewall?.isNotEmpty() == true) phase = Phase.Firewall else { openFirewall = false; start() }
                             }
-                            Text(if (asksAuto && automate) "About 10 minutes · ${check?.asksShort.orEmpty()} once"
-                                else if (password4pc) "Under 5 minutes · ${check?.asksShort.orEmpty()} once" else if (here) "Under 5 minutes" else "Under a minute",
+                            // whole sentences; Windows asks twice with automation (Jellyfin, then Docker Desktop), a Linux PC once
+                            val windows = check?.asksShort?.startsWith("Windows") == true
+                            Text(when {
+                                asksAuto && automate && windows -> "About 10 minutes · Windows asks you to allow it twice"
+                                asksAuto && automate -> "About 10 minutes · this PC asks for its password once"
+                                password4pc && windows -> "Under 5 minutes · Windows asks you to allow it once"
+                                password4pc -> "Under 5 minutes · this PC asks for its password once"
+                                here -> "Under 5 minutes"
+                                else -> "Under a minute"
+                            },
                                 fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 10.dp))
                         }
                     }

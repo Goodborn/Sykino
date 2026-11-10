@@ -142,6 +142,8 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                     }
                 }
                 AutoPhase.Firewall -> FirewallStep(check?.firewall.orEmpty(), emptyList(), compact,
+                    // Windows asks to allow it, a Linux PC for its password
+                    asks = if (check?.asks?.startsWith("Windows") == true) "Windows asks you to allow it" else app.sykino.client.data.PcCheck(emptyList()).asks,
                     onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = AutoPhase.Ask },
                     what = "requests", notNow = "Not now: only this PC can ask for films")
                 AutoPhase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = AutoPhase.Ask })

@@ -1677,3 +1677,7 @@ Couldn't find that on the server.	在服务器上找不到它。
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr 无法访问此网站，因此未添加。网站可能已关闭，或者你的网络服务商屏蔽了它（使用 VPN 可以绕过）。请稍后再试。
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	网站不接受这些登录信息，因此未添加。请检查后重试。
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	网站会先验证是否为真人，不让 Prowlarr 进入，因此未添加。
+About 10 minutes · Windows asks you to allow it twice	约 10 分钟 · Windows 会两次请求你的允许
+About 10 minutes · this PC asks for its password once	约 10 分钟 · 这台电脑会询问一次密码
+Under 5 minutes · Windows asks you to allow it once	不到 5 分钟 · Windows 会请求一次你的允许
+Under 5 minutes · this PC asks for its password once	不到 5 分钟 · 这台电脑会询问一次密码

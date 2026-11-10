@@ -1677,3 +1677,7 @@ Couldn't find that on the server.	Kjo nuk u gjet në server.
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr nuk e arriti dot këtë faqe, ndaj nuk u shtua. Faqja mund të jetë jashtë funksioni, ose ofruesi yt i internetit mund ta bllokojë (një VPN e kalon këtë). Provo sërish më vonë.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Faqja nuk i pranoi të dhënat e hyrjes, ndaj nuk u shtua. Kontrolloji dhe provo sërish.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Faqja kontrollon fillimisht nëse je njeri dhe nuk e lë Prowlarr të hyjë, ndaj nuk u shtua.
+About 10 minutes · Windows asks you to allow it twice	Rreth 10 minuta · Windows të kërkon leje dy herë
+About 10 minutes · this PC asks for its password once	Rreth 10 minuta · ky PC të kërkon fjalëkalimin një herë
+Under 5 minutes · Windows asks you to allow it once	Nën 5 minuta · Windows të kërkon leje një herë
+Under 5 minutes · this PC asks for its password once	Nën 5 minuta · ky PC të kërkon fjalëkalimin një herë

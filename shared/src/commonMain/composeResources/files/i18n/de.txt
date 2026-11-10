@@ -1677,3 +1677,7 @@ Couldn't find that on the server.	Das wurde auf dem Server nicht gefunden.
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr hat diese Seite nicht erreicht, daher wurde sie nicht hinzugefügt. Die Seite ist vielleicht nicht erreichbar, oder dein Internetanbieter sperrt sie (ein VPN umgeht das). Versuch es später noch einmal.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Die Seite hat die Anmeldedaten nicht angenommen, daher wurde sie nicht hinzugefügt. Prüf sie und versuch es noch einmal.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Die Seite prüft zuerst, ob ein Mensch da ist, und lässt Prowlarr nicht hinein, daher wurde sie nicht hinzugefügt.
+About 10 minutes · Windows asks you to allow it twice	Etwa 10 Minuten · Windows fragt zweimal um Erlaubnis
+About 10 minutes · this PC asks for its password once	Etwa 10 Minuten · dieser PC fragt einmal nach seinem Passwort
+Under 5 minutes · Windows asks you to allow it once	Unter 5 Minuten · Windows fragt einmal um Erlaubnis
+Under 5 minutes · this PC asks for its password once	Unter 5 Minuten · dieser PC fragt einmal nach seinem Passwort
