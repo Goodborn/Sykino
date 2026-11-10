@@ -1606,3 +1606,8 @@ Fix all {}	Rregulloji të {}
 Find blurry backdrops	Gjej sfondet e turbullta
 The server didn't answer. Try again in a moment.	Serveri nuk u përgjigj. Provo sërish pas pak.
 {} of your requests were approved	{} nga kërkesat e tua u miratuan
+NEW FILM	FILM I RI
+NEW FOR YOU	E RE PËR TY
+New for you	E re për ty
+New films and episodes are in. Tap a poster to watch.	Kanë ardhur filma dhe episode të reja. Prek një poster për ta parë.
+When a show or film series you watch has something new ready to watch	Kur një seri ose seri filmash që shikon ka diçka të re gati për t'u parë

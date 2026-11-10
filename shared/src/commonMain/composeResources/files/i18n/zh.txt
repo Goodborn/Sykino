@@ -1606,3 +1606,8 @@ Fix all {}	全部修复（{}）
 Find blurry backdrops	查找模糊背景图
 The server didn't answer. Try again in a moment.	服务器没有响应，请稍后再试。
 {} of your requests were approved	你的 {} 个请求已获批准
+NEW FILM	新电影
+NEW FOR YOU	为你上新
+New for you	为你上新
+New films and episodes are in. Tap a poster to watch.	新电影和新剧集已上线。点按海报即可观看。
+When a show or film series you watch has something new ready to watch	你在看的剧集或电影系列有新内容可看时

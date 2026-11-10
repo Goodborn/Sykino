@@ -11,14 +11,19 @@ import app.sykino.client.Prefs
  * is followed when they've watched any of it, made it a favourite, or asked for it. A show that's new to the server
  * isn't said here episode by episode (its request says it's ready). One shared mark for the app and the phone, so
  * neither says an episode the other already did; the bell keeps them all ([Inbox]).
+ *
+ * New films in a film series are said the same way, to whoever follows that series: watched an earlier film of it,
+ * made one (or the collection) a favourite, or asked for one. A film they asked for themselves is its request's news.
  */
 class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userId: String) {
     /** One show's new episodes: [first] the earliest of them (what a tap opens), [count] how many. */
     data class News(val seriesId: String, val series: String, val first: Item, val count: Int, val poster: String?,
                     /** Every episode it stands for. */
-                    val all: List<Item> = listOf(first)) {
-        /** "S2:E3 · Its name", or "3 new episodes". */
-        val line get() = if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
+                    val all: List<Item> = listOf(first),
+                    /** A new film in a film series (named [within]), not an episode: [series] is then the film's name. */
+                    val film: Boolean = false, val within: String? = null) {
+        /** "S2:E3 · Its name", or "3 new episodes"; a film: its series' name. */
+        val line get() = if (film) within.orEmpty() else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
         val stamp get() = "ep:${first.id}"
     }
 
@@ -26,6 +31,10 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     private val toldKey = "ep-told:$serverId:$userId"
     /** Shows asked for by this person (their Jellyfin ids), set by [ReadyCheck]. */
     private val askedKey = "ep-asked:$serverId:$userId"
+    private val filmMarkKey = "film-mark:$serverId:$userId"
+    /** Films asked for by this person: their Jellyfin ids once on the server, and every one's TMDB id. */
+    private val filmsAskedKey = "film-asked:$serverId:$userId"
+    private val filmsAskedTmdbKey = "film-asked-tmdb:$serverId:$userId"
     // a show's "watched any of it" doesn't change back: kept for this look's run of the app
     private val following = mutableMapOf<String, Boolean>()
 
@@ -35,11 +44,64 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         putList(prefs, askedKey, (getList(prefs, askedKey) + jellyfinIds).distinct().takeLast(200))
     }
 
+    /** The films they asked for: [jellyfinIds] of those on the server, [tmdbIds] of all of them (from their requests). */
+    fun askedFilms(jellyfinIds: Collection<String>, tmdbIds: Collection<Int>) {
+        if (jellyfinIds.isNotEmpty()) putList(prefs, filmsAskedKey, (getList(prefs, filmsAskedKey) + jellyfinIds).distinct().takeLast(300))
+        if (tmdbIds.isNotEmpty()) putList(prefs, filmsAskedTmdbKey, (getList(prefs, filmsAskedTmdbKey) + tmdbIds.map { it.toString() }).distinct().takeLast(300))
+    }
+
+    /** New episodes ([episodes]) and new films in a series they follow ([films]); null when the server couldn't be asked. */
+    suspend fun look(api: Jellyfin): List<News>? {
+        val eps = episodes(api) ?: return null
+        return eps + (runCatching { films(api) }.getOrNull() ?: emptyList())
+    }
+
+    /**
+     * Films that came in since the last look and belong to a film series they follow, newest first. The first look
+     * only sets the mark.
+     */
+    private suspend fun films(api: Jellyfin): List<News>? {
+        val recent = api.getObj("/Items?userId=$userId&IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending" +
+            "&Limit=30&IsMissing=false&LocationTypes=FileSystem&Fields=DateCreated,ProviderIds,${Jellyfin.FIELDS}&EnableImageTypes=Primary&ImageTypeLimit=1")
+            .optJSONArray("Items").objects()
+        fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
+        val newest = recent.maxOfOrNull(::at) ?: 0L
+        val mark = prefs.getString(filmMarkKey, null)?.toLongOrNull()
+        if (mark == null) { prefs.putString(filmMarkKey, newest.toString()); return emptyList() }
+        val told = getList(prefs, toldKey).toSet()
+        val askedTmdb = getList(prefs, filmsAskedTmdbKey).toSet()
+        val fresh = recent.filter { o -> at(o) > mark && o.optString("Id") !in told && o.optJSONObject("UserData")?.optBoolean("Played") != true }
+            .mapNotNull { o -> runCatching { Item.from(o) }.getOrNull() }
+            // asked for it themselves: its request says it's ready
+            .filter { f -> f.tmdbId == null || f.tmdbId.toString() !in askedTmdb }
+        if (fresh.isEmpty()) { if (newest > mark) prefs.putString(filmMarkKey, newest.toString()); return emptyList() }
+        // the film series as the app shows them (collections, else TMDB's), read now so the new films are in them
+        val series = api.franchises()
+        if (newest > mark) prefs.putString(filmMarkKey, newest.toString())
+        val asked = getList(prefs, filmsAskedKey).toSet()
+        val newIds = fresh.map { it.id }.toSet()
+        // a collection marked favourite counts as following it
+        val favouriteSets = series.mapNotNull { it.collectionId }.takeIf { it.isNotEmpty() }?.let { ids ->
+            runCatching {
+                api.getObj("/Items?userId=$userId&Ids=${ids.joinToString(",")}&EnableImages=false").optJSONArray("Items").objects()
+                    .filter { it.optJSONObject("UserData")?.optBoolean("IsFavorite") == true }.map { it.optString("Id") }.toSet()
+            }.getOrNull()
+        }.orEmpty()
+        return fresh.mapNotNull { film ->
+            val set = series.firstOrNull { s ->
+                s.films.any { it.id == film.id } && (s.collectionId in favouriteSets ||
+                    // an earlier film of it, already here: watched, a favourite, or asked for
+                    s.films.any { o -> o.id !in newIds && (o.played || o.favorite || o.id in asked) })
+            } ?: return@mapNotNull null
+            News(film.id, film.name, film, 1, api.image(film.id, "Primary", 240, null), film = true, within = set.name)
+        }
+    }
+
     /**
      * What came in since the last look, one per show, newest show first; null when the server couldn't be asked. The
      * very first look only sets the mark, so turning this on never floods them with what's there already.
      */
-    suspend fun look(api: Jellyfin): List<News>? {
+    private suspend fun episodes(api: Jellyfin): List<News>? {
         val recent = runCatching {
             api.getObj("/Items?userId=$userId&IncludeItemTypes=Episode&Recursive=true&SortBy=DateCreated&SortOrder=Descending" +
                 "&Limit=60&IsMissing=false&LocationTypes=FileSystem&Fields=DateCreated,${Jellyfin.FIELDS}&EnableImageTypes=Primary,Thumb&ImageTypeLimit=1")

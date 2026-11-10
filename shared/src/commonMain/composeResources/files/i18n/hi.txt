@@ -1606,3 +1606,8 @@ Fix all {}	सभी {} ठीक करें
 Find blurry backdrops	धुंधले बैकड्रॉप ढूँढें
 The server didn't answer. Try again in a moment.	सर्वर ने जवाब नहीं दिया। थोड़ी देर में फिर कोशिश करें।
 {} of your requests were approved	आपके {} अनुरोध मंज़ूर हुए
+NEW FILM	नई फ़िल्म
+NEW FOR YOU	आपके लिए नया
+New for you	आपके लिए नया
+New films and episodes are in. Tap a poster to watch.	नई फ़िल्में और एपिसोड आ गए हैं। देखने के लिए किसी पोस्टर पर टैप करें।
+When a show or film series you watch has something new ready to watch	जब आपके देखे जा रहे किसी शो या फ़िल्म सीरीज़ में देखने के लिए कुछ नया आए

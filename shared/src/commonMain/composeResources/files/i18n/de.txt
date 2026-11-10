@@ -1606,3 +1606,8 @@ Fix all {}	Alle {} beheben
 Find blurry backdrops	Unscharfe Hintergrundbilder finden
 The server didn't answer. Try again in a moment.	Der Server hat nicht geantwortet. Versuch es gleich noch mal.
 {} of your requests were approved	{} deiner Anfragen wurden angenommen
+NEW FILM	NEUER FILM
+NEW FOR YOU	NEU FÜR DICH
+New for you	Neu für dich
+New films and episodes are in. Tap a poster to watch.	Neue Filme und Folgen sind da. Tippe auf ein Poster, um sie zu schauen.
+When a show or film series you watch has something new ready to watch	Wenn es bei einer Serie oder Filmreihe, die du schaust, etwas Neues zum Anschauen gibt

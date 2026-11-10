@@ -150,7 +150,7 @@ fun EpisodeCard(n: app.sykino.client.data.EpisodeCheck.News, onWatch: () -> Unit
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(if (n.count == 1) "NEW EPISODE" else "NEW EPISODES", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            Text(if (n.film) "NEW FILM" else if (n.count == 1) "NEW EPISODE" else "NEW EPISODES", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.2.sp, color = Jb.accent)
             Text(n.series, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(n.line, fontSize = 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -487,7 +487,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                         app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster)
                 }
                 if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].first.id)
-                else platform.notifyAway(t("New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].first.id)
+                else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].first.id)
                 episodeCheck.told(news)
             }
             runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()?.let { look ->
@@ -1031,10 +1031,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         androidx.compose.animation.AnimatedVisibility(episodePile != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(episodePile) }.apply { episodePile?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.PileCard(
-                eyebrow = "NEW EPISODES", eyebrowColor = app.sykino.client.ui.Jb.accent,
+                eyebrow = if (shown.any { it.film }) "NEW FOR YOU" else "NEW EPISODES", eyebrowColor = app.sykino.client.ui.Jb.accent,
                 posters = shown.map { it.poster },
                 title = app.sykino.client.ui.namesInWords(shown.map { it.series }),
-                line = "New episodes are in. Tap a poster to watch.",
+                line = if (shown.any { it.film }) "New films and episodes are in. Tap a poster to watch." else "New episodes are in. Tap a poster to watch.",
                 onPoster = { i -> shown.getOrNull(i)?.let(::watchEpisode) }, key = "ep" + shown.size,
                 onDismiss = { episodes.clear() },
                 buttons = { main ->

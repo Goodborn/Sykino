@@ -146,7 +146,7 @@ object ReadyAlerts {
         news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
             app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster) }
         nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = t("When a show you watch has a new episode ready to watch") })
+            .apply { description = t("When a show or film series you watch has something new ready to watch") })
         val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
         fun open(code: Int, item: String) = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.putExtra(OPEN_ITEM, item)
@@ -161,7 +161,7 @@ object ReadyAlerts {
         } else {
             val posters = PosterStrip.posters(news.map { it.poster })
             val names = app.sykino.client.ui.namesInWords(news.map { it.series })
-            val b = base(7105, news[0].first.id).setContentTitle(t("New episodes")).setContentText(names)
+            val b = base(7105, news[0].first.id).setContentTitle(t(if (news.any { it.film }) "New for you" else "New episodes")).setContentText(names)
             posters.firstOrNull()?.let { b.setLargeIcon(it) }
             val strip = PosterStrip.strip(posters)
             if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(names).bigLargeIcon(null as android.graphics.Bitmap?))

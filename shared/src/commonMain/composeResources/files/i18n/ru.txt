@@ -1606,3 +1606,8 @@ Fix all {}	Исправить все ({})
 Find blurry backdrops	Найти размытые фоны
 The server didn't answer. Try again in a moment.	Сервер не ответил. Попробуйте ещё раз чуть позже.
 {} of your requests were approved	Одобрено ваших запросов: {}
+NEW FILM	НОВЫЙ ФИЛЬМ
+NEW FOR YOU	НОВОЕ ДЛЯ ВАС
+New for you	Новое для вас
+New films and episodes are in. Tap a poster to watch.	Появились новые фильмы и серии. Нажмите на постер, чтобы смотреть.
+When a show or film series you watch has something new ready to watch	Когда в сериале или серии фильмов, которые вы смотрите, появляется что-то новое

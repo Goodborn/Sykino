@@ -45,6 +45,9 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
         val waiting = mine.any { it.state in 1..2 && !inNow(it) && it.wanted != Wanted.Blocked }
         // the shows they asked for that are on the server: their new episodes are said from now on
         EpisodeCheck(prefs, serverId, userId).asked(mine.filter { it.tv && it.jellyfinId != null && inNow(it) }.mapNotNull { it.jellyfinId })
+        // and the films: a new film in the same series is said to them, and the one they asked for only by its request
+        EpisodeCheck(prefs, serverId, userId).askedFilms(mine.filter { !it.tv && it.wanted == Wanted.Here }.mapNotNull { it.jellyfinId },
+            mine.filter { !it.tv }.map { it.tmdbId })
         // asked and waiting for a yes: remembered, so the yes can be told even when Seerr doesn't say who gave it
         val asked = prefs.getStringSet(askedKey) + mine.filter { it.state == 1 }.map { it.id.toString() }
         prefs.putStringSet(askedKey, keepNewest(asked))
