@@ -434,7 +434,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 episodes.removeAll { e -> news.any { it.seriesId == e.seriesId } }
                 episodes += news
                 news.forEach { n -> app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-                    app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster) }
+                    app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
                 episodeCheck.told(news)
                 // the first new episode is when a phone that may not notify yet says why it would
                 if (platform.notificationsBlocked)
@@ -485,10 +485,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (settings.episodeAlerts) runCatching { episodeCheck.look(api) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
                 news.forEach { n ->
                     app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-                        app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster)
+                        app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster)
                 }
-                if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].first.id)
-                else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].first.id)
+                if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].link)
+                else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].link)
                 episodeCheck.told(news)
             }
             runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) }.getOrNull()?.let { look ->
@@ -564,7 +564,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
             go(Screen.Admin); return@LaunchedEffect
         }
-        // from the bell, a request whose server id wasn't known yet: found by its name
         // from the bell or a notification, a request: its server id when the server still knows it, else by its name
         app.sykino.client.data.Inbox.Find.parse(id)?.let { t ->
             val byId = t.id?.let { runCatching { api.item(it) }.getOrNull() }
@@ -572,10 +571,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 runCatching { api.library(if (tv) "Series" else "Movie", 0, term = t.name, limit = 5).first
                     .firstOrNull { it.name.equals(t.name, true) } }.getOrNull()
             }
-            found?.let { go(Screen.Details(it)) }
+            if (found != null) go(Screen.Details(found))
+            // gone from the server, renamed, or the server not there: said, instead of a tap that does nothing
+            else notice = "Couldn't find “${t.name}” on the server."
             return@LaunchedEffect
         }
-        runCatching { api.item(id) }.getOrNull()?.let { go(Screen.Details(it)) }
+        val item = runCatching { api.item(id) }.getOrNull()
+        if (item != null) go(Screen.Details(item)) else notice = "Couldn't find that on the server."
     }
     // a message from an admin (Admin → Message), over everything, the player too
     var message by remember { mutableStateOf<app.sykino.client.data.SyncPlay.Message?>(null) }

@@ -149,7 +149,7 @@ object ReadyAlerts {
         if (news.isEmpty()) return
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
         news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-            app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster) }
+            app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
         nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a show or film series you watch has something new ready to watch") })
         val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
@@ -160,13 +160,13 @@ object ReadyAlerts {
             .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
         if (news.size == 1) {
             val n = news[0]
-            nm.notify("ep", n.seriesId.hashCode(), base(n.seriesId.hashCode(), n.first.id)
+            nm.notify("ep", n.seriesId.hashCode(), base(n.seriesId.hashCode(), n.link)
                 .setContentTitle(n.series).setContentText(if (n.count == 1) n.line else t(n.line))
                 .apply { poster(n.poster)?.let { setLargeIcon(it) } }.build())
         } else {
             val posters = PosterStrip.posters(news.map { it.poster })
             val names = app.sykino.client.ui.namesInWords(news.map { it.series })
-            val b = base(7105, news[0].first.id).setContentTitle(t(if (news.any { it.film }) "New for you" else "New episodes")).setContentText(names)
+            val b = base(7105, news[0].link).setContentTitle(t(if (news.any { it.film }) "New for you" else "New episodes")).setContentText(names)
             posters.firstOrNull()?.let { b.setLargeIcon(it) }
             val strip = PosterStrip.strip(posters)
             if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(names).bigLargeIcon(null as android.graphics.Bitmap?))

@@ -1670,3 +1670,7 @@ New episode alerts · On	Njoftime për episode të reja · Ndezur
 New episode alerts · Off	Njoftime për episode të reja · Fikur
 Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Merr njoftim kur një seri ku je në ditë ka episod të ri, ose një seri filmash që shikon ka film të ri
 “{}” comes back here when a new episode is in.	“{}” rikthehet këtu kur të vijë një episod i ri.
+S{}:E{} aired {} days ago · not here yet	S{}:E{} doli {} ditë më parë · ende s'ka ardhur
+Couldn't find “{}” on the server.	«{}» nuk u gjet në server.
+Couldn't find that on the server.	Kjo nuk u gjet në server.
+“{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	«{}» do të nisë nga fillimi herën tjetër. Seriali rikthehet këtu kur ta shikosh sërish ose kur të vijë një episod i ri.

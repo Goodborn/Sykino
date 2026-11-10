@@ -1670,3 +1670,7 @@ New episode alerts · On	Уведомления о новых сериях · В
 New episode alerts · Off	Уведомления о новых сериях · Выкл.
 Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Узнавайте, когда в сериале, который вы досмотрели, выходит новая серия, или в серии фильмов, которую вы смотрите, — новый фильм
 “{}” comes back here when a new episode is in.	«{}» вернётся сюда, когда выйдет новая серия.
+S{}:E{} aired {} days ago · not here yet	S{}:E{} вышла {} дн. назад · ещё не здесь
+Couldn't find “{}” on the server.	Не удалось найти «{}» на сервере.
+Couldn't find that on the server.	Не удалось найти это на сервере.
+“{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	«{}» в следующий раз начнётся сначала. Сериал вернётся сюда, когда вы снова его включите или выйдет новая серия.

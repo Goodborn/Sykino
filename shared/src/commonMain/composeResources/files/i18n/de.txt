@@ -1670,3 +1670,7 @@ New episode alerts · On	Hinweise zu neuen Folgen · An
 New episode alerts · Off	Hinweise zu neuen Folgen · Aus
 Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Erfahre es, wenn eine Serie, bei der du auf dem neuesten Stand bist, eine neue Folge hat oder eine Filmreihe, die du schaust, einen neuen Film
 “{}” comes back here when a new episode is in.	„{}“ kommt hierher zurück, sobald eine neue Folge da ist.
+S{}:E{} aired {} days ago · not here yet	S{}:F{} lief vor {} Tagen · noch nicht da
+Couldn't find “{}” on the server.	„{}“ wurde auf dem Server nicht gefunden.
+Couldn't find that on the server.	Das wurde auf dem Server nicht gefunden.
+“{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	„{}“ startet beim nächsten Mal von vorn. Die Serie kommt hierher zurück, sobald du weiterschaust oder eine neue Folge da ist.

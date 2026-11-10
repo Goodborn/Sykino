@@ -1670,3 +1670,7 @@ New episode alerts · On	新剧集提醒 · 开
 New episode alerts · Off	新剧集提醒 · 关
 Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	你已追上的剧集有新一集，或你在看的电影系列有新电影时收到通知
 “{}” comes back here when a new episode is in.	有新一集时，“{}”会回到这里。
+S{}:E{} aired {} days ago · not here yet	S{}:E{} {} 天前播出 · 还没到
+Couldn't find “{}” on the server.	在服务器上找不到“{}”。
+Couldn't find that on the server.	在服务器上找不到它。
+“{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	“{}”下次将从头播放。你再次观看或有新一集时，这部剧会回到这里。

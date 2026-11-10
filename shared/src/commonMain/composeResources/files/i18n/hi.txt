@@ -1670,3 +1670,7 @@ New episode alerts · On	नए एपिसोड की सूचनाएँ 
 New episode alerts · Off	नए एपिसोड की सूचनाएँ · बंद
 Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	जब आपके पूरे देखे हुए शो में नया एपिसोड आए, या आपकी देखी फ़िल्म सीरीज़ में नई फ़िल्म आए, तो जानें
 “{}” comes back here when a new episode is in.	नया एपिसोड आने पर “{}” यहाँ वापस आएगा।
+S{}:E{} aired {} days ago · not here yet	S{}:E{} {} दिन पहले आया · अभी यहाँ नहीं है
+Couldn't find “{}” on the server.	सर्वर पर “{}” नहीं मिला।
+Couldn't find that on the server.	सर्वर पर यह नहीं मिला।
+“{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	“{}” अगली बार शुरू से चलेगा। जब आप इसे फिर देखेंगे या नया एपिसोड आएगा, तो शो यहाँ वापस आएगा।

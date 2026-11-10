@@ -93,32 +93,44 @@ internal fun ShowGapsNote(tmdbId: Int, jellyfinId: String? = null) {
 
 /**
  * On a show's own page while it's still on air: when the next episode comes ("Next episode in 3 days"), or, when the
- * latest one aired but isn't on the server yet, that it's on its way. From TMDB by way of Seerr, so everyone sees it;
- * nothing without Seerr or for a show that ended.
+ * latest one aired but isn't on the server yet, that it's on its way (a few days on, that it isn't here yet). From TMDB
+ * by way of Seerr, so everyone sees it; only for a season that's coming (asked for, or already partly here). Without
+ * Seerr, the alert switch still shows for a show Jellyfin calls continuing.
  */
 @Composable
 internal fun NextEpisodeNote(api: app.sykino.client.data.Jellyfin, show: app.sykino.client.data.Item) {
-    val requests = LocalRequests.current ?: return
-    val tmdb = show.tmdbId ?: return
+    val requests = LocalRequests.current
+    val tmdb = show.tmdbId
     var onAir by remember(show.id) { mutableStateOf(false) }
     val line by produceState<String?>(null, show.id, tmdb) {
         value = runCatching {
-            val a = requests.seerr()?.airing(tmdb)?.takeIf { !it.ended } ?: return@runCatching null
+            val a = tmdb?.let { requests?.seerr()?.airing(it) }
+            if (a == null) {
+                // no Seerr to ask: Jellyfin's own word for a show still being made
+                onAir = runCatching { api.getObj("/Items/${show.id}?userId=${api.session.userId}").optString("Status") == "Continuing" }.getOrDefault(false)
+                return@runCatching null
+            }
+            if (a.ended) return@runCatching null
             onAir = true
             // the newest episode the server has
             val have = api.getObj("/Items?userId=${api.session.userId}&ParentId=${show.id}&Recursive=true&IncludeItemTypes=Episode" +
                 "&IsMissing=false&LocationTypes=FileSystem&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Descending&Limit=1&EnableImages=false")
                 .optJSONArray("Items")?.optJSONObject(0)
-            val haveAt = (have?.optInt("ParentIndexNumber") ?: 0) * 1000 + (have?.optInt("IndexNumber") ?: 0)
+            val haveSeason = have?.optInt("ParentIndexNumber") ?: 0
+            val haveAt = haveSeason * 1000 + (have?.optInt("IndexNumber") ?: 0)
             val today = java.time.LocalDate.now()
             fun days(d: String?) = d?.let { runCatching { java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(d.take(10))) }.getOrNull() }
             val ago = days(a.lastDate)?.let { -it }
+            // only a season that's coming: one already partly here, or one asked for (Seerr: pending, processing, partly or all here)
+            val coming = a.lastSeason == haveSeason || (a.seasonStatus[a.lastSeason] ?: 0) in 2..5
             if (a.lastSeason * 1000 + a.lastEpisode > haveAt && ago != null && ago in 0..30) {
+                if (!coming) return@runCatching null
                 val s = a.lastSeason; val e = a.lastEpisode
                 when (ago) {
                     0L -> "S$s:E$e aired today · on its way"
                     1L -> "S$s:E$e aired yesterday · on its way"
-                    else -> "S$s:E$e aired $ago days ago · on its way"
+                    in 2L..3L -> "S$s:E$e aired $ago days ago · on its way"
+                    else -> "S$s:E$e aired $ago days ago · not here yet"
                 }
             } else when (val n = days(a.nextDate)) {
                 null -> null

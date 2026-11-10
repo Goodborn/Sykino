@@ -754,12 +754,16 @@ fun HomeScreen(
                 if (nextUp) "Remove from Next up?" else "Remove from Continue watching?", "Remove",
                 detail = if (nextUp) "“${item.title}” leaves Next up. It comes back once you watch more of it."
                     else if (item.upNext) "“${item.seriesName ?: item.title}” comes back here when a new episode is in."
+                    else if (item.isEpisode && item.seriesId != null) "“${item.title}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in."
                     else "“${item.title}” will start from the beginning next time.",
                 image = api.wideImage(item, 800),
                 onConfirm = {
                     removing = null
                     scope.launch {
-                        if (if (nextUp) api.hideFromNextUp(item) else if (item.upNext) api.hideUpNext(item) else api.removeFromResume(item)) {
+                        // a half-watched episode: its show is taken off too, or its next episode would take its place
+                        val done = if (nextUp) api.hideFromNextUp(item) else if (item.upNext) api.hideUpNext(item)
+                            else api.removeFromResume(item) && (!item.isEpisode || item.seriesId == null || api.hideUpNext(item))
+                        if (done) {
                             // Top new releases holds Seerr's films, not library items: it stays though its item list is empty
                             fun without(rows: List<HomeRow>?) = rows?.map { r ->
                                 if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r

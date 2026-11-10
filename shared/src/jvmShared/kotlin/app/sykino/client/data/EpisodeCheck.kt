@@ -25,6 +25,8 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         /** "S2:E3 · Its name", or "3 new episodes"; a film: its series' name. */
         val line get() = if (film) within.orEmpty() else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
         val stamp get() = "ep:${first.id}"
+        /** What a tap opens: the episode (or film), or, when the server renumbered it (a better copy came), the show found by name. */
+        val link get() = Inbox.Find.of(!film, series, first.id)
     }
 
     private val markKey = "ep-mark:$serverId:$userId"
@@ -35,6 +37,16 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     /** Films asked for by this person: their Jellyfin ids once on the server, and every one's TMDB id. */
     private val filmsAskedKey = "film-asked:$serverId:$userId"
     private val filmsAskedTmdbKey = "film-asked-tmdb:$serverId:$userId"
+    /**
+     * What already came in (episodes by [slot], films by "tmdb:<id>"), told or not: a better copy of one (Sonarr or
+     * Radarr upgrading it) comes back as a new item with a new date, and isn't new to anyone.
+     */
+    private val seenKey = "ep-seen:$serverId:$userId"
+
+    private fun seen() = getList(prefs, seenKey).toSet()
+    private fun noteSeen(what: List<String>) {
+        if (what.isNotEmpty()) putList(prefs, seenKey, (getList(prefs, seenKey).filterNot { it in what } + what).takeLast(3000))
+    }
 
     /** The shows they asked for that are on the server now (from their requests), so their new episodes are said too. */
     fun asked(jellyfinIds: Collection<String>) {
@@ -65,10 +77,15 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
         val newest = recent.maxOfOrNull(::at) ?: 0L
         val mark = prefs.getString(filmMarkKey, null)?.toLongOrNull()
+        fun tmdbOf(o: org.json.JSONObject) = o.optJSONObject("ProviderIds")?.optString("Tmdb")?.ifBlank { null }?.let { "tmdb:$it" }
+        val seenBefore = seen()
+        noteSeen(recent.mapNotNull(::tmdbOf))
         if (mark == null) { prefs.putString(filmMarkKey, newest.toString()); return emptyList() }
         val told = getList(prefs, toldKey).toSet()
         val askedTmdb = getList(prefs, filmsAskedTmdbKey).toSet()
-        val fresh = recent.filter { o -> at(o) > mark && o.optString("Id") !in told && o.optJSONObject("UserData")?.optBoolean("Played") != true }
+        val fresh = recent.filter { o -> at(o) > mark && o.optString("Id") !in told && o.optJSONObject("UserData")?.optBoolean("Played") != true &&
+                // a better copy of a film already here
+                tmdbOf(o).let { it == null || it !in seenBefore } }
             .mapNotNull { o -> runCatching { Item.from(o) }.getOrNull() }
             // asked for it themselves: its request says it's ready
             .filter { f -> f.tmdbId == null || f.tmdbId.toString() !in askedTmdb }
@@ -108,13 +125,15 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
         val newest = recent.maxOfOrNull(::at) ?: 0L
         val mark = prefs.getString(markKey, null)?.toLongOrNull()
+        val seenBefore = seen()
+        noteSeen(recent.mapNotNull { o -> runCatching { Item.from(o) }.getOrNull()?.takeIf { it.seriesId != null && it.indexNumber != null }?.let(::slot) })
         if (mark == null) { prefs.putString(markKey, newest.toString()); return emptyList() }
         val told = getList(prefs, toldKey).toSet()
         val fresh = recent.filter { o ->
             at(o) > mark && o.optString("Id") !in told && o.optJSONObject("UserData")?.optBoolean("Played") != true
         }.mapNotNull { o -> runCatching { Item.from(o) }.getOrNull()?.takeIf { it.seriesId != null } }
             // a better copy of one already told (Sonarr upgrading it) can come back as a new item: not new to them
-            .filter { slot(it) !in told }
+            .filter { slot(it) !in told && slot(it) !in seenBefore }
         if (newest > mark) prefs.putString(markKey, newest.toString())
         if (fresh.isEmpty()) return emptyList()
         val asked = getList(prefs, askedKey).toSet()

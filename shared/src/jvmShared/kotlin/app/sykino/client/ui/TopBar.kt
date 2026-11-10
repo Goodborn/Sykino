@@ -537,8 +537,8 @@ private fun NotificationsButton(s: BarSizes) {
                         // its sentence and Fix, looked at once more first (see HealthAsk)
                         app.sykino.client.data.Inbox.Kind.Health -> app.sykino.client.data.HealthLight.asking = true
                         // a film, show or episode they were told of: its page (see SykinoApp)
-                        // a request kept before its link carried the name: the name from its sentence, in case the id went stale
-                        app.sykino.client.data.Inbox.Kind.Ready, app.sykino.client.data.Inbox.Kind.Approved -> n.open?.let { o ->
+                        // one kept before its link carried the name: the name from its sentence, in case the id went stale
+                        app.sykino.client.data.Inbox.Kind.Ready, app.sykino.client.data.Inbox.Kind.Approved, app.sykino.client.data.Inbox.Kind.Episodes -> n.open?.let { o ->
                             Arrivals.open = if (o.startsWith(app.sykino.client.data.Inbox.Find.PREFIX)) o
                                 else app.sykino.client.data.Inbox.Find.of(null, app.sykino.client.data.Inbox.Find.titleIn(n.text), o)
                         }

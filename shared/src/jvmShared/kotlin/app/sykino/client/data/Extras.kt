@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** A marked part of a film or episode that can be skipped: "Intro", "Outro" (credits) or "Recap". */
@@ -144,6 +145,14 @@ private suspend fun Jellyfin.prefsToChange(userId: String): JSONObject = try {
     if (e.status == 404) JSONObject() else throw e
 }
 
+/**
+ * One change to the server's preferences at a time: each reads them, changes one thing and saves them whole, so two at
+ * once (a switch tapped twice quickly, a Remove meanwhile) would save over each other.
+ */
+private val prefsWrites = kotlinx.coroutines.sync.Mutex()
+
+private suspend fun <T> changingPrefs(block: suspend () -> T): T = prefsWrites.withLock { block() }
+
 private suspend fun Jellyfin.savePrefs(userId: String, prefs: JSONObject) =
     post(prefsPath(userId), prefs.put("Id", "sykino").put("Client", "sykino"))
 
@@ -177,10 +186,12 @@ suspend fun Jellyfin.setFeature(userId: String, key: String, on: Boolean) {
         val tags = policy.optJSONArray("BlockedTags").strings().filter { it != marker }
         policy.put("BlockedTags", JSONArray(if (on) tags else tags + marker))
     }
-    val prefs = prefsToChange(userId)
-    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
-    custom.put(key, on.toString())
-    savePrefs(userId, prefs.put("CustomPrefs", custom))
+    changingPrefs {
+        val prefs = prefsToChange(userId)
+        val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+        custom.put(key, on.toString())
+        savePrefs(userId, prefs.put("CustomPrefs", custom))
+    }
 }
 
 /**
@@ -246,14 +257,14 @@ suspend fun Jellyfin.muted(key: String): Set<String> =
         ?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
 
 /** Mutes or unmutes [what] in [key]'s list (the newest 500 kept). True when the server took it. */
-suspend fun Jellyfin.setMuted(key: String, what: String, mute: Boolean): Boolean = try {
+suspend fun Jellyfin.setMuted(key: String, what: String, mute: Boolean): Boolean = try { changingPrefs {
     val prefs = prefsToChange(session.userId)
     val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
     val list = custom.optString(key).split(",").filter { it.isNotBlank() && it != what } + listOfNotNull(what.takeIf { mute })
     custom.put(key, list.takeLast(500).joinToString(","))
     savePrefs(session.userId, prefs.put("CustomPrefs", custom))
     true
-} catch (_: Exception) { false }
+} } catch (_: Exception) { false }
 
 fun readyKey(tv: Boolean, tmdbId: Int) = (if (tv) "tv:" else "movie:") + tmdbId
 
@@ -266,7 +277,7 @@ suspend fun Jellyfin.hiddenUpNext(): Map<String, Long> =
         ?.toMap().orEmpty()
 
 /** Takes [episode]'s show off Continue watching until a new episode of it comes onto the server. The newest 300 kept. */
-suspend fun Jellyfin.hideUpNext(episode: Item): Boolean = try {
+suspend fun Jellyfin.hideUpNext(episode: Item): Boolean = try { changingPrefs {
     val show = episode.seriesId ?: episode.id
     val prefs = prefsToChange(session.userId)
     val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
@@ -274,20 +285,20 @@ suspend fun Jellyfin.hideUpNext(episode: Item): Boolean = try {
     custom.put(UP_NEXT_HIDDEN, list.takeLast(300).joinToString(","))
     savePrefs(session.userId, prefs.put("CustomPrefs", custom))
     true
-} catch (_: Exception) { false }
+} } catch (_: Exception) { false }
 
 /**
  * Takes [episode] off Next up. Only that episode: once they watch on, the show's next one shows again.
  * The newest 300 are kept.
  */
-suspend fun Jellyfin.hideFromNextUp(episode: Item): Boolean = try {
+suspend fun Jellyfin.hideFromNextUp(episode: Item): Boolean = try { changingPrefs {
     val prefs = prefsToChange(session.userId)
     val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
     val ids = custom.optString(NEXT_UP_HIDDEN).split(",").filter { it.isNotBlank() && it != episode.id } + episode.id
     custom.put(NEXT_UP_HIDDEN, ids.takeLast(300).joinToString(","))
     savePrefs(session.userId, prefs.put("CustomPrefs", custom))
     true
-} catch (_: Exception) { false }
+} } catch (_: Exception) { false }
 
 /**
  * Films and shows whose story, cast, crew or genres (or with [peopleOnly], cast and crew names) hold every word of [query] (no AI: plain words,

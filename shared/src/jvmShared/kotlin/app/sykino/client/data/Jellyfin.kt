@@ -876,13 +876,22 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     /**
      * The next episode of each show they're watching (Jellyfin's Next up, shows watched in the last [days]), for
      * Continue watching: placed by when they last watched the show, or by when the episode came onto the server when
-     * that was after it ("New episode", so an ongoing show comes back to the front each week). A show taken off it
-     * ([hideUpNext]) stays off until a new episode of it comes.
+     * that was after it ("New episode", so an ongoing show comes back to the front each week). A show back after a
+     * long break (a new season months later) comes back too, as long as its next episode is new. A show taken off it
+     * ([hideUpNext]) stays off until its next episode is one that came after that, or they watch it again.
      */
     private suspend fun upNext(u: String, f: String, days: Long = 60): List<Item> = coroutineScope {
-        val cutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(days)).toString()
-        val next = itemsOf("/Shows/NextUp$u&Limit=16&enableRewatching=false&enableResumable=false&disableFirstEpisode=true" +
-            "&nextUpDateCutoff=$cutoff&Fields=DateCreated,$f").filter { it.isEpisode && it.seriesId != null && !it.played }
+        val now = java.time.Instant.now()
+        val ask = "/Shows/NextUp$u&enableRewatching=false&enableResumable=false&disableFirstEpisode=true&Fields=DateCreated,$f"
+        fun usable(e: Item) = e.isEpisode && e.seriesId != null && !e.played
+        val recent = async { itemsOf("$ask&Limit=16&nextUpDateCutoff=${now.minus(java.time.Duration.ofDays(days))}").filter(::usable) }
+        // shows not watched in that time whose next episode only just came (a new season after a long break)
+        val back = async {
+            val since = now.minus(java.time.Duration.ofDays(30)).toEpochMilli()
+            itemsOf("$ask&Limit=100").filter { usable(it) && it.added >= since }
+        }
+        val near = recent.await()
+        val next = near + back.await().filter { b -> near.none { it.seriesId == b.seriesId } }.map { it.copy(upNext = true) }
         if (next.isEmpty()) return@coroutineScope emptyList()
         val hidden = hiddenUpNext()
         val gate = kotlinx.coroutines.sync.Semaphore(6)
@@ -893,13 +902,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                     // when they last watched the show
                     val watched = runCatching { itemsOf("$base&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending").firstOrNull()?.lastPlayed }
                         .getOrNull() ?: 0L
-                    hidden[ep.seriesId]?.let { at ->
-                        // taken off: back only once an episode came after that
-                        val newest = runCatching { itemsOf("$base&SortBy=DateCreated&SortOrder=Descending&Fields=DateCreated&IsMissing=false&LocationTypes=FileSystem")
-                            .firstOrNull()?.added }.getOrNull() ?: 0L
-                        if (newest <= at) return@withPermit null
-                    }
+                    // taken off: back once the episode waiting for them came after that, or they watched more since
+                    hidden[ep.seriesId]?.let { at -> if (ep.added <= at && watched <= at) return@withPermit null }
                     val new = watched > 0 && ep.added > watched
+                    // (one from after a long break only counts when it's new to them)
+                    if (ep.upNext && !new) return@withPermit null
                     ep.copy(upNext = true, newEpisode = new, upNextAt = if (new) ep.added else watched)
                 }
             }

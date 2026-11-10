@@ -62,10 +62,8 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
         }
         val told = prefs.getStringSet(seenKey)
         val toldYes = prefs.getStringSet(yesKey)
-        val unsaid = ready.filter { it.id.toString() !in told }
-        // turned off on its page: not told, and not looked at again
-        unsaid.filter { readyKey(it.tv, it.tmdbId) in muted }.let { quiet -> if (quiet.isNotEmpty()) told(quiet) }
-        val fresh = unsaid.filter { readyKey(it.tv, it.tmdbId) !in muted }
+        // turned off on its page: not told while it's off (turned back on, it's told then)
+        val fresh = ready.filter { it.id.toString() !in told && readyKey(it.tv, it.tmdbId) !in muted }
         // a film or show just came in: every list here shows it now, not on the next pull
         if (fresh.any { reloadedFor.add(it.id) }) LibraryChanged.changedOnServer()
         val approved = yes.filter { it.id.toString() !in toldYes && readyKey(it.tv, it.tmdbId) !in muted }
