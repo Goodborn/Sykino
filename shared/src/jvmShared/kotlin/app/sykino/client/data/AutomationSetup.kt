@@ -43,7 +43,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         if (keys == null) return problem ?: "The automation apps couldn't be installed."
         progress.step(SetupStep.Connect)
         progress.log("Giving Jellyfin the new folders…")
-        server?.share(listOf(folders.films, folders.shows))?.let { progress.log(it) }
+        // the downloads too: a finished film is a hard link to its download, with that folder's rights, so Jellyfin
+        // (Windows' Network Service) couldn't read one that came in, play it or tell Seerr it's here
+        server?.share(listOf(folders.films, folders.shows, folders.downloads))?.let { progress.log(it) }
         runCatching { libraries(folders) }.onFailure { progress.log("Libraries: ${it.message}") }
         val jellyfinKey = runCatching { serviceKey() }.getOrElse { return "Jellyfin didn't make a key for the automation apps." }
         val problems = wiring(keys, folders, jellyfinKey, owner, password, progress).all()

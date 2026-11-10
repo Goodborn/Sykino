@@ -1123,7 +1123,16 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
     var busy by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf(false) }
     var withSettings by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { outdated = runCatching { installer.outdated() }.getOrDefault(emptyList()) }
+    val platform = LocalPlatform.current
+    LaunchedEffect(Unit) {
+        outdated = runCatching { installer.outdated() }.getOrDefault(emptyList())
+        // a set-up from before 0.189 never let Jellyfin read the downloads folder (Windows): done here, once per PC
+        // (sharing can restart a Flatpak Jellyfin, so never again after that)
+        val prefs = platform.prefs("automation")
+        if (!prefs.getBoolean("downloads-shared", false)) installer.folders()?.downloads?.let { d ->
+            if (runCatching { platform.serverInstaller?.share(listOf(d)) }.getOrNull() == null) prefs.putBoolean("downloads-shared", true)
+        }
+    }
     val quiet = object : app.sykino.client.data.SetupProgress {
         override fun step(s: app.sykino.client.data.SetupStep) {}
         override fun fraction(f: Float?) {}
