@@ -8,7 +8,7 @@ import app.sykino.client.Prefs
 /**
  * New episodes of shows this person follows, once they're on the server and can be played: told when the file lands
  * in Jellyfin, not when the episode airs, so a Friday episode that only downloads on Sunday is said on Sunday. A show
- * is followed when they've watched any of it, made it a favourite, or asked for it. A show that's new to the server
+ * is told only to someone caught up on it: the new episode is the very next one for them (see [follows]). A show that's new to the server
  * isn't said here episode by episode (its request says it's ready). One shared mark for the app and the phone, so
  * neither says an episode the other already did; the bell keeps them all ([Inbox]).
  *
@@ -35,8 +35,6 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     /** Films asked for by this person: their Jellyfin ids once on the server, and every one's TMDB id. */
     private val filmsAskedKey = "film-asked:$serverId:$userId"
     private val filmsAskedTmdbKey = "film-asked-tmdb:$serverId:$userId"
-    // a show's "watched any of it" doesn't change back: kept for this look's run of the app
-    private val following = mutableMapOf<String, Boolean>()
 
     /** The shows they asked for that are on the server now (from their requests), so their new episodes are said too. */
     fun asked(jellyfinIds: Collection<String>) {
@@ -120,8 +118,10 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         if (newest > mark) prefs.putString(markKey, newest.toString())
         if (fresh.isEmpty()) return emptyList()
         val asked = getList(prefs, askedKey).toSet()
+        // shows they turned new-episode alerts off for on the show's page
+        val muted = api.muted(EPISODES_MUTED)
         return fresh.groupBy { it.seriesId!! }.mapNotNull { (seriesId, eps) ->
-            if (!follows(api, seriesId, seriesId in asked, eps)) return@mapNotNull null
+            if (seriesId in muted || !follows(api, seriesId, seriesId in asked, eps)) return@mapNotNull null
             val first = eps.minWith(compareBy({ it.parentIndexNumber ?: 0 }, { it.indexNumber ?: 0 }))
             News(seriesId, eps.first().seriesName ?: first.name, first, eps.size, api.image(seriesId, "Primary", 240, null), eps)
         }
@@ -136,25 +136,18 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     }
 
     /**
-     * Do they follow this show: watched any of it, or a favourite or asked for ([asked]) and on the server from before
-     * these [eps] came (a show that just arrived whole is its request's news, not a stream of episodes).
+     * Is one of these [eps] the very next episode for them: they watched everything up to it (Jellyfin's Next up for
+     * the show is one of them). Someone at S1:E1 isn't told S2:E9 is out, and someone who never started (a favourite
+     * saved for later, or a show they asked for, whose request already said it's here) isn't told every week.
      */
+    @Suppress("UNUSED_PARAMETER")
     private suspend fun follows(api: Jellyfin, seriesId: String, asked: Boolean, eps: List<Item>): Boolean {
-        following[seriesId]?.let { return it }
-        val base = "/Items?userId=$userId&ParentId=$seriesId&Recursive=true&IncludeItemTypes=Episode&EnableImages=false"
-        val watched = runCatching { api.getObj("$base&Filters=IsPlayed&Limit=1").optJSONArray("Items").objects().isNotEmpty() }.getOrNull() ?: return false
-        if (watched) return true.also { following[seriesId] = true }
-        val favourite = asked || runCatching {
-            api.getObj("/Items?userId=$userId&Ids=$seriesId&EnableImages=false").optJSONArray("Items").objects()
-                .firstOrNull()?.optJSONObject("UserData")?.optBoolean("IsFavorite") == true
-        }.getOrDefault(false)
-        if (!favourite) return false
-        val newIds = eps.map { it.id }.toSet()
-        // the show's oldest episode on the server: from before this batch means it was already here
-        val oldest = runCatching {
-            api.getObj("$base&SortBy=DateCreated&SortOrder=Ascending&Limit=${newIds.size + 1}").optJSONArray("Items").objects()
-        }.getOrDefault(emptyList())
-        return oldest.any { it.optString("Id") !in newIds }
+        val ids = eps.map { it.id }.toSet()
+        val next = runCatching {
+            api.getObj("/Shows/NextUp?userId=$userId&seriesId=$seriesId&Limit=1&enableRewatching=false&disableFirstEpisode=true&EnableImages=false")
+                .optJSONArray("Items").objects().firstOrNull()?.optString("Id")
+        }.getOrNull() ?: return false
+        return next in ids
     }
 
     /** Which episode of which show it is, whatever its item id: "s:<series>:<season>:<episode>". */

@@ -234,6 +234,49 @@ suspend fun Jellyfin.hiddenNextUp(): Set<String> =
         ?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
 
 /**
+ * Titles this person doesn't want to be told about, kept on the server with them (every device agrees): requests not
+ * to be told are ready ("movie:<tmdb>", "tv:<tmdb>", [READY_MUTED]), shows not to be told have new episodes (their
+ * Jellyfin ids, [EPISODES_MUTED]).
+ */
+const val READY_MUTED = "jb.readyMuted"
+const val EPISODES_MUTED = "jb.episodesMuted"
+
+suspend fun Jellyfin.muted(key: String): Set<String> =
+    storedPrefs(session.userId)?.optJSONObject("CustomPrefs")?.optString(key)
+        ?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+/** Mutes or unmutes [what] in [key]'s list (the newest 500 kept). True when the server took it. */
+suspend fun Jellyfin.setMuted(key: String, what: String, mute: Boolean): Boolean = try {
+    val prefs = prefsToChange(session.userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    val list = custom.optString(key).split(",").filter { it.isNotBlank() && it != what } + listOfNotNull(what.takeIf { mute })
+    custom.put(key, list.takeLast(500).joinToString(","))
+    savePrefs(session.userId, prefs.put("CustomPrefs", custom))
+    true
+} catch (_: Exception) { false }
+
+fun readyKey(tv: Boolean, tmdbId: Int) = (if (tv) "tv:" else "movie:") + tmdbId
+
+/** Shows taken off Continue watching as up next: show id to when (epoch ms), kept on the server like [hiddenNextUp]. */
+private const val UP_NEXT_HIDDEN = "jb.upNextHidden"
+
+suspend fun Jellyfin.hiddenUpNext(): Map<String, Long> =
+    storedPrefs(session.userId)?.optJSONObject("CustomPrefs")?.optString(UP_NEXT_HIDDEN)
+        ?.split(",")?.mapNotNull { e -> e.split("@").takeIf { it.size == 2 }?.let { (id, at) -> at.toLongOrNull()?.let { id to it } } }
+        ?.toMap().orEmpty()
+
+/** Takes [episode]'s show off Continue watching until a new episode of it comes onto the server. The newest 300 kept. */
+suspend fun Jellyfin.hideUpNext(episode: Item): Boolean = try {
+    val show = episode.seriesId ?: episode.id
+    val prefs = prefsToChange(session.userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    val list = custom.optString(UP_NEXT_HIDDEN).split(",").filter { it.isNotBlank() && !it.startsWith("$show@") } + "$show@${System.currentTimeMillis()}"
+    custom.put(UP_NEXT_HIDDEN, list.takeLast(300).joinToString(","))
+    savePrefs(session.userId, prefs.put("CustomPrefs", custom))
+    true
+} catch (_: Exception) { false }
+
+/**
  * Takes [episode] off Next up. Only that episode: once they watch on, the show's next one shows again.
  * The newest 300 are kept.
  */

@@ -17,10 +17,10 @@ class TranslationsTest {
     private val i18n = File(root, "shared/src/commonMain/composeResources/files/i18n")
 
     /** Not Sykino's words: names, and the language picker's line that's in every language already. */
-    private val names = setOf("Sykino", "FlareSolverr", "Language · Sprache · Gjuha · Язык · भाषा · 语言")
+    private val names = setOf("Sykino", "FlareSolverr", "AllDebrid", "Real-Debrid", "OpenVPN", "WireGuard", "Language · Sprache · Gjuha · Язык · भाषा · 语言")
 
     private val lit = """"((?:[^"\\$\n]|\\.|\$\{(?:[^{}\n]|\{[^{}\n]*\})*\}|\$[a-zA-Z_][\w.]*)*)""""
-    private val said = Regex("""(?:\bText|JbButton|\bt|Words\.tr|RailDialog|ConfirmDialog|InboxAction|ToggleRow|Hint|eyebrow\s*=|title\s*=|line\s*=|detail\s*=|notice\s*=|NotifyAsk\.ask)\s*\(?\s*""" +
+    private val said = Regex("""(?:\bText|JbButton|\bt|Words\.tr|RailDialog|ConfirmDialog|InboxAction|ToggleRow|Hint|eyebrow\s*=|title\s*=|line\s*=|detail\s*=|notice\s*=|NotifyAsk\.ask|\bSetting|\bGroupRow|\bGlassButton|\bChip|\bRailPill|\bAlertPill|->|\belse)\s*\(?\s*""" +
         lit + """((?:\s*\+\s*$lit)*)(\s*\+\s*[^"\s])?""")
     private val more = Regex(lit)
     private val gap = Regex("""\$\{(?:[^{}]|\{[^{}]*\})*\}|\$[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*""")
@@ -37,6 +37,9 @@ class TranslationsTest {
                 // code caught by the pattern (a call's arguments, a comment marker), names, and nothing to say
                 if (!Regex("[A-Za-z]{2}").containsMatchIn(s) || s.trim() == "{}" || s in names) continue
                 if (listOf(").", "put(", "/*", ".contains(", "{ ", "\n    ").any { it in s }) continue
+                // a sentence chosen in a when or an if: only on-screen code, and only what reads as a sentence (not a key or a path)
+                val branch = m.value.trimStart().let { it.startsWith("->") || it.startsWith("else") }
+                if (branch && (!f.path.contains("/ui/") || !Regex("^[A-Z{][^/=&]* ").containsMatchIn(s))) continue
                 found.putIfAbsent(s, f.relativeTo(root).path)
             }
         }

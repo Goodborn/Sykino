@@ -289,6 +289,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     // quality tags: the chosen file's, or for a series the episode it would play next
                     MetaLine(item, isSeries, if (isSeries) nextSource else item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull())
+                    if (isSeries) NextEpisodeNote(api, item)
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
                     if (!compact) item.overview?.let { Unspoiled(item) { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) } }
                     val buttons: @Composable () -> Unit = {
@@ -296,7 +297,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         val resume = target != null && target.progress > 0.01f
                         val label = when {
                             isSeries && target != null && target.isEpisode ->
-                                (if (resume) "Resume " else "Play ") + "S${target.parentIndexNumber ?: 1}:E${target.indexNumber ?: 1}"
+                                if (resume) "Resume S${target.parentIndexNumber ?: 1}:E${target.indexNumber ?: 1}" else "Play S${target.parentIndexNumber ?: 1}:E${target.indexNumber ?: 1}"
                             resume -> "Resume"
                             else -> "Play"
                         }

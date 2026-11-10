@@ -427,6 +427,8 @@ data class Airing(
     val seasonEpisodes: Map<Int, Int>, val seasonStatus: Map<Int, Int>,
     /** The show on the Jellyfin server, when Seerr knows it. */
     val jellyfinId: String? = null,
+    /** The day the last episode out aired ("2026-11-14"). */
+    val lastDate: String? = null,
 ) {
     /** How many of a season's episodes are out by now. */
     fun airedIn(season: Int): Int = when {
@@ -455,7 +457,8 @@ data class Airing(
                 .associate { it.optInt("seasonNumber") to it.optInt("status") }
             return Airing(ended, last?.optInt("seasonNumber") ?: 0, last?.optInt("episodeNumber") ?: 0,
                 next?.optString("airDate")?.ifBlank { null }, next?.optInt("seasonNumber"), next?.optInt("episodeNumber"), eps, st,
-                o.optJSONObject("mediaInfo")?.optString("jellyfinMediaId")?.takeIf { it.isNotBlank() && it != "null" })
+                o.optJSONObject("mediaInfo")?.optString("jellyfinMediaId")?.takeIf { it.isNotBlank() && it != "null" },
+                last?.optString("airDate")?.ifBlank { null })
         }
     }
 }

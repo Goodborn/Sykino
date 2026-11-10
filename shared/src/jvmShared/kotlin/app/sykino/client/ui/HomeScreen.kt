@@ -95,6 +95,7 @@ import app.sykino.client.data.HomeRow
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.hideFromNextUp
+import app.sykino.client.data.hideUpNext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -752,12 +753,13 @@ fun HomeScreen(
             ConfirmDialog(
                 if (nextUp) "Remove from Next up?" else "Remove from Continue watching?", "Remove",
                 detail = if (nextUp) "“${item.title}” leaves Next up. It comes back once you watch more of it."
+                    else if (item.upNext) "“${item.seriesName ?: item.title}” comes back here when a new episode is in."
                     else "“${item.title}” will start from the beginning next time.",
                 image = api.wideImage(item, 800),
                 onConfirm = {
                     removing = null
                     scope.launch {
-                        if (if (nextUp) api.hideFromNextUp(item) else api.removeFromResume(item)) {
+                        if (if (nextUp) api.hideFromNextUp(item) else if (item.upNext) api.hideUpNext(item) else api.removeFromResume(item)) {
                             // Top new releases holds Seerr's films, not library items: it stays though its item list is empty
                             fun without(rows: List<HomeRow>?) = rows?.map { r ->
                                 if (r.key == key) r.copy(items = r.items.filter { it.id != item.id }) else r
@@ -928,6 +930,10 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
                 if (se.isNotEmpty()) Text(se, color = Jb.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1)
                 Text(item.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            // an ongoing show's episode that came since they last watched it
+            if (item.newEpisode) Text("NEW EPISODE", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Jb.accent)
+                    .padding(horizontal = 7.dp, vertical = 3.dp))
             if (item.progress > 0.01f) Box(
                 Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
                     .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),

@@ -175,6 +175,12 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
 
     /** A message (a notification on phones) when a film this person asked for is ready to watch. */
+    /** New episodes of shows they're caught up on, and new films in series they watch: told, or not. */
+    private val _episodeAlerts = mutableStateOf(prefs.getBoolean("episodeAlerts", true))
+    var episodeAlerts: Boolean
+        get() = _episodeAlerts.value
+        set(v) { _episodeAlerts.value = v; prefs.putBoolean("episodeAlerts", v) }
+
     private val _readyAlerts = mutableStateOf(prefs.getBoolean("readyAlerts", true))
     var readyAlerts: Boolean
         get() = _readyAlerts.value
@@ -286,6 +292,7 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         hideSpoilers = true
         performance = tv
         readyAlerts = true
+        episodeAlerts = true
         partyChat = true
         chatShow = ChatShow.Soft
         chatCorner = ChatCorner.BottomLeft

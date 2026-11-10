@@ -26,11 +26,25 @@ object Inbox {
     /** A kept one's [Note.open] when the server's id isn't known yet: "@find:tv:Name" or "@find:film:Name". */
     object Find {
         const val PREFIX = "@find:"
-        fun of(tv: Boolean, title: String) = PREFIX + (if (tv) "tv:" else "film:") + title
-        /** (tv, title), or null when [open] isn't one of these. */
-        fun parse(open: String): Pair<Boolean, String>? = open.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.let {
-            it.startsWith("tv:") to it.substringAfter(':')
+        /**
+         * Its page by [id] when the server still knows that id, else found by [title] (a season's " · Seasons 1, 2"
+         * left off): Seerr's link to a Jellyfin item goes stale whenever Jellyfin renumbers it.
+         */
+        fun of(tv: Boolean?, title: String, id: String? = null) =
+            PREFIX + (when (tv) { true -> "tv:"; false -> "film:"; null -> "any:" }) + (id?.let { "#$it#" } ?: "") + title
+        data class Target(val tv: Boolean?, val title: String, val id: String?) {
+            /** The name a library search matches: without the seasons. */
+            val name get() = title.substringBefore(" \u00b7 ")
         }
+        /** What [open] points to, or null when it isn't one of these (a plain Jellyfin id). */
+        fun parse(open: String): Target? = open.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.let {
+            val tv = when { it.startsWith("tv:") -> true; it.startsWith("film:") -> false; else -> null }
+            val rest = it.substringAfter(':')
+            if (rest.startsWith("#") && rest.indexOf('#', 1) > 0) Target(tv, rest.substring(rest.indexOf('#', 1) + 1), rest.substring(1, rest.indexOf('#', 1)))
+            else Target(tv, rest, null)
+        }
+        /** The name in a kept note's sentence ("MobLand · Seasons 1, 2 · episodes are in…", "Dune is ready to watch"). */
+        fun titleIn(text: String) = text.substringBefore(" \u00b7 ").removeSuffix(" is ready to watch").removeSuffix(" was approved").trim()
     }
 
     /** Bumped on every read, clear or new one, so the bell shows it at once. */
@@ -138,6 +152,6 @@ object Inbox {
             else -> "$name is ready to watch"
         }
         keep(prefs, owner, if (ready) Kind.Ready else Kind.Approved, (if (ready) "ready:" else "yes:") + r.id, text,
-            r.jellyfinId ?: Find.of(r.tv, name), r.poster)
+            Find.of(r.tv, name, r.jellyfinId), r.poster)
     }
 }

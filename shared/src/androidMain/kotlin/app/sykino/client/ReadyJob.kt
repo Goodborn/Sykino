@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import app.sykino.client.data.muted
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -55,7 +56,9 @@ object ReadyAlerts {
         val p = platform(ctx)
         // a TV only says it while Sykino is open
         if (p.isTv) return false
-        return p.prefs("settings").getBoolean("readyAlerts", true) && Session(p.prefs("session")).signedIn
+        val s = p.prefs("settings")
+        // either kind of alert keeps it running: requests ready, or new episodes and films
+        return (s.getBoolean("readyAlerts", true) || s.getBoolean("episodeAlerts", true)) && Session(p.prefs("session")).signedIn
     }
 
     /** Starts or stops the repeating look to match the setting. Cheap to call; it keeps the timer it has. */
@@ -117,8 +120,10 @@ object ReadyAlerts {
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val requests = Requests(Jellyfin(session, p.deviceName))
         // new episodes of the shows they follow, whether or not Seerr answers
-        runCatching { episodes(ctx, nm, p, session) }
-        val look = check.look(requests.seerr(), requests.known) ?: return null
+        if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session) }
+        if (!p.prefs("settings").getBoolean("readyAlerts", true)) return false
+        val api = Jellyfin(session, p.deviceName)
+        val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
         // the bell keeps them for when the app is opened
@@ -189,7 +194,7 @@ object ReadyAlerts {
             ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         fun base(code: Int, item: String?) = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon).setColor(ACCENT)
             .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
-        suspend fun note(r: FilmRequest, line: String) = nm.notify(r.id, base(r.id, r.jellyfinId)
+        suspend fun note(r: FilmRequest, line: String) = nm.notify(r.id, base(r.id, app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId))
             .setContentTitle(r.title.ifBlank { t("Your request") }).setContentText(t(line))
             .apply { poster(r.poster)?.let { setLargeIcon(it) } }.build())
         // two or more of a kind: one notification with their posters side by side, not one each

@@ -322,7 +322,8 @@ internal fun hoursSummary(h: Hours): String {
         same(week + weekend) -> "Every day ${span(week[0]!!)}"
         same(week) && same(weekend) -> "Weekdays ${span(week[0]!!)}, weekends ${span(weekend[0]!!)}"
         same(week) && weekend.all { it == null } -> "Weekdays ${span(week[0]!!)}, not weekends"
-        else -> "${h.days.size} day${if (h.days.size == 1) "" else "s"} a week, set times"
+        h.days.size == 1 -> "1 day a week, set times"
+        else -> "${h.days.size} days a week, set times"
     }
 }
 

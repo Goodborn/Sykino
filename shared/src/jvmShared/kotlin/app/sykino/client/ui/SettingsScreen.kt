@@ -169,10 +169,10 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     AppLanguage.entries.map { it.native }, settings.language.ordinal, { _, m -> LanguagePicture(m) }) { settings.language = AppLanguage.entries[it] },
                 Setting("Beautify", "Starry skies, glows, films behind pages, fades and a new banner every 15 s. Off: plainer and lighter, for older TVs and phones", JbIcons.spark,
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
-                Setting("Ready alerts", "Get told the moment a film or show you asked for is ready to watch. On phones you also get a notification while Sykino is closed", JbIcons.bell,
-                    listOf("Off", "On"), yes(settings.readyAlerts), pic(Look.ReadyAlerts), switch = true) { settings.readyAlerts = it == 1; platform.readyAlertsChanged(it == 1) },
+                Setting("New episode alerts", "Get told when a show you're caught up on has a new episode, or a film series you watch has a new film",
+                    JbIcons.bell, listOf("Off", "On"), yes(settings.episodeAlerts), pic(Look.ReadyAlerts), switch = true) { settings.episodeAlerts = it == 1; platform.readyAlertsChanged(it == 1 || settings.readyAlerts) },
                 // the phone holds Sykino back while it's closed: its notifications come late or not at all
-                if (settings.readyAlerts && (platform.backgroundLimited || platform.autostartOff)) Setting("Notifications may come late",
+                if ((settings.readyAlerts || settings.episodeAlerts) && (platform.backgroundLimited || platform.autostartOff)) Setting("Notifications may come late",
                     if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"
                     else "Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)",
                     JbIcons.bell, emptyList(), 0, { _, m -> Box(m.background(Jb.surface)) },
@@ -232,7 +232,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Group("Film pages", JbIcons.film, pick("Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
-                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "Ready alerts", "Notifications may come late")),
+                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Notifications may come late")),
             )
             val rest = by.values.filter { x -> sorted.none { x in it.settings } }
             (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }

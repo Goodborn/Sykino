@@ -1611,3 +1611,62 @@ NEW FOR YOU	आपके लिए नया
 New for you	आपके लिए नया
 New films and episodes are in. Tap a poster to watch.	नई फ़िल्में और एपिसोड आ गए हैं। देखने के लिए किसी पोस्टर पर टैप करें।
 When a show or film series you watch has something new ready to watch	जब आपके देखे जा रहे किसी शो या फ़िल्म सीरीज़ में देखने के लिए कुछ नया आए
+About this anime	इस एनीमे के बारे में
+About this series	इस सीरीज़ के बारे में
+Ask for {} episodes	{} एपिसोड माँगें
+Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up.	ऑटोमेशन पूरा करने के लिए Windows को एक बार रीस्टार्ट करना होगा। जब सुविधा हो रीस्टार्ट करें: Sykino अपने आप फिर खुलेगा, सीधे ऑटोमेशन सेटअप पर।
+Can't find this show for Sonarr right now.	अभी Sonarr के लिए यह शो नहीं मिल रहा।
+Check again	फिर से जाँचें
+Check space again	जगह फिर से जाँचें
+Google's player	Google का प्लेयर
+Keep it	रखें
+Missing: {}	गायब: {}
+New episode alerts	नए एपिसोड की सूचनाएँ
+New versions: {}	नए वर्ज़न: {}
+Next episode in {} days	अगला एपिसोड {} दिन में
+Next episode today	अगला एपिसोड आज
+Next episode tomorrow	अगला एपिसोड कल
+No copy found yet	अभी कोई कॉपी नहीं मिली
+On its way: {} episodes.	रास्ते में: {} एपिसोड।
+Other episode	दूसरा एपिसोड
+Play S{}:E{}	S{}:E{} चलाएँ
+Plays it	चला लेता है
+Reset to defaults	डिफ़ॉल्ट पर लौटाएँ
+Room for {} of them now; the rest still need more space	अभी इनमें से {} के लिए जगह है; बाकी को और जगह चाहिए
+Server converts	सर्वर बदलता है
+Show the address	पता दिखाएँ
+Still airing: every episode out so far is here	अभी चल रहा है: अब तक आया हर एपिसोड यहाँ है
+Still airing: every episode out so far is here. Next: S{} E{} on {}	अभी चल रहा है: अब तक आया हर एपिसोड यहाँ है। अगला: S{} E{}, {} को
+Still not enough room. Free up a little more, then check again	अभी भी जगह कम है। थोड़ी और खाली करें, फिर से जाँचें
+Stopped at {}	{} पर रुका
+Sykino's player	Sykino का प्लेयर
+S{}: {} ep	S{}: {} एपि.
+S{}:E{} aired today · on its way	S{}:E{} आज आया · रास्ते में है
+S{}:E{} aired yesterday · on its way	S{}:E{} कल आया · रास्ते में है
+S{}:E{} aired {} days ago · on its way	S{}:E{} {} दिन पहले आया · रास्ते में है
+There's room for everything waiting	इंतज़ार कर रही हर चीज़ के लिए जगह है
+There's room now: Yes is back	अब जगह है: हाँ वापस आ गया
+This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.	इसे वापस नहीं किया जा सकता।\n\nसंक्षेप में: फ़िल्म फ़ाइल और उसके सबटाइटल सबके लिए हटा दिए जाते हैं, उसके सभी डाउनलोड के साथ। यह अपने आप फिर डाउनलोड नहीं होगी। यह अनुरोध के रूप में दिखेगी, ताकि कोई भी बाद में फिर माँग सके।
+Today	आज
+With help	मदद से
+{} MB	{} MB
+{} and {} are in	{} और {} आ गए
+{} days a week, set times	हफ़्ते में {} दिन, तय समय
+1 day a week, set times	हफ़्ते में 1 दिन, तय समय
+{} films are in	{} फ़िल्में आ गईं
+{} kB	{} kB
+{} kB/s	{} kB/s
+{} saved.	{} सहेजा गया।
+{} shows are in	{} शो आ गए
+{} videos	{} वीडियो
+1 video	1 वीडियो
+{} videos · looks like TV shows	{} वीडियो · टीवी शो जैसे लगते हैं
+1 video · looks like TV shows	1 वीडियो · टीवी शो जैसा लगता है
+Resume S{}:E{}	S{}:E{} जारी रखें
+Pick episodes	एपिसोड चुनें
+Tell me when it's ready · On	तैयार होने पर बताएँ · चालू
+Tell me when it's ready · Off	तैयार होने पर बताएँ · बंद
+New episode alerts · On	नए एपिसोड की सूचनाएँ · चालू
+New episode alerts · Off	नए एपिसोड की सूचनाएँ · बंद
+Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	जब आपके पूरे देखे हुए शो में नया एपिसोड आए, या आपकी देखी फ़िल्म सीरीज़ में नई फ़िल्म आए, तो जानें
+“{}” comes back here when a new episode is in.	नया एपिसोड आने पर “{}” यहाँ वापस आएगा।

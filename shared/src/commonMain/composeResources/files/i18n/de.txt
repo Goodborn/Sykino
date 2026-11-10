@@ -1611,3 +1611,62 @@ NEW FOR YOU	NEU FÜR DICH
 New for you	Neu für dich
 New films and episodes are in. Tap a poster to watch.	Neue Filme und Folgen sind da. Tippe auf ein Poster, um sie zu schauen.
 When a show or film series you watch has something new ready to watch	Wenn es bei einer Serie oder Filmreihe, die du schaust, etwas Neues zum Anschauen gibt
+About this anime	Über diesen Anime
+About this series	Über diese Serie
+Ask for {} episodes	{} Folgen anfragen
+Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up.	Die Automatisierung braucht einen Windows-Neustart, um fertig zu werden. Starte neu, wann es dir passt: Sykino öffnet sich von selbst wieder, direkt bei der Einrichtung der Automatisierung.
+Can't find this show for Sonarr right now.	Diese Serie lässt sich für Sonarr gerade nicht finden.
+Check again	Erneut prüfen
+Check space again	Speicherplatz erneut prüfen
+Google's player	Googles Player
+Keep it	Behalten
+Missing: {}	Fehlt: {}
+New episode alerts	Hinweise zu neuen Folgen
+New versions: {}	Neue Versionen: {}
+Next episode in {} days	Nächste Folge in {} Tagen
+Next episode today	Nächste Folge heute
+Next episode tomorrow	Nächste Folge morgen
+No copy found yet	Noch keine Kopie gefunden
+On its way: {} episodes.	Unterwegs: {} Folgen.
+Other episode	Andere Folge
+Play S{}:E{}	S{}:F{} abspielen
+Plays it	Spielt es ab
+Reset to defaults	Auf Standard zurücksetzen
+Room for {} of them now; the rest still need more space	Jetzt ist Platz für {} davon; der Rest braucht noch mehr Speicher
+Server converts	Server wandelt um
+Show the address	Adresse anzeigen
+Still airing: every episode out so far is here	Läuft noch: Jede bisher erschienene Folge ist da
+Still airing: every episode out so far is here. Next: S{} E{} on {}	Läuft noch: Jede bisher erschienene Folge ist da. Nächste: S{} F{} am {}
+Still not enough room. Free up a little more, then check again	Immer noch nicht genug Platz. Mach noch etwas frei und prüfe dann erneut
+Stopped at {}	Angehalten bei {}
+Sykino's player	Sykinos Player
+S{}: {} ep	S{}: {} F.
+S{}:E{} aired today · on its way	S{}:F{} lief heute · ist unterwegs
+S{}:E{} aired yesterday · on its way	S{}:F{} lief gestern · ist unterwegs
+S{}:E{} aired {} days ago · on its way	S{}:F{} lief vor {} Tagen · ist unterwegs
+There's room for everything waiting	Es ist Platz für alles, was wartet
+There's room now: Yes is back	Jetzt ist Platz: Ja ist wieder da
+This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.	Das lässt sich nicht rückgängig machen.\n\nKurz gesagt: Die Filmdatei und ihre Untertitel werden für alle entfernt, zusammen mit allen Downloads davon. Er wird nicht von selbst erneut heruntergeladen. Er erscheint als Anfragen, sodass jeder ihn später wieder anfragen kann.
+Today	Heute
+With help	Mit Hilfe
+{} MB	{} MB
+{} and {} are in	{} und {} sind da
+{} days a week, set times	{} Tage pro Woche, feste Zeiten
+1 day a week, set times	1 Tag pro Woche, feste Zeiten
+{} films are in	{} Filme sind da
+{} kB	{} kB
+{} kB/s	{} kB/s
+{} saved.	{} gespeichert.
+{} shows are in	{} Serien sind da
+{} videos	{} Videos
+1 video	1 Video
+{} videos · looks like TV shows	{} Videos · sieht nach Serien aus
+1 video · looks like TV shows	1 Video · sieht nach Serien aus
+Resume S{}:E{}	S{}:F{} fortsetzen
+Pick episodes	Folgen auswählen
+Tell me when it's ready · On	Sag mir Bescheid, wenn es da ist · An
+Tell me when it's ready · Off	Sag mir Bescheid, wenn es da ist · Aus
+New episode alerts · On	Hinweise zu neuen Folgen · An
+New episode alerts · Off	Hinweise zu neuen Folgen · Aus
+Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Erfahre es, wenn eine Serie, bei der du auf dem neuesten Stand bist, eine neue Folge hat oder eine Filmreihe, die du schaust, einen neuen Film
+“{}” comes back here when a new episode is in.	„{}“ kommt hierher zurück, sobald eine neue Folge da ist.

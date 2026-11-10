@@ -121,7 +121,7 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
     val checkFocus = rememberStartFocus(LocalIsTv.current)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GroupCard {
-            GroupRow("Version ${platform.versionName}${if (platform.beta) " Beta" else ""}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
+            GroupRow(if (platform.beta) "Version ${platform.versionName} Beta" else "Version ${platform.versionName}", releaseDay(platform.versionName)?.let { "Updated $it" }) {
                 if (platform.canUpdate) {
                     if (checking) Spinner(22.dp)
                     else GlassButton(if (compact) "Check" else "Check for updates", null, {

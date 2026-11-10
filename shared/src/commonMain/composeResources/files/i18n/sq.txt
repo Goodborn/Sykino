@@ -1611,3 +1611,62 @@ NEW FOR YOU	E RE PËR TY
 New for you	E re për ty
 New films and episodes are in. Tap a poster to watch.	Kanë ardhur filma dhe episode të reja. Prek një poster për ta parë.
 When a show or film series you watch has something new ready to watch	Kur një seri ose seri filmash që shikon ka diçka të re gati për t'u parë
+About this anime	Rreth këtij anime
+About this series	Rreth kësaj serie
+Ask for {} episodes	Kërko {} episode
+Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up.	Automatizimi ka nevojë për një rinisje të Windows për të përfunduar. Rinise kur të të përshtatet: Sykino hapet sërish vetë, drejt e te konfigurimi i Automatizimit.
+Can't find this show for Sonarr right now.	Kjo seri nuk gjendet për Sonarr tani.
+Check again	Kontrollo sërish
+Check space again	Kontrollo sërish hapësirën
+Google's player	Luajtësi i Google
+Keep it	Mbaje
+Missing: {}	Mungon: {}
+New episode alerts	Njoftime për episode të reja
+New versions: {}	Versione të reja: {}
+Next episode in {} days	Episodi tjetër pas {} ditësh
+Next episode today	Episodi tjetër sot
+Next episode tomorrow	Episodi tjetër nesër
+No copy found yet	Ende nuk u gjet asnjë kopje
+On its way: {} episodes.	Po vijnë: {} episode.
+Other episode	Episod tjetër
+Play S{}:E{}	Luaj S{}:E{}
+Plays it	E luan
+Reset to defaults	Rikthe parazgjedhjet
+Room for {} of them now; the rest still need more space	Tani ka vend për {} prej tyre; të tjerët duan ende më shumë hapësirë
+Server converts	Serveri e konverton
+Show the address	Shfaq adresën
+Still airing: every episode out so far is here	Ende në transmetim: çdo episod i dalë deri tani është këtu
+Still airing: every episode out so far is here. Next: S{} E{} on {}	Ende në transmetim: çdo episod i dalë deri tani është këtu. Tjetri: S{} E{} më {}
+Still not enough room. Free up a little more, then check again	Ende nuk ka vend të mjaftueshëm. Liro edhe pak, pastaj kontrollo sërish
+Stopped at {}	Ndaluar te {}
+Sykino's player	Luajtësi i Sykino
+S{}: {} ep	S{}: {} ep
+S{}:E{} aired today · on its way	S{}:E{} doli sot · po vjen
+S{}:E{} aired yesterday · on its way	S{}:E{} doli dje · po vjen
+S{}:E{} aired {} days ago · on its way	S{}:E{} doli {} ditë më parë · po vjen
+There's room for everything waiting	Ka vend për gjithçka që pret
+There's room now: Yes is back	Tani ka vend: Po është rikthyer
+This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.	Kjo nuk mund të zhbëhet.\n\nShkurt: skedari i filmit dhe titrat e tij hiqen për të gjithë, bashkë me çdo shkarkim të tij. Nuk do të shkarkohet sërish vetë. Shfaqet si Kërko, që kushdo ta kërkojë sërish më vonë.
+Today	Sot
+With help	Me ndihmë
+{} MB	{} MB
+{} and {} are in	{} dhe {} janë këtu
+{} days a week, set times	{} ditë në javë, orare të caktuara
+1 day a week, set times	1 ditë në javë, orare të caktuara
+{} films are in	{} filma janë këtu
+{} kB	{} kB
+{} kB/s	{} kB/s
+{} saved.	{} u ruajt.
+{} shows are in	{} seri janë këtu
+{} videos	{} video
+1 video	1 video
+{} videos · looks like TV shows	{} video · duken si seri televizive
+1 video · looks like TV shows	1 video · duket si seri televizive
+Resume S{}:E{}	Vazhdo S{}:E{}
+Pick episodes	Zgjidh episodet
+Tell me when it's ready · On	Më njofto kur të jetë gati · Ndezur
+Tell me when it's ready · Off	Më njofto kur të jetë gati · Fikur
+New episode alerts · On	Njoftime për episode të reja · Ndezur
+New episode alerts · Off	Njoftime për episode të reja · Fikur
+Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Merr njoftim kur një seri ku je në ditë ka episod të ri, ose një seri filmash që shikon ka film të ri
+“{}” comes back here when a new episode is in.	“{}” rikthehet këtu kur të vijë një episod i ri.

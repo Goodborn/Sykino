@@ -705,8 +705,17 @@ internal fun FolderChooser(source: FolderSource, onDismiss: () -> Unit, onPick: 
                     look == null && source is LocalFolders -> "Counting…"
                     look == null -> ""
                     look!!.videos == 0 -> "No videos in here"
-                    else -> "${look!!.videos}${if (look!!.complete) "" else "+"} video${if (look!!.videos == 1) "" else "s"}" +
-                        if (look!!.shows) " · looks like TV shows" else ""
+                    else -> {
+                        // whole sentences, so each language says them its own way
+                        val n = look!!.videos.toString() + if (look!!.complete) "" else "+"
+                        val one = look!!.videos == 1 && look!!.complete
+                        when {
+                            look!!.shows && one -> "1 video · looks like TV shows"
+                            look!!.shows -> "$n videos · looks like TV shows"
+                            one -> "1 video"
+                            else -> "$n videos"
+                        }
+                    }
                 },
                 fontSize = 13.5.sp, color = if (look?.videos == 0) Jb.textFaint else good, modifier = Modifier.weight(1f),
             )

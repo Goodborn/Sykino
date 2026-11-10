@@ -135,6 +135,14 @@ data class Item(
     val tmdbId: Int? = null,
     /** When it was last played (epoch ms, 0 = never). */
     val lastPlayed: Long = 0,
+    /** When it came onto the server (epoch ms, 0 = not asked for). */
+    val added: Long = 0,
+    /** In Continue watching as the next episode of a show they're watching (not one half watched). */
+    val upNext: Boolean = false,
+    /** [upNext], and it came onto the server after they last watched the show: "New episode". */
+    val newEpisode: Boolean = false,
+    /** Where [upNext] sits in Continue watching (epoch ms): when they last watched the show, or when this episode came. */
+    val upNextAt: Long = 0,
     /** The backdrop's (or, without one, the poster's) colours in a few bytes, as the server keeps them (BlurHash). */
     val backdropHash: String? = null,
     /** The poster's own colours (BlurHash), for where the poster stands in for the backdrop (an upright phone's banner). */
@@ -236,6 +244,7 @@ data class Item(
                 originalTitle = o.str("OriginalTitle"),
                 sources = o.optJSONArray("MediaSources").objects().map(Source::from),
                 lastPlayed = ud?.str("LastPlayedDate")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
+                added = o.str("DateCreated")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0,
             ).let { it.copy(sources = it.sources.map { s -> s.copy(origin = it.origin) }) }
         }
     }

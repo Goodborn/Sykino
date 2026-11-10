@@ -874,6 +874,39 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun homeRows(): List<HomeRow> = homeRowsOrNull().orEmpty()
 
     /**
+     * The next episode of each show they're watching (Jellyfin's Next up, shows watched in the last [days]), for
+     * Continue watching: placed by when they last watched the show, or by when the episode came onto the server when
+     * that was after it ("New episode", so an ongoing show comes back to the front each week). A show taken off it
+     * ([hideUpNext]) stays off until a new episode of it comes.
+     */
+    private suspend fun upNext(u: String, f: String, days: Long = 60): List<Item> = coroutineScope {
+        val cutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(days)).toString()
+        val next = itemsOf("/Shows/NextUp$u&Limit=16&enableRewatching=false&enableResumable=false&disableFirstEpisode=true" +
+            "&nextUpDateCutoff=$cutoff&Fields=DateCreated,$f").filter { it.isEpisode && it.seriesId != null && !it.played }
+        if (next.isEmpty()) return@coroutineScope emptyList()
+        val hidden = hiddenUpNext()
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        next.map { ep ->
+            async {
+                gate.withPermit {
+                    val base = "/Items$u&ParentId=${ep.seriesId}&Recursive=true&IncludeItemTypes=Episode&EnableImages=false&Limit=1"
+                    // when they last watched the show
+                    val watched = runCatching { itemsOf("$base&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending").firstOrNull()?.lastPlayed }
+                        .getOrNull() ?: 0L
+                    hidden[ep.seriesId]?.let { at ->
+                        // taken off: back only once an episode came after that
+                        val newest = runCatching { itemsOf("$base&SortBy=DateCreated&SortOrder=Descending&Fields=DateCreated&IsMissing=false&LocationTypes=FileSystem")
+                            .firstOrNull()?.added }.getOrNull() ?: 0L
+                        if (newest <= at) return@withPermit null
+                    }
+                    val new = watched > 0 && ep.added > watched
+                    ep.copy(upNext = true, newEpisode = new, upNextAt = if (new) ep.added else watched)
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    /**
      * [homeRows], telling an empty server from one that couldn't be asked (null): Home then keeps what it shows and
      * tries again, instead of saying there are no films.
      */
@@ -893,7 +926,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             val early = session.earlyStopIds().take(24).takeIf { it.isNotEmpty() }?.let { ids ->
                 runCatching { itemsOf("/Items$u&Ids=${ids.joinToString(",")}&IncludeItemTypes=Movie,Episode,Video,MusicVideo$f") }.getOrDefault(emptyList())
             }.orEmpty().filter { it.resumable }
-            mergeResume(early + started, listed).take(24)
+            val next = runCatching { upNext(u, f) }.getOrDefault(emptyList())
+            mergeResume(early + started, listed, next).take(24)
         }
         val views = try { getObj("/UserViews$u").optJSONArray("Items").objects() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -1691,5 +1725,7 @@ fun ipOrder(url: String): Long = runCatching { java.net.URI(url).host }.getOrNul
  * has that they don't, last played first, each film once and each series once: only its episode played last
  * (going back to episode 1 replaces episode 5).
  */
-internal fun mergeResume(started: List<Item>, listed: List<Item>): List<Item> =
-    (started + listed).distinctBy { it.id }.sortedByDescending { it.lastPlayed }.distinctBy { it.seriesId ?: it.id }
+internal fun mergeResume(started: List<Item>, listed: List<Item>, upNext: List<Item> = emptyList()): List<Item> =
+    // a show's half-watched episode wins over its next one
+    (started + listed + upNext).distinctBy { it.id }.distinctBy { it.seriesId ?: it.id }
+        .sortedByDescending { if (it.upNext) it.upNextAt else it.lastPlayed }

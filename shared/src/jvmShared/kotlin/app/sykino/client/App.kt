@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import app.sykino.client.data.muted
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -424,8 +425,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // phone with Sykino closed notifies instead (ReadyJob), and neither says one the other did
     val episodeCheck = remember(session.serverId, session.userId) { app.sykino.client.data.EpisodeCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val episodes = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.EpisodeCheck.News>() }
-    LaunchedEffect(episodeCheck, signedIn, settings.readyAlerts) {
-        if (!signedIn || !settings.readyAlerts || test != null) return@LaunchedEffect
+    LaunchedEffect(episodeCheck, signedIn, settings.episodeAlerts) {
+        if (!signedIn || !settings.episodeAlerts || test != null) return@LaunchedEffect
         while (true) {
             AppVisibility.awaitQuiet()
             val news = runCatching { episodeCheck.look(api) }.getOrNull()
@@ -449,7 +450,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         while (true) {
             // (its cards never show over a film that's playing, so it isn't looked for meanwhile)
             AppVisibility.awaitQuiet()
-            val look = runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()
+            val look = runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) }.getOrNull()
             if (look != null) {
                 // ready supersedes approved; the phone needn't say what the card already did
                 val readyIds = look.fresh.map { it.id }.toSet()
@@ -481,7 +482,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(600_000)
             // (not while a film plays in a minimised window either: it may be on another screen)
             if (AppVisibility.playing) continue
-            runCatching { episodeCheck.look(api) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
+            if (settings.episodeAlerts) runCatching { episodeCheck.look(api) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
                 news.forEach { n ->
                     app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
                         app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster)
@@ -490,7 +491,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].first.id)
                 episodeCheck.told(news)
             }
-            runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()?.let { look ->
+            runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) }.getOrNull()?.let { look ->
                 val readyIds = look.fresh.map { it.id }.toSet()
                 val approved = app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds })
                 val fresh = app.sykino.client.data.ReadyCheck.together(look.fresh)
@@ -499,7 +500,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 fun name(r: app.sykino.client.data.FilmRequest) = r.title.ifBlank { t("Your request") }
                 when {
                     fresh.size == 1 -> platform.notifyAway(name(fresh[0]), t(if (fresh[0].tv && fresh[0].wanted == app.sykino.client.data.Wanted.Some)
-                        "Its episodes are in. New ones come as they air." else "Ready to watch"), fresh[0].jellyfinId ?: app.sykino.client.data.Inbox.Find.of(fresh[0].tv, name(fresh[0])))
+                        "Its episodes are in. New ones come as they air." else "Ready to watch"), app.sykino.client.data.Inbox.Find.of(fresh[0].tv, name(fresh[0]), fresh[0].jellyfinId))
                     fresh.size > 1 -> platform.notifyAway(t("${fresh.size} of your requests are ready to watch"), app.sykino.client.ui.namesInWords(fresh.map(::name)), null)
                 }
                 when {
@@ -564,9 +565,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             go(Screen.Admin); return@LaunchedEffect
         }
         // from the bell, a request whose server id wasn't known yet: found by its name
-        app.sykino.client.data.Inbox.Find.parse(id)?.let { (tv, title) ->
-            runCatching { api.library(if (tv) "Series" else "Movie", 0, term = title.substringBefore(" \u00b7 "), limit = 5).first
-                .firstOrNull { it.name.equals(title.substringBefore(" \u00b7 "), true) } }.getOrNull()?.let { go(Screen.Details(it)) }
+        // from the bell or a notification, a request: its server id when the server still knows it, else by its name
+        app.sykino.client.data.Inbox.Find.parse(id)?.let { t ->
+            val byId = t.id?.let { runCatching { api.item(it) }.getOrNull() }
+            val found = byId ?: listOfNotNull(t.tv, t.tv?.not()).ifEmpty { listOf(true, false) }.firstNotNullOfOrNull { tv ->
+                runCatching { api.library(if (tv) "Series" else "Movie", 0, term = t.name, limit = 5).first
+                    .firstOrNull { it.name.equals(t.name, true) } }.getOrNull()
+            }
+            found?.let { go(Screen.Details(it)) }
             return@LaunchedEffect
         }
         runCatching { api.item(id) }.getOrNull()?.let { go(Screen.Details(it)) }
@@ -1099,7 +1105,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
 /** The film or show behind [r] on the server: by the id Seerr knows, else by its name. */
 private suspend fun openRequest(api: app.sykino.client.data.Jellyfin, r: app.sykino.client.data.FilmRequest): app.sykino.client.data.Item? =
     r.jellyfinId?.let { runCatching { api.item(it) }.getOrNull() }
-        ?: runCatching { api.library(if (r.tv) "Series" else "Movie", 0, term = r.title, limit = 5).first.firstOrNull { it.name.equals(r.title, true) } }.getOrNull()
+        ?: r.title.substringBefore(" \u00b7 ").let { name ->
+            // a show asked for by season is named "Lupin · Seasons 1, 2" here: the show's own name is what's searched
+            runCatching { api.library(if (r.tv) "Series" else "Movie", 0, term = name, limit = 5).first.firstOrNull { it.name.equals(name, true) } }.getOrNull()
+        }
 
 /** One page in the stack, built (see SykinoApp): how far it has faded in, and out once it's leaving. */
 internal class HostedPage(enter: Boolean, dir: Int) {

@@ -1611,3 +1611,62 @@ NEW FOR YOU	НОВОЕ ДЛЯ ВАС
 New for you	Новое для вас
 New films and episodes are in. Tap a poster to watch.	Появились новые фильмы и серии. Нажмите на постер, чтобы смотреть.
 When a show or film series you watch has something new ready to watch	Когда в сериале или серии фильмов, которые вы смотрите, появляется что-то новое
+About this anime	Об этом аниме
+About this series	Об этом сериале
+Ask for {} episodes	Запросить {} серий
+Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up.	Автоматизации нужен один перезапуск Windows. Перезапустите, когда удобно: Sykino откроется сам, сразу на настройке автоматизации.
+Can't find this show for Sonarr right now.	Сейчас не удаётся найти этот сериал для Sonarr.
+Check again	Проверить снова
+Check space again	Проверить место снова
+Google's player	Плеер Google
+Keep it	Оставить
+Missing: {}	Не хватает: {}
+New episode alerts	Уведомления о новых сериях
+New versions: {}	Новые версии: {}
+Next episode in {} days	Следующая серия через {} дн.
+Next episode today	Следующая серия сегодня
+Next episode tomorrow	Следующая серия завтра
+No copy found yet	Копия пока не найдена
+On its way: {} episodes.	В пути: {} серий.
+Other episode	Другая серия
+Play S{}:E{}	Смотреть S{}:E{}
+Plays it	Воспроизводит
+Reset to defaults	Сбросить настройки
+Room for {} of them now; the rest still need more space	Сейчас хватает места для {}; остальным нужно больше
+Server converts	Сервер конвертирует
+Show the address	Показать адрес
+Still airing: every episode out so far is here	Ещё выходит: все вышедшие серии уже здесь
+Still airing: every episode out so far is here. Next: S{} E{} on {}	Ещё выходит: все вышедшие серии уже здесь. Следующая: S{} E{}, {}
+Still not enough room. Free up a little more, then check again	Места всё ещё мало. Освободите ещё немного и проверьте снова
+Stopped at {}	Остановлено на {}
+Sykino's player	Плеер Sykino
+S{}: {} ep	S{}: {} сер.
+S{}:E{} aired today · on its way	S{}:E{} вышла сегодня · уже в пути
+S{}:E{} aired yesterday · on its way	S{}:E{} вышла вчера · уже в пути
+S{}:E{} aired {} days ago · on its way	S{}:E{} вышла {} дн. назад · уже в пути
+There's room for everything waiting	Места хватает на всё, что ждёт
+There's room now: Yes is back	Место есть: кнопка «Да» снова доступна
+This can't be undone.\n\nIn short: the film file and its subtitles are removed for everyone, along with any downloads of it. It won't download again by itself. It shows as Request, so anyone can ask for it again later.	Это нельзя отменить.\n\nКоротко: файл фильма и его субтитры удаляются для всех вместе со всеми загрузками. Сам он заново не скачается. Он будет показан как «Запросить», чтобы любой мог попросить его позже.
+Today	Сегодня
+With help	С помощью
+{} MB	{} МБ
+{} and {} are in	{} и {} уже здесь
+{} days a week, set times	{} дн. в неделю, по расписанию
+1 day a week, set times	1 день в неделю, по расписанию
+{} films are in	{} фильмов уже здесь
+{} kB	{} КБ
+{} kB/s	{} КБ/с
+{} saved.	{}: сохранено.
+{} shows are in	{} сериалов уже здесь
+{} videos	{} видео
+1 video	1 видео
+{} videos · looks like TV shows	{} видео · похоже на сериалы
+1 video · looks like TV shows	1 видео · похоже на сериал
+Resume S{}:E{}	Продолжить S{}:E{}
+Pick episodes	Выбрать серии
+Tell me when it's ready · On	Сообщить, когда будет готово · Вкл.
+Tell me when it's ready · Off	Сообщить, когда будет готово · Выкл.
+New episode alerts · On	Уведомления о новых сериях · Вкл.
+New episode alerts · Off	Уведомления о новых сериях · Выкл.
+Get told when a show you're caught up on has a new episode, or a film series you watch has a new film	Узнавайте, когда в сериале, который вы досмотрели, выходит новая серия, или в серии фильмов, которую вы смотрите, — новый фильм
+“{}” comes back here when a new episode is in.	«{}» вернётся сюда, когда выйдет новая серия.

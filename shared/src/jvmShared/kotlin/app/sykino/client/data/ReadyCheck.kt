@@ -32,7 +32,8 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
     private val reloadedFor = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
     /** Null when there's no Seerr to ask ([seerr] null: no way in yet), or it didn't answer. [known]: titles already looked up. */
-    suspend fun look(seerr: SeerrClient?, known: MutableMap<String, Findable> = mutableMapOf()): Look? {
+    /** [muted]: the ones they said not to be told about ([readyKey]s): marked told without a word. */
+    suspend fun look(seerr: SeerrClient?, known: MutableMap<String, Findable> = mutableMapOf(), muted: Set<String> = emptySet()): Look? {
         if (seerr == null) return null
         val id = me ?: runCatching { seerr.me() }.getOrNull()?.id?.also { me = it } ?: return null
         val mine = runCatching { seerr.requests("all", take = 50, by = id) }.getOrNull() ?: return null
@@ -61,10 +62,13 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
         }
         val told = prefs.getStringSet(seenKey)
         val toldYes = prefs.getStringSet(yesKey)
-        val fresh = ready.filter { it.id.toString() !in told }
+        val unsaid = ready.filter { it.id.toString() !in told }
+        // turned off on its page: not told, and not looked at again
+        unsaid.filter { readyKey(it.tv, it.tmdbId) in muted }.let { quiet -> if (quiet.isNotEmpty()) told(quiet) }
+        val fresh = unsaid.filter { readyKey(it.tv, it.tmdbId) !in muted }
         // a film or show just came in: every list here shows it now, not on the next pull
         if (fresh.any { reloadedFor.add(it.id) }) LibraryChanged.changedOnServer()
-        val approved = yes.filter { it.id.toString() !in toldYes }
+        val approved = yes.filter { it.id.toString() !in toldYes && readyKey(it.tv, it.tmdbId) !in muted }
         return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
             if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 })
     }

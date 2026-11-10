@@ -47,7 +47,12 @@ class InboxTest {
     }
 
     @Test fun findsByNameWhenTheIdIsntKnown() {
-        assertEquals(true to "Lupin · Season 1", Inbox.Find.parse(Inbox.Find.of(true, "Lupin · Season 1")))
+        assertEquals(Inbox.Find.Target(true, "Lupin · Season 1", null), Inbox.Find.parse(Inbox.Find.of(true, "Lupin · Season 1")))
+        // the server id travels with the name, so a stale id still finds it by name
+        val t = Inbox.Find.parse(Inbox.Find.of(true, "Lupin · Seasons 1, 2", "abc123"))!!
+        assertEquals("abc123", t.id); assertEquals("Lupin", t.name)
+        assertEquals("MobLand", Inbox.Find.titleIn("MobLand · Seasons 1, 2 · episodes are in, more as they air"))
+        assertEquals("Dune", Inbox.Find.titleIn("Dune is ready to watch"))
         assertEquals(null, Inbox.Find.parse("a1b2c3"))
     }
 }

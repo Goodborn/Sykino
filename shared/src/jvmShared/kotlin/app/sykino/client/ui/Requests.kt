@@ -49,6 +49,8 @@ import app.sykino.client.data.Requests
 import app.sykino.client.data.Wanted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.sykino.client.data.muted
+import app.sykino.client.data.setMuted
 
 /** The signed-in person's way to ask for films (null before anyone signs in). */
 val LocalRequests = staticCompositionLocalOf<Requests?> { null }
@@ -74,16 +76,62 @@ internal fun ShowGapsNote(tmdbId: Int, jellyfinId: String? = null) {
         value = runCatching { requests.showGaps(tmdbId, jellyfinId) }.getOrNull()
     }
     val g = gaps ?: return
-    val next = g.airing.nextDate?.let { d ->
+    val nextDay = g.airing.nextDate?.let { d ->
         runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)) }.getOrNull()
-    }?.let { d -> "Next: " + listOfNotNull(g.airing.nextSeason?.let { "S$it" }, g.airing.nextEpisode?.let { "E$it" }).joinToString(" ") + " on $d" }
+    }
     val missing = g.missingWords()
+    val s = g.airing.nextSeason; val e = g.airing.nextEpisode
+    // whole sentences, so each language says them its own way
     val line = when {
         missing != null -> "Missing: $missing"
-        g.ongoing -> "Still airing: every episode out so far is here" + (next?.let { ". $it" } ?: "")
+        g.ongoing && nextDay != null && s != null && e != null -> "Still airing: every episode out so far is here. Next: S$s E$e on $nextDay"
+        g.ongoing -> "Still airing: every episode out so far is here"
         else -> null
     } ?: return
     Text(line, fontSize = 13.sp, lineHeight = 19.sp, color = if (missing != null) Color(0xFFE6B36B) else Jb.textDim)
+}
+
+/**
+ * On a show's own page while it's still on air: when the next episode comes ("Next episode in 3 days"), or, when the
+ * latest one aired but isn't on the server yet, that it's on its way. From TMDB by way of Seerr, so everyone sees it;
+ * nothing without Seerr or for a show that ended.
+ */
+@Composable
+internal fun NextEpisodeNote(api: app.sykino.client.data.Jellyfin, show: app.sykino.client.data.Item) {
+    val requests = LocalRequests.current ?: return
+    val tmdb = show.tmdbId ?: return
+    var onAir by remember(show.id) { mutableStateOf(false) }
+    val line by produceState<String?>(null, show.id, tmdb) {
+        value = runCatching {
+            val a = requests.seerr()?.airing(tmdb)?.takeIf { !it.ended } ?: return@runCatching null
+            onAir = true
+            // the newest episode the server has
+            val have = api.getObj("/Items?userId=${api.session.userId}&ParentId=${show.id}&Recursive=true&IncludeItemTypes=Episode" +
+                "&IsMissing=false&LocationTypes=FileSystem&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Descending&Limit=1&EnableImages=false")
+                .optJSONArray("Items")?.optJSONObject(0)
+            val haveAt = (have?.optInt("ParentIndexNumber") ?: 0) * 1000 + (have?.optInt("IndexNumber") ?: 0)
+            val today = java.time.LocalDate.now()
+            fun days(d: String?) = d?.let { runCatching { java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(d.take(10))) }.getOrNull() }
+            val ago = days(a.lastDate)?.let { -it }
+            if (a.lastSeason * 1000 + a.lastEpisode > haveAt && ago != null && ago in 0..30) {
+                val s = a.lastSeason; val e = a.lastEpisode
+                when (ago) {
+                    0L -> "S$s:E$e aired today · on its way"
+                    1L -> "S$s:E$e aired yesterday · on its way"
+                    else -> "S$s:E$e aired $ago days ago · on its way"
+                }
+            } else when (val n = days(a.nextDate)) {
+                null -> null
+                0L -> "Next episode today"
+                1L -> "Next episode tomorrow"
+                in 2L..30L -> "Next episode in $n days"
+                else -> null
+            }
+        }.getOrNull()
+    }
+    line?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim) }
+    // still on air: whether this person is told about its new episodes (only when they're caught up, see EpisodeCheck)
+    if (onAir) AlertPill(app.sykino.client.data.EPISODES_MUTED, show.id, "New episode alerts · On", "New episode alerts · Off")
 }
 
 /** A show still on air with every episode out so far on the server: what Seerr calls "partly here" is only that. */
@@ -219,6 +267,8 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     var story by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
+    // asked just now: whether to be told when it's ready is offered under what was said
+    var askedOk by remember { mutableStateOf(false) }
     // the owner can delete a film that's coming or here for good (one never downloaded has no page of its own to do it on)
     val api = LocalApi.current
     var armed by remember { mutableStateOf(false) }
@@ -268,7 +318,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                         result.isFailure -> result.exceptionOrNull()?.message ?: "That didn't work."
                         else -> result.getOrNull().let { n -> if (n == 1) "On its way: 1 episode." else "On its way: $n episodes." } + " They show up in Sykino by themselves when they're here."
                     }
-                    if (result?.isSuccess == true) { platform.readyAlertsChanged(true); onDone(f.copy(wanted = if (wanted == Wanted.Some) Wanted.Some else Wanted.Coming)) }
+                    if (result?.isSuccess == true) { platform.readyAlertsChanged(true); askedOk = true; onDone(f.copy(wanted = if (wanted == Wanted.Some) Wanted.Some else Wanted.Coming)) }
                 }
                 return@ConfirmDialog
             }
@@ -289,6 +339,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 }
                 // now there is something to be told about: a phone asks to show notifications (once) and starts looking
                 if (state?.isSuccess == true) platform.readyAlertsChanged(true)
+                if (state?.isSuccess == true) askedOk = true
                 if (state?.isSuccess == true) onDone(f.copy(wanted = if (state.getOrNull() == 1 && !requests.autoApproved) Wanted.Asked else Wanted.Coming))
             }
         },
@@ -355,9 +406,32 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 }
             }
             said?.let { Text(it, fontSize = 14.sp, color = Jb.text, modifier = Modifier.padding(top = 4.dp)) }
+            if (askedOk) ReadyAlertPill(f.tv, f.tmdbId)
         },
     )
 }
+
+/**
+ * A title's own alert switch, kept on the server with the person ([app.sykino.client.data.muted]): on unless they
+ * turned it off. [key] says which list, [what] which title in it.
+ */
+@Composable
+internal fun AlertPill(key: String, what: String, on: String, off: String) {
+    val api = LocalApi.current ?: return
+    val scope = rememberCoroutineScope()
+    var muted by remember(key, what) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(key, what) { muted = runCatching { what in api.muted(key) }.getOrNull() ?: false }
+    val m = muted ?: return
+    RailPill(if (m) off else on, !m, icon = JbIcons.bell) {
+        muted = !m
+        scope.launch { if (!api.setMuted(key, what, !m)) muted = m }
+    }
+}
+
+/** "Tell me when it's ready": for a film or show they asked for, on its page and right after asking. */
+@Composable
+internal fun ReadyAlertPill(tv: Boolean, tmdbId: Int) =
+    AlertPill(app.sykino.client.data.READY_MUTED, app.sykino.client.data.readyKey(tv, tmdbId), "Tell me when it's ready · On", "Tell me when it's ready · Off")
 
 /** The kept Seerr session ran out (or there never was one): the person's password, once, to ask for films again. */
 @Composable
