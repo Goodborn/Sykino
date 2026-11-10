@@ -445,8 +445,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(if (news == null) 900_000L else 300_000L)
         }
     }
-    LaunchedEffect(ready, signedIn, settings.readyAlerts) {
-        if (!signedIn || !settings.readyAlerts || test != null) return@LaunchedEffect
+    // (ready notices are switched per title now, on its page: the old Ready alerts setting, gone from Settings, no longer counts)
+    LaunchedEffect(ready, signedIn) {
+        if (!signedIn || test != null) return@LaunchedEffect
         while (true) {
             // (its cards never show over a film that's playing, so it isn't looked for meanwhile)
             AppVisibility.awaitQuiet()
@@ -475,8 +476,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // the PC minimised: the cards above can't be seen and their looks wait, so every 10 minutes the same looks run
     // here and tell with the desktop's own notifications (a click opens it); the bell keeps it, and nothing is said
     // twice when the window comes back
-    LaunchedEffect(signedIn, settings.readyAlerts, AppVisibility.visible) {
-        if (!signedIn || !settings.readyAlerts || test != null || !platform.notifiesWhenAway || AppVisibility.visible) return@LaunchedEffect
+    LaunchedEffect(signedIn, AppVisibility.visible) {
+        if (!signedIn || test != null || !platform.notifiesWhenAway || AppVisibility.visible) return@LaunchedEffect
         fun t(en: String) = app.sykino.client.ui.Words.tr(en)
         while (true) {
             kotlinx.coroutines.delay(600_000)

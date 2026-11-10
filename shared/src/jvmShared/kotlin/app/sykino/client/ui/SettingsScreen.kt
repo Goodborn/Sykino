@@ -172,7 +172,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Setting("New episode alerts", "Get told when a show you're caught up on has a new episode, or a film series you watch has a new film",
                     JbIcons.bell, listOf("Off", "On"), yes(settings.episodeAlerts), pic(Look.ReadyAlerts), switch = true) { settings.episodeAlerts = it == 1; platform.readyAlertsChanged(it == 1 || settings.readyAlerts) },
                 // the phone holds Sykino back while it's closed: its notifications come late or not at all
-                if ((settings.readyAlerts || settings.episodeAlerts) && (platform.backgroundLimited || platform.autostartOff)) Setting("Notifications may come late",
+                if (platform.backgroundLimited || platform.autostartOff) Setting("Notifications may come late",
                     if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"
                     else "Your phone is holding Sykino back while it's closed. In its settings, open Battery and pick No restrictions (or Unrestricted)",
                     JbIcons.bell, emptyList(), 0, { _, m -> Box(m.background(Jb.surface)) },

@@ -51,14 +51,15 @@ object ReadyAlerts {
 
     private fun platform(ctx: Context) = AndroidPlatform(ctx.applicationContext, "", 0)
 
-    /** Switched on in Settings (it is, until they turn it off) and someone is signed in. */
+    /**
+     * Someone is signed in (on a phone): ready notices are switched per title on its page, new episodes in Settings
+     * (the old Ready alerts setting is gone from Settings and no longer counts).
+     */
     fun enabled(ctx: Context): Boolean {
         val p = platform(ctx)
         // a TV only says it while Sykino is open
         if (p.isTv) return false
-        val s = p.prefs("settings")
-        // either kind of alert keeps it running: requests ready, or new episodes and films
-        return (s.getBoolean("readyAlerts", true) || s.getBoolean("episodeAlerts", true)) && Session(p.prefs("session")).signedIn
+        return Session(p.prefs("session")).signedIn
     }
 
     /** Starts or stops the repeating look to match the setting. Cheap to call; it keeps the timer it has. */
@@ -121,7 +122,6 @@ object ReadyAlerts {
         val requests = Requests(Jellyfin(session, p.deviceName))
         // new episodes of the shows they follow, whether or not Seerr answers
         if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session) }
-        if (!p.prefs("settings").getBoolean("readyAlerts", true)) return false
         val api = Jellyfin(session, p.deviceName)
         val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
