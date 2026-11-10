@@ -123,7 +123,7 @@ internal fun ScanPill(api: Jellyfin, modifier: Modifier = Modifier, onFinished: 
     LaunchedEffect(Unit) {
         var before = scan.size()
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             // the pill only shows the bar: no need to ask for the newest films too, every few seconds
             scan.check(withFilms = false)
             if (scan.running || watched) scan.size()?.let { now -> if (before == null) before = now else if (now != before) changed = true }

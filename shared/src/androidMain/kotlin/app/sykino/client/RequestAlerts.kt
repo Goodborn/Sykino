@@ -19,6 +19,7 @@ import app.sykino.client.data.FilmRequest
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import app.sykino.client.data.answerRequest
+import app.sykino.client.data.automationKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +75,8 @@ object RequestAlerts {
                 diskNote(ctx, nm, disk)
             }
         }
+        // once a day, also with Sykino closed: Sonarr looks again for episodes that aired this week but never came in
+        runCatching { api.automationKeys()?.let { app.sykino.client.data.Board(it).dailyLateSearch(p.prefs("ready"), session.serverId) } }
         val fresh = check.fresh(api) ?: return true
         // still showing from before (not answered yet): joined with the new ones when there are two or more in all
         val before = runCatching { nm.activeNotifications.filter { it.tag == TAG || it.tag == PILE } }.getOrDefault(emptyList())
@@ -187,13 +190,14 @@ class RequestAnswer : android.content.BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val p = AndroidPlatform(ctx, "", 0)
-                app.sykino.client.ui.Words.ready(p.prefs("settings"))
+                runCatching { app.sykino.client.ui.Words.ready(p.prefs("settings")) }
                 // (a list: null inside means it went through, no list means the time ran out)
                 val answer = kotlinx.coroutines.withTimeoutOrNull(9_000) {
-                    listOf(Jellyfin(Session(p.prefs("session")), p.deviceName).answerRequest(id, yes))
+                    // something unexpected says so on the notification, instead of closing the app in the background
+                    listOf(runCatching { Jellyfin(Session(p.prefs("session")), p.deviceName).answerRequest(id, yes) }.getOrElse { "something went wrong" })
                 }
-                RequestAlerts.answered(ctx, id, title, yes, if (answer == null) "no answer from the server" else answer[0])
-            } finally { pending.finish() }
+                runCatching { RequestAlerts.answered(ctx, id, title, yes, if (answer == null) "no answer from the server" else answer[0]) }
+            } finally { runCatching { pending.finish() } }
         }
     }
 }
@@ -206,7 +210,7 @@ class RequestJob : JobService() {
         val ctx = applicationContext
         work = CoroutineScope(Dispatchers.IO).launch {
             runCatching { RequestAlerts.check(ctx) }
-            jobFinished(params, false)
+            runCatching { jobFinished(params, false) }
         }
         return true
     }

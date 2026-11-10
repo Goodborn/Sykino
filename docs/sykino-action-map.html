@@ -1,0 +1,256 @@
+<title>Sykino Action Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<style>
+/* Layout: one long reel of flows, each a lane of steps left to right (stacked on a phone), timers as a log sheet at the end */
+:root {
+  color-scheme: dark;
+  --bg: #0f0e12;
+  --panel: #18161d;
+  --panel-2: #211e27;
+  --line: #2f2b36;
+  --fg: #ece8f1;
+  --dim: #a39dad;
+  --accent: #e8c27e;          /* Sykino's own champagne */
+  --app: #e8c27e;
+  --seerr: #b49cf0;
+  --arr: #7fc4a4;
+  --jf: #8fb5e6;
+  --os: #f0a07a;
+  --new: #e8c27e;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light; --bg: #f6f4f8; --panel: #ffffff; --panel-2: #f0edf4; --line: #ddd7e4; --fg: #1b1820; --dim: #625b6c;
+  --accent: #9a6a12; --app: #9a6a12; --seerr: #6a4bc4; --arr: #2f7d5b; --jf: #2f62a6; --os: #b3542a; --new: #9a6a12;
+} }
+:root[data-theme="light"] {
+  color-scheme: light; --bg: #f6f4f8; --panel: #ffffff; --panel-2: #f0edf4; --line: #ddd7e4; --fg: #1b1820; --dim: #625b6c;
+  --accent: #9a6a12; --app: #9a6a12; --seerr: #6a4bc4; --arr: #2f7d5b; --jf: #2f62a6; --os: #b3542a; --new: #9a6a12;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 10px; margin-bottom: 28px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 600 clamp(30px, 5vw, 46px)/1.1 var(--display); margin: 0; text-wrap: balance; }
+.lede { color: var(--dim); max-width: 65ch; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  padding: 5px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); color: var(--c);
+  background: color-mix(in srgb, var(--c) 10%, transparent); white-space: nowrap; }
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.t-app { --c: var(--app); } .t-seerr { --c: var(--seerr); } .t-arr { --c: var(--arr); } .t-jf { --c: var(--jf); } .t-os { --c: var(--os); }
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 32px; }
+nav a { color: var(--dim); text-decoration: none; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+nav a:hover, nav a:focus-visible { color: var(--fg); border-color: var(--accent); outline: none; }
+section.flow { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin-bottom: 18px; scroll-margin-top: 16px; }
+.flow-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 4px; }
+h2 { font: 600 22px/1.25 var(--display); margin: 0; text-wrap: balance; }
+.when { font: 400 12px/1.4 var(--mono); color: var(--dim); }
+.flow > p { color: var(--dim); margin: 4px 0 16px; max-width: 70ch; }
+.new { font: 600 10px/1 var(--mono); letter-spacing: .1em; color: var(--bg); background: var(--new); padding: 4px 6px; border-radius: 4px; vertical-align: 3px; margin-left: 6px; }
+.lane { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 0; overflow-x: auto; padding-bottom: 4px; }
+.step { position: relative; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 14px; margin-right: 26px;
+  display: grid; align-content: start; gap: 8px; min-width: 0; }
+.step:not(:last-child)::after { content: ""; position: absolute; right: -21px; top: 50%; width: 16px; height: 2px; background: var(--line); }
+.step:not(:last-child)::before { content: ""; position: absolute; right: -22px; top: calc(50% - 4px); border: 5px solid transparent; border-left-color: var(--line); transform: translateX(6px); }
+.step:last-child { margin-right: 0; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.step b { font-weight: 600; font-size: 14px; line-height: 1.35; }
+.step span.d { color: var(--dim); font-size: 13px; line-height: 1.45; }
+.branch { margin-top: 14px; display: grid; gap: 8px; }
+.branch div { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; color: var(--dim); border-left: 2px solid var(--line); padding-left: 12px; }
+.branch strong { color: var(--fg); font-weight: 600; white-space: nowrap; }
+code { font: 13px var(--mono); color: var(--fg); background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+.sheet { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 11px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+.foot { color: var(--dim); font-size: 13px; margin-top: 28px; max-width: 70ch; }
+@media (max-width: 720px) {
+  .lane { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .step { margin-right: 0; margin-bottom: 22px; }
+  .step:last-child { margin-bottom: 0; }
+  .step:not(:last-child)::after { right: auto; left: 22px; top: auto; bottom: -18px; width: 2px; height: 14px; }
+  .step:not(:last-child)::before { right: auto; left: 18px; top: auto; bottom: -22px; border-left-color: transparent; border-top-color: var(--line); transform: none; }
+  section.flow { padding: 18px 16px; }
+}
+@media (prefers-reduced-motion: no-preference) { nav a { transition: border-color .15s, color .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Sykino · beta · November 2026</div>
+    <h1>How Sykino handles what you do</h1>
+    <p class="lede">Each lane runs from the thing that starts it to what you see at the end. The coloured tag on each step says who does the work: the Sykino app, Seerr (requests), Sonarr and Radarr (downloads), Jellyfin (your library), or the phone's own system.</p>
+    <div class="legend">
+      <span class="tag t-app">Sykino</span><span class="tag t-seerr">Seerr</span><span class="tag t-arr">Sonarr / Radarr</span><span class="tag t-jf">Jellyfin</span><span class="tag t-os">Phone system</span>
+    </div>
+  </header>
+
+  <nav aria-label="Flows">
+    <a href="#start">Sign in &amp; Home</a><a href="#play">Play</a><a href="#ask">Ask for a film</a><a href="#answer">Admin answers</a>
+    <a href="#episodes">New episodes</a><a href="#tell">Cards &amp; bell</a><a href="#phone">Phone closed</a><a href="#drive">Drive full</a><a href="#sharp">Sharp backdrops</a><a href="#timers">Timers</a>
+  </nav>
+
+  <section class="flow" id="start">
+    <div class="flow-head"><h2>Sign in and Home</h2><span class="when">on every start</span></div>
+    <p>Home draws what it showed last time at once, then fills in fresh rows. Top new releases comes from Seerr while the intro plays.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>Finds the server</b><span class="d">Last address first, then the others it knows (home, Tailscale).</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Who's watching</b><span class="d">Profiles; children's last, from the admin's shared list.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Home from memory</b><span class="d">The rows kept from last time show straight away.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Fresh rows</b><span class="d">Continue watching, Recently added, New episodes, Genres.</span></div>
+      <div class="step"><span class="tag t-seerr">Seerr</span><b>Top new releases</b><span class="d">Films out in the last 120 days, TMDB popularity, 20+ votes. Asked once a day; the saved list shows in between.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>No Seerr</strong> The row is Jellyfin's best-rated films of the last 90 days, widening to the year.</div>
+      <div><strong>Seerr down</strong> The last list Seerr gave, kept on the device.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="play">
+    <div class="flow-head"><h2>Play a film or episode</h2><span class="when">tap Play</span></div>
+    <p>Everything that only feeds the screen pauses while a film plays: cards wait, background checks wait until the player closes.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>Picks what to play</b><span class="d">A show plays the half-watched episode, else Next up.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Playback starts</b><span class="d">Direct play where the device can, else a transcode.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Reports progress</b><span class="d">Start, progress and stop go to <code>/Sessions/Playing</code>.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Back to the page</b><span class="d">Your place is saved; the next episode is offered.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Watching paused</strong> The admin paused this profile or its hours ran out: the player closes and the place is kept.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="ask">
+    <div class="flow-head"><h2>Ask for a film or show</h2><span class="when">Request on a page not on the server</span></div>
+    <p>From the tap to "Ready to watch". Each hand-over is a different program, which is why this one takes minutes to days.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>You tap Request</b><span class="d">The poster now says Asked for.</span></div>
+      <div class="step"><span class="tag t-seerr">Seerr</span><b>Waits for a yes</b><span class="d">Unless you're allowed to request without one.</span></div>
+      <div class="step"><span class="tag t-seerr">Seerr</span><b>Approved</b><span class="d">Card: <i>Approved · downloading</i>. Kept in the bell.</span></div>
+      <div class="step"><span class="tag t-arr">Sonarr / Radarr</span><b>Finds a release</b><span class="d">Searches indexers, hands it to the download client.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Imported</b><span class="d">The file lands in the library.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Ready to watch</b><span class="d">Card or phone notification, kept in the bell.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Show still airing</strong><span>Ready once its first episodes are in: <i>Its episodes are in. New ones come as they air.</i> After that each new episode is its own notice (see New episodes). <span class="new">NEW</span></span></div>
+      <div><strong>How often</strong> Every 20 s while one waits for a yes, every minute while one downloads, else every 5 min.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="answer">
+    <div class="flow-head"><h2>An admin answers a request</h2><span class="when">someone asks</span></div>
+    <div class="lane">
+      <div class="step"><span class="tag t-seerr">Seerr</span><b>New request</b><span class="d">Someone asked for a film or show.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Admin is told</b><span class="d">Phone: a notification with Yes and No. App open: a card. Bell: <i>N requests waiting</i>.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Yes or No</b><span class="d">Straight from the notification, in the few seconds Android allows.</span></div>
+      <div class="step"><span class="tag t-seerr">Seerr</span><b>Sent on</b><span class="d">Yes goes to Sonarr or Radarr; the asker hears "Approved".</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Two or more</strong> One card or notification for all of them, opening Server admin → Requests.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="episodes">
+    <div class="flow-head"><h2>A new episode of a show you watch <span class="new">NEW</span></h2><span class="when">the file lands in Jellyfin</span></div>
+    <p>Sykino tells you when you can press Play, not when the episode airs. A Friday episode that only downloads on Sunday is announced on Sunday.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-arr">Sonarr</span><b>Episode airs</b><span class="d">Sonarr watches its indexers' newest releases about every 15 min.</span></div>
+      <div class="step"><span class="tag t-arr">Sonarr</span><b>Release appears</b><span class="d">Hours or days later: it's grabbed when it shows up.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Imported</b><span class="d">The episode gets its date added.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Do you follow it?</b><span class="d">You watched any of it, made it a favourite, or asked for it.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>MobLand · S2:E3</b><span class="d">Card with Watch, or a phone notification. Several shows fold into one. Kept in the bell.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Missed release</strong> Once a day Sonarr searches again for episodes that aired this past week (and more than 6 hours ago) but never came in.</div>
+      <div><strong>Quality upgrade</strong> A better copy of an episode you were already told about isn't announced again.</div>
+      <div><strong>Whole show arrives</strong> Its request says Ready; it isn't announced episode by episode.</div>
+      <div><strong>Already watched</strong> Episodes you've played are left out.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="tell">
+    <div class="flow-head"><h2>Cards and the bell <span class="new">NEW</span></h2><span class="when">while the app is open</span></div>
+    <p>A card shows in the corner, one at a time and never over a film that's playing. Closing it never loses it.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>Card appears</b><span class="d">Ready, Approved, New episode, Request waiting, Drive nearly full.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>× or a tap outside</b><span class="d">The small × top right closes this card. A tap anywhere else closes them all, and the tap still works.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Bell keeps it</b><span class="d">Unread dot and count. Poster, sentence and "3 h ago" in the list.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Open from the bell</b><span class="d">Goes to the film, show or episode. Clear one with ×, or Clear all.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Kept for</strong> The newest 40, up to a month, per server and profile. A cleared one doesn't come back.</div>
+      <div><strong>Watch on the card</strong> Opens it and marks it read in the bell.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="phone">
+    <div class="flow-head"><h2>With Sykino closed on a phone</h2><span class="when">Android only; a TV tells you while it's open</span></div>
+    <p>No Google push: Android wakes Sykino now and then to look. Doze can delay a look by a while; that's the trade for not draining the battery.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-os">Phone system</span><b>You leave the app</b><span class="d">Something you asked for is on its way: a look in 30 min, then hourly for up to 12 h.</span></div>
+      <div class="step"><span class="tag t-os">Phone system</span><b>Background job</b><span class="d">Every 2 h: requests and new episodes <span class="new">NEW</span>. Admins also every 15 min for requests.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Notification</b><span class="d">Poster, name, one line; a tap opens the page.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Bell on next open</b><span class="d">The same news waits in the bell; no duplicate card.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>No permission yet</strong> Sykino asks at the moment it matters: your first request, a request waiting for an admin, or the first new episode <span class="new">NEW</span>. "Not now" holds off two weeks.</div>
+      <div><strong>Offline</strong> The next look waits until the phone is online again.</div>
+      <div><strong>PC minimised</strong> <span>Every 10 minutes the PC looks for the same news and shows it as a desktop notification; Open brings Sykino back on that page. <span class="new">NEW</span></span></div>
+    </div>
+  </section>
+
+  <section class="flow" id="sharp">
+    <div class="flow-head"><h2>Sharp backdrops <span class="new">NEW</span></h2><span class="when">Server admin → Libraries</span></div>
+    <p>Nothing changes until Fix is pressed. Everything goes through Jellyfin's own image calls, the same ones its Edit images page uses, so every app on the server gets the sharp picture.</p>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>Find blurry backdrops</b><span class="d">Looks at every film and show, six at a time.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Measures each one</b><span class="d">The shown backdrop under 1920 px wide, or none at all, counts as blurry.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Asks TMDB and Fanart.tv</b><span class="d">The widest one offered, one without words on it first.</span></div>
+      <div class="step"><span class="tag t-jf">Jellyfin</span><b>Saves the new one</b><span class="d">Downloaded first, then every old backdrop is deleted.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Says how it went</b><span class="d">Made sharp, no sharper one anywhere, or the server didn't take it.</span></div>
+    </div>
+    <div class="branch">
+      <div><strong>Sharp one already there</strong> Only the blurry ones in front of it are deleted.</div>
+      <div><strong>Nothing sharper</strong> Left exactly as it is.</div>
+    </div>
+  </section>
+
+  <section class="flow" id="drive">
+    <div class="flow-head"><h2>The films' drive fills up</h2><span class="when">admins</span></div>
+    <div class="lane">
+      <div class="step"><span class="tag t-app">Sykino</span><b>Space checked</b><span class="d">Every minute in the open app, every 15 min on an admin's phone.</span></div>
+      <div class="step"><span class="tag t-arr">Sonarr / Radarr</span><b>Downloads pause</b><span class="d">Below the limit, so the drive never fills to zero.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Drive nearly full</b><span class="d">Card with Free up space or Keep downloading; a phone notice once a day.</span></div>
+      <div class="step"><span class="tag t-app">Sykino</span><b>Free up space</b><span class="d">Films everyone finished, ticked; nothing is deleted by itself.</span></div>
+    </div>
+  </section>
+
+  <section class="flow" id="timers">
+    <div class="flow-head"><h2>Every timer in one place</h2><span class="when">what runs, and how often</span></div>
+    <div class="sheet">
+      <table>
+        <thead><tr><th>What</th><th>Where</th><th>How often</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Your requests (approved, ready)</td><td>App open</td><td class="n">20 s · 1 min · 5 min</td><td>Fastest while one waits for a yes; 10 min if Seerr can't be reached</td></tr>
+          <tr><td>New episodes <span class="new">NEW</span></td><td>App open</td><td class="n">5 min</td><td>15 min if the server can't be reached</td></tr>
+          <tr><td>Requests waiting, health, drive</td><td>App open (admin)</td><td class="n">1 min · TV 5 min</td><td>Waits while a film plays</td></tr>
+          <tr><td>Top new releases</td><td>Home</td><td class="n">once a day</td><td>Was every 10 min; the saved list shows in between and when Seerr is down</td></tr>
+          <tr><td>Requests + new episodes <span class="new">NEW</span></td><td>PC minimised</td><td class="n">10 min</td><td>Desktop notification with Open (Linux) or a tray message (Windows)</td></tr>
+          <tr><td>After leaving the app</td><td>Phone</td><td class="n">30 min, then hourly</td><td>Only while something you asked for is on its way, for up to 12 h</td></tr>
+          <tr><td>Requests + new episodes</td><td>Phone closed</td><td class="n">2 h</td><td>Was 4 h; Android may run it later</td></tr>
+          <tr><td>Requests for admins</td><td>Phone closed</td><td class="n">15 min</td><td>Yes and No on the notification</td></tr>
+          <tr><td>Late-episode search <span class="new">NEW</span></td><td>Any admin device</td><td class="n">once a day</td><td>Aired 6 h to 7 days ago, wanted, not on disk or downloading</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="foot">Lanes marked NEW are in the beta branch's working copy and aren't built or committed yet. Timings are from the code on 10 November 2026.</p>
+</div>

@@ -70,7 +70,7 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
     val loaded = remember { mutableStateMapOf<YearMonth, List<Upcoming>>() }
     LaunchedEffect(month) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             runCatching { board.upcoming(gridStart, weeks * 7L - 1) }.getOrNull()?.let { loaded[month] = it }
             delay(5 * 60_000)
         }

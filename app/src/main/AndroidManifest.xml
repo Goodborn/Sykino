@@ -33,11 +33,14 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
 
+        <!-- configChanges: Sykino follows these itself (its screens are drawn afresh for the new size, text size or
+             language). Left to Android, each one builds the app again from its start: a film playing would stop and
+             the page be lost when the phone's text size or language changes, or a keyboard, mouse or game pad joins -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|touchscreen|colorMode|mcc|mnc|fontWeightAdjustment|grammaticalGender"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

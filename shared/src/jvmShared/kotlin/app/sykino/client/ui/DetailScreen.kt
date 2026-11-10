@@ -158,7 +158,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
 
     BackHandler(onBack = onBack)
 
-    LaunchedEffect(start.id) {
+    // asked again when something was just watched (the film played from this page and stopped: the page stays built
+    // under the player), so Resume, the next episode and the episodes' progress are as the film was left
+    val watchVersion = app.sykino.client.data.WatchChanged.version
+    val openedAt = remember(start.id) { watchVersion }
+    LaunchedEffect(start.id, watchVersion) {
+        // (an episode ending as the next one starts says so too: the page waits until the player has closed)
+        if (watchVersion != openedAt) app.sykino.client.AppVisibility.awaitQuiet()
         val giveUp = launch { delay(1200); ready = true }
         try {
             val sets = if (onFranchise != null) async { runCatching { api.franchisesWith(start) }.getOrDefault(emptyList()) } else null

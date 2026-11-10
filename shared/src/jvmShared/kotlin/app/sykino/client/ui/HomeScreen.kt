@@ -148,6 +148,8 @@ class HomeState {
     var loaded: List<HomeRow>? = null
     /** bumped by pull-to-refresh: pictures that failed (offline, say) are asked for again */
     var refreshes by androidx.compose.runtime.mutableIntStateOf(0)
+    /** the server couldn't be asked for the rows last time (it's tried again by itself) */
+    var unreachable by mutableStateOf(false)
 }
 
 @Composable
@@ -172,6 +174,8 @@ fun HomeScreen(
 
     val settings = LocalSettings.current
     fun order() = settings?.homeOrder ?: Settings.HomeRowKind.entries
+    // Home under a film's page, the player or a film card: the banner holds still until it's back on top
+    val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // the order changed in Settings: Home follows straight away, without asking the server again
     LaunchedEffect(settings?.homeOrder) { state.loaded?.let { state.rows = arrange(it, state.genres, order()) } }
 
@@ -205,19 +209,24 @@ fun HomeScreen(
         val requests = requestsNow
         if (!canAskNow) return null
         if (requests == null) return if (orKept) keptRow() else null
+        // asked of Seerr once a day: what came out in the last four months barely moves in a day, so a list from
+        // today is shown as it is (and the films already on the server are still looked up afresh in rowOf)
+        val keptAt = topKept.getString("$topKey|at", null)?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - keptAt < TOP_NEW_EVERY_MS) keptRow()?.let { state.topNewAt = keptAt; return it }
         val fresh = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
         if (fresh.isEmpty()) return if (orKept) keptRow() else null
         state.topNewAt = System.currentTimeMillis()
-        runCatching { topKept.putString(topKey, keepTop(fresh)) }
+        runCatching { topKept.putString(topKey, keepTop(fresh)); topKept.putString("$topKey|at", state.topNewAt.toString()) }
         return rowOf(fresh)
     }
-    // Seerr changes all the time: while Home is open the row is asked for again every ten minutes (and when coming back after longer)
+    // while Home is open the row is asked for again once it's a day old (looked at every few minutes)
     LaunchedEffect(requests, canAsk) {
         while (true) {
-            kotlinx.coroutines.delay(60_000)
-            app.sykino.client.AppVisibility.awaitVisible()
+            kotlinx.coroutines.delay(300_000)
+            // (not while a film plays over Home either: it keeps the network and the device to itself)
+            app.sykino.client.AppVisibility.awaitQuiet()
             val loaded = state.loaded ?: continue
-            if (System.currentTimeMillis() - state.topNewAt < 600_000) continue
+            if (System.currentTimeMillis() - state.topNewAt < TOP_NEW_EVERY_MS) continue
             val top = topNewRow() ?: continue
             state.loaded = loaded.filterNot { it.key == "top-new" } + top
             state.rows = arrange(state.loaded!!, state.genres, order())
@@ -226,7 +235,8 @@ fun HomeScreen(
     // what Home showed last time, for each server and profile (see load)
     val kept = LocalPlatform.current.let { p -> remember { p.prefs("home-kept") } }
     val keptKey = "${api.session.serverId}|${api.session.userId}"
-    suspend fun load() {
+    /** False when the server couldn't be asked: what Home shows stays as it is (see the loop that calls it). */
+    suspend fun load(): Boolean {
         // Top new releases is fetched while the start animation plays. Seerr's sign-in may still be on its
         // way when the app starts, so it is tried again for a few seconds instead of giving up at once
         val topJob = scope.async {
@@ -237,16 +247,26 @@ fun HomeScreen(
             } ?: topNewRow(orKept = true)
         }
         val fresh = app.sykino.client.data.Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
-        val freshJob = scope.async { kotlinx.coroutines.withContext(fresh) { api.homeRows() } }
+        val freshJob = scope.async { runCatching { kotlinx.coroutines.withContext(fresh) { api.homeRowsOrNull() } }.getOrNull() }
         // the app just started: Home as it was last time, at once, while the server is asked (its rows replace these)
+        var lastTime: List<HomeRow>? = null
         if (state.loaded == null) app.sykino.client.data.Answers.of(kept.getString(keptKey, null))?.let { saved ->
             val old = runCatching { kotlinx.coroutines.withContext(saved) { api.homeRows() } }.getOrNull()
                 ?.takeIf { r -> r.any { it.items.isNotEmpty() } } ?: return@let
+            lastTime = old
             if (state.featured == null) state.featured = arrange(old, state.genres, order()).filter { it.key != "resume" }.flatMap { it.items }.randomOrNull()
             kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
             if (!freshJob.isCompleted && state.loaded == null) { state.loaded = old; state.rows = arrange(old, state.genres, order()) }
         }
-        var rows = freshJob.await()
+        var rows = freshJob.await() ?: run {
+            // the server couldn't be asked (asleep, the Wi-Fi not up yet, away from home): Home as it was last time stays
+            // (and stays kept for the next start), rather than an empty Home saying there are no films
+            topJob.cancel()
+            lastTime?.let { old -> if (state.loaded == null) { state.loaded = old; state.rows = arrange(old, state.genres, order()) } }
+            state.unreachable = true
+            return false
+        }
+        state.unreachable = false
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { kept.putString(keptKey, fresh.toJson()) } }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
         (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
@@ -282,8 +302,18 @@ fun HomeScreen(
             kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
             state.rows = arrange(state.loaded ?: rows, state.genres, order())
         }
+        return true
     }
-    LaunchedEffect(api.session.serverUrl) { load() }
+    LaunchedEffect(api.session.serverUrl) {
+        // until the server answers: again after a few seconds, then less often, looking for it on its other
+        // addresses in between (found on another one, this starts afresh with that address)
+        var wait = 3000L
+        while (!load()) {
+            delay(wait); wait = (wait * 2).coerceAtMost(30_000L)
+            app.sykino.client.AppVisibility.awaitQuiet()
+            runCatching { api.pickAddress() }
+        }
+    }
     // the owner's Sykino, once when it starts: profiles get their own sign-in for asking for films
     LaunchedEffect(requests) { if (api.session.isAdmin) requests?.let { r -> app.sykino.client.data.Requests.background.launch { r.giveSignIns(once = true) } } }
     // a film deleted on this device: the rows load again without it
@@ -293,6 +323,24 @@ fun HomeScreen(
         state.libraryVersion = libraryVersion
         runCatching { load() }
     }
+    // a film was just stopped in the player (or watched on another device): Home stays built under the player, so
+    // Continue watching and the rows' progress are asked for again here; Top new releases (Seerr's) stays as it is
+    val watchVersion = app.sykino.client.data.WatchChanged.version
+    val watchShown = remember { intArrayOf(watchVersion) }
+    LaunchedEffect(watchVersion) {
+        if (watchVersion == watchShown[0]) return@LaunchedEffect
+        // not while another film plays (the next episode started): once the player has closed
+        app.sykino.client.AppVisibility.awaitQuiet()
+        val before = state.loaded ?: return@LaunchedEffect
+        val fresh = runCatching { api.homeRows() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        watchShown[0] = watchVersion
+        // loaded again meanwhile (a refresh, a library change): that one is newer still
+        if (state.loaded !== before) return@LaunchedEffect
+        val top = before.firstOrNull { it.key == "top-new" && (it.top.isNotEmpty() || it.waiting) }
+        val rows = if (top != null) fresh.filterNot { it.key == "top-new" } + top else fresh
+        state.loaded = rows
+        state.rows = arrange(rows, state.genres, order())
+    }
     // films added or deleted anywhere (another device, Radarr, the disk): a quick look now and then, the rows load
     // again only when something changed (the live connection usually says so first; this is for when it didn't)
     // only while Sykino is in front (in the background it asks nothing), and once at once when it comes back
@@ -301,6 +349,7 @@ fun HomeScreen(
     LaunchedEffect(api.session.serverUrl, api.session.userId, inFront) {
         if (!inFront) return@LaunchedEffect
         while (true) {
+            app.sykino.client.AppVisibility.awaitQuiet()
             val now = api.libraryStamp()
             if (now != null) {
                 if (lastStamp != null && now != lastStamp) app.sykino.client.data.LibraryChanged.bump()
@@ -345,7 +394,8 @@ fun HomeScreen(
             val owner = "${api.session.serverUrl}|${api.session.userId}"
             val since = System.currentTimeMillis() - (warmed[owner] ?: 0L)
             if (since < 4 * 60_000L) kotlinx.coroutines.delay(4 * 60_000L - since)
-            app.sykino.client.AppVisibility.awaitVisible()
+            // (not while a film plays over Home either: it keeps the network and the device to itself)
+            app.sykino.client.AppVisibility.awaitQuiet()
             warmed[owner] = System.currentTimeMillis()
             for (s in listOf(Section.Movies, Section.Shows)) runCatching { warmBrowse(api, s, posters) }
             runCatching { api.warmFranchises() }
@@ -357,8 +407,6 @@ fun HomeScreen(
     // With Beautify off it changes too, just less often (every 30 s) and at once, without the crossfade.
     val perf = LocalPerformance.current
     val context = LocalPlatformContext.current
-    // Home under a film's page, the player or a film card: the banner holds still until it's back on top
-    val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // into the picture cache, at the size the banner asks for, so it shows at once when its turn comes
     suspend fun preloadBanner(item: Item) {
         val loader = coil3.SingletonImageLoader.get(context)
@@ -713,7 +761,11 @@ fun HomeScreen(
             )
         }
 
-        if (rows == null) Spinner(modifier = Modifier.align(Alignment.Center))
+        if (rows == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Spinner()
+            // nothing to show from last time either: say why it's taking long (it keeps trying)
+            if (state.unreachable) Text("Can't reach the server right now.", color = Jb.textDim, modifier = Modifier.padding(horizontal = 24.dp))
+        }
         else if (rows.isEmpty()) Text(
             "Nothing here yet. Add films or shows to your Jellyfin libraries.",
             color = Jb.textDim, modifier = Modifier.align(Alignment.Center).padding(24.dp),
@@ -971,7 +1023,7 @@ private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
     val api = LocalApi.current ?: return emptyList()
     val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // not while a film's page or the player is over Home
-    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); if (onTop.value) sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
+    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitQuiet(); if (onTop.value) sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
     val open = sp.rooms.filter { it.id != sp.room?.id }
     // only rooms on a film this profile can watch (Kids don't see rooms on older films)
     val allowed = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
@@ -1074,6 +1126,9 @@ private fun PartyTicket(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, 
         HintBubble(hint, "Join ${r.who}'s watch party in ${r.film ?: "a film"}")
     }
 }
+
+/** How often Top new releases is asked of Seerr: once a day. */
+private const val TOP_NEW_EVERY_MS = 24 * 60 * 60_000L
 
 /** Seerr's Top new releases list as kept on the device (see [keptTop]). */
 private fun keepTop(list: List<app.sykino.client.data.Findable>): String = org.json.JSONArray(list.map { f ->

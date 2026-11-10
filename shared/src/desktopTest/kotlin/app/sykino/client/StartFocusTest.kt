@@ -68,7 +68,7 @@ class StartFocusTest {
     fun settingsStartsOnSettings() = runComposeUiTest {
         val api = api()
         val on = startsOn(api) { SettingsScreen(api, Settings(ScreensTest.MemoryPrefs()), {}) }
-        check(on.startsWith("Hide spoilers")) { "Settings starts on the open setting, Hide spoilers (the first), not: $on" }
+        check(on.startsWith("Language")) { "Settings starts on the open setting, Language (the first), not: $on" }
     }
 
     @Test

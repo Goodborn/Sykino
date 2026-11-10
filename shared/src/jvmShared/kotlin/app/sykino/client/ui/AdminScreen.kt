@@ -109,7 +109,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
 
     LaunchedEffect(refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             runCatching {
                 watching = admin.connected(); people = admin.people(); devices = admin.devices(); failed = false
             }.onFailure { failed = true }

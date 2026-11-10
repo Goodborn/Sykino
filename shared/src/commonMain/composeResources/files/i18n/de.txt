@@ -1515,3 +1515,94 @@ Gets past the checks some sites put up, so they keep working	Kommt an den Prüfu
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Manche Websites prüfen zuerst, ob ein Mensch und kein Programm sie besucht (die Seite „Browser wird überprüft“). Ohne Hilfe bleibt Prowlarr dort hängen und diese Quellen finden nichts. FlareSolverr kommt an dieser Prüfung vorbei, nur wenn eine Website sie zeigt, damit deine Quellen weiter funktionieren.
 It couldn't be set up by itself: {}	Es konnte nicht von selbst eingerichtet werden: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	So geht es von Hand auf dem Computer des Servers: 1. Führe dies in einem Terminal aus. 2. Öffne in Prowlarr Einstellungen → Indexer, füge FlareSolverr mit dem Host http://127.0.0.1:8191/ und dem Tag flaresolverr hinzu. 3. Gib jeder Quelle den Tag flaresolverr.
+{} new requests	{} neue Anfragen
+Subtitles: on time	Untertitel: pünktlich
+Subtitles: {} s later	Untertitel: {} s später
+Subtitles: {} s earlier	Untertitel: {} s früher
+When a show you watch has a new episode ready to watch	Wenn eine Serie, die du schaust, eine neue Folge zum Schauen hat
+ and {} from before	 und {} von vorher
+{} requests waiting for your yes	{} Anfragen warten auf dein Ja
+When a show you watch has a new episode, this phone tells you, even with Sykino closed.	Wenn eine Serie, die du schaust, eine neue Folge hat, sagt dir dieses Handy Bescheid, auch wenn Sykino geschlossen ist.
+Watch the first	Die erste schauen
+OK	OK
+NEW EPISODES	NEUE FOLGEN
+NEW EPISODE	NEUE FOLGE
+New episode	Neue Folge
+{} new episodes	{} neue Folgen
+New episodes are in. Tap a poster to watch.	Neue Folgen sind da. Tippe auf ein Poster, um sie zu schauen.
+Its episodes are in. New ones come as they air.	Die Folgen sind da. Neue kommen, sobald sie laufen.
+{} was approved · downloading	{} wurde angenommen · wird geladen
+{} · episodes are in, more as they air	{} · Folgen sind da, weitere sobald sie laufen
+Just now	Gerade eben
+Yesterday	Gestern
+{} REQUESTS	{} ANFRAGEN
+See them	Ansehen
+UP NEXT · AUTOPLAY IS ON	ALS NÄCHSTES · AUTOPLAY IST AN
+Starts by itself when this one ends.	Startet von selbst, wenn diese endet.
+  you	  du
+host	Gastgeber
+Recently added · {}	Neu hinzugefügt · {}
+Add “{}”	„{}“ hinzufügen
+Who is this for?	Für wen ist das?
+Your server's clock is {} behind this device (its time zone isn't set), so these times would start {} late. Set the server's time zone to fix it.	Die Uhr deines Servers geht {} nach (ihre Zeitzone ist nicht eingestellt), daher würden diese Zeiten {} zu spät beginnen. Stelle die Zeitzone des Servers ein, um das zu beheben.
+Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Die Uhr deines Servers geht {} vor (ihre Zeitzone ist nicht eingestellt), daher würden diese Zeiten {} zu früh beginnen. Stelle die Zeitzone des Servers ein, um das zu beheben.
+ of {}	 von {}
+{} · {} · browsing · {}	{} · {} · stöbert · {}
+Find another copy of {}?	Eine andere Kopie von {} suchen?
+Not enough room yet. {} Make some space, then check again.	Noch nicht genug Platz. {} Schaffe etwas Platz und prüfe dann erneut.
+Prowlarr is trying it. Some sites take a minute or two.	Prowlarr probiert es. Manche Seiten brauchen ein, zwei Minuten.
+Prowlarr tried it just now: it found films there.	Prowlarr hat es gerade probiert: Es hat dort Filme gefunden.
+Use it for my sources	Für meine Quellen nutzen
+Off: sources that show a site check find nothing until it's on again.	Aus: Quellen mit Seitenprüfung finden nichts, bis es wieder an ist.
+Asking Prowlarr…	Frage Prowlarr…
+Prowlarr has it but doesn't use it for any source.	Prowlarr hat es, nutzt es aber für keine Quelle.
+Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr hat es gerade erreicht. {} von {} Quellen laufen darüber, wenn eine Seite nach einem Menschen fragt.
+Welcome back: Windows is ready	Willkommen zurück: Windows ist bereit
+Type your password once more and press Set it all up. It carries on where it stopped.	Gib dein Passwort noch einmal ein und drücke Alles einrichten. Es macht dort weiter, wo es aufgehört hat.
+{} already run on this PC	{} laufen schon auf diesem PC
+One restart, then it carries on	Ein Neustart, dann geht es weiter
+Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. Sykino opens again by itself afterwards, right back here, so you only type your password once more.	Der Linux-Teil von Windows und Docker Desktop sind drin. Windows braucht einen Neustart, bevor sie laufen. Sykino öffnet sich danach von selbst wieder genau hier, du gibst nur dein Passwort noch einmal ein.
+Save anything open in other apps first.	Speichere zuerst alles, was in anderen Apps offen ist.
+Turn the TV on and make sure it's on the same Wi-Fi as this {}. Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Schalte den Fernseher ein und sorge dafür, dass er im selben WLAN ist wie dieses {}. Chromecast, Google TV, Android TV und die meisten Smart-TVs (DLNA) gehen, ebenso Sykino, das auf einem Fernseher offen ist.
+Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which can only change their size and the box.	Untertitel verschieben, ihr Timing und Hush brauchen Sykinos Player auf dem Fernseher. Dieser Fernseher nutzt Googles Player, der nur Größe und Kasten ändern kann.
+What the TV shows right now is only known with Sykino's player on the TV.	Was der Fernseher gerade zeigt, ist nur mit Sykinos Player auf dem Fernseher bekannt.
+Nothing comes out this day.	An diesem Tag erscheint nichts.
+This device	Dieses Gerät
+What it plays by itself, and what the server helps with	Was es selbst abspielt und wobei der Server hilft
+{} of {} as they are	{} von {} so wie sie sind
+Delete 1 film for good?	1 Film endgültig löschen?
+Delete {} films for good?	{} Filme endgültig löschen?
+{} films	{} Filme
+Gone for everyone. Asks first.	Für alle weg. Fragt vorher.
+You might also like	Das könnte dir auch gefallen
+All details	Alle Details
+Loading the episodes…	Lade die Folgen…
+Find your next favourite	Finde deinen nächsten Lieblingsfilm
+ADDRESSES	ADRESSEN
+Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Wo Radarr und Sonarr nach Filmen und Serien suchen. Aus: bleibt, wird aber nicht durchsucht.
+{}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Das Handy von {} mit offenem Sykino fragt, ob dieses {} rein darf. Oder scanne das hier, oder gib den Code unter TV anmelden ein.
+{} of {}	{} von {}
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network ({}).	Die Firewall dieses PCs würde verhindern, dass Fernseher und Handys zu Hause {} finden. Diese Regeln lassen nur {} durch, und nur aus deinem Heimnetz ({}).
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network.	Die Firewall dieses PCs würde verhindern, dass Fernseher und Handys zu Hause {} finden. Diese Regeln lassen nur {} durch, und nur aus deinem Heimnetz.
+Install mpv from your software store, then open Sykino again. Or in a terminal:	Installiere mpv aus deinem Software-Store und öffne Sykino dann erneut. Oder in einem Terminal:
+{}'s watching hours	Schauzeiten von {}
+Open Sykino on the server's computer: it adds it there by itself.	Öffne Sykino auf dem Computer des Servers: Dort fügt es das von selbst hinzu.
+Remove automation?	Automatisierung entfernen?
+Remove {}? Searches stop looking there. You can add it again any time.	{} entfernen? Die Suche schaut dann nicht mehr dort. Du kannst es jederzeit wieder hinzufügen.
+Season {}  ·  {} picked	Staffel {}  ·  {} ausgewählt
+Sharp backdrops	Scharfe Hintergrundbilder
+Some films come with a small, blurry background picture. This finds them and swaps in the sharpest one there is (Full HD or more where it exists), deleting the old one, for every app on the server.	Manche Filme kommen mit einem kleinen, unscharfen Hintergrundbild. Das hier findet sie und setzt das schärfste ein, das es gibt (Full HD oder mehr, wo vorhanden), löscht das alte, für jede App auf dem Server.
+Looking at your films and shows…	Sehe mir deine Filme und Serien an…
+Looked at {} of {}	{} von {} angesehen
+Fixed {} of {}…	{} von {} behoben…
+Every film and show has a sharp backdrop.	Jeder Film und jede Serie hat ein scharfes Hintergrundbild.
+1 film or show has a blurry backdrop or none:	1 Film oder Serie hat ein unscharfes oder kein Hintergrundbild:
+{} films and shows have a blurry backdrop or none:	{} Filme und Serien haben ein unscharfes oder kein Hintergrundbild:
+Fix it	Beheben
+Fix all {}	Alle {} beheben
+{} made sharp.	{} scharf gemacht.
+{} have no sharper one anywhere, so they stay as they are.	{} haben nirgends ein schärferes, also bleiben sie wie sie sind.
+{} couldn't be changed: the server didn't take it.	{} konnten nicht geändert werden: Der Server hat es nicht angenommen.
+Find blurry backdrops	Unscharfe Hintergrundbilder finden
+The server didn't answer. Try again in a moment.	Der Server hat nicht geantwortet. Versuch es gleich noch mal.
+{} of your requests were approved	{} deiner Anfragen wurden angenommen

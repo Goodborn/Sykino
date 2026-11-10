@@ -29,17 +29,25 @@ class AndroidDownloads(private val context: Context, private val prefs: Prefs) :
 
     private data class Entry(val id: String, val dmId: Long, val file: String, val json: String, val poster: String?)
 
-    private fun entries(): List<Entry> = runCatching {
+    // the list as last read or saved: every film's page asks whether it's downloaded as it opens (and the player as
+    // it starts), and reading the whole list from its text each time (every download's details are in it) was work
+    // on the thread that draws, in the very frame the page opens in
+    @Volatile private var known: List<Entry>? = null
+
+    private fun entries(): List<Entry> = known ?: runCatching {
         JSONArray(prefs.getString("index", "[]") ?: "[]").let { a ->
             (0 until a.length()).map { a.getJSONObject(it) }.map {
                 Entry(it.getString("id"), it.getLong("dm"), it.getString("file"), it.getString("json"), it.optString("poster").ifEmpty { null })
             }
         }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()).also { known = it }
 
-    private fun save(list: List<Entry>) = prefs.putString("index", JSONArray(list.map {
-        JSONObject().put("id", it.id).put("dm", it.dmId).put("file", it.file).put("json", it.json).put("poster", it.poster ?: "")
-    }).toString())
+    private fun save(list: List<Entry>) {
+        known = list
+        prefs.putString("index", JSONArray(list.map {
+            JSONObject().put("id", it.id).put("dm", it.dmId).put("file", it.file).put("json", it.json).put("poster", it.poster ?: "")
+        }).toString())
+    }
 
     override fun all(): List<Download> = entries().reversed().mapNotNull(::state)
 

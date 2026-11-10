@@ -88,6 +88,8 @@ object Words {
         if (language == AppLanguage.English || en.isBlank() || en in names) return en
         exact[en]?.let { return it }
         seen[en]?.let { return it }
+        // nothing to put into words (a clock, a count, a year): said as it is, without trying every pattern on it
+        if (en.none { it.isLetter() }) return en
         val out = patterns.firstNotNullOfOrNull { (re, to) ->
             re.matchEntire(en)?.let { m ->
                 var n = 0
@@ -98,7 +100,11 @@ object Words {
                     .let { part -> if (part.firstOrNull()?.isLowerCase() == true) tr(part) else part } }
             }
         } ?: en
-        if (seen.size < 5000) seen[en] = out
+        // kept so the patterns (a couple of hundred, tried one by one) run once per text. Full, it starts afresh: left
+        // full it kept nothing new, and after a long sitting every text not seen before was matched against every
+        // pattern again each time it was drawn
+        if (seen.size >= 5000) seen.clear()
+        seen[en] = out
         return out
     }
 }

@@ -162,7 +162,7 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
     LaunchedEffect(start.tmdbId, asks) {
         val seerr = requests?.seerr() ?: return@LaunchedEffect
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             runCatching { seerr.standing(start.tmdbId, start.tv) }.getOrNull()?.let { s ->
                 // Seerr says nothing for a moment after a yes: keep what the asking said until it knows more (or says no)
                 if (s.declined && f.wanted == Wanted.Asked) { f = f.copy(wanted = Wanted.None); AskedFor.declined(f.tv, f.tmdbId) }

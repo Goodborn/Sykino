@@ -112,12 +112,13 @@ class AndroidPlatform(
 
     override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
 
-    override suspend fun tellAsks(api: Jellyfin): Boolean {
+    // (off the thread that draws: it reads the saved sign-in and talks to Android's job and notification services)
+    override suspend fun tellAsks(api: Jellyfin): Boolean = withContext(Dispatchers.Default) {
         RequestAlerts.sync(context)
-        if (!RequestAlerts.enabled(context)) return false
+        if (!RequestAlerts.enabled(context)) return@withContext false
         // not allowed yet: the app's own card tells of requests, and Sykino asks (with why) once one waits
-        if (notificationsBlocked) return false
-        return RequestAlerts.check(context)
+        if (notificationsBlocked) return@withContext false
+        RequestAlerts.check(context)
     }
 
     override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = announceTvSignIn(context.applicationContext, ask)
@@ -350,7 +351,18 @@ private class AndroidPrefs(private val p: SharedPreferences) : Prefs {
 private object Vault {
     private const val ALIAS = "sykino-session"
 
+    // The key and what it last opened, kept while the app runs. Every look for requests (once a minute for an admin,
+    // and each time the app comes or goes) reads the sign-in afresh, and each read asked the phone's keystore to find
+    // the key and open the token again: several trips to another process, on the thread that draws the screen.
+    @Volatile private var kept: SecretKey? = null
+    private val opened = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private fun key(): SecretKey {
+        kept?.let { return it }
+        return findKey().also { kept = it }
+    }
+
+    private fun findKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -367,12 +379,16 @@ private object Vault {
     fun seal(plain: String): String? = runCatching {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         Base64.encodeToString(c.iv + c.doFinal(plain.toByteArray()), Base64.NO_WRAP)
-    }.getOrNull()
+    }.onFailure { kept = null }.getOrNull()?.also { remember(it, plain) }
 
-    fun open(sealed: String): String? = runCatching {
+    fun open(sealed: String): String? = opened[sealed] ?: runCatching {
         val bytes = Base64.decode(sealed, Base64.NO_WRAP)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
         String(c.doFinal(bytes, 12, bytes.size - 12))
-    }.getOrNull()
+    // (a key that stopped working is looked up again next time, not kept)
+    }.onFailure { kept = null }.getOrNull()?.also { remember(sealed, it) }
+
+    /** Only the sign-in in use: an older one (signed out, another profile) isn't kept in memory. */
+    private fun remember(sealed: String, plain: String) { opened.clear(); opened[sealed] = plain }
 }

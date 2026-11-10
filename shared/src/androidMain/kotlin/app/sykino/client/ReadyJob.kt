@@ -36,7 +36,8 @@ import kotlinx.coroutines.withContext
  */
 object ReadyAlerts {
     private const val EVERY = 7101
-    private const val EVERY_MS = 4 * 60 * 60_000L
+    // (every two hours: new episodes are told from here when the app is closed; Android may run it a little later)
+    private const val EVERY_MS = 2 * 60 * 60_000L
     private const val FIRST_MS = 30 * 60_000L
     private const val LATER_MS = 60 * 60_000L
     // how long after leaving the app the alarm keeps looking; the job every few hours does the rest
@@ -115,9 +116,15 @@ object ReadyAlerts {
         val session = Session(p.prefs("session"))
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val requests = Requests(Jellyfin(session, p.deviceName))
+        // new episodes of the shows they follow, whether or not Seerr answers
+        runCatching { episodes(ctx, nm, p, session) }
         val look = check.look(requests.seerr(), requests.known) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
+        // the bell keeps them for when the app is opened
+        val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+        ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = true) }
+        ReadyCheck.together(approved).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = false) }
         if (look.fresh.isNotEmpty() || approved.isNotEmpty()) post(ctx, nm, ReadyCheck.together(look.fresh), ReadyCheck.together(approved))
         check.told(look.fresh); check.told(look.approved, approved = true)
         // said once: the app doesn't show it again as a card when it's opened
@@ -125,6 +132,46 @@ object ReadyAlerts {
             .run { told(look.fresh); told(approved, approved = true) }
         return look.waiting
     }
+
+    /**
+     * New episodes of the shows they follow (see [app.sykino.client.data.EpisodeCheck]): "MobLand · S2:E3 · Its name",
+     * the show's poster, a tap opens the episode; several shows at once fold into one. Kept in the bell too.
+     */
+    private suspend fun episodes(ctx: Context, nm: NotificationManager, p: AndroidPlatform, session: Session) {
+        val api = Jellyfin(session, p.deviceName)
+        val ep = app.sykino.client.data.EpisodeCheck(p.prefs("ready"), session.serverId, session.userId)
+        val news = ep.look(api) ?: return
+        if (news.isEmpty()) return
+        val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+        news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
+            app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster) }
+        nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = t("When a show you watch has a new episode ready to watch") })
+        val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
+        fun open(code: Int, item: String) = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.putExtra(OPEN_ITEM, item)
+            ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        fun base(code: Int, item: String) = Notification.Builder(ctx, EPISODES).setSmallIcon(icon).setColor(ACCENT)
+            .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
+        if (news.size == 1) {
+            val n = news[0]
+            nm.notify("ep", n.seriesId.hashCode(), base(n.seriesId.hashCode(), n.first.id)
+                .setContentTitle(n.series).setContentText(if (n.count == 1) n.line else t(n.line))
+                .apply { poster(n.poster)?.let { setLargeIcon(it) } }.build())
+        } else {
+            val posters = PosterStrip.posters(news.map { it.poster })
+            val names = app.sykino.client.ui.namesInWords(news.map { it.series })
+            val b = base(7105, news[0].first.id).setContentTitle(t("New episodes")).setContentText(names)
+            posters.firstOrNull()?.let { b.setLargeIcon(it) }
+            val strip = PosterStrip.strip(posters)
+            if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(names).bigLargeIcon(null as android.graphics.Bitmap?))
+            else b.setStyle(Notification.InboxStyle().also { st -> news.take(6).forEach { st.addLine(app.sykino.client.data.EpisodeCheck.sentence(it)) } })
+            nm.notify("ep", 0, b.build())
+        }
+        ep.told(news)
+    }
+
+    private const val EPISODES = "episodes"
 
     /** The open app shows its own card instead (SykinoApp); kept for the platform hook. */
     fun notifyNow(ctx: Context, list: List<FilmRequest>) {}
@@ -186,10 +233,11 @@ class ReadyAlarm : android.content.BroadcastReceiver() {
         val ctx = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            // (nothing here may bring the app down in the background: a look that fails is simply left for the next one)
             try {
                 val waiting = kotlinx.coroutines.withTimeoutOrNull(9_000) { runCatching { ReadyAlerts.check(ctx) }.getOrNull() }
-                ReadyAlerts.next(ctx, waiting)
-            } finally { pending.finish() }
+                runCatching { ReadyAlerts.next(ctx, waiting) }
+            } finally { runCatching { pending.finish() } }
         }
     }
 }
@@ -205,8 +253,8 @@ class ReadyJob : JobService() {
         val ctx = applicationContext
         work = CoroutineScope(Dispatchers.IO).launch {
             val waiting = runCatching { ReadyAlerts.check(ctx) }.getOrNull()
-            if (params.jobId == ONLINE) ReadyAlerts.next(ctx, waiting)
-            jobFinished(params, false)
+            if (params.jobId == ONLINE) runCatching { ReadyAlerts.next(ctx, waiting) }
+            runCatching { jobFinished(params, false) }
         }
         return true
     }

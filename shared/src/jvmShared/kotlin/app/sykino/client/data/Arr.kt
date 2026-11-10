@@ -524,6 +524,26 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         else ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(ids)).put("monitored", false))
     }
 
+    /**
+     * Sonarr: wanted episodes that aired in the last [days] days and still aren't on the disk or downloading, looked
+     * for again; how many. Sonarr only watches its indexers' newest-releases lists, so an episode whose release came
+     * out while it was off or busy, and has since scrolled off those lists, would otherwise wait for a search by hand.
+     * One that came out an hour ago is left alone: its release often comes later the same day.
+     */
+    suspend fun searchLateEpisodes(days: Long = 7): Int {
+        if (films) return 0
+        val queued = runCatching { queuedIds() }.getOrDefault(emptySet())
+        val now = Instant.now()
+        val from = now.minusSeconds(days * 86_400); val until = now.minusSeconds(6 * 3_600)
+        val late = obj("$api/wanted/missing?page=1&pageSize=100&monitored=true&sortKey=episodes.airDateUtc&sortDirection=descending")
+            .optJSONArray("records").objects().filter { o ->
+                val aired = o.optString("airDateUtc").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@filter false
+                aired.isAfter(from) && aired.isBefore(until) && o.optInt("id") !in queued
+            }.map { it.optInt("id") }
+        if (late.isNotEmpty()) searchNow(late)
+        return late.size
+    }
+
     /** Looks for these [ids] now (films for Radarr, episodes for Sonarr); all missing ones when empty. */
     suspend fun searchNow(ids: List<Int> = emptyList()) {
         val body = when {

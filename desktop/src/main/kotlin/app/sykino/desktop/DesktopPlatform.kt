@@ -91,6 +91,51 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         return AutoCloseable { p.destroy() }
     }
 
+    // Linux with a notification service (notify-send), and Windows' tray notifications
+    override val notifiesWhenAway: Boolean get() = notifySend != null || (Os.windows && java.awt.SystemTray.isSupported())
+
+    override fun notifyAway(title: String, text: String, open: String?) {
+        fun bringBack(what: String? = open) = javax.swing.SwingUtilities.invokeLater {
+            what?.let { app.sykino.client.ui.Arrivals.open = it }
+            window?.let { w -> (w as? java.awt.Frame)?.let { f -> if (f.state == java.awt.Frame.ICONIFIED) f.state = java.awt.Frame.NORMAL }; w.toFront(); w.requestFocus() }
+        }
+        val send = notifySend
+        if (send != null) {
+            Thread {
+                // notify-send waits for the button (or the notification closing) and says which it was
+                val picked = runCatching {
+                    ProcessBuilder(listOf(send, "-a", Os.appName, "-A", "open=${app.sykino.client.ui.Words.tr("Open")}", title, text))
+                        .redirectErrorStream(false).start().let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+                }.getOrNull()
+                if (picked == "open") bringBack()
+            }.apply { isDaemon = true }.start()
+            return
+        }
+        if (!java.awt.SystemTray.isSupported()) return
+        javax.swing.SwingUtilities.invokeLater {
+            runCatching {
+                val tray = java.awt.SystemTray.getSystemTray()
+                // one small icon in the tray while there's something to say; a click on it (or its message) brings Sykino back
+                val icon = trayIcon ?: java.awt.TrayIcon(appIcon(), Os.appName).apply {
+                    isImageAutoSize = true
+                    // (the newest message's page: each one sets it)
+                    addActionListener { bringBack(pendingOpen); tray.remove(this); trayIcon = null }
+                }.also { tray.add(it); trayIcon = it }
+                pendingOpen = open
+                icon.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE)
+            }
+        }
+    }
+
+    private var trayIcon: java.awt.TrayIcon? = null
+    private var pendingOpen: String? = null
+
+    /** Sykino's icon for the tray: the window's own; a plain gold square if it has none. */
+    private fun appIcon(): java.awt.Image = (window as? java.awt.Frame)?.iconImage
+        ?: java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB).apply {
+            createGraphics().apply { color = java.awt.Color(0xE8, 0xC2, 0x7E); fillRect(0, 0, 16, 16); dispose() }
+        }
+
     override suspend fun tellAsks(api: Jellyfin): Boolean {
         val send = notifySend ?: return false
         val session = api.session
@@ -359,15 +404,45 @@ private const val UPDATE_KEY = "MCowBQYDK2VwAyEAgE8ywvNbnKMCS3FXoWVSFLQ0kC1Mkv53
 
 private val openPrefs = HashMap<String, Prefs>()
 
-/** A small properties file; written whole on every change (atomically). */
-private class FilePrefs(private val file: File) : Prefs {
-    private val p = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }
+/** Writes the settings files, one at a time, off the screen's thread. */
+private val prefsWriter = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "prefs").apply { isDaemon = true } }.also {
+    // whatever is still waiting to be written goes out as the app closes (a restart after an update too)
+    Runtime.getRuntime().addShutdownHook(Thread({
+        synchronized(openPrefs) { openPrefs.values.toList() }.forEach { (it as? FilePrefs)?.flush() }
+    }, "prefs-flush"))
+}
 
-    @Synchronized private fun save() {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.outputStream().use { p.store(it, null) }
-        runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------")) }
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+/**
+ * A small properties file, written whole (atomically) a moment after a change, on a thread of its own: written at
+ * once on the thread that changed it, every step of the volume and every setting tapped waited for the disk, which on
+ * a busy or slow drive (a film downloading, a hard disk waking) held up the screen. A burst of changes is one write.
+ * A file that can't be read (damaged) or written (a full disk) never stops the app: it carries on with what it has.
+ */
+private class FilePrefs(private val file: File) : Prefs {
+    private val p = Properties().apply {
+        if (file.exists()) runCatching { file.inputStream().use { load(it) } }
+            .onFailure { System.err.println("settings: ${file.name} couldn't be read ($it), starting it afresh") }
+    }
+    private val waiting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun save() {
+        if (waiting.compareAndSet(false, true)) runCatching { prefsWriter.schedule({ flush() }, 40, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            // the writer is gone (the app is closing): written here
+            .onFailure { flush() }
+    }
+
+    /** Writes what's waiting, if anything is. */
+    fun flush() { if (waiting.getAndSet(false)) write() }
+
+    @Synchronized private fun write() {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.outputStream().use { p.store(it, null) }
+            runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------")) }
+            runCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
+                // a folder that can't swap a file in one step (some network shares): the plain way
+                .recoverCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }.getOrThrow()
+        }.onFailure { System.err.println("settings: ${file.name} couldn't be saved ($it)") }
     }
 
     override fun getString(key: String, def: String?): String? = p.getProperty(key) ?: def

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -53,16 +55,10 @@ object Arrivals {
  * Ready ones offer Watch (its page) and Later; approved ones just OK. Looks like [UpdatedCard].
  */
 @Composable
-fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, onDismiss: () -> Unit = onClose) {
     val main = remember { FocusRequester() }
     val r = a.request
-    Row(
-        modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
-            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    CornerCard(modifier.holdsRemote(main), 380.dp, onDismiss) {
         Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
             r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
@@ -71,7 +67,11 @@ fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: 
             Text(if (a.ready) "READY TO WATCH" else "APPROVED", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.2.sp, color = if (a.ready) Jb.accent else Color(0xFF8FB5E6))
             Text(r.title.ifBlank { "Your request" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (a.ready) "In your library now." else "Downloading. You'll hear when it's ready.", fontSize = 13.sp, color = Jb.textDim)
+            Text(when {
+                !a.ready -> "Downloading. You'll hear when it's ready."
+                r.tv && r.wanted == app.sykino.client.data.Wanted.Some -> "Its episodes are in. New ones come as they air."
+                else -> "In your library now."
+            }, fontSize = 13.sp, color = Jb.textDim)
             val first = rememberStartFocus(LocalIsTv.current, r.id to a.ready)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (a.ready) {
@@ -87,15 +87,9 @@ fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: 
 @Composable
 fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier,
             /** Bytes left on the films' drive when it's nearly full, said under the question. */
-            lowSpace: Long? = null) {
+            lowSpace: Long? = null, onDismiss: () -> Unit = onLater) {
     val main = remember { FocusRequester() }
-    Row(
-        modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
-            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    CornerCard(modifier.holdsRemote(main), 380.dp, onDismiss) {
         Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
             r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
@@ -110,6 +104,60 @@ fun AskCard(r: FilmRequest, onAnswer: (yes: Boolean) -> Unit, onLater: () -> Uni
                 JbButton("Later", onLater)
                 JbButton("No", { onAnswer(false) })
                 JbButton("Yes", { onAnswer(true) }, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+            }
+        }
+    }
+}
+
+/**
+ * The look every corner card shares: a dark rounded card at most [maxWidth] wide, its content in a row, and a small ×
+ * in its top right corner ([onDismiss]): the card goes, what it said stays in the bell. A tap anywhere outside it
+ * does the same (see SykinoApp).
+ */
+@Composable
+internal fun CornerCard(modifier: Modifier, maxWidth: androidx.compose.ui.unit.Dp, onDismiss: () -> Unit,
+                        content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Box(modifier.widthIn(max = maxWidth).clip(RoundedCornerShape(16.dp))
+        .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
+        // a tap on the card itself is the card's, never what's under it
+        .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}) {
+        Row(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 30.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+        CardX(onDismiss, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/** The small × in a corner card's top right. */
+@Composable
+private fun CardX(onClick: () -> Unit, modifier: Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    Box(modifier.padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(if (lit) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(JbIcons.close, "Close", Modifier.size(12.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (lit) Jb.text else Jb.textDim))
+    }
+}
+
+/** A show they follow has a new episode on the server: its poster, its name, which episode, and Watch or Later. */
+@Composable
+fun EpisodeCard(n: app.sykino.client.data.EpisodeCheck.News, onWatch: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier,
+                onDismiss: () -> Unit = onClose) {
+    val main = remember { FocusRequester() }
+    CornerCard(modifier.holdsRemote(main), 380.dp, onDismiss) {
+        Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            n.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(if (n.count == 1) "NEW EPISODE" else "NEW EPISODES", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp, color = Jb.accent)
+            Text(n.series, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(n.line, fontSize = 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val first = rememberStartFocus(LocalIsTv.current, n.stamp)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                JbButton("Later", onClose)
+                JbButton("Watch", onWatch, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
             }
         }
     }
@@ -154,15 +202,11 @@ fun PosterFan(posters: List<String?>, onTap: ((Int) -> Unit)? = null) {
  */
 @Composable
 fun PileCard(eyebrow: String, eyebrowColor: Color, posters: List<String?>, title: String, line: String,
-             buttons: @Composable (main: Modifier) -> Unit, modifier: Modifier = Modifier, onPoster: ((Int) -> Unit)? = null, key: Any = title) {
+             buttons: @Composable (main: Modifier) -> Unit, modifier: Modifier = Modifier, onPoster: ((Int) -> Unit)? = null, key: Any = title,
+             /** The × in its corner (and a tap anywhere else): it goes, and the bell keeps it. */
+             onDismiss: () -> Unit) {
     val main = remember { FocusRequester() }
-    Row(
-        modifier.holdsRemote(main).widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp))
-            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    CornerCard(modifier.holdsRemote(main), 420.dp, onDismiss) {
         PosterFan(posters, onPoster)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

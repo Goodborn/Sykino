@@ -1515,3 +1515,94 @@ Gets past the checks some sites put up, so they keep working	Kalon kontrollet q�
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Disa faqe kontrollojnë fillimisht nëse po i viziton një person dhe jo një program (faqja "Po kontrollohet shfletuesi"). Pa ndihmë, Prowlarr ndalet aty dhe ato burime nuk gjejnë asgjë. FlareSolverr e kalon atë kontroll, vetëm kur një faqe e shfaq, që burimet e tua të vazhdojnë të punojnë.
 It couldn't be set up by itself: {}	Nuk u ngrit dot vetë: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Për ta bërë me dorë në kompjuterin e serverit: 1. Ekzekuto këtë në një terminal. 2. Në Prowlarr hap Settings → Indexers, shto FlareSolverr me hostin http://127.0.0.1:8191/ dhe etiketën flaresolverr. 3. Jepi çdo burimi etiketën flaresolverr.
+{} new requests	{} kërkesa të reja
+Subtitles: on time	Titrat: në kohë
+Subtitles: {} s later	Titrat: {} s më vonë
+Subtitles: {} s earlier	Titrat: {} s më herët
+When a show you watch has a new episode ready to watch	Kur një serial që shikon ka një episod të ri gati për t'u parë
+ and {} from before	 dhe {} nga më parë
+{} requests waiting for your yes	{} kërkesa presin miratimin tënd
+When a show you watch has a new episode, this phone tells you, even with Sykino closed.	Kur një serial që shikon ka episod të ri, ky telefon të njofton, edhe kur Sykino është i mbyllur.
+Watch the first	Shiko të parin
+OK	OK
+NEW EPISODES	EPISODE TË REJA
+NEW EPISODE	EPISOD I RI
+New episode	Episod i ri
+{} new episodes	{} episode të reja
+New episodes are in. Tap a poster to watch.	Episodet e reja kanë ardhur. Prek një poster për ta parë.
+Its episodes are in. New ones come as they air.	Episodet kanë ardhur. Të rejat vijnë sapo të dalin.
+{} was approved · downloading	{} u miratua · po shkarkohet
+{} · episodes are in, more as they air	{} · episodet kanë ardhur, të tjerat sapo të dalin
+Just now	Tani
+Yesterday	Dje
+{} REQUESTS	{} KËRKESA
+See them	Shihi
+UP NEXT · AUTOPLAY IS ON	NË VIJIM · LUAJTJA AUTOMATIKE NDEZUR
+Starts by itself when this one ends.	Fillon vetë kur të mbarojë ky.
+  you	  ti
+host	organizator
+Recently added · {}	Shtuar së fundi · {}
+Add “{}”	Shto “{}”
+Who is this for?	Për kë është kjo?
+Your server's clock is {} behind this device (its time zone isn't set), so these times would start {} late. Set the server's time zone to fix it.	Ora e serverit tënd është {} prapa kësaj pajisjeje (zona kohore nuk është vendosur), ndaj këto orare do të nisnin {} me vonesë. Vendos zonën kohore të serverit për ta rregulluar.
+Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Ora e serverit tënd është {} para kësaj pajisjeje (zona kohore nuk është vendosur), ndaj këto orare do të nisnin {} më herët. Vendos zonën kohore të serverit për ta rregulluar.
+ of {}	 nga {}
+{} · {} · browsing · {}	{} · {} · po shfleton · {}
+Find another copy of {}?	Të gjej një kopje tjetër të {}?
+Not enough room yet. {} Make some space, then check again.	Ende s'ka vend të mjaftueshëm. {} Liro pak vend, pastaj kontrollo sërish.
+Prowlarr is trying it. Some sites take a minute or two.	Prowlarr po e provon. Disa faqe duan një-dy minuta.
+Prowlarr tried it just now: it found films there.	Prowlarr e provoi tani: gjeti filma atje.
+Use it for my sources	Përdore për burimet e mia
+Off: sources that show a site check find nothing until it's on again.	Fikur: burimet që shfaqin kontroll faqeje nuk gjejnë asgjë derisa të ndizet sërish.
+Asking Prowlarr…	Po pyes Prowlarr…
+Prowlarr has it but doesn't use it for any source.	Prowlarr e ka, por nuk e përdor për asnjë burim.
+Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr e arriti tani. {} nga {} burime kalojnë përmes tij kur një faqe kontrollon për një person.
+Welcome back: Windows is ready	Mirë se u ktheve: Windows është gati
+Type your password once more and press Set it all up. It carries on where it stopped.	Shkruaj fjalëkalimin edhe një herë dhe shtyp Vendosi të gjitha. Vazhdon aty ku ndaloi.
+{} already run on this PC	{} po punojnë tashmë në këtë PC
+One restart, then it carries on	Një rinisje, pastaj vazhdon
+Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. Sykino opens again by itself afterwards, right back here, so you only type your password once more.	Pjesa Linux e Windows dhe Docker Desktop janë instaluar. Windows duhet të riniset një herë që të punojnë. Pastaj Sykino hapet vetë pikërisht këtu, ndaj vetëm shkruan fjalëkalimin edhe një herë.
+Save anything open in other apps first.	Ruaj fillimisht çdo gjë të hapur në aplikacione të tjera.
+Turn the TV on and make sure it's on the same Wi-Fi as this {}. Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Ndize televizorin dhe sigurohu që është në të njëjtin Wi-Fi me këtë {}. Funksionojnë Chromecast, Google TV, Android TV dhe shumica e televizorëve smart (DLNA); po ashtu Sykino i hapur në një televizor.
+Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which can only change their size and the box.	Lëvizja e titrave, koha e tyre dhe Hush kërkojnë luajtësin e Sykino në televizor. Ky televizor përdor luajtësin e Google, që mund të ndryshojë vetëm madhësinë dhe kutinë.
+What the TV shows right now is only known with Sykino's player on the TV.	Çfarë shfaq televizori tani dihet vetëm me luajtësin e Sykino në televizor.
+Nothing comes out this day.	Asgjë nuk del këtë ditë.
+This device	Kjo pajisje
+What it plays by itself, and what the server helps with	Çfarë luan vetë dhe ku ndihmon serveri
+{} of {} as they are	{} nga {} siç janë
+Delete 1 film for good?	Ta fshij 1 film përgjithmonë?
+Delete {} films for good?	Të fshij {} filma përgjithmonë?
+{} films	{} filma
+Gone for everyone. Asks first.	Zhduket për të gjithë. Pyet më parë.
+You might also like	Mund të të pëlqejë edhe
+All details	Të gjitha detajet
+Loading the episodes…	Po ngarkohen episodet…
+Find your next favourite	Gjej të preferuarin tënd të radhës
+ADDRESSES	ADRESAT
+Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Ku kërkojnë Radarr dhe Sonarr për filma dhe seriale. Fikur: mbahet, por nuk kërkohet.
+{}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Telefoni i {} me Sykino të hapur kërkon ta lejojë këtë {}. Ose skano këtë, ose shkruaj kodin te Hyr në një TV.
+{} of {}	{} nga {}
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network ({}).	Firewall-i i këtij PC-je do t'i pengonte televizorët dhe telefonat në shtëpi të gjejnë {}. Këto lejojnë vetëm {}, dhe vetëm nga rrjeti i shtëpisë ({}).
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network.	Firewall-i i këtij PC-je do t'i pengonte televizorët dhe telefonat në shtëpi të gjejnë {}. Këto lejojnë vetëm {}, dhe vetëm nga rrjeti i shtëpisë.
+Install mpv from your software store, then open Sykino again. Or in a terminal:	Instalo mpv nga dyqani i programeve, pastaj hap përsëri Sykino. Ose në një terminal:
+{}'s watching hours	Orët e shikimit të {}
+Open Sykino on the server's computer: it adds it there by itself.	Hap Sykino në kompjuterin e serverit: e shton vetë atje.
+Remove automation?	Ta heq automatizimin?
+Remove {}? Searches stop looking there. You can add it again any time.	Ta heq {}? Kërkimet nuk do të shikojnë më atje. Mund ta shtosh përsëri kur të duash.
+Season {}  ·  {} picked	Sezoni {}  ·  {} të zgjedhura
+Sharp backdrops	Sfonde të qarta
+Some films come with a small, blurry background picture. This finds them and swaps in the sharpest one there is (Full HD or more where it exists), deleting the old one, for every app on the server.	Disa filma vijnë me një foto sfondi të vogël e të turbullt. Kjo i gjen dhe vendos më të qartën që ekziston (Full HD ose më shumë kur ka), duke fshirë të vjetrën, për çdo aplikacion në server.
+Looking at your films and shows…	Po shikoj filmat dhe serialet e tua…
+Looked at {} of {}	U panë {} nga {}
+Fixed {} of {}…	U rregulluan {} nga {}…
+Every film and show has a sharp backdrop.	Çdo film dhe serial ka sfond të qartë.
+1 film or show has a blurry backdrop or none:	1 film ose serial ka sfond të turbullt ose s'ka fare:
+{} films and shows have a blurry backdrop or none:	{} filma dhe seriale kanë sfond të turbullt ose s'kanë fare:
+Fix it	Rregulloje
+Fix all {}	Rregulloji të {}
+{} made sharp.	{} u bënë të qarta.
+{} have no sharper one anywhere, so they stay as they are.	{} nuk kanë asgjëkund një më të qartë, ndaj mbeten siç janë.
+{} couldn't be changed: the server didn't take it.	{} nuk u ndryshuan dot: serveri nuk e pranoi.
+Find blurry backdrops	Gjej sfondet e turbullta
+The server didn't answer. Try again in a moment.	Serveri nuk u përgjigj. Provo sërish pas pak.
+{} of your requests were approved	{} nga kërkesat e tua u miratuan

@@ -253,8 +253,10 @@ private fun PosterWall(posters: List<String>, compact: Boolean, blurred: Boolean
     // drawing, so the wall is just moved on each frame (it used to be built again, poster by poster, every
     // frame); and held still behind the password box, where the moving blur had to be painted whole each frame
     val drift = remember { androidx.compose.runtime.mutableLongStateOf(30_000L) }
-    LaunchedEffect(perf, blurred) {
-        if (perf || blurred) return@LaunchedEffect
+    // (nor under another page, the list of servers say: a wall nobody sees doesn't keep the app drawing)
+    val covered = !LocalPageOnTop.current
+    LaunchedEffect(perf, blurred, covered) {
+        if (perf || blurred || covered) return@LaunchedEffect
         var last = androidx.compose.runtime.withFrameMillis { it }
         while (true) androidx.compose.runtime.withFrameMillis { now -> drift.longValue += now - last; last = now }
     }

@@ -755,8 +755,9 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
             }
             Text("Let your family in", fontSize = if (compact) 28.sp else 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.9).sp,
                 textAlign = TextAlign.Center, modifier = Modifier.rise(1).padding(top = 22.dp))
-            Text("This PC's firewall would keep the TVs and phones at home from finding $what. These let only $what through, " +
-                "and only from your home network" + (networks.firstOrNull()?.let { " ($it)" } ?: "") + ".",
+            // whole sentences, so each language says it its own way
+            Text(networks.firstOrNull()?.let { "This PC's firewall would keep the TVs and phones at home from finding $what. These let only $what through, and only from your home network ($it)." }
+                ?: "This PC's firewall would keep the TVs and phones at home from finding $what. These let only $what through, and only from your home network.",
                 fontSize = 16.sp, color = Jb.textDim, lineHeight = 23.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.rise(2).padding(top = 10.dp).widthIn(max = 540.dp))
             AnimatedVisibility(showing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {

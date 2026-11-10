@@ -5,6 +5,7 @@ package app.sykino.client.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -491,8 +493,9 @@ fun HealthAsk() {
 }
 
 /**
- * Admins: a bell left of the face, only while there's something to know (requests waiting for a yes, something wrong
- * with the automation; see [app.sykino.client.data.Inbox]), with how many are unread on its corner. It opens the list:
+ * A bell left of the face, only while there's something to know (what they were told: a request ready or approved,
+ * new episodes; and for admins requests waiting for a yes, something wrong with the automation; see
+ * [app.sykino.client.data.Inbox]), with how many are unread on its corner. It opens the list:
  * each one opens where it's dealt with, or is cleared with its ×; Mark all read and Clear all at the top.
  */
 @Composable
@@ -533,6 +536,8 @@ private fun NotificationsButton(s: BarSizes) {
                         app.sykino.client.data.Inbox.Kind.Requests -> { AdminStart.tab = 5; openAdmin() }
                         // its sentence and Fix, looked at once more first (see HealthAsk)
                         app.sykino.client.data.Inbox.Kind.Health -> app.sykino.client.data.HealthLight.asking = true
+                        // a film, show or episode they were told of: its page (see SykinoApp)
+                        else -> n.open?.let { Arrivals.open = it }
                     }
                 },
                 onClear = { n -> app.sykino.client.data.Inbox.clear(prefs, owner, n) },
@@ -554,7 +559,10 @@ internal fun Inbox(notes: List<app.sykino.client.data.Inbox.Note>, onOpen: (app.
             if (notes.any { it.unread }) InboxAction("Mark all read", onReadAll)
             InboxAction("Clear all", onClearAll)
         }
-        notes.forEachIndexed { i, n -> InboxLine(n, if (i == 0) Modifier.startFocus(first) else Modifier, { onOpen(n) }, { onClear(n) }) }
+        // up to forty kept ones: the list scrolls rather than running off the screen
+        Column(Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            notes.forEachIndexed { i, n -> InboxLine(n, if (i == 0) Modifier.startFocus(first) else Modifier, { onOpen(n) }, { onClear(n) }) }
+        }
     }
 }
 
@@ -581,10 +589,15 @@ private fun InboxLine(n: app.sykino.client.data.Inbox.Note, modifier: Modifier, 
         .background(if (lit) Color.White.copy(alpha = 0.08f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
         Row(modifier.weight(1f).hoverable(source).clickable(interactionSource = source, indication = null, onClick = onOpen)
             .padding(start = 10.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(if (n.kind == app.sykino.client.data.Inbox.Kind.Requests) JbIcons.bell else JbIcons.gear, null, Modifier.size(18.dp),
+            if (n.poster != null) Box(Modifier.size(width = 26.dp, height = 39.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                coil3.compose.AsyncImage(n.poster, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            } else Image(if (n.kind == app.sykino.client.data.Inbox.Kind.Health) JbIcons.gear else JbIcons.bell, null, Modifier.size(18.dp),
                 colorFilter = ColorFilter.tint(color))
-            Text(n.text, fontSize = 14.sp, lineHeight = 18.sp, color = if (n.unread) Jb.text else Jb.textDim,
-                fontWeight = if (n.unread) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                Text(n.text, fontSize = 14.sp, lineHeight = 18.sp, color = if (n.unread) Jb.text else Jb.textDim,
+                    fontWeight = if (n.unread) FontWeight.SemiBold else FontWeight.Normal)
+                if (n.at > 0) Text(agoWords(n.at), fontSize = 11.sp, color = Jb.textDim)
+            }
             // unread: a small gold dot
             if (n.unread) Box(Modifier.size(7.dp).clip(CircleShape).background(Jb.accent))
         }
@@ -594,6 +607,18 @@ private fun InboxLine(n: app.sykino.client.data.Inbox.Note, modifier: Modifier, 
             .hoverable(x).clickable(interactionSource = x, indication = null, onClick = onClear), contentAlignment = Alignment.Center) {
             Image(JbIcons.close, "Clear", Modifier.size(14.dp), colorFilter = ColorFilter.tint(if (xLit) Jb.text else Jb.textDim))
         }
+    }
+}
+
+/** "Just now", "12 min ago", "3 h ago", "Yesterday", "4 days ago". */
+internal fun agoWords(at: Long, now: Long = System.currentTimeMillis()): String {
+    val min = (now - at).coerceAtLeast(0) / 60_000
+    return when {
+        min < 1 -> "Just now"
+        min < 60 -> "$min min ago"
+        min < 24 * 60 -> "${min / 60} h ago"
+        min < 48 * 60 -> "Yesterday"
+        else -> "${min / (24 * 60)} days ago"
     }
 }
 

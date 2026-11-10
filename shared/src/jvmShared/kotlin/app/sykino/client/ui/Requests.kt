@@ -344,7 +344,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 if (counts.isEmpty()) Text("Loading the episodes…", fontSize = 13.sp, color = Jb.textDim)
                 counts.forEach { (n, total) ->
                     val mine = eps[n].orEmpty()
-                    Text("Season $n" + if (mine.isNotEmpty()) "  ·  ${mine.size} picked" else "", fontSize = 13.sp, color = Jb.textDim, modifier = Modifier.padding(top = 4.dp))
+                    Text(if (mine.isNotEmpty()) "Season $n  ·  ${mine.size} picked" else "Season $n", fontSize = 13.sp, color = Jb.textDim, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val all = (1..total.coerceAtLeast(1)).toSet()
                         RailPill("All", mine == all) { eps = eps + (n to if (mine == all) emptySet() else all) }
@@ -402,7 +402,7 @@ internal fun rememberWaitingRequests(): Int {
     var waiting by remember { mutableStateOf(0) }
     LaunchedEffect(requests) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             val seerr = requests.seerr()
             waiting = if (seerr == null || !requests.approves) 0 else runCatching { seerr.requests("pending").size }.getOrDefault(waiting)
             delay(60_000)

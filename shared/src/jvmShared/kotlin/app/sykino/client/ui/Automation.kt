@@ -245,7 +245,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     // requests and health in the background (the rail's number, the warnings); the open tab more often
     LaunchedEffect(board, refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             board.seerr?.let { s ->
                 runCatching { s.named(s.requests("pending"), known) }
                     .onSuccess { waiting = it; seerrProblem = null }
@@ -266,7 +266,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
     LaunchedEffect(board, tab, refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             when (tab) {
                 Tab.Downloads -> downloads = board.downloads()
                 Tab.Missing -> missing = board.missing(api)
@@ -587,7 +587,7 @@ private fun PlacePicker(place: Place, options: List<Place>, onPick: (Place) -> U
     Row(Modifier.fillMaxWidth().padding(start = 72.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.Image(JbIcons.folder, null, Modifier.size(15.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textFaint))
         Spacer(Modifier.width(8.dp))
-        Text("Goes to " + placeLabel(place, options), fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("Goes to ${placeLabel(place, options)}", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (options.size > 1) {
             Spacer(Modifier.width(10.dp))
             GlassButton(if (open) "Close" else "Change", if (open) JbIcons.close else JbIcons.folder, { open = !open }, small = true)

@@ -1515,3 +1515,94 @@ Gets past the checks some sites put up, so they keep working	कुछ साइ
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	कुछ साइटें पहले जाँचती हैं कि कोई इंसान आ रहा है, प्रोग्राम नहीं ("ब्राउज़र जाँचा जा रहा है" पेज)। बिना मदद के Prowlarr वहीं रुक जाता है और वे स्रोत कुछ नहीं ढूँढते। FlareSolverr उस जाँच को पार करता है, सिर्फ़ तब जब साइट उसे दिखाए, ताकि आपके स्रोत चलते रहें।
 It couldn't be set up by itself: {}	यह अपने आप सेट नहीं हो सका: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	सर्वर के कंप्यूटर पर हाथ से करने के लिए: 1. इसे टर्मिनल में चलाएँ। 2. Prowlarr में Settings → Indexers खोलें, FlareSolverr को होस्ट http://127.0.0.1:8191/ और टैग flaresolverr के साथ जोड़ें। 3. हर स्रोत को टैग flaresolverr दें।
+{} new requests	{} नए अनुरोध
+Subtitles: on time	सबटाइटल: समय पर
+Subtitles: {} s later	सबटाइटल: {} से. बाद में
+Subtitles: {} s earlier	सबटाइटल: {} से. पहले
+When a show you watch has a new episode ready to watch	जब आपके देखे जा रहे शो का नया एपिसोड देखने के लिए तैयार हो
+ and {} from before	 और पहले के {}
+{} requests waiting for your yes	{} अनुरोध आपकी हाँ का इंतज़ार कर रहे हैं
+When a show you watch has a new episode, this phone tells you, even with Sykino closed.	जब आपके देखे जा रहे शो का नया एपिसोड आए, यह फ़ोन आपको बताएगा, Sykino बंद होने पर भी।
+Watch the first	पहला देखें
+OK	ठीक है
+NEW EPISODES	नए एपिसोड
+NEW EPISODE	नया एपिसोड
+New episode	नया एपिसोड
+{} new episodes	{} नए एपिसोड
+New episodes are in. Tap a poster to watch.	नए एपिसोड आ गए हैं। देखने के लिए किसी पोस्टर पर टैप करें।
+Its episodes are in. New ones come as they air.	इसके एपिसोड आ गए हैं। नए एपिसोड प्रसारण के साथ आएँगे।
+{} was approved · downloading	{} मंज़ूर हुआ · डाउनलोड हो रहा है
+{} · episodes are in, more as they air	{} · एपिसोड आ गए, बाकी प्रसारण के साथ
+Just now	अभी-अभी
+Yesterday	कल
+{} REQUESTS	{} अनुरोध
+See them	देखें
+UP NEXT · AUTOPLAY IS ON	आगे · ऑटोप्ले चालू है
+Starts by itself when this one ends.	यह खत्म होते ही अपने-आप शुरू होगा।
+  you	  आप
+host	होस्ट
+Recently added · {}	हाल ही में जोड़े गए · {}
+Add “{}”	“{}” जोड़ें
+Who is this for?	यह किसके लिए है?
+Your server's clock is {} behind this device (its time zone isn't set), so these times would start {} late. Set the server's time zone to fix it.	आपके सर्वर की घड़ी इस डिवाइस से {} पीछे है (उसका टाइम ज़ोन सेट नहीं है), इसलिए ये समय {} देर से शुरू होंगे। ठीक करने के लिए सर्वर का टाइम ज़ोन सेट करें।
+Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	आपके सर्वर की घड़ी इस डिवाइस से {} आगे है (उसका टाइम ज़ोन सेट नहीं है), इसलिए ये समय {} पहले शुरू होंगे। ठीक करने के लिए सर्वर का टाइम ज़ोन सेट करें।
+ of {}	 / {}
+{} · {} · browsing · {}	{} · {} · ब्राउज़ कर रहे हैं · {}
+Find another copy of {}?	{} की दूसरी कॉपी ढूँढें?
+Not enough room yet. {} Make some space, then check again.	अभी पर्याप्त जगह नहीं है। {} थोड़ी जगह बनाएँ, फिर दोबारा जाँचें।
+Prowlarr is trying it. Some sites take a minute or two.	Prowlarr इसे आज़मा रहा है। कुछ साइटों में एक-दो मिनट लगते हैं।
+Prowlarr tried it just now: it found films there.	Prowlarr ने अभी आज़माया: वहाँ फ़िल्में मिलीं।
+Use it for my sources	मेरे स्रोतों के लिए इस्तेमाल करें
+Off: sources that show a site check find nothing until it's on again.	बंद: जिन स्रोतों पर साइट जाँच आती है, वे इसे फिर चालू करने तक कुछ नहीं ढूँढेंगे।
+Asking Prowlarr…	Prowlarr से पूछ रहे हैं…
+Prowlarr has it but doesn't use it for any source.	Prowlarr में यह है, पर किसी स्रोत के लिए इस्तेमाल नहीं होता।
+Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr अभी इस तक पहुँचा। जब कोई साइट इंसान की जाँच करती है, तो {} में से {} स्रोत इसके ज़रिए जाते हैं।
+Welcome back: Windows is ready	फिर से स्वागत है: Windows तैयार है
+Type your password once more and press Set it all up. It carries on where it stopped.	अपना पासवर्ड एक बार और लिखें और सब सेट करें दबाएँ। यह वहीं से जारी रहेगा जहाँ रुका था।
+{} already run on this PC	{} इस PC पर पहले से चल रहे हैं
+One restart, then it carries on	एक रीस्टार्ट, फिर यह जारी रहेगा
+Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. Sykino opens again by itself afterwards, right back here, so you only type your password once more.	Windows का Linux हिस्सा और Docker Desktop आ गए हैं। इन्हें चलाने से पहले Windows को एक बार रीस्टार्ट करना होगा। उसके बाद Sykino अपने-आप यहीं खुलेगा, आपको बस पासवर्ड एक बार और लिखना है।
+Save anything open in other apps first.	पहले दूसरे ऐप्स में खुला सब कुछ सेव करें।
+Turn the TV on and make sure it's on the same Wi-Fi as this {}. Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	टीवी चालू करें और पक्का करें कि वह इस {} वाले Wi-Fi पर ही है। Chromecast, Google TV, Android TV और ज़्यादातर स्मार्ट टीवी (DLNA) चलते हैं; टीवी पर खुला Sykino भी।
+Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which can only change their size and the box.	सबटाइटल खिसकाने, उनकी टाइमिंग और Hush के लिए टीवी पर Sykino का प्लेयर चाहिए। यह टीवी Google का प्लेयर इस्तेमाल कर रहा है, जो सिर्फ़ उनका साइज़ और बॉक्स बदल सकता है।
+What the TV shows right now is only known with Sykino's player on the TV.	टीवी अभी क्या दिखा रहा है, यह सिर्फ़ टीवी पर Sykino के प्लेयर से पता चलता है।
+Nothing comes out this day.	इस दिन कुछ नहीं आ रहा।
+This device	यह डिवाइस
+What it plays by itself, and what the server helps with	यह खुद क्या चलाता है, और सर्वर किसमें मदद करता है
+{} of {} as they are	{} में से {} जैसे हैं वैसे
+Delete 1 film for good?	1 फ़िल्म हमेशा के लिए मिटाएँ?
+Delete {} films for good?	{} फ़िल्में हमेशा के लिए मिटाएँ?
+{} films	{} फ़िल्में
+Gone for everyone. Asks first.	सबके लिए हट जाएगा। पहले पूछेगा।
+You might also like	आपको ये भी पसंद आ सकते हैं
+All details	सारी जानकारी
+Loading the episodes…	एपिसोड लोड हो रहे हैं…
+Find your next favourite	अपना अगला पसंदीदा ढूँढें
+ADDRESSES	पते
+Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	जहाँ Radarr और Sonarr फ़िल्में और शो ढूँढते हैं। बंद: रखा रहता है, पर खोजा नहीं जाता।
+{}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Sykino खुले {} के फ़ोन से इस {} को अंदर आने की इजाज़त माँगी जाएगी। या इसे स्कैन करें, या टीवी में साइन इन के अंदर कोड लिखें।
+{} of {}	{} / {}
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network ({}).	इस पीसी का फ़ायरवॉल घर के टीवी और फ़ोन को {} ढूँढने से रोक देता। ये नियम सिर्फ़ {} को आने देते हैं, और सिर्फ़ आपके घर के नेटवर्क से ({})।
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network.	इस पीसी का फ़ायरवॉल घर के टीवी और फ़ोन को {} ढूँढने से रोक देता। ये नियम सिर्फ़ {} को आने देते हैं, और सिर्फ़ आपके घर के नेटवर्क से।
+Install mpv from your software store, then open Sykino again. Or in a terminal:	अपने सॉफ़्टवेयर स्टोर से mpv इंस्टॉल करें, फिर Sykino दोबारा खोलें। या टर्मिनल में:
+{}'s watching hours	{} के देखने के घंटे
+Open Sykino on the server's computer: it adds it there by itself.	सर्वर वाले कंप्यूटर पर Sykino खोलें: वह वहाँ इसे अपने-आप जोड़ देगा।
+Remove automation?	ऑटोमेशन हटाएँ?
+Remove {}? Searches stop looking there. You can add it again any time.	{} हटाएँ? खोज वहाँ देखना बंद कर देगी। आप इसे कभी भी फिर जोड़ सकते हैं।
+Season {}  ·  {} picked	सीज़न {}  ·  {} चुने गए
+Sharp backdrops	साफ़ बैकड्रॉप
+Some films come with a small, blurry background picture. This finds them and swaps in the sharpest one there is (Full HD or more where it exists), deleting the old one, for every app on the server.	कुछ फ़िल्मों के साथ छोटी, धुंधली बैकग्राउंड तस्वीर आती है। यह उन्हें ढूँढकर सबसे साफ़ तस्वीर लगाता है (जहाँ हो, Full HD या ज़्यादा) और पुरानी मिटा देता है, सर्वर के हर ऐप के लिए।
+Looking at your films and shows…	आपकी फ़िल्में और शो देख रहे हैं…
+Looked at {} of {}	{} में से {} देखे
+Fixed {} of {}…	{} में से {} ठीक किए…
+Every film and show has a sharp backdrop.	हर फ़िल्म और शो का बैकड्रॉप साफ़ है।
+1 film or show has a blurry backdrop or none:	1 फ़िल्म या शो का बैकड्रॉप धुंधला है या है ही नहीं:
+{} films and shows have a blurry backdrop or none:	{} फ़िल्मों और शो के बैकड्रॉप धुंधले हैं या हैं ही नहीं:
+Fix it	ठीक करें
+Fix all {}	सभी {} ठीक करें
+{} made sharp.	{} साफ़ किए गए।
+{} have no sharper one anywhere, so they stay as they are.	{} के लिए कहीं भी ज़्यादा साफ़ नहीं मिला, इसलिए वैसे ही रहेंगे।
+{} couldn't be changed: the server didn't take it.	{} बदले नहीं जा सके: सर्वर ने नहीं लिया।
+Find blurry backdrops	धुंधले बैकड्रॉप ढूँढें
+The server didn't answer. Try again in a moment.	सर्वर ने जवाब नहीं दिया। थोड़ी देर में फिर कोशिश करें।
+{} of your requests were approved	आपके {} अनुरोध मंज़ूर हुए

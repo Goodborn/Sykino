@@ -709,12 +709,20 @@ private fun PlayerBody(
         }
     }
 
+    val lastMove = remember { longArrayOf(0L) }
+
     Box(
         Modifier.fillMaxSize().then(if (native) Modifier else Modifier.background(Color.Black))
             .onSizeChanged { engine.targetW = it.width; engine.targetH = it.height }
             .focusRequester(focus).focusable()
             .then(if (!controls && menu == null && !lock.locked) Modifier.pointerHoverIcon(noCursor) else Modifier)
-            .onPointerEvent(PointerEventType.Move) { show() }
+            // the mouse moving keeps the controls up. A mouse says so hundreds of times a second, and each time had the
+            // whole player built again (as often as the screen draws, while the film plays): now at most a few times a
+            // second while the controls are already showing, and at once when they're hidden
+            .onPointerEvent(PointerEventType.Move) {
+                val now = System.nanoTime()
+                if (!controls || now - lastMove[0] > 250_000_000L) { lastMove[0] = now; show() }
+            }
             .onPointerEvent(PointerEventType.Scroll) { e ->
                 val dy = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                 // a list that is open (subtitles, audio…) takes the wheel for itself
@@ -738,7 +746,11 @@ private fun PlayerBody(
         var subDelayVisible by remember { mutableStateOf(false) }
         LaunchedEffect(subDelayShownAt) { if (subDelayShownAt > 0) { subDelayVisible = true; delay(1500); subDelayVisible = false } }
         AnimatedVisibility(subDelayVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp)) {
-            Text("Subtitles: " + app.sykino.client.subDelayLabel(subDelay).replaceFirstChar { it.lowercase() }, fontSize = 15.sp, color = Jb.text,
+            Text(when {
+                subDelay == 0L -> "Subtitles: on time"
+                subDelay > 0 -> "Subtitles: ${java.text.DecimalFormat("0.##").format(subDelay / 1000.0)} s later"
+                else -> "Subtitles: ${java.text.DecimalFormat("0.##").format(-subDelay / 1000.0)} s earlier"
+            }, fontSize = 15.sp, color = Jb.text,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp))
         }
 
@@ -1025,8 +1037,8 @@ private fun NoMpv(onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Sykino needs mpv to play films", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White)
-            Text("Install mpv from your software store, then open Sykino again." +
-                (mpvInstallHint()?.let { " Or in a terminal:" } ?: ""), fontSize = 14.sp, color = Color(0xFFB0AEB6), lineHeight = 20.sp)
+            Text(if (mpvInstallHint() != null) "Install mpv from your software store, then open Sykino again. Or in a terminal:"
+                else "Install mpv from your software store, then open Sykino again.", fontSize = 14.sp, color = Color(0xFFB0AEB6), lineHeight = 20.sp)
             mpvInstallHint()?.let {
                 Text(it, fontSize = 15.sp, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)).padding(12.dp))

@@ -167,6 +167,7 @@ internal fun LibrariesPart(api: Jellyfin, admin: Admin, scan: LibraryScan, compa
                     }
                 }
             }
+            SharpBackdrops(api)
             problem?.let { Text(it, color = bad, fontSize = 14.sp) }
         }
     }

@@ -58,8 +58,9 @@ class MainActivity : ComponentActivity() {
         val platform = AndroidPlatform(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), canUpdate = BuildConfig.UPDATES).also { platform = it }
         val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
         val settings = Settings(platform.prefs("settings"), tv = platform.isTv)
-        ReadyAlerts.sync(this)
-        RequestAlerts.sync(this)
+        // the background looks follow who's signed in; set up beside the start, not before the first picture (they
+        // read the saved sign-in again and talk to Android's job service)
+        applicationContext.let { app -> Thread({ runCatching { ReadyAlerts.sync(app); RequestAlerts.sync(app) } }, "alerts").start() }
         openFrom(intent)
         // automated test run (debug builds only): am start ... --es server URL --es user NAME --es pass PW --ez play true
         if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }
@@ -109,14 +110,24 @@ class MainActivity : ComponentActivity() {
 
     /** Each drawn frame's time on the graphics chip goes to [app.sykino.client.ui.DrawSpeed], which lightens the drawing on a slow device. */
     private var budgetLogged = false
+    private var frames: android.os.HandlerThread? = null
+    private var framesListener: android.view.Window.OnFrameMetricsAvailableListener? = null
+
+    // the frame watcher goes with the screen it watched (Android can build the screen anew: each kept its own thread)
+    override fun onDestroy() {
+        framesListener?.let { runCatching { window.removeOnFrameMetricsAvailableListener(it) } }
+        frames?.quitSafely()
+        framesListener = null; frames = null
+        super.onDestroy()
+    }
 
     private fun watchDrawSpeed() {
         val prefs = getSharedPreferences("device", MODE_PRIVATE)
         app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", false))
         android.util.Log.i("Sykino", "drawing at start: " + if (app.sykino.client.ui.DrawSpeed.slow) "lighter (slow device)" else "full")
-        val thread = android.os.HandlerThread("frames").apply { start() }
-        window.addOnFrameMetricsAvailableListener({ _, m, _ ->
-            if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@addOnFrameMetricsAvailableListener
+        val thread = android.os.HandlerThread("frames").apply { start() }.also { frames = it }
+        val listener = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
+            if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             // handing the frame to the chip and waiting for it, plus what the chip still did after that (12+): a busy chip
             // shows up as the wait while handing over (on a TV that was 30 ms, with only 1–2 ms counted as the chip's own)
             val ns = m.getMetric(android.view.FrameMetrics.COMMAND_ISSUE_DURATION) + m.getMetric(android.view.FrameMetrics.SWAP_BUFFERS_DURATION) +
@@ -129,6 +140,8 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putBoolean("slowDrawing", it).apply()
                 android.util.Log.i("Sykino", if (it) "drawing: slow device, lighter drawing on" else "drawing: fast enough, full drawing")
             }
-        }, android.os.Handler(thread.looper))
+        }
+        framesListener = listener
+        window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(thread.looper))
     }
 }

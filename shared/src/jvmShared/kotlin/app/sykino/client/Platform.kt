@@ -96,6 +96,14 @@ interface Platform {
      */
     suspend fun tellAsks(api: Jellyfin): Boolean = false
 
+    /**
+     * The PC: tells what came in (a request ready or approved, new episodes) with the desktop's own notifications
+     * while the window is minimised, where the app's cards can't be seen. [open] is what a click on it opens (a
+     * Jellyfin id, or as [app.sykino.client.ui.Arrivals.open] takes it); null opens just the app.
+     */
+    val notifiesWhenAway: Boolean get() = false
+    fun notifyAway(title: String, text: String, open: String?) {}
+
     /** This device may not show notifications yet (Android 13 and later ask once). */
     val notificationsBlocked: Boolean get() = false
     /** A picture loaded so the app can paint with it itself (Android otherwise keeps pictures on the graphics chip, out of reach). */
@@ -148,5 +156,17 @@ object AppVisibility {
     /** Returns at once while the app is on screen; otherwise once it's back. */
     suspend fun awaitVisible() {
         if (!visible) androidx.compose.runtime.snapshotFlow { visible }.first { it }
+    }
+
+    /** A film is playing in the player (set by the app as the player opens and closes). */
+    var playing by androidx.compose.runtime.mutableStateOf(false)
+
+    /**
+     * [awaitVisible], and not while a film plays: the pages under the player stay built, and what they look up over
+     * and over (lists, counts, who's online) would share the network and the device with the film for nothing seen.
+     * Returns at once otherwise, and as soon as the player closes, so a page is fresh when it shows again.
+     */
+    suspend fun awaitQuiet() {
+        if (!visible || playing) androidx.compose.runtime.snapshotFlow { visible && !playing }.first { it }
     }
 }

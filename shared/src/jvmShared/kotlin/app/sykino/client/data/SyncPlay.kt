@@ -169,6 +169,9 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                 val n = listOf("ItemsAdded", "ItemsRemoved", "FoldersAddedTo", "FoldersRemovedFrom").sumOf { d.optJSONArray(it)?.length() ?: 0 }
                 if (n > 0) LibraryChanged.changedOnServer()
             }
+            // something watched (or marked) on another device: Continue watching and the pages follow (this device's own
+            // player says so itself when it stops, see Jellyfin.report)
+            "UserDataChanged" -> if (!app.sykino.client.AppVisibility.playing) WatchChanged.changedOnServer()
             "SyncPlayGroupUpdate" -> msg.optJSONObject("Data")?.let(::groupUpdate)
             "Play" -> msg.optJSONObject("Data")?.let { d ->
                 val id = d.optJSONArray("ItemIds")?.optString(0)?.ifEmpty { null } ?: return@let

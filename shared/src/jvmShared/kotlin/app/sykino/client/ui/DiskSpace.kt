@@ -58,13 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DiskCard(state: DiskGuard.State, onFreeUp: () -> Unit, onKeepGoing: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
     val main = remember { FocusRequester() }
-    Column(
-        modifier.holdsRemote(main).widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp))
-            .background(Jb.surface.copy(alpha = 0.97f)).border(1.dp, Jb.cardBorder, RoundedCornerShape(16.dp))
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    CornerCard(modifier.holdsRemote(main), 380.dp, onLater) { Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("DRIVE NEARLY FULL", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Color(0xFFE6B36B))
         Text("${sizeWords(state.free)} left for films", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(when {
@@ -78,7 +72,7 @@ fun DiskCard(state: DiskGuard.State, onFreeUp: () -> Unit, onKeepGoing: () -> Un
             if (state.paused) JbButton("Keep downloading anyway", onKeepGoing)
             JbButton("Free up space", onFreeUp, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
         }
-    }
+    } }
 }
 
 /**
@@ -98,7 +92,7 @@ fun FreeUpSpace(api: Jellyfin, onDone: (String?) -> Unit) {
     val list = films
     val chosen = list.orEmpty().filter { it.id in ticked }
     val room = chosen.sumOf { it.size }
-    if (sure) RailDialog("Delete ${chosen.size} film${if (chosen.size == 1) "" else "s"} for good?", "Delete", busy = busy, danger = true,
+    if (sure) RailDialog(if (chosen.size == 1) "Delete 1 film for good?" else "Delete ${chosen.size} films for good?", "Delete", busy = busy, danger = true,
         detail = "Their files are deleted from the drive for everyone, which frees ${sizeWords(room)}. They can be asked for again later.",
         onConfirm = {
             if (busy) return@RailDialog

@@ -364,9 +364,10 @@ internal fun HoursDialog(p: Admin.Person, serverOffsetMin: Int?, busy: Boolean, 
         val here = java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
         if (limited && serverOffsetMin != null && serverOffsetMin != here) {
             val diff = here - serverOffsetMin
-            val hrs = (if (Math.abs(diff) % 60 == 0) "${Math.abs(diff) / 60} hour" else "${Math.abs(diff)} minute") + if (Math.abs(diff) != 60 && Math.abs(diff) != 1) "s" else ""
-            Text("Your server's clock is $hrs ${if (diff > 0) "behind" else "ahead of"} this device (its time zone isn't set), so these times would " +
-                "start $hrs ${if (diff > 0) "late" else "early"}. Set the server's time zone to fix it.",
+            // whole sentences (and "2 h", "30 min"), so each language can say it its own way
+            val hrs = if (Math.abs(diff) % 60 == 0) "${Math.abs(diff) / 60} h" else "${Math.abs(diff)} min"
+            Text(if (diff > 0) "Your server's clock is $hrs behind this device (its time zone isn't set), so these times would start $hrs late. Set the server's time zone to fix it."
+                else "Your server's clock is $hrs ahead of this device (its time zone isn't set), so these times would start $hrs early. Set the server's time zone to fix it.",
                 fontSize = 13.sp, color = warn, lineHeight = 18.sp)
         }
     }

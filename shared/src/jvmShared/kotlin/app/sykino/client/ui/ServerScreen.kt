@@ -277,7 +277,7 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
     val up = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(list) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             kotlinx.coroutines.coroutineScope { list.forEach { s -> launch { up[s.address] = api.status(s.address) != null } } }
             delay(8000)
         }

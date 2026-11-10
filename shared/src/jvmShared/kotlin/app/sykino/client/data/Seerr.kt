@@ -53,7 +53,8 @@ data class Findable(
             return Findable(o.optInt("id"), tv, o.optString(if (tv) "name" else "title"),
                 o.optString(if (tv) "firstAirDate" else "releaseDate").take(4).ifBlank { null }, o.optString("overview"),
                 o.optString("posterPath").ifBlank { null }?.let { IMAGES + "w342" + it },
-                o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w780" + it },
+                // 1280 wide: a banner across a TV or a PC's full screen (780 looked soft there)
+                o.optString("backdropPath").ifBlank { null }?.let { IMAGES + "w1280" + it },
                 Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
                 o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null },
                 o.optJSONArray("genreIds")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty(),

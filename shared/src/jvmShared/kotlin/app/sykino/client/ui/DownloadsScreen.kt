@@ -54,7 +54,7 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
-            app.sykino.client.AppVisibility.awaitVisible()
+            app.sykino.client.AppVisibility.awaitQuiet()
             list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads?.all().orEmpty() }
         }
     }

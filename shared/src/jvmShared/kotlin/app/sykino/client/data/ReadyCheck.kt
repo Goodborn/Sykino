@@ -11,7 +11,7 @@ import app.sykino.client.Prefs
  * when it's closed. Each [channel] ("app", "phone") keeps what it told in [prefs], so neither says a thing twice
  * and the app still shows its card for something the phone already announced.
  */
-class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, channel: String = "app") {
+class ReadyCheck(private val prefs: Prefs, private val serverId: String, private val userId: String, channel: String = "app") {
     /**
      * [fresh]: ready since last told; [approved]: said yes to by someone else and on its way, not told yet (both
      * with titles and posters filled in); [waiting]: some request of theirs isn't ready yet.
@@ -36,13 +36,19 @@ class ReadyCheck(private val prefs: Prefs, serverId: String, userId: String, cha
         if (seerr == null) return null
         val id = me ?: runCatching { seerr.me() }.getOrNull()?.id?.also { me = it } ?: return null
         val mine = runCatching { seerr.requests("all", take = 50, by = id) }.getOrNull() ?: return null
-        // an approved (or finished) request whose film or show is now fully on the server
-        val ready = mine.filter { (it.state == 2 || it.state == 5) && it.wanted == Wanted.Here }
-        val waiting = mine.any { it.state in 1..2 && it.wanted != Wanted.Here && it.wanted != Wanted.Blocked }
+        // an approved (or finished) request whose film or show is now on the server: a film whole, a show from its
+        // first episodes on. Seerr calls a show that's still airing "partly there" until its last episode is in (it
+        // counts the ones TMDB lists ahead), which would leave it never ready and looked for every hour; its new
+        // episodes are told one by one by EpisodeCheck instead
+        fun inNow(r: FilmRequest) = r.wanted == Wanted.Here || (r.tv && r.wanted == Wanted.Some)
+        val ready = mine.filter { (it.state == 2 || it.state == 5) && inNow(it) }
+        val waiting = mine.any { it.state in 1..2 && !inNow(it) && it.wanted != Wanted.Blocked }
+        // the shows they asked for that are on the server: their new episodes are said from now on
+        EpisodeCheck(prefs, serverId, userId).asked(mine.filter { it.tv && it.jellyfinId != null && inNow(it) }.mapNotNull { it.jellyfinId })
         // asked and waiting for a yes: remembered, so the yes can be told even when Seerr doesn't say who gave it
         val asked = prefs.getStringSet(askedKey) + mine.filter { it.state == 1 }.map { it.id.toString() }
         prefs.putStringSet(askedKey, keepNewest(asked))
-        val yes = mine.filter { it.state == 2 && it.wanted != Wanted.Here && (it.byOther || it.id.toString() in asked) }
+        val yes = mine.filter { it.state == 2 && !inNow(it) && (it.byOther || it.id.toString() in asked) }
         // the very first look only learns what is already there, so turning this on never floods them
         if (!prefs.getBoolean(startedKey, false)) {
             prefs.putStringSet(seenKey, ready.map { it.id.toString() }.toSet())

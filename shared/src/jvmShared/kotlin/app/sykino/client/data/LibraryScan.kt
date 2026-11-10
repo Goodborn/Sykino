@@ -54,6 +54,29 @@ object LibraryChanged {
 }
 
 /**
+ * How far in something is, or whether it's watched, changed: a film just stopped in this device's player, or
+ * something was watched on another device. The pages that stay built under the player (Home's Continue watching, the
+ * film's own page with its Resume) show it without having to be opened again.
+ */
+object WatchChanged {
+    var version by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    fun bump() { version++ }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+    private var soon: kotlinx.coroutines.Job? = null
+
+    /**
+     * The server said so (its live connection). A film playing anywhere says it every few seconds, so this waits for
+     * [quietMs] without another one: the lists load again once, a moment after the watching elsewhere stopped.
+     */
+    fun changedOnServer(quietMs: Long = 20_000) {
+        soon?.cancel()
+        soon = scope.launch { delay(quietMs); bump() }
+    }
+}
+
+/**
  * Jellyfin taking films in: how far its library scan is, how many films and shows are in so far,
  * and the newest ones (for their posters). Only admins can see the scan; for anyone else it's never running.
  */

@@ -76,12 +76,23 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         eventThread = Thread(::eventLoop, "mpv-events").apply { isDaemon = true; start() }
     }
 
-    fun command(vararg args: String) { if (!destroyed.get()) mpv.mpv_command(h, arrayOf(*args, null)) }
-    fun set(name: String, value: String) { if (!destroyed.get()) mpv.mpv_set_property_string(h, name, value) }
-    fun get(name: String): String? {
+    // Every call into mpv holds this (many at once); closing takes it alone, so mpv is never shut down under a call
+    // still inside it. The player asks mpv things from other threads too (a small copy of the picture for the black
+    // bars, every few seconds): leaving a film at that moment freed mpv under that call, which can take the app with it.
+    private val calls = java.util.concurrent.locks.ReentrantReadWriteLock()
+    private inline fun <T> call(block: () -> T): T? {
+        // closing already: turned away at once, without waiting for the closing to finish
         if (destroyed.get()) return null
-        val p = mpv.mpv_get_property_string(h, name) ?: return null
-        return try { p.getString(0, "UTF-8") } finally { mpv.mpv_free(p) }
+        val l = calls.readLock()
+        l.lock()
+        try { return if (destroyed.get()) null else block() } finally { l.unlock() }
+    }
+
+    fun command(vararg args: String) { call { mpv.mpv_command(h, arrayOf(*args, null)) } }
+    fun set(name: String, value: String) { call { mpv.mpv_set_property_string(h, name, value) } }
+    fun get(name: String): String? = call {
+        val p = mpv.mpv_get_property_string(h, name) ?: return@call null
+        try { p.getString(0, "UTF-8") } finally { mpv.mpv_free(p) }
     }
     /**
      * Opens [url] at [start] seconds, playing unless [paused]. Said with the file every time: at the end
@@ -103,7 +114,11 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         mpv.mpv_wakeup(h)
         renderThread?.join(3000)
         eventThread.join(3000)
-        mpv.mpv_terminate_destroy(h)
+        // once the calls still inside mpv are back (new ones already turn away); a call that never returns isn't
+        // waited for longer than the threads above were
+        val alone = calls.writeLock()
+        val got = runCatching { alone.tryLock(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+        try { mpv.mpv_terminate_destroy(h) } finally { if (got) alone.unlock() }
         if (wid != null) XErrors.restore()
         log("mpv closed")
         gone.countDown()
@@ -114,8 +129,9 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         while (running) {
             val e = mpv.mpv_wait_event(h, 0.5)
             when (e.getInt(0)) {
-                8 -> onLoaded()                                                       // MPV_EVENT_FILE_LOADED
-                7 -> e.getPointer(16)?.let { d -> onEnded(d.getInt(0), d.getInt(4)) }  // MPV_EVENT_END_FILE
+                // (a listener that fails must not end this thread: nothing after it would be heard, the film's end included)
+                8 -> runCatching { onLoaded() }.onFailure { log("loaded: $it") }                                           // MPV_EVENT_FILE_LOADED
+                7 -> e.getPointer(16)?.let { d -> runCatching { onEnded(d.getInt(0), d.getInt(4)) }.onFailure { log("ended: $it") } }  // MPV_EVENT_END_FILE
                 1 -> return                                                           // MPV_EVENT_SHUTDOWN
             }
         }

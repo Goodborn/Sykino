@@ -35,7 +35,9 @@ class AheadPage(val item: Item, val nextUp: Item?, val seasons: List<Item>, val 
  * [Jellyfin] calls inside withContext(Answers(map, reuse = false)) and each GET answer is noted in [saved];
  * with reuse = true they're answered from [saved] without asking the server (one not kept fails like an error).
  */
-class Answers(val saved: MutableMap<String, String>, val reuse: Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+class Answers(val saved: MutableMap<String, String>, val reuse: Boolean,
+              /** Read into data on the thread that asks, not handed to another: for [Jellyfin.fetchedAhead], which waits for the answer anyway. */
+              val here: Boolean = false) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     fun toJson(): String = JSONObject(saved as Map<*, *>).toString()
 
     companion object Key : kotlin.coroutines.CoroutineContext.Key<Answers> {
@@ -334,7 +336,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     /** What [ahead] fetched for [item]'s page, if it's all there: the page then opens whole, without waiting a frame. */
     fun fetchedAhead(item: Item): AheadPage? {
         val now = System.currentTimeMillis()
-        val kept = Answers(java.util.concurrent.ConcurrentHashMap(early.filterValues { now < it.first }.mapValues { it.value.second }), reuse = true)
+        // (read here: the screen's thread waits for this either way, and handing each answer to the shared threads
+        // made it wait behind whatever they were busy with, a whole library being read, say)
+        val kept = Answers(java.util.concurrent.ConcurrentHashMap(early.filterValues { now < it.first }.mapValues { it.value.second }), reuse = true, here = true)
         if (kept.saved.isEmpty()) return null
         // answered from what's kept only (never the server), so this takes no time
         return runCatching {
@@ -379,10 +383,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     // an answer is read into data off the drawing thread: a big one (a page of films, a whole library) parsed there
     // held up the screen while Home or a list loaded, most on a TV or a weaker phone
-    internal suspend fun getObj(path: String) = call("GET", session.serverUrl + path).let { withContext(Dispatchers.Default) { JSONObject(it) } }
+    internal suspend fun getObj(path: String) = call("GET", session.serverUrl + path).let { parsing { JSONObject(it) } }
+
+    private suspend inline fun <T> parsing(crossinline read: () -> T): T =
+        if (kotlinx.coroutines.currentCoroutineContext()[Answers]?.here == true) read() else withContext(Dispatchers.Default) { read() }
 
     /** [getObj] on a particular address (a server found but not connected to). */
-    private suspend fun getObjAt(address: String, path: String) = call("GET", address.trimEnd('/') + path).let { withContext(Dispatchers.Default) { JSONObject(it) } }
+    private suspend fun getObjAt(address: String, path: String) = call("GET", address.trimEnd('/') + path).let { parsing { JSONObject(it) } }
 
     private val policyLock = kotlinx.coroutines.sync.Mutex()
 
@@ -426,7 +433,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         post("/System/Configuration/branding", config)
     }
     internal suspend fun delete(path: String) = call("DELETE", session.serverUrl + path)
-    internal suspend fun getArr(path: String) = call("GET", session.serverUrl + path).let { withContext(Dispatchers.Default) { JSONArray(it) } }
+    internal suspend fun getArr(path: String) = call("GET", session.serverUrl + path).let { parsing { JSONArray(it) } }
     internal suspend fun getText(path: String) = call("GET", session.serverUrl + path)
 
     /**
@@ -864,7 +871,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         "${o.optInt("TotalRecordCount")}|${o.optJSONArray("Items")?.optJSONObject(0)?.optString("Id").orEmpty()}"
     }.getOrNull()
 
-    suspend fun homeRows(): List<HomeRow> = coroutineScope {
+    suspend fun homeRows(): List<HomeRow> = homeRowsOrNull().orEmpty()
+
+    /**
+     * [homeRows], telling an empty server from one that couldn't be asked (null): Home then keeps what it shows and
+     * tries again, instead of saying there are no films.
+     */
+    suspend fun homeRowsOrNull(): List<HomeRow>? = coroutineScope {
         val u = "?userId=${session.userId}"
         val f = "&Fields=$FIELDS&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb,Logo"
         // Jellyfin's own Continue watching can leave out films in a collection (with movies grouped into
@@ -882,7 +895,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             }.orEmpty().filter { it.resumable }
             mergeResume(early + started, listed).take(24)
         }
-        val views = try { getObj("/UserViews$u").optJSONArray("Items").objects() } catch (_: Exception) { emptyList() }
+        val views = try { getObj("/UserViews$u").optJSONArray("Items").objects() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            // the libraries themselves couldn't be read: the server isn't there (or let nothing through)
+            catch (_: Exception) { resume.cancel(); return@coroutineScope null }
         val latest = views
             .filter { it.optString("CollectionType") in setOf("movies", "tvshows", "boxsets", "homevideos", "musicvideos") }
             .map { v ->
@@ -1027,8 +1043,15 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun episodes(seriesId: String, seasonId: String): List<Item> =
         itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
 
-    /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. */
-    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> = try {
+    /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. Nothing when the server couldn't be asked. */
+    suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> =
+        libraryPage(types, start, filter, term, limit, random) ?: (emptyList<Item>() to 0)
+
+    /**
+     * [library], telling "the server has nothing (more)" from "the server couldn't be asked" (null): a long list being
+     * scrolled must not take one lost answer for its end.
+     */
+    suspend fun libraryPage(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int>? = try {
         val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
         val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=${if (random) "Random" else "SortName"}&SortOrder=Ascending" +
             "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
@@ -1054,7 +1077,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         q.append("&StartIndex=$start&Limit=$limit")
         val o = getObj(q.toString())
         o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
-    } catch (_: Exception) { emptyList<Item>() to 0 }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (_: Exception) { null }
 
     /** Film series with 2+ films: Jellyfin collections plus TMDB series, named from the shared title. */
     suspend fun franchises(): List<Franchise> = coroutineScope {
@@ -1283,7 +1307,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      */
     private fun List<JSONObject>.parsed(): List<Item> = mapNotNull { runCatching { fromServer(it) }.getOrNull() }.distinctBy { it.id }
     /** [parsed], off the drawing thread. */
-    private suspend fun List<JSONObject>.parsedOff(): List<Item> = withContext(Dispatchers.Default) { parsed() }
+    private suspend fun List<JSONObject>.parsedOff(): List<Item> = parsing { parsed() }
 
     /** The item as the server has it, plus an early stop only this device remembers ([Session.earlyStop]). */
     private fun fromServer(o: JSONObject): Item {
@@ -1507,11 +1531,17 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .put("PlayMethod", if (info.converted) "Transcode" else "DirectPlay")
                 // a phone used as this device's remote shows the volume
                 .apply { volumeLevel?.invoke()?.let { (v, muted) -> put("VolumeLevel", v); put("IsMuted", muted) } })
-            if (kind == Report.Stop) settleWatched(item, positionMs)
         } catch (e: ApiException) {
             if ((e.status == 403 || e.status == 401) && kind == Report.Progress && !session.isAdmin) refused.tryEmit(e.status == 401)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (_: Exception) {
         }
+        if (kind != Report.Stop) return
+        // the server (or, offline, this device) now knows where it stopped: Continue watching and the film's page,
+        // still built under the player, show it
+        WatchChanged.bump()
+        // and once more if watched-or-not had to be put right after that (it can take a while: it may read the subtitles)
+        if (runCatching { settleWatched(item, positionMs) }.getOrDefault(false)) WatchChanged.bump()
     }
 
     /**
@@ -1520,21 +1550,23 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * its place was lost). After every stop this puts the server right either way: before the credits the film keeps
      * its place in Continue watching (and stays unwatched if it was); from the credits on it counts as watched.
      */
-    private suspend fun settleWatched(item: Item, positionMs: Long) {
+    /** True when it changed something on the server. */
+    private suspend fun settleWatched(item: Item, positionMs: Long): Boolean {
         val runMs = item.runTimeTicks / 10_000
-        if (runMs <= 0 || positionMs * 10 < runMs) return
+        if (runMs <= 0 || positionMs * 10 < runMs) return false
         val creditsMs = creditsStart(item, runMs, positionMs)
-        val saved = runCatching { getObj("/UserItems/${item.id}/UserData?userId=${session.userId}") }.getOrNull() ?: return
+        val saved = runCatching { getObj("/UserItems/${item.id}/UserData?userId=${session.userId}") }.getOrNull() ?: return false
         val url = "/UserItems/${item.id}/UserData?userId=${session.userId}"
-        runCatching {
+        return runCatching {
             if (positionMs >= creditsMs) {
-                if (!saved.optBoolean("Played") || saved.optLong("PlaybackPositionTicks") > 0)
-                    post(url, JSONObject().put("Played", true).put("PlaybackPositionTicks", 0))
+                if (!saved.optBoolean("Played") || saved.optLong("PlaybackPositionTicks") > 0) {
+                    post(url, JSONObject().put("Played", true).put("PlaybackPositionTicks", 0)); true
+                } else false
             } else if (saved.optLong("PlaybackPositionTicks") == 0L || (saved.optBoolean("Played") && !item.played)) {
                 post(url, JSONObject().put("PlaybackPositionTicks", positionMs * 10_000).put("Played", item.played)
-                    .put("LastPlayedDate", java.time.Instant.now().toString()))
-            }
-        }
+                    .put("LastPlayedDate", java.time.Instant.now().toString())); true
+            } else false
+        }.getOrDefault(false)
     }
 
     /**

@@ -56,6 +56,12 @@ object Discovery {
         found.values.toList()
     }
 
+    // The knocking waits on threads of its own: on the shared ones it held all of them for over half a second per
+    // batch (a PC with a few Docker networks has many batches), and everything else the app asked for over the
+    // network queued up behind it meanwhile
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val knocking = Dispatchers.IO.limitedParallelism(64)
+
     /** Addresses around this device (each local /24) with something on port 8096; the caller checks it's Jellyfin. */
     suspend fun scan(port: Int = 8096, timeoutMs: Int = 600): List<String> = withContext(Dispatchers.IO) {
         val own = try {
@@ -73,7 +79,7 @@ object Discovery {
         hosts.chunked(64).flatMap { batch ->
             kotlinx.coroutines.coroutineScope {
                 batch.map { h ->
-                    async {
+                    async(knocking) {
                         try {
                             java.net.Socket().use { it.connect(java.net.InetSocketAddress(h, port), timeoutMs) }
                             "http://$h:$port"

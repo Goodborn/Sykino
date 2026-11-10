@@ -36,10 +36,11 @@ class ReadyCheckTest {
         }
         s.createContext("/api/v1/auth/me") { reply(it, """{"id":7,"displayName":"Mia","permissions":0}""") }
         s.createContext("/api/v1/movie") { e -> reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"title":"Film ${e.requestURI.path.substringAfterLast('/')}"}""") }
+        s.createContext("/api/v1/tv") { e -> reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"name":"Show ${e.requestURI.path.substringAfterLast('/')}"}""") }
         s.createContext("/api/v1/request") { e ->
             assertTrue(e.requestURI.query.contains("requestedBy=7"), "only their own requests are asked for")
             reply(e, """{"results":[""" + requests().joinToString(",") { (id, st, media, tmdb) ->
-                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"movie","status":$media},"requestedBy":{"id":7,"displayName":"Mia"},"modifiedBy":{"id":${if (st == 2 && tmdb % 2 == 1) 1 else 7}}}""" } + "]}")
+                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"${if (tmdb >= 9000) "tv" else "movie"}","status":$media},"requestedBy":{"id":7,"displayName":"Mia"},"modifiedBy":{"id":${if (st == 2 && tmdb % 2 == 1) 1 else 7}}}""" } + "]}")
         }
         s.start()
         return s to SeerrClient(ServiceLink(Service.Seerr, "http://127.0.0.1:${s.address.port}", key = "k"))
@@ -70,6 +71,26 @@ class ReadyCheckTest {
         val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
         check.look(seerr)
         list = listOf(listOf(1, 3, 5, 100), listOf(2, 2, 4, 200))   // declined but the film exists; another only partly here
+        assertTrue(check.look(seerr)!!.fresh.isEmpty())
+        server.stop(0)
+    }
+
+    /**
+     * A show still airing: Seerr keeps it "partly there" (4) until its last episode is in, so it's ready from its first
+     * episodes on and no longer counts as on its way (tmdb ids from 9000 are shows here). A film partly there isn't.
+     */
+    @Test fun anAiringShowIsReadyFromItsFirstEpisodes() = runBlocking {
+        var list = listOf(listOf(1, 2, 3, 9002))
+        val (server, seerr) = serve { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        assertTrue(check.look(seerr)!!.waiting)
+        list = listOf(listOf(1, 2, 4, 9002))
+        val look = check.look(seerr)!!
+        assertEquals(listOf("Show 9002"), look.fresh.map { it.title })
+        assertFalse(look.waiting)
+        check.told(look.fresh)
+        // the season finishing later isn't told again
+        list = listOf(listOf(1, 2, 5, 9002))
         assertTrue(check.look(seerr)!!.fresh.isEmpty())
         server.stop(0)
     }

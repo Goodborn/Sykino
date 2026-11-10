@@ -152,6 +152,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         )
     }
     val screen = stack.last()
+    // the pages under the player wait with their lookups while a film plays (see AppVisibility.awaitQuiet)
+    androidx.compose.runtime.SideEffect { AppVisibility.playing = screen is Screen.Player }
+    DisposableEffect(Unit) { onDispose { AppVisibility.playing = false } }
     // each Browse / Franchises page in the stack keeps what it loaded and its scroll position, so
     // coming back from a film lands where you were; forgotten once the page leaves the stack
     val browseMemory = remember { mutableMapOf<Screen.Browse, app.sykino.client.ui.BrowseMemory>() }
@@ -414,10 +417,38 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val ready = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val phone = remember(session.serverId, session.userId) { app.sykino.client.data.ReadyCheck(platform.prefs("ready"), session.serverId, session.userId, "phone") }
     val arrivals = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.ui.Arrival>() }
+    // the bell's own list (see Inbox), per server and profile
+    val inboxPrefs = remember { platform.prefs("inbox") }
+    val inboxOwner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+    // new episodes of shows they follow, once they're on the server (EpisodeCheck): a card here, kept in the bell; a
+    // phone with Sykino closed notifies instead (ReadyJob), and neither says one the other did
+    val episodeCheck = remember(session.serverId, session.userId) { app.sykino.client.data.EpisodeCheck(platform.prefs("ready"), session.serverId, session.userId) }
+    val episodes = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.EpisodeCheck.News>() }
+    LaunchedEffect(episodeCheck, signedIn, settings.readyAlerts) {
+        if (!signedIn || !settings.readyAlerts || test != null) return@LaunchedEffect
+        while (true) {
+            AppVisibility.awaitQuiet()
+            val news = runCatching { episodeCheck.look(api) }.getOrNull()
+            if (!news.isNullOrEmpty()) {
+                episodes.removeAll { e -> news.any { it.seriesId == e.seriesId } }
+                episodes += news
+                news.forEach { n -> app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
+                    app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster) }
+                episodeCheck.told(news)
+                // the first new episode is when a phone that may not notify yet says why it would
+                if (platform.notificationsBlocked)
+                    app.sykino.client.ui.NotifyAsk.ask("When a show you watch has a new episode, this phone tells you, even with Sykino closed.")
+                // the new episodes show in Home's rows now, not on the next pull
+                app.sykino.client.data.LibraryChanged.changedOnServer()
+            }
+            kotlinx.coroutines.delay(if (news == null) 900_000L else 300_000L)
+        }
+    }
     LaunchedEffect(ready, signedIn, settings.readyAlerts) {
         if (!signedIn || !settings.readyAlerts || test != null) return@LaunchedEffect
         while (true) {
-            AppVisibility.awaitVisible()
+            // (its cards never show over a film that's playing, so it isn't looked for meanwhile)
+            AppVisibility.awaitQuiet()
             val look = runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()
             if (look != null) {
                 // ready supersedes approved; the phone needn't say what the card already did
@@ -428,6 +459,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 arrivals.removeAll { it.request.tv to it.request.tmdbId in shows }
                 arrivals += app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).map { app.sykino.client.ui.Arrival(it, false) } +
                     app.sykino.client.data.ReadyCheck.together(look.fresh).map { app.sykino.client.ui.Arrival(it, true) }
+                // the bell keeps them, whether the card is seen, closed or tapped away
+                app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false) }
+                app.sykino.client.data.ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = true) }
                 ready.told(look.fresh); ready.told(look.approved, approved = true)
                 phone.told(look.fresh); phone.told(look.approved, approved = true)
                 // posters they asked for say approved or on its way without opening the film first
@@ -435,6 +469,46 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             }
             // soon after a yes while one waits for it; once a minute while one downloads
             kotlinx.coroutines.delay(if (look == null) 600_000L else if (look.asking) 20_000L else if (look.waiting) 60_000L else 300_000L)
+        }
+    }
+    // the PC minimised: the cards above can't be seen and their looks wait, so every 10 minutes the same looks run
+    // here and tell with the desktop's own notifications (a click opens it); the bell keeps it, and nothing is said
+    // twice when the window comes back
+    LaunchedEffect(signedIn, settings.readyAlerts, AppVisibility.visible) {
+        if (!signedIn || !settings.readyAlerts || test != null || !platform.notifiesWhenAway || AppVisibility.visible) return@LaunchedEffect
+        fun t(en: String) = app.sykino.client.ui.Words.tr(en)
+        while (true) {
+            kotlinx.coroutines.delay(600_000)
+            // (not while a film plays in a minimised window either: it may be on another screen)
+            if (AppVisibility.playing) continue
+            runCatching { episodeCheck.look(api) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
+                news.forEach { n ->
+                    app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
+                        app.sykino.client.data.EpisodeCheck.sentence(n), n.first.id, n.poster)
+                }
+                if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].first.id)
+                else platform.notifyAway(t("New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].first.id)
+                episodeCheck.told(news)
+            }
+            runCatching { ready.look(requests.seerr(), requests.known) }.getOrNull()?.let { look ->
+                val readyIds = look.fresh.map { it.id }.toSet()
+                val approved = app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds })
+                val fresh = app.sykino.client.data.ReadyCheck.together(look.fresh)
+                fresh.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = true) }
+                approved.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false) }
+                fun name(r: app.sykino.client.data.FilmRequest) = r.title.ifBlank { t("Your request") }
+                when {
+                    fresh.size == 1 -> platform.notifyAway(name(fresh[0]), t(if (fresh[0].tv && fresh[0].wanted == app.sykino.client.data.Wanted.Some)
+                        "Its episodes are in. New ones come as they air." else "Ready to watch"), fresh[0].jellyfinId ?: app.sykino.client.data.Inbox.Find.of(fresh[0].tv, name(fresh[0])))
+                    fresh.size > 1 -> platform.notifyAway(t("${fresh.size} of your requests are ready to watch"), app.sykino.client.ui.namesInWords(fresh.map(::name)), null)
+                }
+                when {
+                    approved.size == 1 -> platform.notifyAway(name(approved[0]), t("Approved \u00b7 downloading"), null)
+                    approved.size > 1 -> platform.notifyAway(t("${approved.size} of your requests were approved"), app.sykino.client.ui.namesInWords(approved.map(::name)), null)
+                }
+                ready.told(look.fresh); ready.told(look.approved, approved = true)
+                phone.told(look.fresh); phone.told(look.approved, approved = true)
+            }
         }
     }
     // admins: someone asked for a film. The device's own notification with Yes and No where it has one (phones also
@@ -473,6 +547,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             val keys = runCatching { api.automationKeys() }.getOrNull()
             if (keys == null) app.sykino.client.data.HealthLight.now = null
             else app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk))
+            // once a day: Sonarr looks again for episodes that aired this week but never came in
+            if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyLateSearch(platform.prefs("ready"), session.serverId) }
             // a TV looks less often: it's the weakest device, and the admin's phone does the telling
             kotlinx.coroutines.delay(if (platform.isTv) 300_000 else 60_000)
         }
@@ -486,6 +562,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (id == app.sykino.client.ui.Arrivals.REQUESTS) {
             app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
             go(Screen.Admin); return@LaunchedEffect
+        }
+        // from the bell, a request whose server id wasn't known yet: found by its name
+        app.sykino.client.data.Inbox.Find.parse(id)?.let { (tv, title) ->
+            runCatching { api.library(if (tv) "Series" else "Movie", 0, term = title.substringBefore(" \u00b7 "), limit = 5).first
+                .firstOrNull { it.name.equals(title.substringBefore(" \u00b7 "), true) } }.getOrNull()?.let { go(Screen.Details(it)) }
+            return@LaunchedEffect
         }
         runCatching { api.item(id) }.getOrNull()?.let { go(Screen.Details(it)) }
     }
@@ -655,6 +737,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // what's built, bottom to top: the stack, then the pages going out
     val built = now + hosts.filter { it.value.exiting }.keys
     hosts.keys.retainAll(built.toSet())
+    val cardsUp = arrivals.isNotEmpty() || episodes.isNotEmpty() || asking.isNotEmpty() || disk?.let { it.low && diskLater != it.paused } == true
     Box(
         Modifier.fillMaxSize().background(Jb.bg)
             // Home blurs behind the film popup (a slow device keeps it sharp, under the popup's dimming only)
@@ -669,6 +752,20 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) updates.justUpdated = null
+                    }
+                }
+            }
+            // the corner cards (ready, approved, new episodes, requests, the drive) go at a tap anywhere outside them,
+            // as with their ×; the bell keeps what they said, and the tap still does what it would
+            .pointerInput(cardsUp) {
+                if (!cardsUp) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                            arrivals.clear(); episodes.clear(); asking.clear()
+                            disk?.takeIf { it.low }?.let { diskLater = it.paused }
+                        }
                     }
                 }
             },
@@ -888,6 +985,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             val shown = remember { mutableStateOf(arrival) }.apply { arrival?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.ArrivalCard(shown, onWatch = {
                 arrivals.remove(shown)
+                app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, "ready:" + shown.request.id)
                 scope.launch { openRequest(api, shown.request)?.let { go(Screen.Details(it)) } }
             }, onClose = { arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
         }
@@ -898,6 +996,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 fun watch(i: Int) {
                     val r = shown.getOrNull(i)?.request ?: return
                     arrivals.removeAll { it.request.id == r.id }
+                    app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, "ready:" + r.id)
                     scope.launch { openRequest(api, r)?.let { go(Screen.Details(it)) } }
                 }
                 app.sykino.client.ui.PileCard(
@@ -907,6 +1006,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     title = app.sykino.client.ui.namesInWords(shown.map { it.request.title.ifBlank { "Your request" } }),
                     line = if (ready) "In your library now. Tap a poster to watch it." else "Downloading. You'll hear when they're ready.",
                     onPoster = if (ready) ::watch else null, key = shown.size to ready,
+                    onDismiss = { arrivals.removeAll { it.ready == ready } },
                     buttons = { main ->
                         if (ready) {
                             app.sykino.client.ui.JbButton("Later", { arrivals.removeAll { it.ready } })
@@ -915,10 +1015,37 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     }, modifier = Modifier.padding(20.dp))
             }
         }
-        // a request waiting for the admin's yes, when there's no arrival to show
-        val ask = asking.firstOrNull()?.takeIf { arrival == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        // a new episode of a show they follow, when there's no arrival to show; two or more shows at once in one card
+        val episode = episodes.firstOrNull()?.takeIf { arrival == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        val episodePile = episodes.toList().takeIf { episode != null && it.size >= 2 }
+        fun watchEpisode(n: app.sykino.client.data.EpisodeCheck.News) {
+            episodes.remove(n)
+            app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, n.stamp)
+            go(Screen.Details(n.first))
+        }
+        androidx.compose.animation.AnimatedVisibility(episode != null && episodePile == null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(episode) }.apply { episode?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.EpisodeCard(shown, onWatch = { watchEpisode(shown) },
+                onClose = { episodes.remove(shown) }, modifier = Modifier.padding(20.dp))
+        }
+        androidx.compose.animation.AnimatedVisibility(episodePile != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(episodePile) }.apply { episodePile?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.PileCard(
+                eyebrow = "NEW EPISODES", eyebrowColor = app.sykino.client.ui.Jb.accent,
+                posters = shown.map { it.poster },
+                title = app.sykino.client.ui.namesInWords(shown.map { it.series }),
+                line = "New episodes are in. Tap a poster to watch.",
+                onPoster = { i -> shown.getOrNull(i)?.let(::watchEpisode) }, key = "ep" + shown.size,
+                onDismiss = { episodes.clear() },
+                buttons = { main ->
+                    app.sykino.client.ui.JbButton("Later", { episodes.clear() })
+                    app.sykino.client.ui.JbButton("Watch the first", { watchEpisode(shown.first()) }, primary = true, modifier = main)
+                }, modifier = Modifier.padding(20.dp))
+        }
+        // a request waiting for the admin's yes, when there's no arrival or episode to show
+        val ask = asking.firstOrNull()?.takeIf { arrival == null && episode == null && stack.last() !is Screen.Player && updates.justUpdated == null }
         // the films' drive nearly full (admins), when nothing else is showing
-        val diskNow = disk?.takeIf { it.low && diskLater != it.paused && arrival == null && ask == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        val diskNow = disk?.takeIf { it.low && diskLater != it.paused && arrival == null && episode == null && ask == null && stack.last() !is Screen.Player && updates.justUpdated == null }
         androidx.compose.animation.AnimatedVisibility(diskNow != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(diskNow) }.apply { diskNow?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.DiskCard(shown, onFreeUp = { freeingUp = true },
@@ -938,7 +1065,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 line = app.sykino.client.ui.namesInWords(shown.map { it.who.ifBlank { "Someone" } }) + " would like " +
                     (if (shown.all { it.tv }) "these shows." else if (shown.none { it.tv }) "these films." else "these.") +
                     (disk?.takeIf { it.low }?.let { " Only ${app.sykino.client.data.sizeWords(it.free)} left on the films' drive." } ?: ""),
-                key = shown.size,
+                key = shown.size, onDismiss = { asking.clear() },
                 buttons = { main ->
                     app.sykino.client.ui.JbButton("Later", { asking.clear() })
                     app.sykino.client.ui.JbButton("See them", {

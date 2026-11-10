@@ -384,6 +384,9 @@ fun BrowseScreen(
     val storySearch = app.sykino.client.LocalFeatures.current.storySearch
     val scope = rememberCoroutineScope()
 
+    // a page the server couldn't be asked for (the Wi-Fi dipped, a slow link timed out): asked for again shortly,
+    // instead of the list ending there (or saying "Nothing found") until it's refreshed by hand
+    var lost by remember(section, genre) { mutableIntStateOf(0) }
     suspend fun more() {
         if (loading || (total >= 0 && items.size >= total)) return
         loading = true
@@ -405,11 +408,15 @@ fun BrowseScreen(
         var added = 0
         while (true) {
             val ask = filter
-            val got = api.library(typesNow(), if (split) memory.fetched else items.size, ask, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
-            var found = got.first; count = got.second
+            val got = try {
+                api.libraryPage(typesNow(), if (split) memory.fetched else items.size, ask, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+            // (the page left while it was asked for: nothing is left saying it's still loading)
+            } catch (e: kotlinx.coroutines.CancellationException) { if (gen == memory.generation) loading = false; throw e }
             // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
             // results in, and a film there twice crashed the grid)
             if (gen != memory.generation) return
+            if (got == null) { loading = false; lost++; return }
+            var found = got.first; count = got.second
             // counted from what the server sent, not what was kept: the next page starts after it
             memory.fetched += got.first.size
             // the server's genre filter means "any of"; a film must have every picked genre, so the rest is checked here
@@ -468,6 +475,16 @@ fun BrowseScreen(
         refresh()
     }
 
+    LaunchedEffect(lost) {
+        if (lost == 0) return@LaunchedEffect
+        // a little longer each time in a row, while the page is the one on screen
+        delay((2000L * lost).coerceAtMost(15_000L))
+        app.sykino.client.AppVisibility.awaitQuiet()
+        val before = items.size
+        more()
+        // through again: the next miss starts from a short wait
+        if (items.size > before || total >= 0 && items.size >= total) lost = 0
+    }
     LaunchedEffect(section) { genreNames = api.genres(types) }
     LaunchedEffect(filter, layout) { reloadIfChanged() }
     if (isSearch) LaunchedEffect(query) { delay(350); reloadIfChanged() }
@@ -592,7 +609,8 @@ fun BrowseScreen(
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
                     items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
-                    if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                    // (also between tries for a page the server couldn't be asked for)
+                    if (loading || lost > 0) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                     // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
                     if (isSearch && !tvTyping && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
                         // a film that isn't here can't be a favourite or watched yet
@@ -600,7 +618,7 @@ fun BrowseScreen(
                             AskRow(query, compact, cell, wide = total == 0 && !loading, filter = filter)
                     }
                     // the end of the list: the logo and name, and a way back up
-                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total)
+                    if (!isSearch && !loading && lost == 0 && shown.isNotEmpty() && items.size >= total)
                         item(key = "end", span = { GridItemSpan(maxLineSpan) }) {
                             PageEndFill({ grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset?.y }, { grid.layoutInfo.viewportEndOffset - grid.layoutInfo.afterContentPadding }) {
                                 scope.launch { grid.animateScrollToItem(0) } } }

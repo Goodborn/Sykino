@@ -46,6 +46,21 @@ class Board(val keys: AutomationKeys) {
     private val downloaders = keys.links.filter { it.service.downloads }.map { Downloader.of(it) }
     val seerr = keys[Service.Seerr]?.let { SeerrClient(it) }
 
+    /**
+     * Once a day per server (whichever admin device gets there first: the open app, or a phone in the background):
+     * Sonarr looks again for episodes that aired this past week but never came in ([ArrClient.searchLateEpisodes]).
+     * Null when it wasn't time yet or there's no Sonarr.
+     */
+    suspend fun dailyLateSearch(prefs: app.sykino.client.Prefs, serverId: String): Int? {
+        val sonarr = sonarr ?: return null
+        val key = "late-search:$serverId"
+        val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return null
+        val n = runCatching { sonarr.searchLateEpisodes() }.getOrNull() ?: return null
+        prefs.putString(key, System.currentTimeMillis().toString())
+        return n
+    }
+
     /** Every linked service: up (its version) or not (why), with its warnings. */
     suspend fun health(): List<ServiceHealth> = coroutineScope {
         // more looks, further apart, before anything is called broken: one slow answer or a Wi-Fi blip isn't a problem

@@ -1515,3 +1515,94 @@ Gets past the checks some sites put up, so they keep working	通过某些网站�
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	有些网站会先检查访问者是人而不是程序（“正在检查浏览器”页面）。没有帮助时，Prowlarr 会停在那里，这些来源什么也找不到。FlareSolverr 只在网站显示检查时帮你通过，让你的来源继续工作。
 It couldn't be set up by itself: {}	无法自动设置：{}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	在服务器电脑上手动设置：1. 在终端中运行这条命令。2. 在 Prowlarr 中打开 Settings → Indexers，添加 FlareSolverr，主机为 http://127.0.0.1:8191/，标签为 flaresolverr。3. 给每个来源加上标签 flaresolverr。
+{} new requests	{} 个新请求
+Subtitles: on time	字幕：准时
+Subtitles: {} s later	字幕：延后 {} 秒
+Subtitles: {} s earlier	字幕：提前 {} 秒
+When a show you watch has a new episode ready to watch	你在看的剧有新一集可以观看时
+ and {} from before	 以及之前的 {} 个
+{} requests waiting for your yes	{} 个请求等你同意
+When a show you watch has a new episode, this phone tells you, even with Sykino closed.	你在看的剧有新一集时，即使 Sykino 已关闭，这部手机也会通知你。
+Watch the first	看第一个
+OK	好
+NEW EPISODES	新剧集
+NEW EPISODE	新一集
+New episode	新一集
+{} new episodes	{} 集新剧
+New episodes are in. Tap a poster to watch.	新剧集已到。点海报即可观看。
+Its episodes are in. New ones come as they air.	剧集已到，新的一集播出后就会到。
+{} was approved · downloading	{} 已批准 · 下载中
+{} · episodes are in, more as they air	{} · 剧集已到，更多随播出而来
+Just now	刚刚
+Yesterday	昨天
+{} REQUESTS	{} 个请求
+See them	查看
+UP NEXT · AUTOPLAY IS ON	接下来 · 自动播放已开启
+Starts by itself when this one ends.	这一集结束后会自动开始。
+  you	  你
+host	主持人
+Recently added · {}	最近添加 · {}
+Add “{}”	添加“{}”
+Who is this for?	这是给谁的？
+Your server's clock is {} behind this device (its time zone isn't set), so these times would start {} late. Set the server's time zone to fix it.	服务器时钟比此设备慢 {}（未设置时区），这些时间会晚 {} 开始。请设置服务器时区来修正。
+Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	服务器时钟比此设备快 {}（未设置时区），这些时间会早 {} 开始。请设置服务器时区来修正。
+ of {}	 / {}
+{} · {} · browsing · {}	{} · {} · 浏览中 · {}
+Find another copy of {}?	为 {} 另找一个版本？
+Not enough room yet. {} Make some space, then check again.	空间还不够。{} 腾出一些空间后再检查。
+Prowlarr is trying it. Some sites take a minute or two.	Prowlarr 正在尝试。有些网站要一两分钟。
+Prowlarr tried it just now: it found films there.	Prowlarr 刚刚试过：在那里找到了电影。
+Use it for my sources	用于我的来源
+Off: sources that show a site check find nothing until it's on again.	关闭：需要网站验证的来源在重新开启前找不到任何内容。
+Asking Prowlarr…	正在询问 Prowlarr…
+Prowlarr has it but doesn't use it for any source.	Prowlarr 里有它，但没有来源在用。
+Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr 刚刚连上了它。网站验证真人时，{} / {} 个来源经由它。
+Welcome back: Windows is ready	欢迎回来：Windows 已就绪
+Type your password once more and press Set it all up. It carries on where it stopped.	再输入一次密码，然后按“全部设置”。会从停下的地方继续。
+{} already run on this PC	{} 已在这台电脑上运行
+One restart, then it carries on	重启一次，然后继续
+Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. Sykino opens again by itself afterwards, right back here, so you only type your password once more.	Windows 的 Linux 部分和 Docker Desktop 已装好。Windows 需要重启一次才能使用。之后 Sykino 会自动回到这里打开，你只需再输一次密码。
+Save anything open in other apps first.	请先保存其他应用中打开的内容。
+Turn the TV on and make sure it's on the same Wi-Fi as this {}. Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	打开电视，并确认它和这台{}在同一个 Wi-Fi 上。Chromecast、Google TV、Android TV 和大多数智能电视（DLNA）都可以，电视上打开的 Sykino 也行。
+Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which can only change their size and the box.	移动字幕、调整时间和 Hush 需要电视上用 Sykino 播放器。这台电视用的是 Google 播放器，只能改字幕大小和底框。
+What the TV shows right now is only known with Sykino's player on the TV.	只有电视上用 Sykino 播放器时，才知道电视正在播什么。
+Nothing comes out this day.	这天没有新内容。
+This device	这台设备
+What it plays by itself, and what the server helps with	它自己能播放什么，服务器帮忙处理什么
+{} of {} as they are	{} / {} 原样播放
+Delete 1 film for good?	永久删除 1 部电影？
+Delete {} films for good?	永久删除 {} 部电影？
+{} films	{} 部电影
+Gone for everyone. Asks first.	对所有人删除。会先确认。
+You might also like	你可能也喜欢
+All details	全部详情
+Loading the episodes…	正在加载剧集…
+Find your next favourite	发现你的下一部最爱
+ADDRESSES	地址
+Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Radarr 和 Sonarr 搜索电影和剧集的地方。关闭：保留，但不搜索。
+{}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	{} 打开 Sykino 的手机会询问是否让这台{}登录。也可以扫描这里，或在“登录电视”中输入代码。
+{} of {}	{} / {}
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network ({}).	这台电脑的防火墙会阻止家里的电视和手机找到 {}。这些规则只放行 {}，且仅限家庭网络（{}）。
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network.	这台电脑的防火墙会阻止家里的电视和手机找到 {}。这些规则只放行 {}，且仅限家庭网络。
+Install mpv from your software store, then open Sykino again. Or in a terminal:	请从软件商店安装 mpv，然后重新打开 Sykino。或在终端中：
+{}'s watching hours	{} 的观看时间
+Open Sykino on the server's computer: it adds it there by itself.	在服务器所在的电脑上打开 Sykino：它会自动在那里添加。
+Remove automation?	移除自动化？
+Remove {}? Searches stop looking there. You can add it again any time.	移除 {}？搜索将不再查找那里。随时可以重新添加。
+Season {}  ·  {} picked	第 {} 季  ·  已选 {} 集
+Sharp backdrops	清晰背景图
+Some films come with a small, blurry background picture. This finds them and swaps in the sharpest one there is (Full HD or more where it exists), deleting the old one, for every app on the server.	有些电影的背景图又小又模糊。这里会找出它们，换上能找到的最清晰的一张（有的话为全高清或更高），并删除旧图，服务器上的所有应用都生效。
+Looking at your films and shows…	正在查看你的电影和剧集…
+Looked at {} of {}	已查看 {} / {}
+Fixed {} of {}…	已修复 {} / {}…
+Every film and show has a sharp backdrop.	所有电影和剧集的背景图都很清晰。
+1 film or show has a blurry backdrop or none:	有 1 部电影或剧集的背景图模糊或没有：
+{} films and shows have a blurry backdrop or none:	有 {} 部电影和剧集的背景图模糊或没有：
+Fix it	修复
+Fix all {}	全部修复（{}）
+{} made sharp.	已变清晰：{}。
+{} have no sharper one anywhere, so they stay as they are.	{} 个找不到更清晰的，保持不变。
+{} couldn't be changed: the server didn't take it.	{} 个无法更改：服务器未接受。
+Find blurry backdrops	查找模糊背景图
+The server didn't answer. Try again in a moment.	服务器没有响应，请稍后再试。
+{} of your requests were approved	你的 {} 个请求已获批准

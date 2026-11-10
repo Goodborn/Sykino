@@ -7,37 +7,110 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import app.sykino.client.Prefs
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * The top bar's bell: what an admin should know (requests waiting for a yes, something wrong with the automation), each
- * one read or cleared on this device, per server and profile. A cleared one comes back only when there's something new:
- * more requests waiting than when it was cleared, or a different thing wrong.
+ * The top bar's bell, for everyone: what they were told (a request ready or approved, new episodes of a show they
+ * follow), kept here whether its card was seen, closed with its × or tapped away, or its phone notification was; and
+ * for admins what they should know now (requests waiting for a yes, something wrong with the automation). Each one is
+ * read or cleared on this device, per server and profile. A cleared admin one comes back only when there's something
+ * new: more requests waiting than when it was cleared, or a different thing wrong.
  */
 object Inbox {
-    enum class Kind { Requests, Health }
-    data class Note(val kind: Kind, val text: String, val red: Boolean, val unread: Boolean, internal val stamp: String)
+    enum class Kind { Requests, Health, Ready, Approved, Episodes }
+    data class Note(val kind: Kind, val text: String, val red: Boolean, val unread: Boolean, internal val stamp: String,
+                    /** What a kept one opens: a Jellyfin id, or [Find] when only its name is known. */
+                    val open: String? = null, val poster: String? = null, val at: Long = 0)
 
-    /** Bumped on every read or clear, so the bell shows it at once. */
+    /** A kept one's [Note.open] when the server's id isn't known yet: "@find:tv:Name" or "@find:film:Name". */
+    object Find {
+        const val PREFIX = "@find:"
+        fun of(tv: Boolean, title: String) = PREFIX + (if (tv) "tv:" else "film:") + title
+        /** (tv, title), or null when [open] isn't one of these. */
+        fun parse(open: String): Pair<Boolean, String>? = open.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.let {
+            it.startsWith("tv:") to it.substringAfter(':')
+        }
+    }
+
+    /** Bumped on every read, clear or new one, so the bell shows it at once. */
     var version by mutableIntStateOf(0)
         private set
 
-    /** What there is to show now ([waiting] requests, the [health] light), without the cleared ones. */
+    // the kept ones: the newest 40, none older than a month
+    private const val KEEP = 40
+    private const val KEEP_MS = 30L * 24 * 60 * 60_000
+
+    /**
+     * Keeps one for the bell (unread). [stamp] says what it is ("ready:12", "ep:<episode id>"): the same stamp again
+     * replaces the old one instead of showing twice, and one already cleared doesn't come back.
+     */
+    fun keep(prefs: Prefs, owner: String, kind: Kind, stamp: String, text: String, open: String? = null, poster: String? = null) {
+        val gone = EpisodeCheck.getList(prefs, goneKey(owner))
+        if (stamp in gone) return
+        val now = System.currentTimeMillis()
+        val list = kept(prefs, owner).filterNot { it.stamp == stamp } + Note(kind, text, false, true, stamp, open, poster, now)
+        save(prefs, owner, list)
+        version++
+    }
+
+    /** What there is to show now: the kept ones newest first, then ([waiting] requests, the [health] light) for admins. */
     fun notes(prefs: Prefs, owner: String, waiting: Int, health: HealthLight.Light?): List<Note> {
-        val all = buildList {
+        val live = buildList {
             if (waiting > 0) add(Note(Kind.Requests, if (waiting == 1) "1 request waiting" else "$waiting requests waiting", false, true, waiting.toString()))
             else forget(prefs, owner, Kind.Requests)
             val sentence = health?.sentence
             if (health != null && health.level != HealthLight.Level.Green && sentence != null)
                 add(Note(Kind.Health, sentence, health.level == HealthLight.Level.Red, true, sentence))
             else forget(prefs, owner, Kind.Health)
-        }
-        return all.filterNot { covered(it, prefs.getString(key(owner, it.kind, "cleared"), null)) }
+        }.filterNot { covered(it, prefs.getString(key(owner, it.kind, "cleared"), null)) }
             .map { it.copy(unread = !covered(it, prefs.getString(key(owner, it.kind, "read"), null))) }
+        return live + kept(prefs, owner).sortedByDescending { it.at }
     }
 
-    fun read(prefs: Prefs, owner: String, n: Note) { prefs.putString(key(owner, n.kind, "read"), n.stamp); version++ }
+    fun read(prefs: Prefs, owner: String, n: Note) {
+        if (n.kind.isKept) save(prefs, owner, kept(prefs, owner).map { if (it.stamp == n.stamp) it.copy(unread = false) else it })
+        else prefs.putString(key(owner, n.kind, "read"), n.stamp)
+        version++
+    }
+
+    /** A kept one ([stamp]) was opened from its card: read in the bell too. */
+    fun readKept(prefs: Prefs, owner: String, stamp: String) {
+        save(prefs, owner, kept(prefs, owner).map { if (it.stamp == stamp) it.copy(unread = false) else it }); version++
+    }
+
     fun clear(prefs: Prefs, owner: String, n: Note) {
-        prefs.putString(key(owner, n.kind, "cleared"), n.stamp); prefs.putString(key(owner, n.kind, "read"), n.stamp); version++
+        if (n.kind.isKept) {
+            save(prefs, owner, kept(prefs, owner).filterNot { it.stamp == n.stamp })
+            // a cleared one isn't kept again when the same thing is said once more (the phone, then the app)
+            EpisodeCheck.putList(prefs, goneKey(owner), (EpisodeCheck.getList(prefs, goneKey(owner)) + n.stamp).distinct().takeLast(200))
+        } else { prefs.putString(key(owner, n.kind, "cleared"), n.stamp); prefs.putString(key(owner, n.kind, "read"), n.stamp) }
+        version++
+    }
+
+    private val Kind.isKept get() = this == Kind.Ready || this == Kind.Approved || this == Kind.Episodes
+
+    private fun kept(prefs: Prefs, owner: String): List<Note> {
+        val raw = prefs.getString(keptKey(owner), null) ?: return emptyList()
+        val since = System.currentTimeMillis() - KEEP_MS
+        return runCatching {
+            val a = JSONArray(raw)
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val kind = runCatching { Kind.valueOf(o.optString("kind")) }.getOrNull() ?: return@mapNotNull null
+                Note(kind, o.optString("text"), false, o.optBoolean("unread", true), o.optString("stamp"),
+                    o.optString("open").ifBlank { null }, o.optString("poster").ifBlank { null }, o.optLong("at"))
+            }.filter { it.at >= since }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun save(prefs: Prefs, owner: String, list: List<Note>) {
+        val a = JSONArray()
+        list.sortedBy { it.at }.takeLast(KEEP).forEach { n ->
+            a.put(JSONObject().put("kind", n.kind.name).put("text", n.text).put("unread", n.unread).put("stamp", n.stamp)
+                .put("open", n.open ?: "").put("poster", n.poster ?: "").put("at", n.at))
+        }
+        prefs.putString(keptKey(owner), a.toString())
     }
 
     /** Requests count as seen up to as many as were waiting then; anything else only when it's the very same. */
@@ -50,4 +123,21 @@ object Inbox {
     }
 
     private fun key(owner: String, kind: Kind, what: String) = "$owner|${kind.name}|$what"
+    private fun keptKey(owner: String) = "$owner|kept"
+    private fun goneKey(owner: String) = "$owner|kept-gone"
+
+    /** Who a server's bell is for: "<server id>|<user id>". */
+    fun owner(serverId: String, userId: String) = "$serverId|$userId"
+
+    /** A request ready or approved, kept for the bell (said as the card or notification said it). */
+    fun keepRequest(prefs: Prefs, owner: String, r: FilmRequest, ready: Boolean) {
+        val name = r.title.ifBlank { "Your request" }
+        val text = when {
+            !ready -> "$name was approved · downloading"
+            r.tv && r.wanted == Wanted.Some -> "$name · episodes are in, more as they air"
+            else -> "$name is ready to watch"
+        }
+        keep(prefs, owner, if (ready) Kind.Ready else Kind.Approved, (if (ready) "ready:" else "yes:") + r.id, text,
+            r.jellyfinId ?: Find.of(r.tv, name), r.poster)
+    }
 }

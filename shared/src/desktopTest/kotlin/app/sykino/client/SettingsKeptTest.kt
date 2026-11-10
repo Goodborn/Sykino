@@ -49,6 +49,9 @@ class SettingsKeptTest {
         }
         fun dock(name: String) { onAllNodesWithContentDescription(name).onFirst().performMouseInput { click() }; waitForIdle() }
 
+        // the rail lists topics; a topic's settings show once it's opened
+        onNodeWithText("More").performMouseInput { click() }
+        waitForIdle()
         dock("Quality labels")
         onNodeWithText("Glass").performMouseInput { click() }
         waitForIdle()
@@ -78,10 +81,18 @@ class SettingsKeptTest {
             }
         }
         waitForIdle()
-        for (group in listOf("FILM PAGES", "EVERYWHERE", "HOME LAYOUT", "MORE"))
-            check(onAllNodesWithText(group).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the group $group" }
-        for (name in listOf("Hide spoilers", "Language", "Beautify", "Home rows", "Film names", "Quality labels", "Play buttons"))
-            check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "the rail names $name" }
+        // the rail lists its topics; each one opened shows its settings under it
+        val topics = listOf(
+            "Everywhere" to listOf("Language", "Beautify"),
+            "Home layout" to listOf("Home rows"),
+            "More" to listOf("Film names", "Quality labels", "Hide spoilers", "Play buttons"),
+        )
+        for ((topic, _) in topics) check(onAllNodesWithText(topic).fetchSemanticsNodes().isNotEmpty()) { "the rail shows the topic $topic" }
+        for ((topic, names) in topics) {
+            onAllNodesWithText(topic).onFirst().performMouseInput { click() }
+            waitForIdle()
+            for (name in names) check(onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()) { "$topic names $name" }
+        }
     }
 
     @Test
@@ -94,6 +105,9 @@ class SettingsKeptTest {
                 SykinoTheme { SettingsScreen(api, settings, {}) }
             }
         }
+        // its topic first (the rail shows a topic's settings once it's opened), then the setting
+        onNodeWithText("Home layout").performMouseInput { click() }
+        waitForIdle()
         onAllNodesWithContentDescription("Home rows").onFirst().performMouseInput { click() }
         waitForIdle()
         // the second row dragged well past the first: it's now on top, and nothing else moved

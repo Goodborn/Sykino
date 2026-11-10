@@ -1515,3 +1515,94 @@ Gets past the checks some sites put up, so they keep working	Проходит п
 Some sites first check that a person, not a program, is visiting (the "Checking your browser" page). Without help, Prowlarr stops there and those sources find nothing. FlareSolverr gets past that check, only when a site shows it, so your sources keep working.	Некоторые сайты сначала проверяют, что заходит человек, а не программа (страница «Проверка браузера»). Без помощи Prowlarr там останавливается, и эти источники ничего не находят. FlareSolverr проходит эту проверку, только когда сайт её показывает, чтобы ваши источники продолжали работать.
 It couldn't be set up by itself: {}	Не удалось настроить автоматически: {}
 To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.	Как сделать вручную на компьютере сервера: 1. Выполните это в терминале. 2. В Prowlarr откройте Settings → Indexers, добавьте FlareSolverr с хостом http://127.0.0.1:8191/ и тегом flaresolverr. 3. Присвойте каждому источнику тег flaresolverr.
+{} new requests	Новых запросов: {}
+Subtitles: on time	Субтитры: вовремя
+Subtitles: {} s later	Субтитры: на {} с позже
+Subtitles: {} s earlier	Субтитры: на {} с раньше
+When a show you watch has a new episode ready to watch	Когда в сериале, который вы смотрите, выходит новая серия
+ and {} from before	 и ещё {} раньше
+{} requests waiting for your yes	{} запросов ждут вашего «да»
+When a show you watch has a new episode, this phone tells you, even with Sykino closed.	Когда в вашем сериале выходит новая серия, телефон сообщит об этом, даже если Sykino закрыт.
+Watch the first	Смотреть первый
+OK	ОК
+NEW EPISODES	НОВЫЕ СЕРИИ
+NEW EPISODE	НОВАЯ СЕРИЯ
+New episode	Новая серия
+{} new episodes	Новых серий: {}
+New episodes are in. Tap a poster to watch.	Новые серии уже здесь. Нажмите на постер, чтобы смотреть.
+Its episodes are in. New ones come as they air.	Серии уже здесь. Новые появятся по мере выхода.
+{} was approved · downloading	{} одобрен · загружается
+{} · episodes are in, more as they air	{} · серии уже здесь, новые по мере выхода
+Just now	Только что
+Yesterday	Вчера
+{} REQUESTS	ЗАПРОСОВ: {}
+See them	Посмотреть
+UP NEXT · AUTOPLAY IS ON	ДАЛЕЕ · АВТОВОСПРОИЗВЕДЕНИЕ ВКЛ.
+Starts by itself when this one ends.	Начнётся само, когда закончится эта.
+  you	  вы
+host	ведущий
+Recently added · {}	Недавно добавлено · {}
+Add “{}”	Добавить «{}»
+Who is this for?	Для кого это?
+Your server's clock is {} behind this device (its time zone isn't set), so these times would start {} late. Set the server's time zone to fix it.	Часы сервера отстают на {} от этого устройства (часовой пояс не задан), поэтому эти периоды начнутся на {} позже. Задайте часовой пояс сервера, чтобы это исправить.
+Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Часы сервера спешат на {} относительно этого устройства (часовой пояс не задан), поэтому эти периоды начнутся на {} раньше. Задайте часовой пояс сервера, чтобы это исправить.
+ of {}	 из {}
+{} · {} · browsing · {}	{} · {} · просматривает · {}
+Find another copy of {}?	Найти другую копию «{}»?
+Not enough room yet. {} Make some space, then check again.	Пока не хватает места. {} Освободите место и проверьте снова.
+Prowlarr is trying it. Some sites take a minute or two.	Prowlarr пробует. Некоторым сайтам нужна минута-другая.
+Prowlarr tried it just now: it found films there.	Prowlarr только что проверил: там нашлись фильмы.
+Use it for my sources	Использовать для моих источников
+Off: sources that show a site check find nothing until it's on again.	Выкл.: источники с проверкой сайта ничего не найдут, пока это снова не включат.
+Asking Prowlarr…	Спрашиваю Prowlarr…
+Prowlarr has it but doesn't use it for any source.	В Prowlarr он есть, но не используется ни одним источником.
+Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr только что связался с ним. {} из {} источников идут через него, когда сайт проверяет, человек ли вы.
+Welcome back: Windows is ready	С возвращением: Windows готова
+Type your password once more and press Set it all up. It carries on where it stopped.	Введите пароль ещё раз и нажмите «Настроить всё». Продолжится с того места, где остановилось.
+{} already run on this PC	{} уже работают на этом ПК
+One restart, then it carries on	Одна перезагрузка, и всё продолжится
+Windows' Linux part and Docker Desktop are in. Windows needs one restart before they work. Sykino opens again by itself afterwards, right back here, so you only type your password once more.	Linux-часть Windows и Docker Desktop установлены. Чтобы они заработали, Windows нужна одна перезагрузка. После неё Sykino сам откроется прямо здесь, нужно будет лишь ещё раз ввести пароль.
+Save anything open in other apps first.	Сначала сохраните всё открытое в других приложениях.
+Turn the TV on and make sure it's on the same Wi-Fi as this {}. Chromecast, Google TV, Android TV and most smart TVs (DLNA) work; so does Sykino open on a TV.	Включите телевизор и убедитесь, что он в той же сети Wi-Fi, что и это {}. Подойдут Chromecast, Google TV, Android TV и большинство смарт-ТВ (DLNA), а также Sykino, открытый на телевизоре.
+Moving subtitles, their timing and Hush need Sykino's player on the TV. This TV is using Google's player, which can only change their size and the box.	Сдвиг субтитров, их тайминг и Hush требуют плеера Sykino на телевизоре. Этот телевизор использует плеер Google, который меняет только размер и фон.
+What the TV shows right now is only known with Sykino's player on the TV.	Что сейчас показывает телевизор, известно только с плеером Sykino на нём.
+Nothing comes out this day.	В этот день ничего не выходит.
+This device	Это устройство
+What it plays by itself, and what the server helps with	Что оно воспроизводит само, а с чем помогает сервер
+{} of {} as they are	{} из {} как есть
+Delete 1 film for good?	Удалить 1 фильм навсегда?
+Delete {} films for good?	Удалить фильмы навсегда ({})?
+{} films	Фильмов: {}
+Gone for everyone. Asks first.	Исчезнет для всех. Сначала спросит.
+You might also like	Вам также может понравиться
+All details	Все подробности
+Loading the episodes…	Загружаю серии…
+Find your next favourite	Найдите новый любимый фильм
+ADDRESSES	АДРЕСА
+Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Где Radarr и Sonarr ищут фильмы и сериалы. Выкл.: остаётся, но поиск не ведётся.
+{}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Телефон {} с открытым Sykino спросит, впустить ли это {}. Или отсканируйте код, или введите его в разделе «Войти на ТВ».
+{} of {}	{} из {}
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network ({}).	Брандмауэр этого ПК не дал бы телевизорам и телефонам дома найти {}. Эти правила пропускают только {} и только из домашней сети ({}).
+This PC's firewall would keep the TVs and phones at home from finding {}. These let only {} through, and only from your home network.	Брандмауэр этого ПК не дал бы телевизорам и телефонам дома найти {}. Эти правила пропускают только {} и только из домашней сети.
+Install mpv from your software store, then open Sykino again. Or in a terminal:	Установите mpv из магазина приложений и снова откройте Sykino. Или в терминале:
+{}'s watching hours	Часы просмотра: {}
+Open Sykino on the server's computer: it adds it there by itself.	Откройте Sykino на компьютере сервера: там он добавит это сам.
+Remove automation?	Удалить автоматизацию?
+Remove {}? Searches stop looking there. You can add it again any time.	Удалить {}? Поиск перестанет туда заглядывать. Добавить снова можно в любой момент.
+Season {}  ·  {} picked	Сезон {}  ·  выбрано: {}
+Sharp backdrops	Чёткие фоны
+Some films come with a small, blurry background picture. This finds them and swaps in the sharpest one there is (Full HD or more where it exists), deleting the old one, for every app on the server.	У некоторых фильмов маленький, размытый фон. Здесь они находятся и заменяются самым чётким из доступных (Full HD и выше, где есть), старый удаляется — для всех приложений на сервере.
+Looking at your films and shows…	Просматриваю ваши фильмы и сериалы…
+Looked at {} of {}	Просмотрено {} из {}
+Fixed {} of {}…	Исправлено {} из {}…
+Every film and show has a sharp backdrop.	У всех фильмов и сериалов чёткий фон.
+1 film or show has a blurry backdrop or none:	У 1 фильма или сериала фон размыт или отсутствует:
+{} films and shows have a blurry backdrop or none:	У {} фильмов и сериалов фон размыт или отсутствует:
+Fix it	Исправить
+Fix all {}	Исправить все ({})
+{} made sharp.	Сделано чётким: {}.
+{} have no sharper one anywhere, so they stay as they are.	Для {} нигде нет более чёткого, они остаются как есть.
+{} couldn't be changed: the server didn't take it.	{} не удалось изменить: сервер не принял.
+Find blurry backdrops	Найти размытые фоны
+The server didn't answer. Try again in a moment.	Сервер не ответил. Попробуйте ещё раз чуть позже.
+{} of your requests were approved	Одобрено ваших запросов: {}

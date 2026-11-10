@@ -216,7 +216,9 @@ private fun Backdrops(api: Jellyfin, recent: List<Item>, a: Color, b: Color) {
     val perf = LocalPerformance.current
     val urls = remember(recent) { recent.mapNotNull { api.backdrop(it, 1280) }.take(8) }
     var at by remember { mutableIntStateOf(0) }
-    LaunchedEffect(urls) { if (urls.size > 1 && !perf) while (true) { delay(20_000); at = (at + 1) % urls.size } }
+    // (not under another page: nobody sees the pictures change there)
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(urls, onTop) { if (urls.size > 1 && !perf && onTop) while (true) { delay(20_000); at = (at + 1) % urls.size } }
     val t by endless(0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
     Box(Modifier.fillMaxSize()) {
         // Beautify off: no films behind, just the night
@@ -254,13 +256,17 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
                 0.25f + r.nextFloat() * 0.45f, 0.04f + r.nextFloat() * 0.12f, r.nextFloat(), sparkle, sparkle || n % 4 == 0)
         }
     }
-    // holds still (where it is) while the page leaves
-    val leaving by androidx.compose.runtime.rememberUpdatedState(LocalPageLeaving.current)
-    val time by androidx.compose.runtime.produceState(0f, still) {
-        if (still) return@produceState
-        val start = androidx.compose.runtime.withFrameMillis { it }
-        while (true) androidx.compose.runtime.withFrameMillis { if (!leaving) value = (it - start) / 1000f }
+    // holds still (where it is) while the page leaves, and under another page (a film opened from here, the player):
+    // its clock then asks for no frames at all, so a sky nobody sees doesn't keep the app drawing; it carries on
+    // from where it stopped
+    val hold = still || LocalPageLeaving.current || !LocalPageOnTop.current
+    val clock = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(hold) {
+        if (hold) return@LaunchedEffect
+        var last = androidx.compose.runtime.withFrameMillis { it }
+        while (true) androidx.compose.runtime.withFrameMillis { clock.floatValue += (it - last) / 1000f; last = it }
     }
+    val time by clock
     Canvas(Modifier.fillMaxSize()) {
         val unit = 1.dp.toPx()
         val tau = 2f * PI.toFloat()
