@@ -121,7 +121,8 @@ class AutomationE2ETest {
             assertNull(problem)
             assertTrue(SetupStep.Automation in progress.steps && SetupStep.Connect in progress.steps)
             val keys = assertNotNull(api.automationKeys())
-            assertEquals(6, keys.links.size)
+            // the six apps and FlareSolverr
+            assertEquals(7, keys.links.size)
             val health = Board(keys).health()
             health.forEach { println("HEALTH ${it.link.service.label} ${it.version ?: it.problem} ${it.notes.map { n -> n.message }}") }
             assertTrue(health.all { it.ok })

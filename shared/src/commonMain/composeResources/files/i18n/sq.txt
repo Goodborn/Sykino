@@ -1674,3 +1674,6 @@ S{}:E{} aired {} days ago · not here yet	S{}:E{} doli {} ditë më parë · end
 Couldn't find “{}” on the server.	«{}» nuk u gjet në server.
 Couldn't find that on the server.	Kjo nuk u gjet në server.
 “{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	«{}» do të nisë nga fillimi herën tjetër. Seriali rikthehet këtu kur ta shikosh sërish ose kur të vijë një episod i ri.
+Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr nuk e arriti dot këtë faqe, ndaj nuk u shtua. Faqja mund të jetë jashtë funksioni, ose ofruesi yt i internetit mund ta bllokojë (një VPN e kalon këtë). Provo sërish më vonë.
+The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Faqja nuk i pranoi të dhënat e hyrjes, ndaj nuk u shtua. Kontrolloji dhe provo sërish.
+The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Faqja kontrollon fillimisht nëse je njeri dhe nuk e lë Prowlarr të hyjë, ndaj nuk u shtua.

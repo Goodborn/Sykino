@@ -587,7 +587,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
             return addedId(name, before)?.let { it to null } ?: throw e
         }
         if (r.code in 200..299) return runCatching { JSONObject(r.text).optInt("id") }.getOrNull() to null
-        return addedId(name, before)?.let { it to null } ?: (null to (reason(r.text) ?: "Prowlarr answered ${r.code}"))
+        // (Prowlarr 2 refuses a source whose site it can't reach at all, even saved without a try)
+        return addedId(name, before)?.let { it to null } ?: (null to plainRefusal(reason(r.text) ?: "Prowlarr answered ${r.code}"))
     }
 
     /**
@@ -705,6 +706,20 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
                     "The site didn't accept the sign-in details. Tap it to change them."
                 "unable to connect" in t || "unavailable" in t || "name or service" in t || "no such host" in t ->
                     "The site isn't answering right now. It stays in and is tried again on every search."
+                else -> said
+            }
+        }
+
+        /** Why Prowlarr wouldn't add a source, in words that say what to do. */
+        internal fun plainRefusal(said: String): String {
+            val t = said.lowercase()
+            return when {
+                "unable to connect" in t || "name does not resolve" in t || "name or service" in t || "no such host" in t || "dns" in t ->
+                    "Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later."
+                "password" in t || "username" in t || "api key" in t || "apikey" in t || "cookie" in t || "login" in t || "unauthorized" in t || "401" in t ->
+                    "The site didn't accept the sign-in details, so it wasn't added. Check them and try again."
+                "cloudflare" in t || "challenge" in t || "403" in t || "blocked" in t ->
+                    "The site checks for a person first and won't let Prowlarr in, so it wasn't added."
                 else -> said
             }
         }

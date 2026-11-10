@@ -1674,3 +1674,6 @@ S{}:E{} aired {} days ago · not here yet	S{}:E{} вышла {} дн. назад
 Couldn't find “{}” on the server.	Не удалось найти «{}» на сервере.
 Couldn't find that on the server.	Не удалось найти это на сервере.
 “{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	«{}» в следующий раз начнётся сначала. Сериал вернётся сюда, когда вы снова его включите или выйдет новая серия.
+Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr не смог открыть этот сайт, поэтому он не добавлен. Сайт может быть недоступен, или его блокирует ваш интернет-провайдер (VPN это обходит). Попробуйте позже.
+The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Сайт не принял данные для входа, поэтому он не добавлен. Проверьте их и попробуйте снова.
+The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Сайт сначала проверяет, человек ли вы, и не пускает Prowlarr, поэтому он не добавлен.

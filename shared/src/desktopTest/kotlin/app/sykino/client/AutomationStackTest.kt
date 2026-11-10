@@ -162,13 +162,17 @@ class AutomationStackTest {
         p.indexers().filter { it.name == "Sykino test" }.forEach { p.ok("DELETE", "${p.api}/indexer/${it.id}") }
         val kind = p.catalogue().first { it.name == "Generic Torznab" }
         println("fields asked: ${kind.fields.map { it.optString("name") }}")
-        // added at once; a wrong address shows up in the try afterwards, in plain words
+        // a wrong address: Prowlarr 2 refuses it at once, older ones add it and the try afterwards fails; either way in plain words
         val (wrongId, refused) = p.addSource(kind, mapOf("baseUrl" to "http://nowhere.invalid:9", "apiKey" to "x"))
-        assertNull(refused); assertNotNull(wrongId)
-        val wrong = p.checkSource(wrongId!!)
-        println("wrong address: $wrong")
-        assertNotNull(wrong)
-        p.removeSource(wrongId)
+        if (wrongId == null) {
+            println("wrong address refused: $refused")
+            assertTrue(refused!!.startsWith("Prowlarr couldn't reach this site"), refused)
+        } else {
+            val wrong = p.checkSource(wrongId)
+            println("wrong address: $wrong")
+            assertNotNull(wrong)
+            p.removeSource(wrongId)
+        }
         val named = org.json.JSONObject(kind.schema.toString()).put("name", "Sykino test")
         val (id, problem) = p.addSource(kind.copy(schema = named), mapOf("baseUrl" to env("SY_TEST_TORZNAB"), "apiKey" to "test"))
         assertNull(problem); assertNotNull(id)

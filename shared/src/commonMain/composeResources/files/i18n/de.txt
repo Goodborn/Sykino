@@ -1674,3 +1674,6 @@ S{}:E{} aired {} days ago · not here yet	S{}:F{} lief vor {} Tagen · noch nich
 Couldn't find “{}” on the server.	„{}“ wurde auf dem Server nicht gefunden.
 Couldn't find that on the server.	Das wurde auf dem Server nicht gefunden.
 “{}” will start from the beginning next time. The show comes back here when you watch it again or a new episode is in.	„{}“ startet beim nächsten Mal von vorn. Die Serie kommt hierher zurück, sobald du weiterschaust oder eine neue Folge da ist.
+Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr hat diese Seite nicht erreicht, daher wurde sie nicht hinzugefügt. Die Seite ist vielleicht nicht erreichbar, oder dein Internetanbieter sperrt sie (ein VPN umgeht das). Versuch es später noch einmal.
+The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Die Seite hat die Anmeldedaten nicht angenommen, daher wurde sie nicht hinzugefügt. Prüf sie und versuch es noch einmal.
+The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Die Seite prüft zuerst, ob ein Mensch da ist, und lässt Prowlarr nicht hinein, daher wurde sie nicht hinzugefügt.
