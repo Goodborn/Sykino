@@ -140,14 +140,14 @@ internal class AirNews(
         }
     }
 
-    /** "E8"; a new season's first "S4 E1"; "Next episode" when TMDB doesn't number it. */
+    /** "Episode 8"; a new season's first "Season 4 Episode 1"; "Next episode" when TMDB doesn't number it. */
     val short: String get() = when {
         season == null || episode == null -> "Next episode"
-        episode == 1 -> "S$season E1"
-        else -> "E$episode"
+        episode == 1 -> "Season $season Episode 1"
+        else -> "Episode $episode"
     }
 
-    /** What a tap on the calendar tile says, first line: "E8 · Friday" (the tile shows the month). */
+    /** What a tap on the calendar tile says, first line: "Episode 8 · Friday" (the tile shows the date). */
     val headline: String? get() = if (date == null) null else "$short · $day"
 
     /** Its second line: "In 3 days", "Tomorrow", "Aired yesterday · on its way". */
@@ -165,7 +165,7 @@ internal class AirNews(
         }
     }
 
-    /** Both, for screen readers: "E8 · Friday · In 3 days". */
+    /** Both, for screen readers: "Episode 8 · Friday · In 3 days". */
     val sentence: String? get() = headline?.let { h -> listOfNotNull(h, detail).joinToString(" · ") }
 }
 
@@ -302,8 +302,8 @@ private fun CornerNote(headline: String, detail: String?, below: androidx.compos
 }
 
 /**
- * The calendar tile: soft black with champagne words and a fine champagne edge; the month on a band and the episode
- * big under it (the day is in the words a tap shows). On air day (TODAY) and once it aired (AIRED) the band fills
+ * The calendar tile: soft black with champagne words and a fine champagne edge; the month on a band and the date big
+ * under it (the episode is in the words a tap shows). On air day (TODAY) and once it aired (AIRED) the band fills
  * champagne. Same size at any text size.
  */
 @Composable
@@ -314,11 +314,6 @@ private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
         news.days == 0L -> "TODAY"
         else -> runCatching { date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }.getOrDefault("")
             .uppercase().trimEnd('.').take(4)
-    }
-    val ep = when {
-        news.season == null || news.episode == null -> "NEXT"
-        news.episode == 1 -> "S${news.season}E1"
-        else -> "E${news.episode}"
     }
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -348,8 +343,8 @@ private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
                     color = if (lit) Jb.onAccent else Jb.accent)
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(ep, fontSize = if (ep.length <= 3) 15.sp else 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold,
-                    color = Jb.accent, maxLines = 1, letterSpacing = (-0.2).sp)
+                Text(date.dayOfMonth.toString(), fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold,
+                    color = Jb.accent, maxLines = 1)
             }
         }
     }
