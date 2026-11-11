@@ -130,9 +130,9 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
             Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), shape))
 
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (compact) 20.dp else 40.dp)) {
-                // a phone: the words sit low, so "You might also like" ends just above the screen's foot (its posters a
-                // scroll away); never higher than before. Elsewhere as before, under the picture
-                val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 14.dp
+                // a phone: the words sit low, so "You might also like" and its posters (their names too) end just above
+                // the screen's foot; never higher than before. Elsewhere as before, under the picture
+                val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
                 PushDown(minTop = h * (if (compact) 0.34f else 0.36f), endAt = if (compact) h - foot else 0.dp) {
                 Column {
                 // the name, as the film's logo when it has one
@@ -179,10 +179,6 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(30.dp))
                     Text("You might also like", fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
-                }
-                }
-                if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     val per = if (compact) 3 else 6
                     val gap = if (compact) 10.dp else 14.dp
@@ -190,6 +186,8 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         alike.take(per).forEach { a -> Box(Modifier.width(cardW)) { PosterTile(api, a, cardW) { film = a } } }
                     }
+                }
+                }
                 }
                 Spacer(Modifier.height(32.dp))
             }
