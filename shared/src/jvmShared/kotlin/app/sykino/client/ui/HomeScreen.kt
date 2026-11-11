@@ -820,7 +820,8 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
                         onSuccess = { logoOk = true },
                     )
                 }
-                if (it.subtitle.isNotEmpty()) Text(it.subtitle, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                // an episode's "S1:E2 · its name"; a film's or show's year, age rating and length are left to its page
+                if (it.isEpisode && it.subtitle.isNotEmpty()) Text(it.subtitle, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 if (!compact && !it.overview.isNullOrEmpty()) Text(it.overview, color = Jb.textDim, fontSize = 15.sp,
                     maxLines = if (short) 2 else 3, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
             }
