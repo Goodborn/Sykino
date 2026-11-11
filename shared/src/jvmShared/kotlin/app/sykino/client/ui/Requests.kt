@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.semantics
@@ -138,19 +140,29 @@ internal class AirNews(
         }
     }
 
-    /** What a tap on the calendar tile says, in full: "S3:E8 airs Fri 14 Nov · in 3 days". */
-    val sentence: String? get() {
+    /** What a tap on the calendar tile says, first line: "S3:E8 airs Fri 14 Nov", "S3:E8 aired yesterday". */
+    val headline: String? get() {
         val n = days ?: return null
         return if (aired) when (-n) {
-            0L -> "$code aired today · on its way to the server"
-            1L -> "$code aired yesterday · on its way to the server"
-            else -> "$code aired $day · not on the server yet"
-        } else "$code airs $day · " + when (n) {
-            0L -> "today"
-            1L -> "tomorrow"
-            else -> "in $n days"
+            0L -> "$code aired today"
+            1L -> "$code aired yesterday"
+            else -> "$code aired $day"
+        } else "$code airs $day"
+    }
+
+    /** Its second line: "In 3 days", "Tomorrow", "On its way to the server". */
+    val detail: String? get() {
+        val n = days ?: return null
+        return if (aired) (if (-n <= 3) "On its way to the server" else "Not on the server yet")
+        else when (n) {
+            0L -> "Today"
+            1L -> "Tomorrow"
+            else -> "In $n days"
         }
     }
+
+    /** Both, for screen readers: "S3:E8 airs Fri 14 Nov · In 3 days". */
+    val sentence: String? get() = headline?.let { h -> listOfNotNull(h, detail).joinToString(" · ") }
 }
 
 /** What Seerr (or Jellyfin) says about [show]'s next episode, asked once per page; null while asking or when it's ended. */
@@ -213,14 +225,14 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     val scope = rememberCoroutineScope()
     var muted by remember(show.id) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(show.id) { muted = runCatching { show.id in api.muted(app.sykino.client.data.EPISODES_MUTED) }.getOrNull() ?: false }
-    // the words a tap shows under the corner, for a moment
-    val note = app.sykino.client.ui.rememberHint()
-    var said by remember { mutableStateOf<String?>(null) }
+    // what a tap says under the corner in big words, for a few seconds (a tap on the tile grows it meanwhile)
+    var said by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var grown by remember { mutableStateOf(false) }
     var saidAt by remember { mutableStateOf(0) }
-    fun say(text: String) { said = text; saidAt++; note.shown = true }
-    LaunchedEffect(saidAt) { if (saidAt > 0) { delay(2800); note.shown = false } }
+    fun say(headline: String, detail: String?, grow: Boolean = false) { said = headline to detail; grown = grow; saidAt++ }
+    LaunchedEffect(saidAt) { if (saidAt > 0) { delay(3000); said = null; grown = false } }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (news.date != null) AirTile(news) { news.sentence?.let(::say) }
+        if (news.date != null) AirTile(news, grown) { news.headline?.let { say(it, news.detail, grow = true) } }
         val m = muted
         val what = if (news.date != null) news.code else "new episodes"
         Box {
@@ -231,10 +243,11 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                     if (m == null) return@PlayerButton
                     val now = !m
                     muted = now
-                    say(if (now) "Alerts off for this show" else "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
+                    if (now) say("Alerts off", "For this show")
+                    else say("Alerts on", "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
                     scope.launch {
                         // the server didn't take it (offline): back as it was, and said so
-                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts. Try again") }
+                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts", "Try again in a moment") }
                     }
                 },
                 on = m == false, glass = true,
@@ -245,7 +258,32 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                     .background(Color(0xFF0E0E10)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF7FD1AE)),
             )
         }
-        app.sykino.client.ui.HintBubble(note, said)
+        said?.let { (headline, detail) -> CornerNote(headline, detail, below = if (grown) 76.dp else 54.dp) }
+    }
+}
+
+/** The big words under the corner: a bold first line and a champagne second one, on a dark card, right-aligned. */
+@Composable
+private fun CornerNote(headline: String, detail: String?, below: androidx.compose.ui.unit.Dp) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val y = with(density) { below.roundToPx() }
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopEnd, offset = androidx.compose.ui.unit.IntOffset(0, y),
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+    ) {
+        val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(headline, detail) { appear.snapTo(0f); appear.animateTo(1f, androidx.compose.animation.core.tween(180)) }
+        val shape = RoundedCornerShape(12.dp)
+        Column(
+            Modifier.graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * -6.dp.toPx() }
+                .widthIn(max = 300.dp).shadow(12.dp, shape).background(Color(0xF71C1C21), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(headline, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text)
+            detail?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent) }
+        }
     }
 }
 
@@ -254,7 +292,7 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
  * episode under it. On air day (TODAY) and once it aired (AIRED) the band fills champagne. Same size at any text size.
  */
 @Composable
-private fun AirTile(news: AirNews, onClick: () -> Unit) {
+private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
     val date = news.date ?: return
     val band = when {
         news.aired -> "AIRED"
@@ -269,7 +307,10 @@ private fun AirTile(news: AirNews, onClick: () -> Unit) {
     }
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else 1f, androidx.compose.animation.core.tween(160), label = "tile")
+    // tapped: half again as big for a few seconds, growing from its top right corner (down and away from the bell)
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        when { pressed -> 0.92f; grown -> 1.5f; else -> 1f },
+        androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "tile")
     val shape = RoundedCornerShape(9.dp)
     // air day, or aired and on its way: the band fills champagne and the edge brightens
     val lit = news.aired || news.days == 0L
@@ -278,10 +319,11 @@ private fun AirTile(news: AirNews, onClick: () -> Unit) {
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f),
     ) {
         Column(
-            Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            Modifier.zIndex(1f)
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
                 .size(width = 40.dp, height = 44.dp)
                 .shadow(6.dp, shape).clip(shape).background(Color(0xF02A2723))
-                .border(1.dp, Jb.accent.copy(alpha = if (lit) 0.85f else 0.35f), shape)
+                .border(1.dp, Jb.accent.copy(alpha = if (lit || grown) 0.85f else 0.35f), shape)
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .semantics { contentDescription = news.sentence.orEmpty() },
             horizontalAlignment = Alignment.CenterHorizontally,
