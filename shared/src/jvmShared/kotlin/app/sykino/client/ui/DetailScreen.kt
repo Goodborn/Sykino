@@ -63,6 +63,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -279,12 +280,17 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f)
                     // a soft dark glow behind the words only, fading out well past them: on a bright picture (sky, snow)
                     // the shadow under the letters alone left the year and story grey on white
+                    // An oval that fades all the way out inside its own box: a round glow cut to a wider-than-tall box
+                    // stopped part-dark at the box's top and foot, a hard dark band across the picture's lower part
                     .drawBehind {
-                        val reach = 140.dp.toPx()
-                        val w = size.width + reach * 2; val h = size.height + reach * 2
-                        drawRect(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.55f to Color.Black.copy(alpha = 0.24f), 1f to Color.Transparent,
-                            center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2), radius = maxOf(w, h) / 2),
-                            topLeft = androidx.compose.ui.geometry.Offset(-reach, -reach), size = androidx.compose.ui.geometry.Size(w, h))
+                        val reach = 120.dp.toPx()
+                        val rx = size.width / 2 + reach; val ry = size.height / 2 + reach
+                        val mid = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+                        scale(scaleX = rx / ry, scaleY = 1f, pivot = mid) {
+                            drawRect(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.5f to Color.Black.copy(alpha = 0.22f), 1f to Color.Transparent,
+                                center = mid, radius = ry),
+                                topLeft = androidx.compose.ui.geometry.Offset(mid.x - ry, mid.y - ry), size = androidx.compose.ui.geometry.Size(ry * 2, ry * 2))
+                        }
                     },
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // the poster behind already shows the title artwork: plain text here then
