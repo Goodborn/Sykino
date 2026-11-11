@@ -82,6 +82,11 @@ data class AutoCheck(
 
 /** Puts the automation services on this PC (the PC app on Linux only) and takes them off again. */
 interface AutomationInstaller {
+    /**
+     * When Sykino opens on the PC that runs automation: what keeps the apps running is put right and started if it
+     * isn't (Windows: Docker Desktop, set to start at sign-in). Nothing where there's nothing to do.
+     */
+    suspend fun keepRunning() {}
     suspend fun check(folders: AutoFolders): AutoCheck
     /**
      * Installs and starts every service in Docker, each with its own key, the folders shared, and returns how Sykino

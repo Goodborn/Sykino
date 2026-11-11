@@ -100,6 +100,14 @@ class WindowsAutomationInstaller(
     private fun dockerUp(seconds: Long = 15) = server.run(listOf(docker, "info", "--format", "{{.ServerVersion}}"), seconds, quiet = true) == 0
 
     /** True once Docker answers; opens Docker Desktop itself when it's installed but not running (after a restart, say). */
+    override suspend fun keepRunning() = withContext(Dispatchers.IO) {
+        if (!installed() || !WindowsDocker.installed()) return@withContext
+        // set to start at sign-in from now on, and started now if a restart left it off (requests wait meanwhile)
+        WindowsDocker.noWindow()
+        dockerStarted()
+        Unit
+    }
+
     private fun dockerStarted(): Boolean {
         if (dockerUp()) return true
         if (!WindowsDocker.installed()) return false
@@ -601,15 +609,16 @@ object WindowsDocker {
     val app: String get() = "$programFiles\\Docker\\Docker\\Docker Desktop.exe"
 
     /**
-     * Docker Desktop starts without its own window (it opened over Sykino, asking to sign in, at every start), as
-     * its setting "Open Docker Dashboard when Docker Desktop starts" turned off. The rest of its settings stay.
+     * Docker Desktop as automation needs it: started when someone signs in to Windows (its own default is off, so after
+     * a restart Seerr, Radarr and the rest stayed down until someone opened it, and requests from phones failed), and
+     * without its own window (it opened over Sykino, asking to sign in, at every start). Its other settings stay.
      */
     fun noWindow() = runCatching {
         val f = java.io.File(System.getenv("APPDATA") ?: return@runCatching, "Docker\\settings-store.json")
         val o = runCatching { org.json.JSONObject(f.readText()) }.getOrNull() ?: org.json.JSONObject()
-        if (o.optBoolean("OpenUIOnStartupDisabled")) return@runCatching
+        if (o.optBoolean("OpenUIOnStartupDisabled") && o.optBoolean("AutoStart")) return@runCatching
         f.parentFile.mkdirs()
-        f.writeText(o.put("OpenUIOnStartupDisabled", true).toString(2))
+        f.writeText(o.put("OpenUIOnStartupDisabled", true).put("AutoStart", true).toString(2))
     }
     private val cliPath: String get() = "$programFiles\\Docker\\Docker\\resources\\bin\\docker.exe"
     /** Docker Desktop's own installer (always the current one). */

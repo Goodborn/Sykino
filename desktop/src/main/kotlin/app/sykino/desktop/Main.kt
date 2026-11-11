@@ -44,6 +44,8 @@ fun main(args: Array<String>) {
     if (Os.windows) Runtime.getRuntime().addShutdownHook(Thread(WindowsUpdate::onQuit, "update-on-quit"))
     // Keep server awake is gone: a PC that still has its helper loses it (in the background, once)
     Thread({ KeepAwake.removeOld() }, "old-helper").apply { isDaemon = true }.start()
+    // automation on this PC: what keeps it running is put right, and started after a restart (in the background)
+    Thread({ runCatching { kotlinx.coroutines.runBlocking { platform.automationInstaller?.keepRunning() } } }, "keep-automation").apply { isDaemon = true }.start()
     val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
     val settings = Settings(platform.prefs("settings"))
     // sykino --find-servers: prints what the server search sees, then quits

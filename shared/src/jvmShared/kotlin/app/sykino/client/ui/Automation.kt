@@ -1549,7 +1549,8 @@ private val ActionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.S
  */
 @Composable
 private fun KillSwitchNotice(api: Jellyfin, health: List<ServiceHealth>?, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
-    health?.firstOrNull { it.link.service == Service.Vpn && !it.ok && !it.onlyOnServer } ?: return
+    // only a VPN that runs but isn't connected: one not answering at all (Docker not started) is Health's to explain
+    health?.firstOrNull { it.link.service == Service.Vpn && it.problem?.startsWith("Not connected") == true } ?: return
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller?.takeIf { it.installed() }
     val scope = rememberActionScope()
