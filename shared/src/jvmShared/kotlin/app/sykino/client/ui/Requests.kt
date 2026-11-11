@@ -119,9 +119,9 @@ internal class AirNews(
     /** "S3:E8", or "The next episode" when TMDB doesn't number it. */
     val code: String get() = if (season != null && episode != null) "S$season:E$episode" else "The next episode"
 
-    /** "Fri 14 Nov" */
+    /** "Friday": the day of the week only (the tile already shows the date) */
     private val day: String get() = date?.let {
-        runCatching { it.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())) }.getOrNull() ?: it.toString()
+        runCatching { it.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", java.util.Locale.getDefault())) }.getOrNull() ?: it.toString()
     }.orEmpty()
 
     /** The line under a TV's title, as it always was ("Next episode in 3 days", "S3:E7 aired yesterday · on its way"). */
@@ -140,7 +140,7 @@ internal class AirNews(
         }
     }
 
-    /** What a tap on the calendar tile says, first line: "S3:E8 airs Fri 14 Nov", "S3:E8 aired yesterday". */
+    /** What a tap on the calendar tile says, first line: "S3:E8 airs Friday", "S3:E8 aired yesterday". */
     val headline: String? get() {
         val n = days ?: return null
         return if (aired) when (-n) {
@@ -161,7 +161,7 @@ internal class AirNews(
         }
     }
 
-    /** Both, for screen readers: "S3:E8 airs Fri 14 Nov · In 3 days". */
+    /** Both, for screen readers: "S3:E8 airs Friday · In 3 days". */
     val sentence: String? get() = headline?.let { h -> listOfNotNull(h, detail).joinToString(" · ") }
 }
 
@@ -262,7 +262,7 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     }
 }
 
-/** The big words under the corner: a bold first line and a champagne second one, on a dark card, right-aligned. */
+/** The big words under the corner: a bold first line and a champagne second one, centred on a dark card at the right. */
 @Composable
 private fun CornerNote(headline: String, detail: String?, below: androidx.compose.ui.unit.Dp) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -279,10 +279,10 @@ private fun CornerNote(headline: String, detail: String?, below: androidx.compos
                 .widthIn(max = 300.dp).shadow(12.dp, shape).background(Color(0xF71C1C21), shape)
                 .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(headline, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text)
-            detail?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent) }
+            Text(headline, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            detail?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
     }
 }
