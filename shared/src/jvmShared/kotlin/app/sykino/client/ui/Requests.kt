@@ -140,10 +140,10 @@ internal class AirNews(
         }
     }
 
-    /** "S3 Episode 8"; "Next episode" when TMDB doesn't number it. */
-    val short: String get() = if (season == null || episode == null) "Next episode" else "S$season Episode $episode"
+    /** "Episode 8"; "Next episode" when TMDB doesn't number it. */
+    val short: String get() = if (episode == null) "Next episode" else "Episode $episode"
 
-    /** What a tap on the calendar tile says, first line: "S3 Episode 8" (the tile shows the date). */
+    /** What a tap on the calendar tile says, first line: "Episode 8" (the tile shows the date). */
     val headline: String? get() = if (date == null) null else short
 
     /** Under it, the day of the week: "Friday". */
@@ -164,7 +164,7 @@ internal class AirNews(
         }
     }
 
-    /** All of it, for screen readers: "S3 Episode 8 · Friday · In 3 days". */
+    /** All of it, for screen readers: "Episode 8 · Friday · In 3 days". */
     val sentence: String? get() = headline?.let { h -> listOfNotNull(h, weekday, detail).joinToString(" · ") }
 }
 
