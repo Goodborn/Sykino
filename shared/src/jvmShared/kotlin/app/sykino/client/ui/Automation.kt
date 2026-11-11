@@ -228,6 +228,10 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var ask by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    // "Download without the VPN" asked, and the VPN being turned off for it
+    var withoutVpn by remember { mutableStateOf(false) }
+    var vpnOffBusy by remember { mutableStateOf(false) }
+    val platform = LocalPlatform.current
     // "Find another" open for a download, and the downloads Sykino is finding another copy of right now
     var swap by remember { mutableStateOf<Swap?>(null) }
     var finding by remember { mutableStateOf(emptySet<String>()) }
@@ -291,7 +295,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         // the VPN's kill switch at work: said first where downloads and the apps' health are looked at
-        if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(api, health, tell) { refresh++; onKeysChanged() }
+        if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(health, busy = vpnOffBusy) { withoutVpn = true }
         when (tab) {
             Tab.Requests -> RequestsTab(board, waiting, recent, noCopy, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
                 ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
@@ -362,6 +366,26 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     Leaving(ask) { (question, action) ->
         ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
             onDismiss = { ask = null })
+    }
+    // the kill switch's way round: the VPN off, so downloads go out on the home connection (asked first, over everything)
+    Leaving(withoutVpn) {
+        ConfirmDialog("Download without the VPN?", "Download without it",
+            detail = "Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.",
+            onDismiss = { withoutVpn = false }, onConfirm = {
+                withoutVpn = false
+                val installer = platform.automationInstaller ?: return@ConfirmDialog
+                vpnOffBusy = true
+                val quiet = object : app.sykino.client.data.SetupProgress {
+                    override fun step(s: app.sykino.client.data.SetupStep) {}
+                    override fun fraction(f: Float?) {}
+                    override fun log(line: String) {}
+                }
+                scope.launch {
+                    val problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).setVpn(null, quiet) }.getOrElse { it.message }
+                    vpnOffBusy = false
+                    if (problem == null) { tell("Downloading without the VPN", false); refresh++; onKeysChanged() } else tell(problem, true)
+                }
+            })
     }
 }
 
@@ -1543,19 +1567,15 @@ private val ActionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.S
     kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
 
 /**
- * The VPN's kill switch at work: the VPN isn't connected, so downloads are stopped and nothing goes out on the home
- * connection. Said where downloads are looked at, with the one way round it, downloading without the VPN, asked
- * first (only on the server's computer, which runs the apps).
+ * The VPN's kill switch at work: the VPN runs but isn't connected, so downloads are stopped and nothing goes out on the
+ * home connection. Said where downloads are looked at, with the one way round it ([onIgnore], asked first by the page),
+ * which only the server's computer can do (it runs the apps).
  */
 @Composable
-private fun KillSwitchNotice(api: Jellyfin, health: List<ServiceHealth>?, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+private fun KillSwitchNotice(health: List<ServiceHealth>?, busy: Boolean, onIgnore: () -> Unit) {
     // only a VPN that runs but isn't connected: one not answering at all (Docker not started) is Health's to explain
     health?.firstOrNull { it.link.service == Service.Vpn && it.problem?.startsWith("Not connected") == true } ?: return
-    val platform = LocalPlatform.current
-    val installer = platform.automationInstaller?.takeIf { it.installed() }
-    val scope = rememberActionScope()
-    var asking by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    val here = LocalPlatform.current.automationInstaller?.installed() == true
     GroupCard(Modifier.padding(top = 4.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1564,26 +1584,8 @@ private fun KillSwitchNotice(api: Jellyfin, health: List<ServiceHealth>?, tell: 
             }
             Text("Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.",
                 fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
-            if (installer != null) GlassButton(if (busy) "Turning the VPN off…" else "Download without the VPN", null, { if (!busy) asking = true }, small = true)
+            if (here) GlassButton(if (busy) "Turning the VPN off…" else "Download without the VPN", null, { if (!busy) onIgnore() }, small = true)
             else Text("To download without it, turn the VPN off in Sykino on the server's computer.", fontSize = 12.5.sp, color = Jb.textFaint)
         }
-    }
-    Leaving(asking) {
-        ConfirmDialog("Download without the VPN?", "Download without it",
-            detail = "Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.",
-            onDismiss = { asking = false }, onConfirm = {
-                asking = false; busy = true
-                val quiet = object : app.sykino.client.data.SetupProgress {
-                    override fun step(s: app.sykino.client.data.SetupStep) {}
-                    override fun fraction(f: Float?) {}
-                    override fun log(line: String) {}
-                }
-                scope.launch {
-                    val problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer ?: return@launch, platform.serverInstaller).setVpn(null, quiet) }
-                        .getOrElse { it.message }
-                    busy = false
-                    if (problem == null) { tell("Downloading without the VPN", false); onChanged() } else tell(problem, true)
-                }
-            })
     }
 }
