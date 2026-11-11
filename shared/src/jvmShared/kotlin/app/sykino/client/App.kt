@@ -564,26 +564,30 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     LaunchedEffect(app.sykino.client.ui.Arrivals.open, signedIn) {
         val id = app.sykino.client.ui.Arrivals.open ?: return@LaunchedEffect
         if (!signedIn) return@LaunchedEffect
+        // cleared at once, which restarts this effect: the looking up runs on its own, or the restart cancelled it
+        // halfway (the server's answer never came, so every tap on a bell note or a notification said it wasn't found)
         app.sykino.client.ui.Arrivals.open = null
-        // a notification for several requests: the Requests page, where each gets its own yes
-        if (id == app.sykino.client.ui.Arrivals.REQUESTS) {
-            app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
-            go(Screen.Admin); return@LaunchedEffect
-        }
-        // from the bell or a notification, a request: its server id when the server still knows it, else by its name
-        app.sykino.client.data.Inbox.Find.parse(id)?.let { t ->
-            val byId = t.id?.let { runCatching { api.item(it) }.getOrNull() }
-            val found = byId ?: listOfNotNull(t.tv, t.tv?.not()).ifEmpty { listOf(true, false) }.firstNotNullOfOrNull { tv ->
-                runCatching { api.library(if (tv) "Series" else "Movie", 0, term = t.name, limit = 5).first
-                    .firstOrNull { it.name.equals(t.name, true) } }.getOrNull()
+        scope.launch {
+            // a notification for several requests: the Requests page, where each gets its own yes
+            if (id == app.sykino.client.ui.Arrivals.REQUESTS) {
+                app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
+                go(Screen.Admin); return@launch
             }
-            if (found != null) go(Screen.Details(found))
-            // gone from the server, renamed, or the server not there: said, instead of a tap that does nothing
-            else notice = "Couldn't find “${t.name}” on the server."
-            return@LaunchedEffect
+            // from the bell or a notification, a request: its server id when the server still knows it, else by its name
+            app.sykino.client.data.Inbox.Find.parse(id)?.let { t ->
+                val byId = t.id?.let { runCatching { api.item(it) }.getOrNull() }
+                val found = byId ?: listOfNotNull(t.tv, t.tv?.not()).ifEmpty { listOf(true, false) }.firstNotNullOfOrNull { tv ->
+                    runCatching { api.library(if (tv) "Series" else "Movie", 0, term = t.name, limit = 5).first
+                        .firstOrNull { it.name.equals(t.name, true) } }.getOrNull()
+                }
+                if (found != null) go(Screen.Details(found))
+                // gone from the server, renamed, or the server not there: said, instead of a tap that does nothing
+                else notice = "Couldn't find “${t.name}” on the server."
+                return@launch
+            }
+            val item = runCatching { api.item(id) }.getOrNull()
+            if (item != null) go(Screen.Details(item)) else notice = "Couldn't find that on the server."
         }
-        val item = runCatching { api.item(id) }.getOrNull()
-        if (item != null) go(Screen.Details(item)) else notice = "Couldn't find that on the server."
     }
     // a message from an admin (Admin → Message), over everything, the player too
     var message by remember { mutableStateOf<app.sykino.client.data.SyncPlay.Message?>(null) }
