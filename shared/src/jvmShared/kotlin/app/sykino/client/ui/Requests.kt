@@ -140,15 +140,14 @@ internal class AirNews(
         }
     }
 
-    /** "Episode 8"; a new season's first "Season 4 Episode 1"; "Next episode" when TMDB doesn't number it. */
-    val short: String get() = when {
-        season == null || episode == null -> "Next episode"
-        episode == 1 -> "Season $season Episode 1"
-        else -> "Episode $episode"
-    }
+    /** "S3 Episode 8"; "Next episode" when TMDB doesn't number it. */
+    val short: String get() = if (season == null || episode == null) "Next episode" else "S$season Episode $episode"
 
-    /** What a tap on the calendar tile says, first line: "Episode 8 · Friday" (the tile shows the date). */
-    val headline: String? get() = if (date == null) null else "$short · $day"
+    /** What a tap on the calendar tile says, first line: "S3 Episode 8" (the tile shows the date). */
+    val headline: String? get() = if (date == null) null else short
+
+    /** Under it, the day of the week: "Friday". */
+    val weekday: String? get() = if (date == null) null else day.replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) }
 
     /** Its second line: "In 3 days", "Tomorrow", "Aired yesterday · on its way". */
     val detail: String? get() {
@@ -165,8 +164,8 @@ internal class AirNews(
         }
     }
 
-    /** Both, for screen readers: "Episode 8 · Friday · In 3 days". */
-    val sentence: String? get() = headline?.let { h -> listOfNotNull(h, detail).joinToString(" · ") }
+    /** All of it, for screen readers: "S3 Episode 8 · Friday · In 3 days". */
+    val sentence: String? get() = headline?.let { h -> listOfNotNull(h, weekday, detail).joinToString(" · ") }
 }
 
 /** What Seerr (or Jellyfin) says about [show]'s next episode, asked once per page; null while asking or when it's ended. */
@@ -231,17 +230,17 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     LaunchedEffect(show.id) { muted = runCatching { show.id in api.muted(app.sykino.client.data.EPISODES_MUTED) }.getOrNull() ?: false }
     // what a tap says in big words under the tile (which grows meanwhile) or the bell, for a few seconds; a tap
     // anywhere else closes it at once
-    var said by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var said by remember { mutableStateOf<Triple<String, String?, String?>?>(null) }
     var onTile by remember { mutableStateOf(false) }
     var saidAt by remember { mutableStateOf(0) }
-    fun say(headline: String, detail: String?, tile: Boolean = false) { said = headline to detail; onTile = tile; saidAt++ }
+    fun say(headline: String, middle: String?, detail: String?, tile: Boolean = false) { said = Triple(headline, middle, detail); onTile = tile; saidAt++ }
     fun hush() { said = null; onTile = false }
     LaunchedEffect(saidAt) { if (saidAt > 0) { delay(3500); hush() } }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (news.date != null) Box {
-            AirTile(news, grown = onTile && said != null) { news.headline?.let { say(it, news.detail, tile = true) } }
+            AirTile(news, grown = onTile && said != null) { news.headline?.let { say(it, news.weekday, news.detail, tile = true) } }
             // the tile grows from its right edge: its middle moves left by a quarter of its width
-            said?.takeIf { onTile }?.let { (h, d) -> CornerNote(h, d, below = 74.dp, left = 10.dp, onDismiss = ::hush) }
+            said?.takeIf { onTile }?.let { (h, m, d) -> CornerNote(h, m, d, below = 74.dp, left = 10.dp, onDismiss = ::hush) }
         }
         val m = muted
         val what = if (news.date != null) news.short else "new episodes"
@@ -253,11 +252,11 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                     if (m == null) return@PlayerButton
                     val now = !m
                     muted = now
-                    if (now) say("Alerts off", "For this show")
-                    else say("Alerts on", "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
+                    if (now) say("Alerts off", null, "For this show")
+                    else say("Alerts on", null, "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
                     scope.launch {
                         // the server didn't take it (offline): back as it was, and said so
-                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts", "Try again in a moment") }
+                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts", null, "Try again in a moment") }
                     }
                 },
                 on = m == false, glass = true,
@@ -267,7 +266,7 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                 Modifier.align(Alignment.TopEnd).size(11.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(Color(0xFF0E0E10)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF7FD1AE)),
             )
-            said?.takeIf { !onTile }?.let { (h, d) -> CornerNote(h, d, below = 54.dp, left = 0.dp, onDismiss = ::hush) }
+            said?.takeIf { !onTile }?.let { (h, m, d) -> CornerNote(h, m, d, below = 54.dp, left = 0.dp, onDismiss = ::hush) }
         }
     }
 }
@@ -277,7 +276,7 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
  * under theirs ([left]: how far their middle moved left). A tap anywhere outside it, or Back, closes it.
  */
 @Composable
-private fun CornerNote(headline: String, detail: String?, below: androidx.compose.ui.unit.Dp, left: androidx.compose.ui.unit.Dp, onDismiss: () -> Unit) {
+private fun CornerNote(headline: String, middle: String?, detail: String?, below: androidx.compose.ui.unit.Dp, left: androidx.compose.ui.unit.Dp, onDismiss: () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val y = with(density) { below.roundToPx() }
     val x = with(density) { -left.roundToPx() }
@@ -296,6 +295,7 @@ private fun CornerNote(headline: String, detail: String?, below: androidx.compos
             verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(headline, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            middle?.let { Text(it, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Jb.text.copy(alpha = 0.85f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             detail?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
     }
