@@ -228,10 +228,11 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val tall = maxWidth < maxHeight * 0.8f
         Box(Modifier.fillMaxWidth().height(maxHeight * 0.8f).paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
-            // the picture evenly across, as it is: only a soft shade at the top (the icons) and the bottom fading into the
-            // page, which keeps the title and words at its foot readable
+            // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
+            // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)))
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.8f to Color.Transparent,
+                0.88f to Jb.bg.copy(alpha = 0.3f), 0.95f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg)))
         }
 
         val list = rememberLazyListState()
