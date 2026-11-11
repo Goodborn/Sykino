@@ -247,6 +247,12 @@ fun ServiceLink.reachableFrom(serverUrl: String): ServiceLink {
  */
 suspend fun ServiceLink.reachFrom(serverUrl: String): ServiceLink {
     val near = reachableFrom(serverUrl)
+    // on the server's own computer, a service that only listens there (the VPN's control page) is reached as saved:
+    // at the network address it never answered, so its health (and the kill switch's notice) went unseen
+    if (near.url != url) runCatching { URI(url) }.getOrNull()?.let { saved ->
+        val there = runCatching { URI(near.url) }.getOrNull()
+        if (there?.host != null && !answers(there.host, port(there)) && answers("127.0.0.1", port(saved))) return this
+    }
     val mine = runCatching { URI(near.url) }.getOrNull()?.takeIf { it.host != null } ?: return near
     val server = runCatching { URI(serverUrl).host }.getOrNull() ?: return near
     if (mine.host == server || answers(mine.host, port(mine))) return near
