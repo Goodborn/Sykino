@@ -1681,3 +1681,16 @@ About 10 minutes · Windows asks you to allow it twice	लगभग 10 मिन
 About 10 minutes · this PC asks for its password once	लगभग 10 मिनट · यह PC एक बार अपना पासवर्ड माँगेगा
 Under 5 minutes · Windows asks you to allow it once	5 मिनट से कम · Windows एक बार अनुमति माँगेगा
 Under 5 minutes · this PC asks for its password once	5 मिनट से कम · यह PC एक बार अपना पासवर्ड माँगेगा
+On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	चालू, kill switch के साथ: डाउनलोड केवल आपके VPN से होकर जाते हैं, और उसके काम न करने पर रुक जाते हैं
+Kill switch: downloads paused	Kill switch: डाउनलोड रोके गए
+Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.	आपका VPN जुड़ा नहीं है, इसलिए कुछ भी डाउनलोड नहीं होता। इससे फ़ाइलें साझा करने वाले दूसरे लोगों से आपका पता छिपा रहता है।
+Turning the VPN off…	VPN बंद किया जा रहा है…
+Download without the VPN	VPN के बिना डाउनलोड करें
+To download without it, turn the VPN off in Sykino on the server's computer.	इसके बिना डाउनलोड करने के लिए, सर्वर के कंप्यूटर पर Sykino में VPN बंद करें।
+Download without the VPN?	VPN के बिना डाउनलोड करें?
+Download without it	इसके बिना डाउनलोड करें
+Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.	डाउनलोड आपके अपने इंटरनेट कनेक्शन से होंगे, इसलिए फ़ाइलें साझा करने वाले दूसरे लोग आपका पता देख सकते हैं। आप VPN को कभी भी फिर से चालू कर सकते हैं।
+Downloading without the VPN	VPN के बिना डाउनलोड हो रहा है
+The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN नहीं जुड़ा, इसलिए उसके kill switch ने डाउनलोड रोक दिए। उसकी जानकारी जाँचें, या अभी के लिए उसके बिना डाउनलोड करें।
+Not connected: its kill switch has paused downloads (check the VPN's details)	जुड़ा नहीं: kill switch ने डाउनलोड रोक दिए (VPN की जानकारी जाँचें)
+Downloads paused by the kill switch: the VPN isn't connected	Kill switch ने डाउनलोड रोके: VPN जुड़ा नहीं है

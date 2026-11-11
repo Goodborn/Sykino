@@ -84,7 +84,7 @@ object HealthLight {
         fun down(s: Service) = health.firstOrNull { it.link.service == s && !it.ok }
         val downloader = health.firstOrNull { it.link.service.downloads && it.link.service != Service.Vpn && !it.ok }
         return when {
-            down(Service.Vpn) != null -> Light(Level.Red, "Downloads stopped: the VPN isn't connected", Fix.Health)
+            down(Service.Vpn) != null -> Light(Level.Red, "Downloads paused by the kill switch: the VPN isn't connected", Fix.Health)
             downloader != null -> Light(Level.Red, "Downloads stopped: ${downloader.link.service.label} isn't answering", Fix.Health)
             disk?.paused == true -> Light(Level.Red, "Downloads paused: the drive is nearly full (${sizeWords(disk.free)} left)", Fix.FreeUp)
             down(Service.Radarr) != null -> Light(Level.Red, "New films can't come in: Radarr isn't answering", Fix.Health)

@@ -99,7 +99,7 @@ class Board(val keys: AutomationKeys) {
                         Service.Vpn -> {
                             val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
                             val ip = h.obj("/v1/publicip/ip").optString("public_ip")
-                            if (ip.isBlank()) ServiceHealth(l, null, "Not connected: downloads wait until it is (check the VPN's details)")
+                            if (ip.isBlank()) ServiceHealth(l, null, "Not connected: its kill switch has paused downloads (check the VPN's details)")
                             else ServiceHealth(l, "connected", null)
                         }
                         else -> ServiceHealth(l, Downloader.of(l).version(), null)

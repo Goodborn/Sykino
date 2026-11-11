@@ -1681,3 +1681,16 @@ About 10 minutes · Windows asks you to allow it twice	Rreth 10 minuta · Window
 About 10 minutes · this PC asks for its password once	Rreth 10 minuta · ky PC të kërkon fjalëkalimin një herë
 Under 5 minutes · Windows asks you to allow it once	Nën 5 minuta · Windows të kërkon leje një herë
 Under 5 minutes · this PC asks for its password once	Nën 5 minuta · ky PC të kërkon fjalëkalimin një herë
+On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	Aktiv, me kill switch: shkarkimet dalin vetëm përmes VPN-së tënde dhe ndalen kur ajo nuk punon
+Kill switch: downloads paused	Kill switch: shkarkimet u ndalën
+Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.	VPN-ja jote nuk është e lidhur, ndaj nuk shkarkohet asgjë. Kështu adresa jote mbetet e fshehur nga të tjerët që ndajnë skedarët.
+Turning the VPN off…	Po fiket VPN-ja…
+Download without the VPN	Shkarko pa VPN
+To download without it, turn the VPN off in Sykino on the server's computer.	Për të shkarkuar pa të, fike VPN-në në Sykino në kompjuterin e serverit.
+Download without the VPN?	Të shkarkohet pa VPN?
+Download without it	Shkarko pa të
+Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.	Shkarkimet kalojnë përmes lidhjes tënde të internetit, ndaj të tjerët që ndajnë skedarët mund ta shohin adresën tënde. VPN-në mund ta ndezësh sërish kurdo.
+Downloading without the VPN	Po shkarkohet pa VPN
+The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN-ja nuk u lidh, ndaj kill switch-i i saj i ndaloi shkarkimet. Kontrollo të dhënat e saj ose shkarko pa të tani për tani.
+Not connected: its kill switch has paused downloads (check the VPN's details)	Jo e lidhur: kill switch-i i ndaloi shkarkimet (kontrollo të dhënat e VPN-së)
+Downloads paused by the kill switch: the VPN isn't connected	Shkarkimet u ndalën nga kill switch-i: VPN-ja nuk është e lidhur

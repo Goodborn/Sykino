@@ -290,6 +290,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }
         }
         Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
+        // the VPN's kill switch at work: said first where downloads and the apps' health are looked at
+        if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(api, health, tell) { refresh++; onKeysChanged() }
         when (tab) {
             Tab.Requests -> RequestsTab(board, waiting, recent, noCopy, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
                 ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
@@ -1280,6 +1282,8 @@ private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: (
         scope.launch {
             problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).setVpn(vpn, quiet) }.getOrElse { it.message }
             busy = false
+            // on, but not connected: the kill switch holds downloads (the notice above says what to do)
+            if (problem == app.sykino.client.data.KILL_SWITCH_HELD) { open = false; on = true; tell(problem!!, true); problem = null; onChanged(); return@launch }
             if (problem == null) { open = false; on = vpn != null; tell(if (vpn != null) "Downloads go through your VPN" else "VPN off", false); onChanged() }
         }
     }
@@ -1288,7 +1292,7 @@ private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: (
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Downloads through a VPN", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (on == true) "On: qBittorrent only goes out through your VPN, and waits while it's down"
+                    Text(if (on == true) "On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working"
                         else "Off. Uses a VPN you have; only qBittorrent goes through it.", fontSize = 13.sp, color = Jb.textDim)
                 }
                 if (on == false && !open) GlassButton("Set up", JbIcons.shield, { open = true }, small = true)
@@ -1537,3 +1541,48 @@ internal fun rememberActionScope(): kotlinx.coroutines.CoroutineScope = remember
 
 private val ActionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main +
     kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
+
+/**
+ * The VPN's kill switch at work: the VPN isn't connected, so downloads are stopped and nothing goes out on the home
+ * connection. Said where downloads are looked at, with the one way round it, downloading without the VPN, asked
+ * first (only on the server's computer, which runs the apps).
+ */
+@Composable
+private fun KillSwitchNotice(api: Jellyfin, health: List<ServiceHealth>?, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+    health?.firstOrNull { it.link.service == Service.Vpn && !it.ok && !it.onlyOnServer } ?: return
+    val platform = LocalPlatform.current
+    val installer = platform.automationInstaller?.takeIf { it.installed() }
+    val scope = rememberActionScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    GroupCard(Modifier.padding(top = 4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(JbIcons.shield, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(bad))
+                Text("Kill switch: downloads paused", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.",
+                fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+            if (installer != null) GlassButton(if (busy) "Turning the VPN off…" else "Download without the VPN", null, { if (!busy) asking = true }, small = true)
+            else Text("To download without it, turn the VPN off in Sykino on the server's computer.", fontSize = 12.5.sp, color = Jb.textFaint)
+        }
+    }
+    Leaving(asking) {
+        ConfirmDialog("Download without the VPN?", "Download without it",
+            detail = "Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.",
+            onDismiss = { asking = false }, onConfirm = {
+                asking = false; busy = true
+                val quiet = object : app.sykino.client.data.SetupProgress {
+                    override fun step(s: app.sykino.client.data.SetupStep) {}
+                    override fun fraction(f: Float?) {}
+                    override fun log(line: String) {}
+                }
+                scope.launch {
+                    val problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer ?: return@launch, platform.serverInstaller).setVpn(null, quiet) }
+                        .getOrElse { it.message }
+                    busy = false
+                    if (problem == null) { tell("Downloading without the VPN", false); onChanged() } else tell(problem, true)
+                }
+            })
+    }
+}

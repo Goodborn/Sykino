@@ -3,6 +3,7 @@
 
 package app.sykino.desktop
 
+import app.sykino.client.data.KILL_SWITCH_HELD
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.AutoCheck
 import app.sykino.client.data.AutoFolders
@@ -476,14 +477,17 @@ class WindowsAutomationInstaller(
     }
 
     /**
-     * Switches the VPN on, off or to other details; when that fails halfway (the VPN's container won't start, say) the
-     * way it was is put back, so downloads never stop because a VPN's details were wrong.
+     * Switches the VPN on, off or to other details. When turning it on fails halfway (its container won't start, say)
+     * the kill switch holds: it stays on and downloads stay stopped, never going out without it unasked ("Download
+     * without the VPN" is the person's own choice). Other details that fail put the earlier VPN back.
      */
     override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> {
         val before = withContext(Dispatchers.IO) { runCatching { VpnSettings.fromJson(setupRecord(folders).optJSONObject("vpn")) }.getOrNull() }
         val result = switchVpn(vpn, folders, progress)
-        if (result.second != null && installed() && before != vpn) runCatching { switchVpn(before, folders, progress) }
-        return result
+        if (result.second == null || !installed() || before == vpn) return result
+        if (vpn != null && before == null) return result.first to KILL_SWITCH_HELD
+        runCatching { switchVpn(before, folders, progress) }
+        return null to result.second
     }
 
     private suspend fun switchVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
@@ -504,12 +508,15 @@ class WindowsAutomationInstaller(
         }
         progress.step(SetupStep.Automation)
         if (vpn != null && docker("pull", images.getValue(Service.Vpn), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("The VPN couldn't be downloaded.")
+        // kill switch: a VPN being turned on counts as on from here, so a failure below leaves downloads stopped
+        // rather than going out without it
+        if (vpn != null) { record.writeText(keys.toJson()); made.writeText(setup.toString()) }
         // the old qBittorrent goes first: the VPN's container takes over its page's port
         for (x in listOf(Service.QBittorrent, Service.Vpn)) docker("rm", "-f", AutomationStack.container(x, prefix), seconds = 60)
-        if (vpn != null) replaceAndRun(Service.Vpn, runFor(Service.Vpn, setup, keys, vpn))?.let { return@withContext null to it }
-        replaceAndRun(Service.QBittorrent, runFor(Service.QBittorrent, setup, keys, vpn))?.let { return@withContext null to it }
+        if (vpn != null) replaceAndRun(Service.Vpn, runFor(Service.Vpn, setup, keys, vpn))?.let { return@withContext keys[Service.Vpn] to it }
+        replaceAndRun(Service.QBittorrent, runFor(Service.QBittorrent, setup, keys, vpn))?.let { return@withContext keys[Service.Vpn] to it }
         progress.step(SetupStep.Connect)
-        waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext null to "qBittorrent didn't start again."
+        waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext keys[Service.Vpn] to "qBittorrent didn't start again."
         record.writeText(keys.toJson()); made.writeText(setup.toString())
         keys[Service.Vpn] to null
     }

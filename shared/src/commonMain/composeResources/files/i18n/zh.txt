@@ -1681,3 +1681,16 @@ About 10 minutes · Windows asks you to allow it twice	约 10 分钟 · Windows 
 About 10 minutes · this PC asks for its password once	约 10 分钟 · 这台电脑会询问一次密码
 Under 5 minutes · Windows asks you to allow it once	不到 5 分钟 · Windows 会请求一次你的允许
 Under 5 minutes · this PC asks for its password once	不到 5 分钟 · 这台电脑会询问一次密码
+On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	已开启，带 kill switch：下载只通过你的 VPN 进行，VPN 不工作时下载会停止
+Kill switch: downloads paused	Kill switch：下载已暂停
+Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.	你的 VPN 未连接，所以不会下载任何内容。这样可以对共享文件的其他人隐藏你的地址。
+Turning the VPN off…	正在关闭 VPN…
+Download without the VPN	不使用 VPN 下载
+To download without it, turn the VPN off in Sykino on the server's computer.	如需不使用 VPN 下载，请在服务器电脑上的 Sykino 中关闭 VPN。
+Download without the VPN?	不使用 VPN 下载？
+Download without it	不用它下载
+Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.	下载将通过你自己的网络连接进行，共享文件的其他人可以看到你的地址。你可以随时重新开启 VPN。
+Downloading without the VPN	正在不使用 VPN 下载
+The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN 未能连接，所以它的 kill switch 已暂停下载。请检查它的设置，或暂时不用它下载。
+Not connected: its kill switch has paused downloads (check the VPN's details)	未连接：kill switch 已暂停下载（请检查 VPN 的设置）
+Downloads paused by the kill switch: the VPN isn't connected	下载已被 kill switch 暂停：VPN 未连接

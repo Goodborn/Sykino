@@ -92,9 +92,10 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
     suspend fun setVpn(vpn: VpnSettings?, progress: SetupProgress): String? {
         val keys = api.automationKeys() ?: return "Automation isn't set up."
         val (link, problem) = installer.setVpn(vpn, installer.folders() ?: folders(), progress)
-        if (problem != null) return problem
+        // a VPN that didn't connect is still on (its kill switch holds downloads): kept, so every device shows it
+        if (problem != null && link == null) return problem
         api.saveAutomationKeys(if (link != null) keys.with(link) else keys.without(Service.Vpn))
-        return null
+        return problem
     }
 
     /** Direct downloads on with [d] (Downarr + JDownloader), or off with null. Null when it worked, else what's wrong. */

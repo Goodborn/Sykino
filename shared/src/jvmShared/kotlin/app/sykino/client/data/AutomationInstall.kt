@@ -12,6 +12,9 @@ data class UsenetProvider(val host: String, val port: Int = 563, val ssl: Boolea
  * The person's VPN, for qBittorrent only: their provider (Gluetun's name for it, "mullvad", "protonvpn"…) and
  * either a WireGuard key and address or an OpenVPN name and password; [countries] narrows the servers ("Netherlands").
  */
+/** Said when a VPN being turned on didn't connect: it stays on, and its kill switch keeps downloads stopped. */
+const val KILL_SWITCH_HELD = "The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now."
+
 data class VpnSettings(val provider: String, val wireguard: Boolean, val privateKey: String = "", val addresses: String = "",
                        val user: String = "", val password: String = "", val countries: String = "") {
     /** Gluetun's settings, as its environment. */

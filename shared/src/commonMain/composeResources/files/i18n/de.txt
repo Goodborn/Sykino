@@ -1681,3 +1681,16 @@ About 10 minutes · Windows asks you to allow it twice	Etwa 10 Minuten · Window
 About 10 minutes · this PC asks for its password once	Etwa 10 Minuten · dieser PC fragt einmal nach seinem Passwort
 Under 5 minutes · Windows asks you to allow it once	Unter 5 Minuten · Windows fragt einmal um Erlaubnis
 Under 5 minutes · this PC asks for its password once	Unter 5 Minuten · dieser PC fragt einmal nach seinem Passwort
+On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	An, mit Kill-Switch: Downloads gehen nur über dein VPN raus und stoppen, wenn es nicht funktioniert
+Kill switch: downloads paused	Kill-Switch: Downloads pausiert
+Your VPN isn't connected, so nothing downloads. That keeps your address hidden from others sharing the files.	Dein VPN ist nicht verbunden, daher wird nichts heruntergeladen. So bleibt deine Adresse vor anderen verborgen, die die Dateien teilen.
+Turning the VPN off…	VPN wird ausgeschaltet…
+Download without the VPN	Ohne VPN herunterladen
+To download without it, turn the VPN off in Sykino on the server's computer.	Um ohne VPN herunterzuladen, schalte es in Sykino auf dem Computer des Servers aus.
+Download without the VPN?	Ohne VPN herunterladen?
+Download without it	Ohne VPN herunterladen
+Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.	Downloads laufen über deine eigene Internetverbindung, sodass andere, die die Dateien teilen, deine Adresse sehen können. Du kannst das VPN jederzeit wieder einschalten.
+Downloading without the VPN	Download ohne VPN
+The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	Das VPN hat sich nicht verbunden, daher hat sein Kill-Switch die Downloads pausiert. Prüf die Angaben oder lade vorerst ohne VPN herunter.
+Not connected: its kill switch has paused downloads (check the VPN's details)	Nicht verbunden: der Kill-Switch hat die Downloads pausiert (prüf die Angaben des VPN)
+Downloads paused by the kill switch: the VPN isn't connected	Downloads vom Kill-Switch pausiert: das VPN ist nicht verbunden
