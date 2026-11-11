@@ -1082,7 +1082,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         itemsOf("/Shows/$seriesId/Seasons?userId=${session.userId}&Fields=$FIELDS")
 
     suspend fun episodes(seriesId: String, seasonId: String): List<Item> =
-        itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
+        itemsOf("/Shows/$seriesId/Episodes?userId=${session.userId}&seasonId=$seasonId&Fields=$FIELDS,DateCreated&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1")
 
     /** One page of films/shows (types = "Movie", "Series" or both), optionally searched and filtered. Nothing when the server couldn't be asked. */
     suspend fun library(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int> =

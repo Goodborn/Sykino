@@ -263,9 +263,16 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
                   // a phone and a PC: an admin's Edit up in the top right, Back's button level with it, the same distance in
                   // from the other side (a TV keeps it in the row, where the remote goes)
-                  if (!isTv && api.session.isAdmin && !item.isEpisode) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
+                  // a show still on air: its next episode's air day and the alert bell sit there too, left of Edit, so
+                  // they take no room under the title (a TV keeps them under it, where the remote goes)
+                  val editHere = !isTv && api.session.isAdmin && !item.isEpisode
+                  val airHere = !isTv && isSeries
+                  if (editHere || airHere) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 14.dp)
                       .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn)) {
-                      app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                          if (airHere) AirCorner(api, item)
+                          if (editHere) app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
+                      }
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   // a phone: the title, its line and the buttons sit close above the story below them
@@ -298,7 +305,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     // quality tags: the chosen file's, or for a series the episode it would play next
                     MetaLine(item, isSeries, if (isSeries) nextSource else item.sources.firstOrNull { it.id == version } ?: item.sources.firstOrNull())
-                    if (isSeries) NextEpisodeNote(api, item)
+                    // a TV: when the next episode comes and the alert switch, under the title (elsewhere: up in the corner)
+                    if (isSeries && isTv) NextEpisodeNote(api, item)
                     // the story where Home has it (a phone keeps it lower down, as Home leaves it out there)
                     if (!compact) item.overview?.let { Unspoiled(item) { ExpandableText(it, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim) } }
                     val buttons: @Composable () -> Unit = {
@@ -452,6 +460,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     else {
                         val epState = rememberLazyListState()
                         val firstEp = remember { FocusRequester() }
+                        val newEpisodes = rememberNewEpisodes(item, eps)
                         LazyRow(
                             state = epState,
                             modifier = Modifier.mouseDrag(epState).enterFirst(firstEp).onSizeChanged { rowHeight = maxOf(rowHeight, it.height) },
@@ -459,7 +468,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW) {
+                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW, isNew = newEpisodes.isNew(ep)) {
+                                newEpisodes.opened(ep)
                                 // something is playing on a TV: the episode goes there too (the picker asks from where)
                                 if (!isTv && app.sykino.client.cast.Casting.session?.active == true) scope.launch {
                                     val now = withTimeoutOrNull(2500) { runCatching { api.item(ep.id) }.getOrNull() } ?: ep
@@ -616,7 +626,7 @@ private fun Unspoiled(item: Item, story: @Composable () -> Unit) {
  * rating and a short story (two lines). A tap plays it; episodes have no page of their own.
  */
 @Composable
-private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit) {
+private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(400), label = "s")
@@ -634,12 +644,15 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
     // hide spoilers: an episode not started yet shows only a blur of its picture (a tiny one, stretched,
     // so it's soft on every device, even where blur isn't drawn) and none of its story
     val veiled = LocalSettings.current?.hideSpoilers == true && !seen && ep.progress <= 0.01f
+    // just came onto the server and not opened yet: a NEW tag and a gold edge, gone once it's watched
+    val fresh = isNew && !seen
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.width(width).aspectRatio(16f / 9.2f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape).background(Jb.surface)
             .focusRing(focused, shape, 3.dp)
+            .then(if (fresh && !focused) Modifier.border(2.dp, Jb.accent, shape) else Modifier)
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
                 // holding OK on a TV (or a long press) marks it watched, or not watched again
                 onLongClick = { HeldOk.use(); toggleSeen() }),
@@ -648,6 +661,9 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, onClick: () -> Unit)
             // hidden: a tiny picture, softened once into a smooth smudge; no blur to draw on every frame
             if (veiled) VeiledImage(it, Modifier.fillMaxSize()) else RowImage(it, Modifier.fillMaxSize())
         }
+        if (fresh) Text("NEW", color = Jb.onAccent, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(6.dp)).background(Jb.accent)
+                .padding(horizontal = 8.dp, vertical = 4.dp))
         // the words sit on a dark fade at the foot
         Box(Modifier.fillMaxSize().drawBehind { drawBaked(episodeFoot) })
         // the corner: hidden (an eye, crossed out) or watched (a gold tick); a tap says "I've seen it" or takes it back.
@@ -1200,4 +1216,34 @@ private fun smudge(tiny: androidx.compose.ui.graphics.painter.Painter): androidx
     val out = androidx.compose.ui.graphics.ImageBitmap(w, h)
     paint(out) { drawImage(from, srcOffset = androidx.compose.ui.unit.IntOffset(pad, pad), srcSize = androidx.compose.ui.unit.IntSize(w, h)) }
     return out
+}
+
+/**
+ * Which of a season's episodes show as NEW: one that came onto the server well after the rest of the show (a weekly
+ * episode, a new season's first), in the last two weeks, not started and not opened here yet. A whole season that
+ * arrived at once isn't new episode by episode. Opened ones are kept on this device (the newest 400).
+ */
+internal class NewEpisodes(private val since: Long, private val opened: Set<String>, private val open: (String) -> Unit) {
+    fun isNew(ep: Item): Boolean {
+        if (since <= 0 || ep.added <= 0 || ep.played || ep.progress > 0.01f || ep.id in opened) return false
+        val now = System.currentTimeMillis()
+        return ep.added - since > 36 * 3_600_000L && now - ep.added in 0..14 * 86_400_000L
+    }
+    fun opened(ep: Item) { if (isNew(ep)) open(ep.id) }
+}
+
+@Composable
+internal fun rememberNewEpisodes(show: Item, eps: List<Item>): NewEpisodes {
+    val platform = LocalPlatform.current
+    val prefs = remember { runCatching { platform.prefs("episodes-opened") }.getOrNull() }
+    var opened by remember { mutableStateOf(runCatching { prefs?.getStringSet("ids") }.getOrNull().orEmpty()) }
+    // when the show itself came, or else the season's first episode: what counts as "after the rest"
+    val since = remember(show.added, eps) { listOfNotNull(show.added.takeIf { it > 0 }, eps.filter { it.added > 0 }.minOfOrNull { it.added }).minOrNull() ?: 0L }
+    return remember(since, opened) {
+        NewEpisodes(since, opened) { id ->
+            val now = (opened - id) + id
+            opened = now
+            runCatching { prefs?.putStringSet("ids", now.toList().takeLast(400).toSet()) }
+        }
+    }
 }

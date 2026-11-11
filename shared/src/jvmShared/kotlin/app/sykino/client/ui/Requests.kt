@@ -36,6 +36,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.reachFrom
 import androidx.compose.ui.layout.ContentScale
@@ -92,58 +98,195 @@ internal fun ShowGapsNote(tmdbId: Int, jellyfinId: String? = null) {
 }
 
 /**
- * On a show's own page while it's still on air: when the next episode comes ("Next episode in 3 days"), or, when the
- * latest one aired but isn't on the server yet, that it's on its way (a few days on, that it isn't here yet). From TMDB
- * by way of Seerr, so everyone sees it; only for a season that's coming (asked for, or already partly here). Without
- * Seerr, the alert switch still shows for a show Jellyfin calls continuing.
+ * Where a show still on air stands: the next episode's air day, or the latest one that aired but isn't on the server
+ * yet. From TMDB by way of Seerr, so everyone sees it; only for a season that's coming (asked for, or already partly
+ * here). Without Seerr there's no day, only whether Jellyfin calls the show continuing ([onAir]).
+ */
+internal class AirNews(
+    /** Still being made: the alert bell shows. */
+    val onAir: Boolean,
+    /** The episode it's about and its day: the next one's air day, or the day the one on its way aired. No day: nothing to show. */
+    val season: Int? = null, val episode: Int? = null, val date: java.time.LocalDate? = null,
+    /** It aired already and isn't on the server yet. */
+    val aired: Boolean = false,
+) {
+    /** Days from today to [date] (for one that aired: minus the days since). */
+    val days: Long? get() = date?.let { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), it) }
+
+    /** "S3:E8", or "The next episode" when TMDB doesn't number it. */
+    val code: String get() = if (season != null && episode != null) "S$season:E$episode" else "The next episode"
+
+    /** "Fri 14 Nov" */
+    private val day: String get() = date?.let {
+        runCatching { it.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())) }.getOrNull() ?: it.toString()
+    }.orEmpty()
+
+    /** The line under a TV's title, as it always was ("Next episode in 3 days", "S3:E7 aired yesterday · on its way"). */
+    val line: String? get() {
+        val n = days ?: return null
+        return if (aired) when (val ago = -n) {
+            0L -> "$code aired today · on its way"
+            1L -> "$code aired yesterday · on its way"
+            in 2L..3L -> "$code aired $ago days ago · on its way"
+            else -> "$code aired $ago days ago · not here yet"
+        } else when (n) {
+            0L -> "Next episode today"
+            1L -> "Next episode tomorrow"
+            in 2L..30L -> "Next episode in $n days"
+            else -> null
+        }
+    }
+
+    /** What a tap on the calendar tile says, in full: "S3:E8 airs Fri 14 Nov · in 3 days". */
+    val sentence: String? get() {
+        val n = days ?: return null
+        return if (aired) when (-n) {
+            0L -> "$code aired today · on its way to the server"
+            1L -> "$code aired yesterday · on its way to the server"
+            else -> "$code aired $day · not on the server yet"
+        } else "$code airs $day · " + when (n) {
+            0L -> "today"
+            1L -> "tomorrow"
+            else -> "in $n days"
+        }
+    }
+}
+
+/** What Seerr (or Jellyfin) says about [show]'s next episode, asked once per page; null while asking or when it's ended. */
+@Composable
+internal fun rememberAirNews(api: app.sykino.client.data.Jellyfin, show: app.sykino.client.data.Item): AirNews? {
+    val requests = LocalRequests.current
+    return produceState<AirNews?>(null, show.id, show.tmdbId) {
+        value = runCatching { airNews(api, requests, show) }.getOrNull()
+    }.value
+}
+
+private suspend fun airNews(api: app.sykino.client.data.Jellyfin, requests: Requests?, show: app.sykino.client.data.Item): AirNews? {
+    val a = show.tmdbId?.let { runCatching { requests?.seerr()?.airing(it) }.getOrNull() }
+        // no Seerr to ask: Jellyfin's own word for a show still being made, and no day
+        ?: return AirNews(onAir = runCatching { api.getObj("/Items/${show.id}?userId=${api.session.userId}").optString("Status") == "Continuing" }.getOrDefault(false))
+    if (a.ended) return null
+    // the newest episode the server has
+    val have = runCatching {
+        api.getObj("/Items?userId=${api.session.userId}&ParentId=${show.id}&Recursive=true&IncludeItemTypes=Episode" +
+            "&IsMissing=false&LocationTypes=FileSystem&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Descending&Limit=1&EnableImages=false")
+            .optJSONArray("Items")?.optJSONObject(0)
+    }.getOrNull()
+    val haveSeason = have?.optInt("ParentIndexNumber") ?: 0
+    val haveAt = haveSeason * 1000 + (have?.optInt("IndexNumber") ?: 0)
+    val today = java.time.LocalDate.now()
+    fun day(d: String?) = d?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+    val last = day(a.lastDate)
+    val ago = last?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today) }
+    if (a.lastSeason * 1000 + a.lastEpisode > haveAt && ago != null && ago in 0..30) {
+        // only a season that's coming: one already partly here, or one asked for (Seerr: pending, processing, partly or all here)
+        val coming = a.lastSeason == haveSeason || (a.seasonStatus[a.lastSeason] ?: 0) in 2..5
+        return if (coming) AirNews(true, a.lastSeason, a.lastEpisode, last, aired = true) else AirNews(true)
+    }
+    // the next one, up to four months ahead (a new season's first day too)
+    val next = day(a.nextDate)?.takeIf { java.time.temporal.ChronoUnit.DAYS.between(today, it) in 0..120 }
+    return AirNews(true, a.nextSeason.takeIf { next != null }, a.nextEpisode.takeIf { next != null }, next)
+}
+
+/**
+ * On a TV, under a show's title while it's still on air: when the next episode comes, or that the latest one is on its
+ * way, and the alert switch. (A phone and a PC show the same up in the corner instead: [AirCorner].)
  */
 @Composable
 internal fun NextEpisodeNote(api: app.sykino.client.data.Jellyfin, show: app.sykino.client.data.Item) {
-    val requests = LocalRequests.current
-    val tmdb = show.tmdbId
-    var onAir by remember(show.id) { mutableStateOf(false) }
-    val line by produceState<String?>(null, show.id, tmdb) {
-        value = runCatching {
-            val a = tmdb?.let { requests?.seerr()?.airing(it) }
-            if (a == null) {
-                // no Seerr to ask: Jellyfin's own word for a show still being made
-                onAir = runCatching { api.getObj("/Items/${show.id}?userId=${api.session.userId}").optString("Status") == "Continuing" }.getOrDefault(false)
-                return@runCatching null
-            }
-            if (a.ended) return@runCatching null
-            onAir = true
-            // the newest episode the server has
-            val have = api.getObj("/Items?userId=${api.session.userId}&ParentId=${show.id}&Recursive=true&IncludeItemTypes=Episode" +
-                "&IsMissing=false&LocationTypes=FileSystem&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Descending&Limit=1&EnableImages=false")
-                .optJSONArray("Items")?.optJSONObject(0)
-            val haveSeason = have?.optInt("ParentIndexNumber") ?: 0
-            val haveAt = haveSeason * 1000 + (have?.optInt("IndexNumber") ?: 0)
-            val today = java.time.LocalDate.now()
-            fun days(d: String?) = d?.let { runCatching { java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(d.take(10))) }.getOrNull() }
-            val ago = days(a.lastDate)?.let { -it }
-            // only a season that's coming: one already partly here, or one asked for (Seerr: pending, processing, partly or all here)
-            val coming = a.lastSeason == haveSeason || (a.seasonStatus[a.lastSeason] ?: 0) in 2..5
-            if (a.lastSeason * 1000 + a.lastEpisode > haveAt && ago != null && ago in 0..30) {
-                if (!coming) return@runCatching null
-                val s = a.lastSeason; val e = a.lastEpisode
-                when (ago) {
-                    0L -> "S$s:E$e aired today · on its way"
-                    1L -> "S$s:E$e aired yesterday · on its way"
-                    in 2L..3L -> "S$s:E$e aired $ago days ago · on its way"
-                    else -> "S$s:E$e aired $ago days ago · not here yet"
-                }
-            } else when (val n = days(a.nextDate)) {
-                null -> null
-                0L -> "Next episode today"
-                1L -> "Next episode tomorrow"
-                in 2L..30L -> "Next episode in $n days"
-                else -> null
-            }
-        }.getOrNull()
-    }
-    line?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim) }
+    val news = rememberAirNews(api, show) ?: return
+    news.line?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim) }
     // still on air: whether this person is told about its new episodes (only when they're caught up, see EpisodeCheck)
-    if (onAir) AlertPill(app.sykino.client.data.EPISODES_MUTED, show.id, "New episode alerts · On", "New episode alerts · Off")
+    if (news.onAir) AlertPill(app.sykino.client.data.EPISODES_MUTED, show.id, "New episode alerts · On", "New episode alerts · Off")
+}
+
+/**
+ * A phone's and a PC's top right corner on a show still on air: a small calendar tile with the next episode's air day
+ * (or, once it aired, that it's on its way), and the bell that says whether this person is told when it's ready to
+ * watch. A tap on either says it in words for a moment. Takes no room under the title.
+ */
+@Composable
+internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.client.data.Item) {
+    val news = rememberAirNews(api, show)
+    if (news?.onAir != true) return
+    val scope = rememberCoroutineScope()
+    var muted by remember(show.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(show.id) { muted = runCatching { show.id in api.muted(app.sykino.client.data.EPISODES_MUTED) }.getOrNull() ?: false }
+    // the words a tap shows under the corner, for a moment
+    val note = app.sykino.client.ui.rememberHint()
+    var said by remember { mutableStateOf<String?>(null) }
+    var saidAt by remember { mutableStateOf(0) }
+    fun say(text: String) { said = text; saidAt++; note.shown = true }
+    LaunchedEffect(saidAt) { if (saidAt > 0) { delay(2800); note.shown = false } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (news.date != null) AirTile(news) { news.sentence?.let(::say) }
+        val m = muted
+        val what = if (news.date != null) news.code else "new episodes"
+        Box {
+            app.sykino.client.PlayerButton(
+                if (m == true) JbIcons.bellOff else JbIcons.bellFilled,
+                if (m == false) "New episode alerts on" else "New episode alerts off",
+                onClick = {
+                    if (m == null) return@PlayerButton
+                    val now = !m
+                    muted = now
+                    say(if (now) "Alerts off for this show" else "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
+                    scope.launch {
+                        // the server didn't take it (offline): back as it was, and said so
+                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts. Try again") }
+                    }
+                },
+                on = m == false, glass = true,
+            )
+            // aired and on its way: a small green dot, the bell is watching for it
+            if (news.aired && m == false) Box(
+                Modifier.align(Alignment.TopEnd).size(11.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Color(0xFF0E0E10)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF7FD1AE)),
+            )
+        }
+        app.sykino.client.ui.HintBubble(note, said)
+    }
+}
+
+/** The calendar tile: the month (or TODAY, or AIRED) on a band, the day big, the episode under it. Its size stays the same at any text size. */
+@Composable
+private fun AirTile(news: AirNews, onClick: () -> Unit) {
+    val date = news.date ?: return
+    val band = when {
+        news.aired -> "AIRED"
+        news.days == 0L -> "TODAY"
+        else -> runCatching { date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }.getOrDefault("")
+            .uppercase().trimEnd('.').take(4)
+    }
+    val foot = when {
+        news.season == null || news.episode == null -> "NEXT"
+        news.episode == 1 -> "S${news.season} E1"
+        else -> "E${news.episode}"
+    }
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else 1f, androidx.compose.animation.core.tween(160), label = "tile")
+    val shape = RoundedCornerShape(9.dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f),
+    ) {
+        Column(
+            Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                .size(width = 40.dp, height = 44.dp)
+                .shadow(6.dp, shape).clip(shape).background(Color(0xFFF4F1EA))
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .semantics { contentDescription = news.sentence.orEmpty() },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth().height(12.dp).background(if (news.aired) Jb.accent else Color(0xFFC0533A)), contentAlignment = Alignment.Center) {
+                Text(band, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1,
+                    color = if (news.aired) Jb.onAccent else Color.White)
+            }
+            Text(date.dayOfMonth.toString(), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF16140F), maxLines = 1)
+            Text(foot, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5E584E), maxLines = 1)
+        }
+    }
 }
 
 /** A show still on air with every episode out so far on the server: what Seerr calls "partly here" is only that. */
