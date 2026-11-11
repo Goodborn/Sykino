@@ -251,7 +251,7 @@ class WindowsServerInstaller(
 
     /** Runs [cmd], nothing to type into, each output line to [log]. Its exit code; -1 when it couldn't start or ran too long. */
     internal fun run(cmd: List<String>, seconds: Long = 60, quiet: Boolean = false, log: ((String) -> Unit)? = null): Int = runCatching {
-        val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("NUL"))).start()
+        val p = ProcessBuilder(cmd.map(::windowsArg)).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("NUL"))).start()
         val reader = Thread {
             p.inputStream.bufferedReader().forEachLine { line ->
                 if (line.isBlank()) return@forEachLine
@@ -376,4 +376,24 @@ object WindowsInstall {
         appendLine("  exit 1")
         appendLine("}")
     }
+}
+
+/**
+ * [arg] as a Windows program reads it back: Java leaves a " inside a word as it is, and Windows then drops it, so
+ * {"auth":"apikey"} reached Docker as {auth:apikey} (the VPN wouldn't start). Each " is escaped, with the
+ * backslashes just before it doubled, as Windows' own rules for program words ask.
+ */
+internal fun windowsArg(arg: String): String {
+    if ('"' !in arg) return arg
+    val out = StringBuilder()
+    var slashes = 0
+    for (c in arg) {
+        when (c) {
+            '\\' -> slashes++
+            '"' -> { out.append("\\".repeat(slashes * 2 + 1)).append('"'); slashes = 0 }
+            else -> { out.append("\\".repeat(slashes)).append(c); slashes = 0 }
+        }
+    }
+    out.append("\\".repeat(slashes))
+    return out.toString()
 }

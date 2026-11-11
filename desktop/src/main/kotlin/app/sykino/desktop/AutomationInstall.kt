@@ -374,7 +374,18 @@ class LinuxAutomationInstaller(
         link to null
     }
 
-    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+    /**
+     * Switches the VPN on, off or to other details; when that fails halfway (the VPN's container won't start, say) the
+     * way it was is put back, so downloads never stop because a VPN's details were wrong.
+     */
+    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> {
+        val before = withContext(Dispatchers.IO) { runCatching { VpnSettings.fromJson(setupRecord(folders).optJSONObject("vpn")) }.getOrNull() }
+        val result = switchVpn(vpn, folders, progress)
+        if (result.second != null && installed() && before != vpn) runCatching { switchVpn(before, folders, progress) }
+        return result
+    }
+
+    private suspend fun switchVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
         val setup = setupRecord(folders)
         var keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())

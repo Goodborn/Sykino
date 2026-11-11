@@ -102,7 +102,7 @@ class WindowsAutomationInstaller(
     private fun dockerStarted(): Boolean {
         if (dockerUp()) return true
         if (!WindowsDocker.installed()) return false
-        runCatching { ProcessBuilder(WindowsDocker.app).start() }
+        runCatching { WindowsDocker.noWindow(); ProcessBuilder(WindowsDocker.app).start() }
         repeat(60) { if (dockerUp(10)) return true; Thread.sleep(3000) }
         return false
     }
@@ -229,7 +229,7 @@ class WindowsAutomationInstaller(
         if (dockerUp()) return null
         progress.step(SetupStep.Automation)
         progress.log("Starting Docker Desktop…")
-        runCatching { ProcessBuilder(WindowsDocker.app).start() }
+        runCatching { WindowsDocker.noWindow(); ProcessBuilder(WindowsDocker.app).start() }
         repeat(100) { if (dockerUp(10)) return null; delay(3000) }
         if (!installedDocker) { waitForRestart(); return RESTART_WORDS }
         return if (restart) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
@@ -475,7 +475,18 @@ class WindowsAutomationInstaller(
         link to null
     }
 
-    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
+    /**
+     * Switches the VPN on, off or to other details; when that fails halfway (the VPN's container won't start, say) the
+     * way it was is put back, so downloads never stop because a VPN's details were wrong.
+     */
+    override suspend fun setVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> {
+        val before = withContext(Dispatchers.IO) { runCatching { VpnSettings.fromJson(setupRecord(folders).optJSONObject("vpn")) }.getOrNull() }
+        val result = switchVpn(vpn, folders, progress)
+        if (result.second != null && installed() && before != vpn) runCatching { switchVpn(before, folders, progress) }
+        return result
+    }
+
+    private suspend fun switchVpn(vpn: VpnSettings?, folders: AutoFolders, progress: SetupProgress): Pair<ServiceLink?, String?> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext null to "Automation isn't set up on this PC."
         if (!dockerStarted()) return@withContext null to "Docker Desktop didn't start. Open it from the Start menu, then try again."
         val setup = setupRecord(folders)
@@ -581,6 +592,18 @@ private const val RESTART_WORDS = "Windows needs one restart to finish getting r
 object WindowsDocker {
     private val programFiles get() = System.getenv("ProgramFiles") ?: "C:\\Program Files"
     val app: String get() = "$programFiles\\Docker\\Docker\\Docker Desktop.exe"
+
+    /**
+     * Docker Desktop starts without its own window (it opened over Sykino, asking to sign in, at every start), as
+     * its setting "Open Docker Dashboard when Docker Desktop starts" turned off. The rest of its settings stay.
+     */
+    fun noWindow() = runCatching {
+        val f = java.io.File(System.getenv("APPDATA") ?: return@runCatching, "Docker\\settings-store.json")
+        val o = runCatching { org.json.JSONObject(f.readText()) }.getOrNull() ?: org.json.JSONObject()
+        if (o.optBoolean("OpenUIOnStartupDisabled")) return@runCatching
+        f.parentFile.mkdirs()
+        f.writeText(o.put("OpenUIOnStartupDisabled", true).toString(2))
+    }
     private val cliPath: String get() = "$programFiles\\Docker\\Docker\\resources\\bin\\docker.exe"
     /** Docker Desktop's own installer (always the current one). */
     const val DOWNLOAD = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe"
