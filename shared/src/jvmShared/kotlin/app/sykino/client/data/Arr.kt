@@ -632,7 +632,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         val linked = proxy != null && tag != null && tag in proxy.tags()
         val tagged = if (tag == null) 0 else sources.count { tag in it.tags() }
         val problem = when {
-            proxy == null -> "Prowlarr doesn't have it."
+            proxy == null -> FLARE_MISSING
             !linked -> null
             else -> try {
                 val r = patient.send("POST", "$api/indexerproxy/test", proxy)
@@ -689,6 +689,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         val patientHttp: okhttp3.OkHttpClient by lazy { ServiceHttp.client.newBuilder().readTimeout(3, java.util.concurrent.TimeUnit.MINUTES).build() }
 
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
+        /** What [flare] says when Prowlarr has no FlareSolverr at all. */
+        const val FLARE_MISSING = "Prowlarr doesn't have it."
         /** The Prowlarr tag that sends a source through FlareSolverr when its site checks for a person. */
         const val FLARE_TAG = "flaresolverr"
         /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */

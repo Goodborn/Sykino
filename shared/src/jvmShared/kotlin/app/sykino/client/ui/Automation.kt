@@ -944,8 +944,12 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     val scope = rememberActionScope()
     LaunchedEffect(on, off, looked) {
         flare = null
-        if (!on || off || prowlarr == null) return@LaunchedEffect
-        flare = runCatching { prowlarr.flare() }.getOrElse { app.sykino.client.data.ArrClient.Flare(false, 0, 0, it.message ?: "Prowlarr didn't answer.") }
+        if (off || prowlarr == null) return@LaunchedEffect
+        val f = runCatching { prowlarr.flare() }.getOrElse { app.sykino.client.data.ArrClient.Flare(false, 0, 0, it.message ?: "Prowlarr didn't answer.") }
+        // one the owner set up themselves (often only reachable inside Docker, so never in Sykino's own list) counts
+        // as set up once Prowlarr has it: it said "Not set up" beside a FlareSolverr that was working
+        if (!on && f.problem != app.sykino.client.data.ArrClient.FLARE_MISSING) on = true
+        if (on) flare = f
     }
     fun switch(to: Boolean) {
         if (api == null || prowlarr == null || switching) return
@@ -963,6 +967,8 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     }
     LaunchedEffect(tries) {
         if (on || installer == null || api == null) return@LaunchedEffect
+        // never a second one beside one Prowlarr already has
+        if (prowlarr != null && runCatching { prowlarr.flare().problem != app.sykino.client.data.ArrClient.FLARE_MISSING }.getOrDefault(true)) return@LaunchedEffect
         adding = true
         val quiet = object : app.sykino.client.data.SetupProgress { override fun step(s: app.sykino.client.data.SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} }
         problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, null).addFlareSolverr(quiet) }.getOrElse { it.message ?: "it stopped" }
