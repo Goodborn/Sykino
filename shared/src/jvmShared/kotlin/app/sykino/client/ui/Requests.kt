@@ -5,6 +5,7 @@ package app.sykino.client.ui
 
 import app.sykino.client.data.roomFor
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -248,7 +249,10 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     }
 }
 
-/** The calendar tile: the month (or TODAY, or AIRED) on a band, the day big, the episode under it. Its size stays the same at any text size. */
+/**
+ * The calendar tile: soft black with champagne words and a fine champagne edge; the month on a band, the day big, the
+ * episode under it. On air day (TODAY) and once it aired (AIRED) the band fills champagne. Same size at any text size.
+ */
 @Composable
 private fun AirTile(news: AirNews, onClick: () -> Unit) {
     val date = news.date ?: return
@@ -267,6 +271,8 @@ private fun AirTile(news: AirNews, onClick: () -> Unit) {
     val pressed by source.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.92f else 1f, androidx.compose.animation.core.tween(160), label = "tile")
     val shape = RoundedCornerShape(9.dp)
+    // air day, or aired and on its way: the band fills champagne and the edge brightens
+    val lit = news.aired || news.days == 0L
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f),
@@ -274,17 +280,18 @@ private fun AirTile(news: AirNews, onClick: () -> Unit) {
         Column(
             Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
                 .size(width = 40.dp, height = 44.dp)
-                .shadow(6.dp, shape).clip(shape).background(Color(0xFFF4F1EA))
+                .shadow(6.dp, shape).clip(shape).background(Color(0xF02A2723))
+                .border(1.dp, Jb.accent.copy(alpha = if (lit) 0.85f else 0.35f), shape)
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .semantics { contentDescription = news.sentence.orEmpty() },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.fillMaxWidth().height(12.dp).background(if (news.aired) Jb.accent else Color(0xFFC0533A)), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(12.dp).background(if (lit) Jb.accent else Jb.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Text(band, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1,
-                    color = if (news.aired) Jb.onAccent else Color.White)
+                    color = if (lit) Jb.onAccent else Jb.accent)
             }
-            Text(date.dayOfMonth.toString(), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF16140F), maxLines = 1)
-            Text(foot, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5E584E), maxLines = 1)
+            Text(date.dayOfMonth.toString(), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Jb.accent, maxLines = 1)
+            Text(foot, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Jb.accent.copy(alpha = 0.7f), maxLines = 1)
         }
     }
 }

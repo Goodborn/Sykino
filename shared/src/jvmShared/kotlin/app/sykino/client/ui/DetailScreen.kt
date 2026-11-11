@@ -445,12 +445,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     }
                     val tileW = ((pageWidth / tvScale - g * 2) / (if (compact) 1.25f else 3.6f)).coerceIn(260.dp, 440.dp)
                     val eps = episodes
-                    // the season's name and how many episodes it has, over its cards
-                    season?.let { s ->
-                        Column(Modifier.padding(horizontal = g)) {
-                            Text(s.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Jb.text)
-                            eps?.let { Text(if (it.size == 1) "1 episode" else "${it.size} episodes", fontSize = 13.sp, color = Jb.textDim) }
-                        }
+                    // how many episodes the season has, over its cards (its name is on the season's button above)
+                    if (season != null) eps?.let {
+                        Text(if (it.size == 1) "1 episode" else "${it.size} episodes", fontSize = 13.sp, color = Jb.textDim,
+                            modifier = Modifier.padding(horizontal = g))
                     }
                     // another season loading keeps the row's height, so the page doesn't jump
                     var rowHeight by remember { mutableStateOf(0) }
