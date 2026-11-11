@@ -16,6 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,7 +130,11 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
             Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), shape))
 
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (compact) 20.dp else 40.dp)) {
-                Spacer(Modifier.height(h * (if (compact) 0.34f else 0.36f)))
+                // a phone: the words sit low, so "You might also like" ends just above the screen's foot (its posters a
+                // scroll away); never higher than before. Elsewhere as before, under the picture
+                val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 14.dp
+                PushDown(minTop = h * (if (compact) 0.34f else 0.36f), endAt = if (compact) h - foot else 0.dp) {
+                Column {
                 // the name, as the film's logo when it has one
                 val logo = api.logo(film, 800)
                 var logoOk by remember(logo) { mutableStateOf(false) }
@@ -171,6 +179,10 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                 if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(30.dp))
                     Text("You might also like", fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+                }
+                }
+                if (alike.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     val per = if (compact) 3 else 6
                     val gap = if (compact) 10.dp else 14.dp
@@ -238,3 +250,17 @@ private fun AllDetailsButton(onClick: () -> Unit) {
 }
 
 private fun Modifier.semanticsDescription(text: String) = this.semantics { contentDescription = text }
+
+/**
+ * [content] at least [minTop] down, and lower still when that leaves room: its foot at [endAt] (0: just [minTop]).
+ * It only ever moves down, so a long story or a big text size still starts where it always did.
+ */
+@Composable
+private fun PushDown(minTop: Dp, endAt: Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content) { ms, c ->
+        val placed = ms.map { it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
+        val ch = placed.maxOfOrNull { it.height } ?: 0
+        val height = maxOf(minTop.roundToPx() + ch, endAt.roundToPx())
+        layout(c.maxWidth, height) { placed.forEach { it.place(0, height - ch) } }
+    }
+}
