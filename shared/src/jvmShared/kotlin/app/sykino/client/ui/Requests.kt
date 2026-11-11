@@ -140,20 +140,24 @@ internal class AirNews(
         }
     }
 
-    /** What a tap on the calendar tile says, first line: "S3:E8 airs Friday", "S3:E8 aired yesterday". */
-    val headline: String? get() {
-        val n = days ?: return null
-        return if (aired) when (-n) {
-            0L -> "$code aired today"
-            1L -> "$code aired yesterday"
-            else -> "$code aired $day"
-        } else "$code airs $day"
+    /** "E8"; a new season's first "S4 E1"; "Next episode" when TMDB doesn't number it. */
+    val short: String get() = when {
+        season == null || episode == null -> "Next episode"
+        episode == 1 -> "S$season E1"
+        else -> "E$episode"
     }
 
-    /** Its second line: "In 3 days", "Tomorrow", "On its way to the server". */
+    /** What a tap on the calendar tile says, first line: "E8 · Friday" (the tile shows the month). */
+    val headline: String? get() = if (date == null) null else "$short · $day"
+
+    /** Its second line: "In 3 days", "Tomorrow", "Aired yesterday · on its way". */
     val detail: String? get() {
         val n = days ?: return null
-        return if (aired) (if (-n <= 3) "On its way to the server" else "Not on the server yet")
+        return if (aired) when (val ago = -n) {
+            0L -> "Aired today"
+            1L -> "Aired yesterday"
+            else -> "Aired $ago days ago"
+        } + (if (-n <= 3) " · on its way" else " · not here yet")
         else when (n) {
             0L -> "Today"
             1L -> "Tomorrow"
@@ -161,7 +165,7 @@ internal class AirNews(
         }
     }
 
-    /** Both, for screen readers: "S3:E8 airs Friday · In 3 days". */
+    /** Both, for screen readers: "E8 · Friday · In 3 days". */
     val sentence: String? get() = headline?.let { h -> listOfNotNull(h, detail).joinToString(" · ") }
 }
 
@@ -225,16 +229,22 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     val scope = rememberCoroutineScope()
     var muted by remember(show.id) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(show.id) { muted = runCatching { show.id in api.muted(app.sykino.client.data.EPISODES_MUTED) }.getOrNull() ?: false }
-    // what a tap says under the corner in big words, for a few seconds (a tap on the tile grows it meanwhile)
+    // what a tap says in big words under the tile (which grows meanwhile) or the bell, for a few seconds; a tap
+    // anywhere else closes it at once
     var said by remember { mutableStateOf<Pair<String, String?>?>(null) }
-    var grown by remember { mutableStateOf(false) }
+    var onTile by remember { mutableStateOf(false) }
     var saidAt by remember { mutableStateOf(0) }
-    fun say(headline: String, detail: String?, grow: Boolean = false) { said = headline to detail; grown = grow; saidAt++ }
-    LaunchedEffect(saidAt) { if (saidAt > 0) { delay(3000); said = null; grown = false } }
+    fun say(headline: String, detail: String?, tile: Boolean = false) { said = headline to detail; onTile = tile; saidAt++ }
+    fun hush() { said = null; onTile = false }
+    LaunchedEffect(saidAt) { if (saidAt > 0) { delay(3500); hush() } }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (news.date != null) AirTile(news, grown) { news.headline?.let { say(it, news.detail, grow = true) } }
+        if (news.date != null) Box {
+            AirTile(news, grown = onTile && said != null) { news.headline?.let { say(it, news.detail, tile = true) } }
+            // the tile grows from its right edge: its middle moves left by a quarter of its width
+            said?.takeIf { onTile }?.let { (h, d) -> CornerNote(h, d, below = 74.dp, left = 10.dp, onDismiss = ::hush) }
+        }
         val m = muted
-        val what = if (news.date != null) news.code else "new episodes"
+        val what = if (news.date != null) news.short else "new episodes"
         Box {
             app.sykino.client.PlayerButton(
                 if (m == true) JbIcons.bellOff else JbIcons.bellFilled,
@@ -257,19 +267,23 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                 Modifier.align(Alignment.TopEnd).size(11.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(Color(0xFF0E0E10)).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF7FD1AE)),
             )
+            said?.takeIf { !onTile }?.let { (h, d) -> CornerNote(h, d, below = 54.dp, left = 0.dp, onDismiss = ::hush) }
         }
-        said?.let { (headline, detail) -> CornerNote(headline, detail, below = if (grown) 76.dp else 54.dp) }
     }
 }
 
-/** The big words under the corner: a bold first line and a champagne second one, centred on a dark card at the right. */
+/**
+ * The big words under the tile or the bell: a bold first line and a champagne second one on a dark card, its middle
+ * under theirs ([left]: how far their middle moved left). A tap anywhere outside it, or Back, closes it.
+ */
 @Composable
-private fun CornerNote(headline: String, detail: String?, below: androidx.compose.ui.unit.Dp) {
+private fun CornerNote(headline: String, detail: String?, below: androidx.compose.ui.unit.Dp, left: androidx.compose.ui.unit.Dp, onDismiss: () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val y = with(density) { below.roundToPx() }
+    val x = with(density) { -left.roundToPx() }
     androidx.compose.ui.window.Popup(
-        alignment = Alignment.TopEnd, offset = androidx.compose.ui.unit.IntOffset(0, y),
-        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+        alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(x, y), onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, dismissOnClickOutside = true, dismissOnBackPress = true),
     ) {
         val appear = remember { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(headline, detail) { appear.snapTo(0f); appear.animateTo(1f, androidx.compose.animation.core.tween(180)) }
@@ -288,8 +302,9 @@ private fun CornerNote(headline: String, detail: String?, below: androidx.compos
 }
 
 /**
- * The calendar tile: soft black with champagne words and a fine champagne edge; the month on a band, the day big, the
- * episode under it. On air day (TODAY) and once it aired (AIRED) the band fills champagne. Same size at any text size.
+ * The calendar tile: soft black with champagne words and a fine champagne edge; the month on a band and the episode
+ * big under it (the day is in the words a tap shows). On air day (TODAY) and once it aired (AIRED) the band fills
+ * champagne. Same size at any text size.
  */
 @Composable
 private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
@@ -300,9 +315,9 @@ private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
         else -> runCatching { date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }.getOrDefault("")
             .uppercase().trimEnd('.').take(4)
     }
-    val foot = when {
+    val ep = when {
         news.season == null || news.episode == null -> "NEXT"
-        news.episode == 1 -> "S${news.season} E1"
+        news.episode == 1 -> "S${news.season}E1"
         else -> "E${news.episode}"
     }
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -332,8 +347,10 @@ private fun AirTile(news: AirNews, grown: Boolean, onClick: () -> Unit) {
                 Text(band, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1,
                     color = if (lit) Jb.onAccent else Jb.accent)
             }
-            Text(date.dayOfMonth.toString(), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Jb.accent, maxLines = 1)
-            Text(foot, fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Jb.accent.copy(alpha = 0.7f), maxLines = 1)
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(ep, fontSize = if (ep.length <= 3) 15.sp else 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold,
+                    color = Jb.accent, maxLines = 1, letterSpacing = (-0.2).sp)
+            }
         }
     }
 }
