@@ -388,20 +388,26 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             return
         }
         offline = false
-        val p = try { api.playable(item) } catch (_: Exception) { null } ?: run {
+        var p = try { api.playable(item) } catch (_: Exception) { null } ?: run {
             networkLost = !api.reachable(); error = "Nothing to play here."; return
         }
         // the picture always plays as the original; the server converts it only when asked (smoother
         // playback, or after this device failed to play it)
         val decodable: (String, Int, Int, Double) -> Boolean = if (smoother) { _, _, _, _ -> false } else { _, _, _, _ -> true }
-        val inf = try {
+        suspend fun ask(p: Item): PlayInfo {
             val picked = startTracks?.takeIf { it.itemId == p.id } ?: defaultTracks(p.id, null)
-            api.playbackInfo(p, fromStart, source, decodable, reencode = smoother,
+            return api.playbackInfo(p, fromStart, source.takeIf { p.id == item.id }, decodable, reencode = smoother,
                 canPlayAudio = { DeviceCaps.canPlayAudio(context, it, settings.passthrough) },
                 pictureRanges = DeviceCaps.pictureRanges(baseLayer = api.serverAtLeast(12, 2)),
                 audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity)
-        } catch (e: Exception) {
-            networkLost = !api.reachable(); error = "The server couldn't find a playable file."; return
+        }
+        val inf = try { ask(p) } catch (_: Exception) {
+            // it may have a new id since its page was read (it just came in, or a better copy replaced it): once
+            // more with the server's own, else once more after a moment (a file still being read in)
+            runCatching { api.refound(p) }.getOrNull()?.let { p = it } ?: delay(1500)
+            try { ask(p) } catch (_: Exception) {
+                networkLost = !api.reachable(); error = "The server couldn't find a playable file."; return
+            }
         }
         current = p
         info = inf

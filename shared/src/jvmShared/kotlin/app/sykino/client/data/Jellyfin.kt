@@ -955,7 +955,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                             // a series library: named after the series when it's all one ("New episodes · The Day of the Jackal")
                             v.optString("CollectionType") == "tvshows" ->
                                 items.map { if (it.type == "Series") it.name else it.seriesName ?: it.name }.distinct().singleOrNull()
-                                    ?.let { "New episodes · $it" } ?: "New series & episodes"
+                                    ?.let { "New episodes · $it" } ?: "New shows & episodes"
                             else -> "New in " + v.optString("Name")
                         },
                         items,
@@ -1370,6 +1370,26 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         if (last != null && last.progress > 0.01f) return last
         return itemsOf("/Shows/NextUp$u&seriesId=$seriesId&Limit=1").firstOrNull()
             ?: itemsOf("/Shows/$seriesId/Episodes$u&Limit=1").firstOrNull()
+    }
+
+    /**
+     * [item] as the server has it now, when its id changed after it was read: an episode that just came in (or a
+     * better copy that replaced it) gets a new id, so a page opened before then pointed at one that's gone. Found by
+     * show, season and number (a film by name and year); null when the old id still plays or nothing matches.
+     */
+    suspend fun refound(item: Item): Item? {
+        val now = try { getObj("/Items/${item.id}?userId=${session.userId}&Fields=MediaSources&EnableImages=false") } catch (_: Exception) { null }
+        if (now != null && now.optString("LocationType") != "Virtual" && now.optJSONArray("MediaSources")?.length() ?: 0 > 0) return null
+        val u = "userId=${session.userId}&IsMissing=false&Fields=$FIELDS"
+        return if (item.isEpisode) {
+            val show = item.seriesId ?: return null
+            val number = item.indexNumber ?: return null
+            itemsOf("/Shows/$show/Episodes?$u" + (item.parentIndexNumber?.let { "&season=$it" } ?: ""))
+                .firstOrNull { it.id != item.id && it.indexNumber == number && it.parentIndexNumber == item.parentIndexNumber }
+        } else if (item.type == "Movie") {
+            itemsOf("/Items?$u&IncludeItemTypes=Movie&Recursive=true&SearchTerm=${java.net.URLEncoder.encode(item.name, "UTF-8")}")
+                .firstOrNull { it.id != item.id && it.name == item.name && (item.year == null || it.year == item.year) }
+        } else null
     }
 
     suspend fun nextEpisode(item: Item): Item? {

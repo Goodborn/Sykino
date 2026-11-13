@@ -278,15 +278,23 @@ private fun PlayerBody(
         nextFilm = null; nextDismissed = false; buffering = true; started = false; subDelay = 0
         position = at?.let { (it * 1000).toLong() } ?: if (fromStart) 0L else item.positionTicks / 10_000
         duration = item.runTimeTicks / 10_000
-        val p = try { api.playable(item) } catch (_: Exception) { null } ?: run {
+        var p = try { api.playable(item) } catch (_: Exception) { null } ?: run {
             networkLost = !api.reachable(); error = "Nothing to play here."; return
         }
         // mpv plays the original; the server converts only when they chose smoother playback for a
         // film that kept stuttering
-        val picked = app.sykino.client.startTracks?.takeIf { it.itemId == p.id } ?: app.sykino.client.defaultTracks(p.id, null)
-        val inf = try { api.playbackInfo(p, fromStart, source, { _, _, _, _ -> !smoother }, reencode = smoother,
-            audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity) } catch (_: Exception) {
-            networkLost = !api.reachable(); error = "The server couldn't find a playable file."; return
+        suspend fun ask(p: Item): app.sykino.client.data.PlayInfo {
+            val picked = app.sykino.client.startTracks?.takeIf { it.itemId == p.id } ?: app.sykino.client.defaultTracks(p.id, null)
+            return api.playbackInfo(p, fromStart, source.takeIf { p.id == item.id }, { _, _, _, _ -> !smoother }, reencode = smoother,
+                audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity)
+        }
+        val inf = try { ask(p) } catch (_: Exception) {
+            // it may have a new id since its page was read (it just came in, or a better copy replaced it): once
+            // more with the server's own, else once more after a moment (a file still being read in)
+            runCatching { api.refound(p) }.getOrNull()?.let { p = it } ?: delay(1500)
+            try { ask(p) } catch (_: Exception) {
+                networkLost = !api.reachable(); error = "The server couldn't find a playable file."; return
+            }
         }
         current = p; info = inf
         scope.launch { api.viewing(p.id) }
