@@ -1088,6 +1088,9 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                         // subtitle timing for this film: + shows them later, - earlier; null hides it
                         subDelayMs: Long = 0, onSubDelay: ((Long) -> Unit)? = null, subDelayNote: String? = null,
                         filmPace: Boolean = false,
+                        // admins: line the subtitles showing up with another one ([SubSyncRunner]): those it can match
+                        // to, and what a pick does
+                        syncWith: List<String> = emptyList(), syncStatus: String? = null, syncBusy: Boolean = false, onSyncWith: ((Int) -> Unit)? = null,
                         // phones and TVs: HDR as it is, without Dolby Vision, or converted to SDR
                         hdrModes: Boolean = false,
                         // a downloaded film plays the copy on this device: Clarity has nothing to change
@@ -1142,6 +1145,10 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                                 settings.subBackground) { settings.subBackground = it }
                             if (onSubDelay != null) PanelLine("Timing", subDelayNote ?: "Lines too early or too late? Nudge them for this film") {
                                 SubTiming(subDelayMs, onSubDelay)
+                            }
+                            if (onSyncWith != null && syncWith.isNotEmpty()) PanelLine("Line up with",
+                                syncStatus ?: "Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone") {
+                                Segments(syncWith, -1, { if (!syncBusy) onSyncWith(it) })
                             }
                         }
                         "Picture" -> {

@@ -1719,3 +1719,24 @@ Send what {} watches to Trakt, and bring back what was watched elsewhere	Отп�
 Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Отправлять в Trakt то, что смотрит {}, и возвращать просмотренное в других местах. Устанавливает плагин Trakt для Jellyfin
 What {} watches goes to Trakt. Tap to unlink	То, что смотрит {}, уходит в Trakt. Нажмите, чтобы отключить
 Linked: what {} watches now goes to Trakt	Подключено: то, что смотрит {}, теперь уходит в Trakt
+Look while closed	Проверять, когда закрыто
+How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Как часто телефон ищет новые серии, пока Sykino закрыт. Раз в час тратит чуть больше заряда
+Every hour	Каждый час
+Every 2 hours	Каждые 2 часа
+Unlink Trakt	Отключить Trakt
+Waiting…	Минутку…
+What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	То, что вы смотрите, уходит в ваш Trakt, а просмотренное в других местах отмечается здесь (каждые несколько часов)
+One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	Минутку: это делает Sykino владельца сервера, поэтому он должен быть где-то открыт (около минуты)
+On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	На любом телефоне или компьютере откройте trakt.tv/activate, войдите в Trakt и введите {}
+The code ran out before it was typed. Get a new one	Код истёк до ввода. Получите новый
+Send what you watch to your Trakt account, and bring in what you watched elsewhere	Отправлять в Trakt то, что вы смотрите, и забирать просмотренное в других местах
+Line up with	Подогнать под
+Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	Сдвинуты на весь фильм? Выберите правильные субтитры — эти подгонятся под них и сохранятся на сервере для всех
+Lining them up…	Подгоняю…
+Lined up: {}. Saved for everyone	Подогнано: {}. Сохранено для всех
+Couldn't read these subtitles from the server	Не удалось прочитать эти субтитры с сервера
+Couldn't read the subtitles to match	Не удалось прочитать субтитры для сравнения
+These two don't line up well enough to trust. Try other subtitles to match	Эти двое совпадают недостаточно. Попробуйте другие субтитры
+They're already in step	Они уже совпадают
+The server didn't take the fixed copy (its films folder may be read-only)	Сервер не принял исправленную копию (папка с фильмами может быть только для чтения)
+Saved, but the server hasn't listed it yet. It shows next time the film is opened	Сохранено, но сервер ещё не показал их. Появятся при следующем открытии фильма

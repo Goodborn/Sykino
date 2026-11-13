@@ -1719,3 +1719,24 @@ Send what {} watches to Trakt, and bring back what was watched elsewhere	Sende, 
 Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Sende, was {} schaut, an Trakt, und hole zurück, was woanders geschaut wurde. Richtet das Trakt-Plugin von Jellyfin ein
 What {} watches goes to Trakt. Tap to unlink	Was {} schaut, geht an Trakt. Zum Trennen tippen
 Linked: what {} watches now goes to Trakt	Verbunden: Was {} schaut, geht jetzt an Trakt
+Look while closed	Prüfen, wenn geschlossen
+How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Wie oft dieses Handy nach neuen Folgen sucht, während Sykino geschlossen ist. Stündlich braucht etwas mehr Akku
+Every hour	Jede Stunde
+Every 2 hours	Alle 2 Stunden
+Unlink Trakt	Trakt trennen
+Waiting…	Einen Moment…
+What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	Was du schaust, geht an dein Trakt-Konto, und was du woanders geschaut hast, gilt hier als gesehen (alle paar Stunden)
+One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	Einen Moment: Das macht das Sykino des Server-Besitzers, es muss also irgendwo offen sein (etwa eine Minute)
+On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	Öffne auf einem Handy oder Computer trakt.tv/activate, melde dich bei Trakt an und gib {} ein
+The code ran out before it was typed. Get a new one	Der Code ist abgelaufen, bevor er eingegeben wurde. Hol dir einen neuen
+Send what you watch to your Trakt account, and bring in what you watched elsewhere	Sende, was du schaust, an dein Trakt-Konto, und hole, was du woanders geschaut hast
+Line up with	Angleichen an
+Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	Durchgehend versetzt? Wähle Untertitel, die stimmen – diese werden daran angeglichen und für alle auf dem Server gespeichert
+Lining them up…	Wird angeglichen…
+Lined up: {}. Saved for everyone	Angeglichen: {}. Für alle gespeichert
+Couldn't read these subtitles from the server	Diese Untertitel ließen sich nicht vom Server lesen
+Couldn't read the subtitles to match	Die Vergleichs-Untertitel ließen sich nicht lesen
+These two don't line up well enough to trust. Try other subtitles to match	Die beiden passen nicht gut genug zusammen. Versuch andere Untertitel zum Vergleich
+They're already in step	Sie sind schon synchron
+The server didn't take the fixed copy (its films folder may be read-only)	Der Server hat die korrigierte Fassung nicht angenommen (der Filmordner ist vielleicht schreibgeschützt)
+Saved, but the server hasn't listed it yet. It shows next time the film is opened	Gespeichert, aber der Server zeigt sie noch nicht. Beim nächsten Öffnen des Films ist sie da

@@ -1719,3 +1719,24 @@ Send what {} watches to Trakt, and bring back what was watched elsewhere	Dërgo 
 Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Dërgo në Trakt çfarë shikon {}, dhe sill çfarë është parë gjetkë. Vendos shtojcën Trakt të Jellyfin
 What {} watches goes to Trakt. Tap to unlink	Çfarë shikon {} shkon në Trakt. Prek për ta shkëputur
 Linked: what {} watches now goes to Trakt	U lidh: çfarë shikon {} tani shkon në Trakt
+Look while closed	Kontrollo kur është mbyllur
+How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sa shpesh ky telefon kërkon episode të reja kur Sykino është mbyllur. Çdo orë harxhon pak më shumë bateri
+Every hour	Çdo orë
+Every 2 hours	Çdo 2 orë
+Unlink Trakt	Shkëput Trakt
+Waiting…	Një moment…
+What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	Çfarë shikon shkon në llogarinë tënde Trakt, dhe çfarë ke parë gjetkë shfaqet si e parë këtu (çdo disa orë)
+One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	Një moment: këtë e bën Sykino i pronarit të serverit, ndaj duhet të jetë i hapur diku (rreth një minutë)
+On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	Në çdo telefon ose kompjuter, hap trakt.tv/activate, hyr në Trakt dhe shkruaj {}
+The code ran out before it was typed. Get a new one	Kodi skadoi para se të shkruhej. Merr një të ri
+Send what you watch to your Trakt account, and bring in what you watched elsewhere	Dërgo në llogarinë tënde Trakt çfarë shikon, dhe sill çfarë ke parë gjetkë
+Line up with	Sinkronizo me
+Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	Gjithë kohën jashtë kohe? Zgjidh titrat që janë në rregull, dhe këto përshtaten me to dhe ruhen në server për të gjithë
+Lining them up…	Po i sinkronizoj…
+Lined up: {}. Saved for everyone	U sinkronizuan: {}. U ruajtën për të gjithë
+Couldn't read these subtitles from the server	Nuk u lexuan dot këto titra nga serveri
+Couldn't read the subtitles to match	Nuk u lexuan dot titrat për krahasim
+These two don't line up well enough to trust. Try other subtitles to match	Këto dy nuk përputhen mjaftueshëm. Provo titra të tjera për krahasim
+They're already in step	Janë tashmë në kohë
+The server didn't take the fixed copy (its films folder may be read-only)	Serveri nuk e pranoi kopjen e rregulluar (dosja e filmave mund të jetë vetëm për lexim)
+Saved, but the server hasn't listed it yet. It shows next time the film is opened	U ruajt, por serveri ende nuk e shfaq. Do të duket herën tjetër që hapet filmi

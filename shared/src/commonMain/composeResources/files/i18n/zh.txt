@@ -1719,3 +1719,24 @@ Send what {} watches to Trakt, and bring back what was watched elsewhere	把 {} 
 Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	把 {} 看过的内容发送到 Trakt，并同步其他地方看过的内容。会安装 Jellyfin 的 Trakt 插件
 What {} watches goes to Trakt. Tap to unlink	{} 看过的内容会发送到 Trakt。点按以断开
 Linked: what {} watches now goes to Trakt	已连接：{} 看过的内容现在会发送到 Trakt
+Look while closed	关闭时检查
+How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sykino 关闭时这部手机多久检查一次新剧集。每小时会多耗一点电
+Every hour	每小时
+Every 2 hours	每 2 小时
+Unlink Trakt	断开 Trakt
+Waiting…	请稍候…
+What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	你看过的内容会发送到你的 Trakt 账号，在别处看过的也会在这里标为已看（每隔几小时）
+One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	请稍候：这由服务器主人的 Sykino 完成，所以它要在某处开着（大约一分钟）
+On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	在任意手机或电脑上打开 trakt.tv/activate，登录 Trakt 并输入 {}
+The code ran out before it was typed. Get a new one	验证码在输入前已过期。获取新的
+Send what you watch to your Trakt account, and bring in what you watched elsewhere	把你看过的内容发送到你的 Trakt 账号，并同步你在别处看过的
+Line up with	对齐到
+Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	整部都对不上？选一份正确的字幕，这份会对齐到它，并为所有人保存在服务器上
+Lining them up…	正在对齐…
+Lined up: {}. Saved for everyone	已对齐：{}。已为所有人保存
+Couldn't read these subtitles from the server	无法从服务器读取这份字幕
+Couldn't read the subtitles to match	无法读取用来对齐的字幕
+These two don't line up well enough to trust. Try other subtitles to match	这两份对不上，不够可靠。换一份字幕试试
+They're already in step	它们已经同步了
+The server didn't take the fixed copy (its films folder may be read-only)	服务器没有接受修正后的字幕（影片文件夹可能是只读的）
+Saved, but the server hasn't listed it yet. It shows next time the film is opened	已保存，但服务器还没列出。下次打开影片时就会出现

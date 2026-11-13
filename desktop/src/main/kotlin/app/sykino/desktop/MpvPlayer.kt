@@ -415,6 +415,14 @@ private fun PlayerBody(
     LaunchedEffect(start) { play(start, fromStart, sourceId, at = resumeAt) }
     // the phone casting here picked another sound or subtitle track (Jellyfin index, subtitles -1 = off): switched
     // in the file as it plays; a conversion carries its tracks, so that one starts again at the same moment
+    // admins: subtitles lined up with others and saved on the server; the film starts again at the same moment with them
+    val subSync = remember { app.sykino.client.SubSyncRunner(api, scope) }
+    fun reloadWithSubtitle(index: Int) {
+        val cur = current ?: return
+        app.sykino.client.startTracks = app.sykino.client.StartTracks(cur.id, null, index)
+        scope.launch { play(cur, false, sourceId, at = position / 1000.0) }
+    }
+
     fun remoteTrack(audio: Boolean, index: Int) {
         val inf = info ?: return; val cur = current ?: return
         if (inf.converted) {
@@ -906,10 +914,19 @@ private fun PlayerBody(
             app.sykino.client.FIND_MENU -> app.sykino.client.FindLineDialog(api, playing, info?.mediaSourceId,
                 onPick = { seekTo(it); position = it; menu = null; show() }, onDismiss = { menu = null },
                 startWith = System.getenv("JB_TEST_FIND").orEmpty())
-            app.sykino.client.SETTINGS_MENU -> app.sykino.client.PlayerSettingsPanel(settings, volumeBoost = true, surround = false,
+            app.sykino.client.SETTINGS_MENU -> {
+              // admins: the subtitles showing (mpv's own order), and the others they can be lined up with
+              val syncPick = subSync.choices(info?.takeIf { !it.converted }?.source, tracks.filter { it.type == "sub" }.indexOfFirst { it.selected }.takeIf { it >= 0 })
+              app.sykino.client.PlayerSettingsPanel(settings, volumeBoost = true, surround = false,
                 subDelayMs = subDelay, onSubDelay = if (tracks.any { it.type == "sub" }) ({ subDelay = it }) else null,
                 subDelayNote = "Lines too early or too late? Nudge them for this film (Z and X work too)",
+                syncWith = syncPick?.second?.map { app.sykino.client.subName(it) }.orEmpty(), syncStatus = subSync.status, syncBusy = subSync.busy,
+                onSyncWith = syncPick?.let { (target, others) -> { i: Int ->
+                    val inf = info; val cur = current
+                    if (inf != null && cur != null) subSync.run(cur.id, inf.mediaSourceId, target, others[i], ::reloadWithSubtitle)
+                } },
                 onDismiss = { menu = null; show() }, anchor = app.sykino.client.MenuAnchors[app.sykino.client.SETTINGS_MENU])
+            }
             VIEW_MENU -> OptionMenu("View", ViewMode.entries.map { it.label + when (it) {
                 ViewMode.Fit -> "  (whole picture)"; ViewMode.Fill -> "  (fill the screen, crops edges)" } },
                 selected = viewMode.ordinal, onPick = { viewMode = ViewMode.entries[it]; settings.viewMode = viewMode.name; menu = null; show() },

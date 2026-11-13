@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedVisibility
@@ -353,3 +354,36 @@ fun paceRate(current: Float, rates: List<Float>, fps: Double): Float? {
     }
     return null
 }
+
+/**
+ * The player's "line up with another subtitle" ([app.sykino.client.data.SubSync]), for admins: which other text
+ * subtitles can be matched, what's happening, and the run itself; [onSaved] gets the fixed copy's stream index.
+ */
+class SubSyncRunner(private val api: app.sykino.client.data.Jellyfin, private val scope: kotlinx.coroutines.CoroutineScope) {
+    var status by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var busy by androidx.compose.runtime.mutableStateOf(false)
+
+    /** The subtitles [current] (the player's own order) can be matched to: the other text ones, named by language. */
+    fun choices(source: app.sykino.client.data.Source?, current: Int?): Pair<app.sykino.client.data.Stream, List<app.sykino.client.data.Stream>>? {
+        if (!api.session.isAdmin || source == null || current == null) return null
+        val subs = source.subtitles.filter { !it.isExternal } + source.subtitles.filter { it.isExternal }
+        val target = subs.getOrNull(current)?.takeIf(app.sykino.client.data.SubSync::isText) ?: return null
+        val others = subs.filter { it.index != target.index && app.sykino.client.data.SubSync.isText(it) }
+        return if (others.isEmpty()) null else target to others
+    }
+
+    fun run(itemId: String, sourceId: String, target: app.sykino.client.data.Stream, reference: app.sykino.client.data.Stream, onSaved: (Int) -> Unit) {
+        if (busy) return
+        busy = true; status = "Lining them up…"
+        scope.launch {
+            when (val r = runCatching { app.sykino.client.data.SubSync.syncAndSave(api, itemId, sourceId, target, reference) }
+                .getOrElse { app.sykino.client.data.SubSync.Result.Failed("Couldn't: ${it.message ?: "the server didn't answer"}") }) {
+                is app.sykino.client.data.SubSync.Result.Saved -> { status = "Lined up: ${r.fit.words()}. Saved for everyone"; busy = false; onSaved(r.index) }
+                is app.sykino.client.data.SubSync.Result.Failed -> { status = r.why; busy = false }
+            }
+        }
+    }
+}
+
+/** A subtitle's name in the matching choices: its language, else its title. */
+fun subName(s: app.sykino.client.data.Stream) = s.languageName ?: s.title.ifBlank { "Subtitles ${s.index}" }

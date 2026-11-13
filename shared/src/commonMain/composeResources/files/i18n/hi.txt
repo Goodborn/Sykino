@@ -1719,3 +1719,24 @@ Send what {} watches to Trakt, and bring back what was watched elsewhere	{} ज�
 Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	{} जो देखता है वह Trakt को भेजें, और कहीं और देखा हुआ वापस लाएँ। Jellyfin का Trakt प्लगइन सेट करता है
 What {} watches goes to Trakt. Tap to unlink	{} जो देखता है वह Trakt पर जाता है। हटाने के लिए टैप करें
 Linked: what {} watches now goes to Trakt	जुड़ गया: {} जो देखता है वह अब Trakt पर जाता है
+Look while closed	बंद होने पर जाँचें
+How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sykino बंद होने पर यह फ़ोन कितनी बार नए एपिसोड देखे। हर घंटे थोड़ी ज़्यादा बैटरी लेता है
+Every hour	हर घंटे
+Every 2 hours	हर 2 घंटे
+Unlink Trakt	Trakt हटाएँ
+Waiting…	एक पल…
+What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	आप जो देखते हैं वह आपके Trakt खाते में जाता है, और कहीं और देखा हुआ यहाँ देखा हुआ दिखता है (हर कुछ घंटों में)
+One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	एक पल: यह सर्वर के मालिक का Sykino करता है, इसलिए उसे कहीं खुला होना चाहिए (लगभग एक मिनट)
+On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	किसी भी फ़ोन या कंप्यूटर पर trakt.tv/activate खोलें, Trakt में साइन इन करें और {} लिखें
+The code ran out before it was typed. Get a new one	कोड लिखने से पहले खत्म हो गया। नया लें
+Send what you watch to your Trakt account, and bring in what you watched elsewhere	आप जो देखते हैं वह अपने Trakt खाते में भेजें, और कहीं और देखा हुआ यहाँ लाएँ
+Line up with	इससे मिलाएँ
+Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	पूरी फ़िल्म में आगे-पीछे? सही सबटाइटल चुनें, ये उनसे मिलाकर सबके लिए सर्वर पर सहेजे जाएँगे
+Lining them up…	मिला रहे हैं…
+Lined up: {}. Saved for everyone	मिला दिए: {}। सबके लिए सहेजे गए
+Couldn't read these subtitles from the server	ये सबटाइटल सर्वर से पढ़े नहीं जा सके
+Couldn't read the subtitles to match	मिलाने वाले सबटाइटल पढ़े नहीं जा सके
+These two don't line up well enough to trust. Try other subtitles to match	ये दोनों भरोसे लायक नहीं मिलते। मिलाने के लिए दूसरे सबटाइटल आज़माएँ
+They're already in step	ये पहले से मेल खाते हैं
+The server didn't take the fixed copy (its films folder may be read-only)	सर्वर ने ठीक की गई कॉपी नहीं ली (फ़िल्मों का फ़ोल्डर शायद सिर्फ़ पढ़ने के लिए है)
+Saved, but the server hasn't listed it yet. It shows next time the film is opened	सहेज दिया, पर सर्वर ने अभी नहीं दिखाया। अगली बार फ़िल्म खोलने पर दिखेगा
