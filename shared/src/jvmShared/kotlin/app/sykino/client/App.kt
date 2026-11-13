@@ -755,10 +755,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 (from.isTab() && pg.screen.isTab())
             hosts[pg] = HostedPage(enter = !first && i == now.lastIndex && fadeMs(pg.screen) > 0, dir = if (still) 0 else 1)
         }
+        // one tab for another (Movies, Shows, Franchises; not back to Home, which is what should show then): the old
+        // one stays whole under the new one as it fades in
+        val newTop = now.lastOrNull()
+        if (top != null && top in gone && newTop != null && newTop !in was && top.screen.isTab() && top.screen !is Screen.Home &&
+            newTop.screen.isTab() && newTop.screen !is Screen.Home) hosts[top]?.takeIf { it.exiting }?.under = hosts[newTop]
         before[0] = now
     }
-    // what's built, bottom to top: the stack, then the pages going out
-    val built = now + hosts.filter { it.value.exiting }.keys
+    // what's built, bottom to top: the stack (a tab left for another just under the new one), then the pages going out
+    val heldUnder = hosts.filter { it.value.exiting && it.value.under != null }.keys
+    val built = now.dropLast(1) + heldUnder + now.takeLast(1) + hosts.filter { it.value.exiting && it.value.under == null }.keys
     hosts.keys.retainAll(built.toSet())
     val cardsUp = arrivals.isNotEmpty() || episodes.isNotEmpty() || asking.isNotEmpty() || disk?.let { it.low && diskLater != it.paused } == true
     Box(
@@ -809,6 +815,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             }
         }
         if (h.exiting) LaunchedEffect(Unit) {
+            // a tab left for another: whole until the new one is fully in, then gone at once (it's covered by then)
+            h.under?.let { next ->
+                androidx.compose.runtime.snapshotFlow { next.appear.value }.first { it >= 1f }
+                hosts.remove(page)
+                exitsDone++
+                return@LaunchedEffect
+            }
             // going back glides out to the right, a step from the player or between tabs only fades
             val glide = s !is Screen.Player && !perf && !app.sykino.client.ui.DrawSpeed.slow && !(s.isTab() && now.last().screen.isTab())
             h.dir = if (glide) -1 else 0
@@ -819,7 +832,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         // whether it's drawn at all and whether it's solid, as yes/no that change only when the answer does: read as the
         // fade's progress itself, inside the page's layer, every step of a fade counted as the page changing, so the
         // page fading out and the one held still underneath were painted afresh on every frame instead of reused
-        val seen by remember(above) { androidx.compose.runtime.derivedStateOf { h.appear.value > 0f && (above == null || above.exiting || above.appear.value < 1f) } }
+        // (a tab held whole above it, under the new one, covers it: not drawn)
+        val seen by remember(above) { androidx.compose.runtime.derivedStateOf { h.appear.value > 0f && (above == null || (above.exiting && above.under == null) || above.appear.value < 1f) } }
         val solid by remember { androidx.compose.runtime.derivedStateOf { h.appear.value < 1f || h.gone.value > 0f } }
         val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
         var pageHasFocus by remember { mutableStateOf(false) }
@@ -1135,4 +1149,9 @@ internal class HostedPage(enter: Boolean, dir: Int) {
     var dir by androidx.compose.runtime.mutableIntStateOf(dir)
     /** left the stack, fading out on top of the page below (watched: the page below starts drawing again then) */
     var exiting by androidx.compose.runtime.mutableStateOf(false)
+    /**
+     * Left for another tab (Movies to Shows): stays whole under the new page, not fading, until that one has fully
+     * appeared ([under] is its host), so what's beneath both (Home's picture) never shows through for a moment.
+     */
+    var under by androidx.compose.runtime.mutableStateOf<HostedPage?>(null)
 }
