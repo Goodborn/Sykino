@@ -699,6 +699,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val tv = app.sykino.client.ui.LocalIsTv.current
 
     CompositionLocalProvider(LocalPerformance provides perf, LocalShowTitles provides settings.showTitles,
+        // the frosted top bar blurs a smaller copy of the page under it: the same look at 20 dp of blur, and far less
+        // drawing for every frame of a scroll (it was most of a phone's scrolling cost)
+        dev.chrisbanes.haze.LocalHazePerformanceMode provides dev.chrisbanes.haze.HazePerformanceMode.Performance,
         LocalSettings provides settings, LocalApi provides api,
         app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
