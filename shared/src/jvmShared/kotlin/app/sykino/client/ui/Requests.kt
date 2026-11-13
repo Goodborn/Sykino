@@ -203,10 +203,21 @@ private suspend fun airNews(api: app.sykino.client.data.Jellyfin, requests: Requ
     }
     // the next one, up to four months ahead (a new season's first day too)
     val next = day(a.nextDate)?.takeIf { java.time.temporal.ChronoUnit.DAYS.between(today, it) in 0..120 }
-        // already on the server: it came out before TMDB's day (another time zone, an early release), so there's
-        // nothing to wait for; the one after it isn't known yet
-        ?.takeIf { a.nextSeason == null || a.nextEpisode == null || a.nextSeason * 1000 + a.nextEpisode > haveAt }
-    return AirNews(true, a.nextSeason.takeIf { next != null }, a.nextEpisode.takeIf { next != null }, next)
+    val nextS = a.nextSeason; val nextE = a.nextEpisode
+    // already on the server: it came out before TMDB's day (another time zone, an early release), so the tile counts
+    // down to the first episode after the newest one here instead, from the season's own air days
+    if (next != null && nextS != null && nextE != null && nextS * 1000 + nextE <= haveAt) {
+        val haveEp = have?.optInt("IndexNumber") ?: 0
+        val seerr = requests?.seerr()
+        val after = seerr?.let { s ->
+            (listOf(haveSeason to s.seasonDays(show.tmdbId!!, haveSeason)) + listOf((haveSeason + 1) to s.seasonDays(show.tmdbId!!, haveSeason + 1)))
+                .flatMap { (season, days) -> days.map { (ep, d) -> Triple(season, ep, day(d)) } }
+                .filter { (season, ep, d) -> season * 1000 + ep > haveSeason * 1000 + haveEp && d != null && java.time.temporal.ChronoUnit.DAYS.between(today, d) in 0..120 }
+                .minByOrNull { (season, ep, _) -> season * 1000 + ep }
+        }
+        return if (after == null) AirNews(true) else AirNews(true, after.first, after.second, after.third)
+    }
+    return AirNews(true, nextS.takeIf { next != null }, nextE.takeIf { next != null }, next)
 }
 
 /**

@@ -309,6 +309,12 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     private val airings = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Airing>>()
 
     /** The numbers of a show's seasons (specials, season 0, left out), as Seerr knows them; empty when it can't say. */
+    /** A season's episodes and their air days as TMDB has them (number to "2026-11-14"); empty when it can't say. */
+    suspend fun seasonDays(tmdbId: Int, season: Int): List<Pair<Int, String>> = runCatching {
+        obj("/api/v1/tv/$tmdbId/season/$season").optJSONArray("episodes").objects()
+            .mapNotNull { e -> e.optString("airDate").takeIf { it.length >= 10 && it != "null" }?.let { e.optInt("episodeNumber") to it.take(10) } }
+    }.getOrDefault(emptyList())
+
     suspend fun seasonNumbers(tmdbId: Int): List<Int> = runCatching {
         obj("/api/v1/tv/$tmdbId").optJSONArray("seasons").objects().map { it.optInt("seasonNumber") }.filter { it > 0 }.sorted()
     }.getOrDefault(emptyList())
