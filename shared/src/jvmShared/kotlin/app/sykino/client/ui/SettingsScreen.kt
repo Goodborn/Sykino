@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.client.data.setCustomPref
+import app.sykino.client.data.customPref
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableFloatStateOf
@@ -157,6 +159,26 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
     }
     // the phone's layout is for phones: a PC or TV keeps its own, however narrow its window is
     val phoneLayout = !platform.isPc && !platform.isTv
+    // Trakt: offered once the owner's Sykino has Jellyfin's Trakt plugin running; linking goes through it
+    // (data.Trakt.serve), so this only asks and shows the code it got
+    var traktOn by remember { mutableStateOf(false) }
+    var trakt by remember { mutableStateOf("") }
+    var traktRound by remember { mutableStateOf(0) }
+    LaunchedEffect(traktRound) {
+        traktOn = runCatching { api.customPref(app.sykino.client.data.TRAKT_ON) == "1" }.getOrDefault(false)
+        if (!traktOn) return@LaunchedEffect
+        while (true) {
+            trakt = runCatching { api.customPref(app.sykino.client.data.TRAKT_LINK) }.getOrDefault(trakt)
+            if (trakt != "want" && !trakt.startsWith("code:") && trakt != "unlink") break
+            kotlinx.coroutines.delay(4_000)
+        }
+    }
+    val traktScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun traktAsk(value: String) {
+        trakt = value
+        traktScope.launch { api.setCustomPref(app.sykino.client.data.TRAKT_LINK, value); traktRound++ }
+    }
+    val traktCode = trakt.takeIf { it.startsWith("code:") }?.split(":")?.getOrNull(1)
     BoxWithConstraints(Modifier.fillMaxSize().background(railBg)) {
         BackHandler(onBack = onBack)
         fun pic(look: Look): @Composable (Int, Modifier) -> Unit = { i, m -> SettingPicture(look, i, scene, m, corner = 0.dp) }
@@ -171,6 +193,25 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
                 Setting("New episode alerts", "Get told when a show you're caught up on has a new episode, or a film series you watch has a new film",
                     JbIcons.bell, listOf("Off", "On"), yes(settings.episodeAlerts), pic(Look.ReadyAlerts), switch = true) { settings.episodeAlerts = it == 1; platform.readyAlertsChanged(it == 1 || settings.readyAlerts) },
+                // a phone looks while Sykino is closed: every 2 hours, or every hour for a little more battery
+                if (phoneLayout && settings.episodeAlerts) Setting("Look while closed", "How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery",
+                    JbIcons.bell, listOf("Every hour", "Every 2 hours"), settings.checkHours - 1, pic(Look.ReadyAlerts)) {
+                    settings.checkHours = it + 1; platform.readyAlertsChanged(true)
+                } else null,
+                if (traktOn) Setting("Trakt", when {
+                    trakt == "linked" -> "What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)"
+                    trakt == "want" || trakt == "unlink" -> "One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)"
+                    traktCode != null -> "On any phone or computer, open trakt.tv/activate, sign in to Trakt and type $traktCode"
+                    trakt == "expired" -> "The code ran out before it was typed. Get a new one"
+                    else -> "Send what you watch to your Trakt account, and bring in what you watched elsewhere"
+                }, JbIcons.spark, emptyList(), 0, { _, m -> Box(m.background(Jb.surface)) }, answering = {
+                    when {
+                        trakt == "linked" -> GlassButton("Unlink Trakt", JbIcons.close, { traktAsk("unlink") })
+                        traktCode != null -> GlassButton(traktCode, JbIcons.spark, {})
+                        trakt == "want" || trakt == "unlink" -> GlassButton("Waiting…", JbIcons.spark, {})
+                        else -> GlassButton("Link Trakt", JbIcons.spark, { traktAsk("want") })
+                    }
+                }) {} else null,
                 // the phone holds Sykino back while it's closed: its notifications come late or not at all
                 if (platform.backgroundLimited || platform.autostartOff) Setting("Notifications may come late",
                     if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"
@@ -232,7 +273,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Group("Film pages", JbIcons.film, pick("Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
-                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Notifications may come late")),
+                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Look while closed", "Notifications may come late", "Trakt")),
             )
             val rest = by.values.filter { x -> sorted.none { x in it.settings } }
             (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }

@@ -373,6 +373,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
     }
 
+    /** POSTs a JSON array (a scheduled task's triggers). */
+    internal suspend fun postArr(path: String, body: JSONArray): String = withContext(Dispatchers.IO) {
+        val url = session.serverUrl + path
+        val req = Request.Builder().url(url).header("Authorization", authHeader(withToken = ownServer(url)))
+            .post(body.toString().toRequestBody(JSON)).build()
+        http.newCall(req).execute().use { res -> if (!res.isSuccessful) throw ApiException(res.code, "HTTP ${res.code}"); res.body.string() }
+    }
+
     /** Sends a picture's bytes as the item's image (Jellyfin wants them base64 in the body, the type in the header). */
     internal suspend fun uploadImage(path: String, bytes: ByteArray, contentType: String) = withContext(Dispatchers.IO) {
         val url = session.serverUrl + path
