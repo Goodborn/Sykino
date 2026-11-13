@@ -60,6 +60,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.sykino.client.data.muted
 import app.sykino.client.data.setMuted
+import app.sykino.client.data.episodeAlerts
+import app.sykino.client.data.setEpisodeAlerts
 
 /** The signed-in person's way to ask for films (null before anyone signs in). */
 val LocalRequests = staticCompositionLocalOf<Requests?> { null }
@@ -201,6 +203,9 @@ private suspend fun airNews(api: app.sykino.client.data.Jellyfin, requests: Requ
     }
     // the next one, up to four months ahead (a new season's first day too)
     val next = day(a.nextDate)?.takeIf { java.time.temporal.ChronoUnit.DAYS.between(today, it) in 0..120 }
+        // already on the server: it came out before TMDB's day (another time zone, an early release), so there's
+        // nothing to wait for; the one after it isn't known yet
+        ?.takeIf { a.nextSeason == null || a.nextEpisode == null || a.nextSeason * 1000 + a.nextEpisode > haveAt }
     return AirNews(true, a.nextSeason.takeIf { next != null }, a.nextEpisode.takeIf { next != null }, next)
 }
 
@@ -213,7 +218,21 @@ internal fun NextEpisodeNote(api: app.sykino.client.data.Jellyfin, show: app.syk
     val news = rememberAirNews(api, show) ?: return
     news.line?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim) }
     // still on air: whether this person is told about its new episodes (only when they're caught up, see EpisodeCheck)
-    if (news.onAir) AlertPill(app.sykino.client.data.EPISODES_MUTED, show.id, "New episode alerts · On", "New episode alerts · Off")
+    if (news.onAir) EpisodeAlertPill(show.id)
+}
+
+/** A TV's switch for a show's new-episode alerts: off until they watch some of it or turn it on ([episodeAlerts]). */
+@Composable
+private fun EpisodeAlertPill(showId: String) {
+    val api = LocalApi.current ?: return
+    val scope = rememberCoroutineScope()
+    var on by remember(showId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(showId) { on = runCatching { api.episodeAlerts(showId) }.getOrNull() ?: false }
+    val o = on ?: return
+    RailPill(if (o) "New episode alerts · On" else "New episode alerts · Off", o, icon = JbIcons.bell) {
+        on = !o
+        scope.launch { if (!api.setEpisodeAlerts(showId, !o)) on = o }
+    }
 }
 
 /**
@@ -227,7 +246,8 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
     if (news?.onAir != true) return
     val scope = rememberCoroutineScope()
     var muted by remember(show.id) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(show.id) { muted = runCatching { show.id in api.muted(app.sykino.client.data.EPISODES_MUTED) }.getOrNull() ?: false }
+    // off until they watch some of it or turn it on by hand
+    LaunchedEffect(show.id) { muted = runCatching { !api.episodeAlerts(show.id) }.getOrNull() ?: true }
     // what a tap says in big words under the tile (which grows meanwhile) or the bell, for a few seconds; a tap
     // anywhere else closes it at once
     var said by remember { mutableStateOf<Triple<String, String?, String?>?>(null) }
@@ -256,7 +276,7 @@ internal fun AirCorner(api: app.sykino.client.data.Jellyfin, show: app.sykino.cl
                     else say("Alerts on", null, "We'll tell you when $what ${if (news.date != null) "is" else "are"} ready to watch")
                     scope.launch {
                         // the server didn't take it (offline): back as it was, and said so
-                        if (!api.setMuted(app.sykino.client.data.EPISODES_MUTED, show.id, now)) { muted = m; say("Couldn't change alerts", null, "Try again in a moment") }
+                        if (!api.setEpisodeAlerts(show.id, !now)) { muted = m; say("Couldn't change alerts", null, "Try again in a moment") }
                     }
                 },
                 on = m == false, glass = true,

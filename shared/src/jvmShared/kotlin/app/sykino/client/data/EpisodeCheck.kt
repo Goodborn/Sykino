@@ -139,8 +139,10 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         val asked = getList(prefs, askedKey).toSet()
         // shows they turned new-episode alerts off for on the show's page
         val muted = api.muted(EPISODES_MUTED)
+        // shows they turned alerts on for by hand: every new episode, caught up or not
+        val on = api.muted(EPISODES_ON)
         return fresh.groupBy { it.seriesId!! }.mapNotNull { (seriesId, eps) ->
-            if (seriesId in muted || !follows(api, seriesId, seriesId in asked, eps)) return@mapNotNull null
+            if (seriesId in muted || (seriesId !in on && !follows(api, seriesId, seriesId in asked, eps))) return@mapNotNull null
             val first = eps.minWith(compareBy({ it.parentIndexNumber ?: 0 }, { it.indexNumber ?: 0 }))
             News(seriesId, eps.first().seriesName ?: first.name, first, eps.size, api.image(seriesId, "Primary", 240, null), eps)
         }

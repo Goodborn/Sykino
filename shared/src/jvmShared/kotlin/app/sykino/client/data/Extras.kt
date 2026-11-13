@@ -266,6 +266,40 @@ suspend fun Jellyfin.setMuted(key: String, what: String, mute: Boolean): Boolean
     true
 } } catch (_: Exception) { false }
 
+/** Shows this person turned new-episode alerts on for by hand (the bell is off until then, unless they watched some of it). */
+const val EPISODES_ON = "jb.episodesOn"
+
+/**
+ * Whether this person is told about [showId]'s new episodes: turned off by hand, no; turned on by hand, yes; else
+ * only once they've watched at least one episode of it, so nobody hears about a show they never started.
+ */
+suspend fun Jellyfin.episodeAlerts(showId: String): Boolean {
+    val custom = storedPrefs(session.userId)?.optJSONObject("CustomPrefs")
+    fun has(key: String) = custom?.optString(key)?.split(",")?.contains(showId) == true
+    if (has(EPISODES_MUTED)) return false
+    if (has(EPISODES_ON)) return true
+    return watchedSome(showId)
+}
+
+/** They've watched at least one episode of [showId]. */
+suspend fun Jellyfin.watchedSome(showId: String): Boolean = runCatching {
+    getObj("/Items?userId=${session.userId}&ParentId=$showId&Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&Limit=1&EnableImages=false")
+        .optInt("TotalRecordCount") > 0
+}.getOrDefault(false)
+
+/** Turns [showId]'s new-episode alerts on or off by hand (one save, both lists). True when the server took it. */
+suspend fun Jellyfin.setEpisodeAlerts(showId: String, on: Boolean): Boolean = try { changingPrefs {
+    val prefs = prefsToChange(session.userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    fun edit(key: String, add: Boolean) {
+        val list = custom.optString(key).split(",").filter { it.isNotBlank() && it != showId } + listOfNotNull(showId.takeIf { add })
+        custom.put(key, list.takeLast(500).joinToString(","))
+    }
+    edit(EPISODES_ON, on); edit(EPISODES_MUTED, !on)
+    savePrefs(session.userId, prefs.put("CustomPrefs", custom))
+    true
+} } catch (_: Exception) { false }
+
 fun readyKey(tv: Boolean, tmdbId: Int) = (if (tv) "tv:" else "movie:") + tmdbId
 
 /** Shows taken off Continue watching as up next: show id to when (epoch ms), kept on the server like [hiddenNextUp]. */
