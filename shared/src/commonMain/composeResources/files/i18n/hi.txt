@@ -1695,3 +1695,6 @@ The VPN didn't connect, so its kill switch has paused downloads. Check its detai
 Not connected: its kill switch has paused downloads (check the VPN's details)	जुड़ा नहीं: kill switch ने डाउनलोड रोक दिए (VPN की जानकारी जाँचें)
 Downloads paused by the kill switch: the VPN isn't connected	Kill switch ने डाउनलोड रोके: VPN जुड़ा नहीं है
 TV show	शो
+NEW SEASON	नया सीज़न
+See it	देखें
+Season {} is out	सीज़न {} आ गया है

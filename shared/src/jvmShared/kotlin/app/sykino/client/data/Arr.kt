@@ -524,6 +524,33 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         else ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(ids)).put("monitored", false))
     }
 
+    /** Sonarr's shows still being made (not ended): their Sonarr id with their TVDB and TMDB ids. */
+    suspend fun runningShows(): List<Triple<Int, Int, Int>> = arr("$api/series").objects()
+        .filter { it.optString("status").lowercase() !in setOf("ended", "deleted") }
+        .map { Triple(it.optInt("id"), it.optInt("tvdbId"), it.optInt("tmdbId")) }
+
+    /**
+     * Sonarr watches for show [id]'s new seasons: those it learns of later are monitored as they come, and every
+     * season after the newest one with files (announced or airing) is monitored now, episodes too, so its aired
+     * episodes show under Missing. Earlier seasons stay as they are. True when something changed.
+     */
+    suspend fun watchNewSeasons(id: Int): Boolean {
+        val show = obj("$api/series/$id")
+        val seasons = show.optJSONArray("seasons").objects()
+        val newest = seasons.filter { (it.optJSONObject("statistics")?.optInt("episodeFileCount") ?: 0) > 0 }
+            .maxOfOrNull { it.optInt("seasonNumber") } ?: return false
+        val turnOn = seasons.filter { it.optInt("seasonNumber") > newest && !it.optBoolean("monitored") }
+        if (show.optBoolean("monitored") && show.optString("monitorNewItems") == "all" && turnOn.isEmpty()) return false
+        show.put("monitored", true).put("monitorNewItems", "all")
+        turnOn.forEach { it.put("monitored", true) }
+        ok("PUT", "$api/series/$id", show)
+        for (season in turnOn.map { it.optInt("seasonNumber") }) {
+            val eps = arr("$api/episode?seriesId=$id&seasonNumber=$season").objects().map { it.optInt("id") }
+            if (eps.isNotEmpty()) ok("PUT", "$api/episode/monitor", JSONObject().put("episodeIds", JSONArray(eps)).put("monitored", true))
+        }
+        return true
+    }
+
     /**
      * Sonarr: wanted episodes that aired in the last [days] days and still aren't on the disk or downloading, looked
      * for again; how many. Sonarr only watches its indexers' newest-releases lists, so an episode whose release came

@@ -1695,3 +1695,6 @@ The VPN didn't connect, so its kill switch has paused downloads. Check its detai
 Not connected: its kill switch has paused downloads (check the VPN's details)	未连接：kill switch 已暂停下载（请检查 VPN 的设置）
 Downloads paused by the kill switch: the VPN isn't connected	下载已被 kill switch 暂停：VPN 未连接
 TV show	剧集
+NEW SEASON	新一季
+See it	查看
+Season {} is out	第 {} 季已上线

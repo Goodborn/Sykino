@@ -21,10 +21,13 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
                     /** Every episode it stands for. */
                     val all: List<Item> = listOf(first),
                     /** A new film in a film series (named [within]), not an episode: [series] is then the film's name. */
-                    val film: Boolean = false, val within: String? = null) {
-        /** "S2:E3 · Its name", or "3 new episodes"; a film: its series' name. */
-        val line get() = if (film) within.orEmpty() else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
-        val stamp get() = "ep:${first.id}"
+                    val film: Boolean = false, val within: String? = null,
+                    /** A new season that started airing and isn't on the server ([first] is then the show itself). */
+                    val newSeason: Int? = null) {
+        /** "S2:E3 · Its name", or "3 new episodes"; a film: its series' name; a new season: "Season 2 is out". */
+        val line get() = if (newSeason != null) "Season $newSeason is out" else if (film) within.orEmpty()
+            else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
+        val stamp get() = if (newSeason != null) "season:$seriesId:$newSeason" else "ep:${first.id}"
         /** What a tap opens: the episode (or film), or, when the server renumbered it (a better copy came), the show found by name. */
         val link get() = Inbox.Find.of(!film, series, first.id)
     }
@@ -60,10 +63,63 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         if (tmdbIds.isNotEmpty()) putList(prefs, filmsAskedTmdbKey, (getList(prefs, filmsAskedTmdbKey) + tmdbIds.map { it.toString() }).distinct().takeLast(300))
     }
 
-    /** New episodes ([episodes]) and new films in a series they follow ([films]); null when the server couldn't be asked. */
-    suspend fun look(api: Jellyfin): List<News>? {
+    /**
+     * New episodes ([episodes]), new films in a series they follow ([films]) and, with [seerr], new seasons that started
+     * airing but aren't on the server ([seasons]); null when the server couldn't be asked.
+     */
+    suspend fun look(api: Jellyfin, seerr: SeerrClient? = null): List<News>? {
         val eps = episodes(api) ?: return null
-        return eps + (runCatching { films(api) }.getOrNull() ?: emptyList())
+        return eps + (runCatching { films(api) }.getOrNull() ?: emptyList()) +
+            (seerr?.let { runCatching { seasons(api, it) }.getOrNull() } ?: emptyList())
+    }
+
+    private val seasonLookKey = "season-look:$serverId:$userId"
+    private val seasonToldKey = "season-told:$serverId:$userId"
+
+    /**
+     * A new season of a show they follow (its bell on: turned on by hand, or watched some of it and not turned off)
+     * that started airing, by TMDB's word through Seerr, and isn't on the server: "Season 2 is out", once. A tap opens
+     * the show, where they can ask for it. Only the season right after the newest one here, not one already asked for
+     * (its request says when it's ready), and only within two months of airing. Looked at twice a day at most.
+     */
+    private suspend fun seasons(api: Jellyfin, seerr: SeerrClient): List<News> {
+        val now = System.currentTimeMillis()
+        if (now - (prefs.getString(seasonLookKey, null)?.toLongOrNull() ?: 0L) < 12 * 60 * 60_000L) return emptyList()
+        val muted = api.muted(EPISODES_MUTED)
+        val on = api.muted(EPISODES_ON)
+        // the shows they watched lately (watching some turns the bell on), and those turned on by hand
+        val watched = api.getObj("/Items?userId=$userId&IncludeItemTypes=Episode&Recursive=true&Filters=IsPlayed&SortBy=DatePlayed" +
+            "&SortOrder=Descending&Limit=400&EnableImages=false&EnableUserData=false").optJSONArray("Items").objects()
+            .mapNotNull { it.optString("SeriesId").ifBlank { null } }
+        prefs.putString(seasonLookKey, now.toString())
+        val ids = (on + watched).distinct().filter { it !in muted }.take(40)
+        if (ids.isEmpty()) return emptyList()
+        val shows = api.itemsOf("/Items?userId=$userId&Ids=${ids.joinToString(",")}&Fields=ProviderIds,${Jellyfin.FIELDS}")
+        val told = getList(prefs, seasonToldKey).toMutableList()
+        val today = java.time.LocalDate.now()
+        val out = mutableListOf<News>()
+        for (show in shows) {
+            val tmdb = show.tmdbId ?: continue
+            val a = runCatching { seerr.airing(tmdb) }.getOrNull() ?: continue
+            if (a.lastSeason < 2 || a.lastEpisode < 1) continue
+            val key = "${show.id}:${a.lastSeason}"
+            if (key in told) continue
+            val aired = a.lastDate?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() } ?: continue
+            if (java.time.temporal.ChronoUnit.DAYS.between(aired, today) !in 0..60) continue
+            // the newest season with a file on the server
+            val have = runCatching {
+                api.getObj("/Items?userId=$userId&ParentId=${show.id}&Recursive=true&IncludeItemTypes=Episode&IsMissing=false" +
+                    "&LocationTypes=FileSystem&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Descending&Limit=1&EnableImages=false")
+                    .optJSONArray("Items")?.optJSONObject(0)?.optInt("ParentIndexNumber")
+            }.getOrNull() ?: continue
+            if (a.lastSeason != have + 1) continue
+            told += key
+            // asked for already, or partly here: its request, or the new-episode alert, says it
+            if ((a.seasonStatus[a.lastSeason] ?: 0) in 2..5) continue
+            out += News(show.id, show.name, show, 1, api.image(show.id, "Primary", 240, null), newSeason = a.lastSeason)
+        }
+        putList(prefs, seasonToldKey, told.takeLast(300))
+        return out
     }
 
     /**

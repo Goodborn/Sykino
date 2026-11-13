@@ -61,6 +61,33 @@ class Board(val keys: AutomationKeys) {
         return n
     }
 
+    /**
+     * Once a day per server: Sonarr watches for the next seasons of shows still being made that someone on the server
+     * follows (their bell is on, [Jellyfin.followedByAnyone]), so a new season shows under Missing once it airs
+     * ([ArrClient.watchNewSeasons]). Null when it wasn't time yet or there's no Sonarr; else how many shows changed.
+     */
+    suspend fun dailyNewSeasons(api: Jellyfin, prefs: app.sykino.client.Prefs, serverId: String): Int? {
+        val sonarr = sonarr ?: return null
+        val key = "new-seasons:$serverId"
+        val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return null
+        val running = runCatching { sonarr.runningShows() }.getOrNull() ?: return null
+        // the same shows in Jellyfin, by their TVDB or TMDB id
+        val onServer = runCatching {
+            api.getObj("/Items?userId=${api.session.userId}&IncludeItemTypes=Series&Recursive=true&Fields=ProviderIds&EnableImages=false&EnableUserData=false")
+                .optJSONArray("Items").objects()
+        }.getOrNull() ?: return null
+        fun idOf(o: org.json.JSONObject, k: String) = o.optJSONObject("ProviderIds")?.optString(k)?.toIntOrNull()
+        val byTvdb = onServer.mapNotNull { o -> idOf(o, "Tvdb")?.let { it to o.optString("Id") } }.toMap()
+        val byTmdb = onServer.mapNotNull { o -> idOf(o, "Tmdb")?.let { it to o.optString("Id") } }.toMap()
+        val pairs = running.mapNotNull { (id, tvdb, tmdb) -> (byTvdb[tvdb].takeIf { tvdb > 0 } ?: byTmdb[tmdb].takeIf { tmdb > 0 })?.let { id to it } }
+        val followed = if (pairs.isEmpty()) emptySet() else api.followedByAnyone(pairs.map { it.second }) ?: return null
+        var changed = 0
+        for ((id, show) in pairs) if (show in followed && runCatching { sonarr.watchNewSeasons(id) }.getOrDefault(false)) changed++
+        prefs.putString(key, System.currentTimeMillis().toString())
+        return changed
+    }
+
     /** Every linked service: up (its version) or not (why), with its warnings. */
     suspend fun health(): List<ServiceHealth> = coroutineScope {
         // more looks, further apart, before anything is called broken: one slow answer or a Wi-Fi blip isn't a problem

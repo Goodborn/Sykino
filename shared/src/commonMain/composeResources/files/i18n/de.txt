@@ -1695,3 +1695,6 @@ The VPN didn't connect, so its kill switch has paused downloads. Check its detai
 Not connected: its kill switch has paused downloads (check the VPN's details)	Nicht verbunden: der Kill-Switch hat die Downloads pausiert (prüf die Angaben des VPN)
 Downloads paused by the kill switch: the VPN isn't connected	Downloads vom Kill-Switch pausiert: das VPN ist nicht verbunden
 TV show	Serie
+NEW SEASON	NEUE STAFFEL
+See it	Ansehen
+Season {} is out	Staffel {} ist da

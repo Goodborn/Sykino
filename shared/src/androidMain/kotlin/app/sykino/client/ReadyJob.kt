@@ -122,7 +122,7 @@ object ReadyAlerts {
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val requests = Requests(Jellyfin(session, p.deviceName))
         // new episodes of the shows they follow, whether or not Seerr answers
-        if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session) }
+        if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session, requests) }
         val api = Jellyfin(session, p.deviceName)
         val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return null
         val readyIds = look.fresh.map { it.id }.toSet()
@@ -143,10 +143,10 @@ object ReadyAlerts {
      * New episodes of the shows they follow (see [app.sykino.client.data.EpisodeCheck]): "MobLand · S2:E3 · Its name",
      * the show's poster, a tap opens the episode; several shows at once fold into one. Kept in the bell too.
      */
-    private suspend fun episodes(ctx: Context, nm: NotificationManager, p: AndroidPlatform, session: Session) {
+    private suspend fun episodes(ctx: Context, nm: NotificationManager, p: AndroidPlatform, session: Session, requests: Requests) {
         val api = Jellyfin(session, p.deviceName)
         val ep = app.sykino.client.data.EpisodeCheck(p.prefs("ready"), session.serverId, session.userId)
-        val news = ep.look(api) ?: return
+        val news = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
         if (news.isEmpty()) return
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
         news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
@@ -162,7 +162,7 @@ object ReadyAlerts {
         if (news.size == 1) {
             val n = news[0]
             nm.notify("ep", n.seriesId.hashCode(), base(n.seriesId.hashCode(), n.link)
-                .setContentTitle(n.series).setContentText(if (n.count == 1) n.line else t(n.line))
+                .setContentTitle(n.series).setContentText(if (n.count == 1 && n.newSeason == null) n.line else t(n.line))
                 .apply { poster(n.poster)?.let { setLargeIcon(it) } }.build())
         } else {
             val posters = PosterStrip.posters(news.map { it.poster })

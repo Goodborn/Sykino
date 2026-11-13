@@ -429,7 +429,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (!signedIn || !settings.episodeAlerts || test != null) return@LaunchedEffect
         while (true) {
             AppVisibility.awaitQuiet()
-            val news = runCatching { episodeCheck.look(api) }.getOrNull()
+            val news = runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()
             if (!news.isNullOrEmpty()) {
                 episodes.removeAll { e -> news.any { it.seriesId == e.seriesId } }
                 episodes += news
@@ -488,7 +488,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(600_000)
             // (not while a film plays in a minimised window either: it may be on another screen)
             if (AppVisibility.playing) continue
-            if (settings.episodeAlerts) runCatching { episodeCheck.look(api) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
+            if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
                 news.forEach { n ->
                     app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
                         app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster)
@@ -556,6 +556,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             else app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk))
             // once a day: Sonarr looks again for episodes that aired this week but never came in
             if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyLateSearch(platform.prefs("ready"), session.serverId) }
+            // once a day: Sonarr watches for the next seasons of shows someone follows, so they show under Missing
+            if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyNewSeasons(api, platform.prefs("ready"), session.serverId) }
             // a TV looks less often: it's the weakest device, and the admin's phone does the telling
             kotlinx.coroutines.delay(if (platform.isTv) 300_000 else 60_000)
         }

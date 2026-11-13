@@ -281,11 +281,29 @@ suspend fun Jellyfin.episodeAlerts(showId: String): Boolean {
     return watchedSome(showId)
 }
 
-/** They've watched at least one episode of [showId]. */
-suspend fun Jellyfin.watchedSome(showId: String): Boolean = runCatching {
-    getObj("/Items?userId=${session.userId}&ParentId=$showId&Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&Limit=1&EnableImages=false")
+/** They (or profile [userId]) watched at least one episode of [showId]. */
+suspend fun Jellyfin.watchedSome(showId: String, userId: String = session.userId): Boolean = runCatching {
+    getObj("/Items?userId=$userId&ParentId=$showId&Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&Limit=1&EnableImages=false")
         .optInt("TotalRecordCount") > 0
 }.getOrDefault(false)
+
+/**
+ * Of [showIds], those whose bell is on for at least one profile on the server (admins only: it reads everyone's
+ * switches): turned on by hand, or watched some of it and not turned off. Null when the server couldn't be asked.
+ */
+suspend fun Jellyfin.followedByAnyone(showIds: Collection<String>): Set<String>? {
+    val users = runCatching { getArr("/Users").objects() }.getOrNull() ?: return null
+    val out = mutableSetOf<String>()
+    for (u in users) {
+        if (u.optJSONObject("Policy")?.optBoolean("IsDisabled") == true) continue
+        val uid = u.optString("Id").ifBlank { null } ?: continue
+        val custom = storedPrefs(uid)?.optJSONObject("CustomPrefs")
+        fun list(key: String) = custom?.optString(key)?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val on = list(EPISODES_ON); val muted = list(EPISODES_MUTED)
+        for (id in showIds) if (id !in out && id !in muted && (id in on || watchedSome(id, uid))) out += id
+    }
+    return out
+}
 
 /** Turns [showId]'s new-episode alerts on or off by hand (one save, both lists). True when the server took it. */
 suspend fun Jellyfin.setEpisodeAlerts(showId: String, on: Boolean): Boolean = try { changingPrefs {
