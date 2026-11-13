@@ -1698,3 +1698,7 @@ TV show	Serial
 NEW SEASON	SEZON I RI
 See it	Shiko
 Season {} is out	Sezoni {} doli
+No Dolby Vision	Pa Dolby Vision
+SDR only	Vetëm SDR
+Colours too dark, green or washed out? Try another. Starts with the next film	Ngjyrat shumë të errëta, të gjelbra ose të zbehta? Provo një tjetër. Vlen nga filmi i radhës
+HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR është vendosur në Vetëm SDR, ndaj serveri e kthen këtë film HDR në figurë të zakonshme.

@@ -1698,3 +1698,7 @@ TV show	शो
 NEW SEASON	नया सीज़न
 See it	देखें
 Season {} is out	सीज़न {} आ गया है
+No Dolby Vision	Dolby Vision नहीं
+SDR only	सिर्फ़ SDR
+Colours too dark, green or washed out? Try another. Starts with the next film	रंग बहुत गहरे, हरे या फीके हैं? दूसरा चुनें। अगली फ़िल्म से लागू होगा
+HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR को सिर्फ़ SDR पर रखा गया है, इसलिए सर्वर इस HDR फ़िल्म को सामान्य तस्वीर में बदलता है।

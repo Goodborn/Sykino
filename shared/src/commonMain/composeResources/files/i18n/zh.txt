@@ -1698,3 +1698,7 @@ TV show	剧集
 NEW SEASON	新一季
 See it	查看
 Season {} is out	第 {} 季已上线
+No Dolby Vision	不用杜比视界
+SDR only	仅 SDR
+Colours too dark, green or washed out? Try another. Starts with the next film	颜色太暗、发绿或发白？换一个试试。从下一部影片起生效
+HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR 设为“仅 SDR”，所以服务器把这部 HDR 影片转换成普通画面。

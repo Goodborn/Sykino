@@ -1088,6 +1088,8 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                         // subtitle timing for this film: + shows them later, - earlier; null hides it
                         subDelayMs: Long = 0, onSubDelay: ((Long) -> Unit)? = null, subDelayNote: String? = null,
                         filmPace: Boolean = false,
+                        // phones and TVs: HDR as it is, without Dolby Vision, or converted to SDR
+                        hdrModes: Boolean = false,
                         // a downloaded film plays the copy on this device: Clarity has nothing to change
                         clarityNote: String? = null,
                         startTab: Int = 0) {
@@ -1149,6 +1151,10 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                             }
                             if (filmPace) PanelSwitch("Film Pace", "The screen switches to the film's own frame rate, so pans glide",
                                 settings.filmPace) { settings.filmPace = it }
+                            if (hdrModes) PanelLine("HDR", "Colours too dark, green or washed out? Try another. Starts with the next film") {
+                                Segments(Settings.Picture.entries.map { it.label }, settings.picture.ordinal,
+                                    { settings.picture = Settings.Picture.entries[it] })
+                            }
                         }
                         else -> {
                             PanelLine("Skip by", "How far the skip buttons and arrows jump") {

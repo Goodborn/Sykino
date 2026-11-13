@@ -1417,6 +1417,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         pictureRanges: List<String>? = null,
         // Clarity: the most the server sends; a bigger film is converted down to it (Full = as it is)
         clarity: Settings.Clarity = Settings.Clarity.Full,
+        // Settings' SDR only: an HDR film is converted to a plain picture by the server (tone mapped when it's set to)
+        sdrOnly: Boolean = false,
     ): PlayInfo {
         val subs = JSONArray()
         for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub"))
@@ -1426,8 +1428,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         var soundOnly = ""   // the picture's codec, when only the sound needs converting
         var convertAudio = audioIndex   // unless picked: the film's own default sound track, set below
         var smaller = false   // Clarity asks for less than the film has: the picture is made again at that size
+        var toSdr = false   // SDR only, and the film is HDR: the picture is made again as SDR
         fun request(convert: Boolean): JSONObject {
-            val fresh = reencode || smaller
+            val fresh = reencode || smaller || toSdr
             val profile = JSONObject()
                 .put("Name", "Sykino (Media3)")
                 .put("MaxStreamingBitrate", if (smaller) clarity.bitrate else 1_000_000_000)
@@ -1446,6 +1449,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .put("CodecProfiles", if (!convert) JSONArray() else JSONArray().put(JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray()
                     .put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoProfile").put("Value", "high|main"))
                     .put(JSONObject().put("Condition", "LessThanEqual").put("Property", "VideoBitDepth").put("Value", "8"))
+                    .apply { if (toSdr) put(JSONObject().put("Condition", "EqualsAny").put("Property", "VideoRangeType").put("Value", "SDR")) }
                     .apply {
                         // Clarity: no bigger than asked for (16:9 width for those lines)
                         if (smaller) {
@@ -1496,7 +1500,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // a film taller (or wider) than the Clarity picked, with a little room for odd sizes like 1920×1088
         smaller = allowConvert && clarity.lines > 0 &&
             (source.height > clarity.lines * 1.05 || source.width > clarity.lines * 16 / 9 * 1.05)
-        if ((pictureOk && soundOk && !smaller) || !allowConvert) {
+        toSdr = sdrOnly && allowConvert && source.range?.let { it != "SDR" && it != "Unknown" } == true
+        if ((pictureOk && soundOk && !smaller && !toSdr) || !allowConvert) {
             val sessionId = o.optString("PlaySessionId")
             return PlayInfo(
                 url = "${session.serverUrl}/Videos/${item.id}/stream?static=true&mediaSourceId=${source.id}" +
@@ -1505,7 +1510,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             )
         }
         // this device can't decode the picture (or only the sound): let the server convert just this film
-        if (pictureOk && codec != null && !smaller) soundOnly = codec
+        if (pictureOk && codec != null && !smaller && !toSdr) soundOnly = codec
         if (convertAudio == null) convertAudio = first?.index
         val c = ask(true)
         val cs = c.optJSONArray("MediaSources").objects().let { l -> l.firstOrNull { it.optString("Id") == source.id } ?: l.firstOrNull() }
@@ -1521,6 +1526,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                     val name = source.audio.firstOrNull { it.index == convertAudio }?.format ?: audio.orEmpty().uppercase()
                     "$name can't play here, so the server converts the sound. The picture is untouched."
                 }
+                toSdr -> "HDR is set to SDR only, so the server converts this HDR film to a plain picture."
                 smaller -> "Clarity ${clarity.label}: the server sends the picture at that size."
                 reencode -> "Smoother playback: the server converts the picture to a lighter format."
                 else -> "${codec.orEmpty().uppercase()} can't play here, so the server converts the picture."

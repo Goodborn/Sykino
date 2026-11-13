@@ -268,6 +268,11 @@ private fun PlayerBody(
         if (!started) return
         started = false
         val pos = position
+        // the show's sound and subtitles, for its next episode (mpv counts tracks from 1; a conversion carries its own)
+        if (!inf.converted) runCatching {
+            app.sykino.client.ShowTracks.remember(platform.prefs("tracks"), it, inf.source,
+                engine.get("aid")?.toIntOrNull()?.minus(1), engine.get("sid")?.toIntOrNull()?.minus(1))
+        }
         reportScope.launch { api.report(Jellyfin.Report.Stop, it, inf, pos, false); api.stopConversion(inf) }
     }
 
@@ -284,7 +289,8 @@ private fun PlayerBody(
         // mpv plays the original; the server converts only when they chose smoother playback for a
         // film that kept stuttering
         suspend fun ask(p: Item): app.sykino.client.data.PlayInfo {
-            val picked = app.sykino.client.startTracks?.takeIf { it.itemId == p.id } ?: app.sykino.client.defaultTracks(p.id, null)
+            val picked = app.sykino.client.startTracks?.takeIf { it.itemId == p.id }
+                ?: app.sykino.client.ShowTracks.start(platform.prefs("tracks"), p, p.sources.firstOrNull()) ?: app.sykino.client.defaultTracks(p.id, null)
             return api.playbackInfo(p, fromStart, source.takeIf { p.id == item.id }, { _, _, _, _ -> !smoother }, reencode = smoother,
                 audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity)
         }
@@ -367,7 +373,8 @@ private fun PlayerBody(
                 info?.subtitles?.forEach { s -> engine.command("sub-add", withKey(s.url), "auto", s.title, s.language ?: "") }
                 // the sound and subtitles picked on the film's page (a conversion already carries them)
                 val inf = info; val cur = current
-                if (inf != null && cur != null) (app.sykino.client.takeStartTracks(cur.id) ?: app.sykino.client.defaultTracks(cur.id, inf.source))
+                if (inf != null && cur != null) (app.sykino.client.takeStartTracks(cur.id)
+                    ?: app.sykino.client.ShowTracks.start(platform.prefs("tracks"), cur, inf.source) ?: app.sykino.client.defaultTracks(cur.id, inf.source))
                     .takeIf { !inf.converted }?.let { t ->
                     t.audio?.let { app.sykino.client.audioOrdinal(inf.source, it) }?.let { engine.set("aid", (it + 1).toString()) }
                     t.subtitle?.let { s ->

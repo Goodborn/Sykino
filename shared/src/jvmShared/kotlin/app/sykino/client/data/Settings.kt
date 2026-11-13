@@ -215,6 +215,17 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         Full("Full", 0, 0), Q4K("4K", 2160, 40_000_000), Q1080("1080p", 1080, 12_000_000),
         Q720("720p", 720, 5_000_000), Q480("480p", 480, 2_500_000)
     }
+    /**
+     * HDR on a phone or TV: Auto plays every kind the device can; No Dolby Vision plays the HDR10 (or SDR) picture under
+     * Dolby Vision, for screens that show it too dark or green; SDR only has the server convert HDR films to plain
+     * pictures, for screens that wash HDR out.
+     */
+    enum class Picture(val label: String) { Auto("Auto"), NoDolbyVision("No Dolby Vision"), SdrOnly("SDR only") }
+    private val _picture = mutableStateOf(runCatching { Picture.valueOf(prefs.getString("picture", "Auto")!!) }.getOrDefault(Picture.Auto))
+    var picture: Picture
+        get() = _picture.value
+        set(v) { _picture.value = v; prefs.putString("picture", v.name) }
+
     private val _clarity = mutableStateOf(runCatching { Clarity.valueOf(prefs.getString("clarity", "Full")!!) }.getOrDefault(Clarity.Full))
     var clarity: Clarity
         get() = _clarity.value

@@ -1698,3 +1698,7 @@ TV show	Сериал
 NEW SEASON	НОВЫЙ СЕЗОН
 See it	Открыть
 Season {} is out	Вышел {}-й сезон
+No Dolby Vision	Без Dolby Vision
+SDR only	Только SDR
+Colours too dark, green or washed out? Try another. Starts with the next film	Цвета слишком тёмные, зелёные или блёклые? Попробуйте другой вариант. Действует со следующего фильма
+HDR is set to SDR only, so the server converts this HDR film to a plain picture.	Для HDR выбрано «Только SDR», поэтому сервер переводит этот HDR-фильм в обычное изображение.

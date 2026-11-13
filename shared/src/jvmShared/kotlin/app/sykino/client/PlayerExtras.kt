@@ -288,6 +288,39 @@ fun originalAudio(source: app.sykino.client.data.Source?): Int? =
 fun defaultTracks(itemId: String, source: app.sykino.client.data.Source?) = StartTracks(itemId, originalAudio(source), -1)
 
 /**
+ * A show's sound and subtitle languages, kept on this device when an episode is left, so the next episode starts with
+ * the same ones (the same language, whichever track number it has there). Films keep nothing.
+ */
+object ShowTracks {
+    private fun key(item: app.sykino.client.data.Item) = item.seriesId?.takeIf { item.isEpisode }?.let { "show-tracks:$it" }
+
+    /** [item] was left with these tracks playing ([audio], [subtitle]: the player's own order, null = none or unknown). */
+    fun remember(prefs: Prefs, item: app.sykino.client.data.Item, source: app.sykino.client.data.Source?, audio: Int?, subtitle: Int?) {
+        val k = key(item) ?: return
+        source ?: return
+        val a = audio?.let { source.audio.getOrNull(it) }?.language?.takeIf { it.isNotBlank() && it != "und" } ?: return
+        val subs = source.subtitles.filter { !it.isExternal } + source.subtitles.filter { it.isExternal }
+        val s = subtitle?.let { subs.getOrNull(it) }
+        // a subtitle that doesn't say its language can't be found again: nothing kept, the next one starts as usual
+        if (s != null && s.language.isNullOrBlank()) return
+        prefs.putString(k, "$a|${s?.language.orEmpty()}|${if (s?.isForced == true) "forced" else ""}")
+    }
+
+    /** What [item] starts with: the show's kept languages where this episode has them; null when nothing is kept. */
+    fun start(prefs: Prefs, item: app.sykino.client.data.Item, source: app.sykino.client.data.Source?): StartTracks? {
+        val k = key(item) ?: return null
+        source ?: return null
+        val parts = prefs.getString(k, null)?.split("|") ?: return null
+        val audioLang = parts.getOrNull(0).orEmpty(); val subLang = parts.getOrNull(1).orEmpty(); val forced = parts.getOrNull(2) == "forced"
+        val audio = source.audio.filter { it.language.equals(audioLang, true) }.let { l -> l.firstOrNull { it.isDefault } ?: l.firstOrNull() }?.index
+            ?: originalAudio(source)
+        val subtitle = if (subLang.isBlank()) -1 else source.subtitles.filter { it.language.equals(subLang, true) }
+            .let { l -> l.firstOrNull { it.isForced == forced } ?: l.firstOrNull() }?.index ?: -1
+        return StartTracks(item.id, audio, subtitle)
+    }
+}
+
+/**
  * Where a picked stream sits among the player's own tracks: sound tracks in file order; subtitles
  * inside the file first, then the separate subtitle files in the order they were added.
  */

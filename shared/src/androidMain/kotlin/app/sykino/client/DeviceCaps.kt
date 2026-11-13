@@ -49,10 +49,11 @@ object DeviceCaps {
      * [baseLayer]: the server marks a copied profile 8 picture as plain HEVC (Jellyfin 12.2 and newer), so
      * any HEVC device shows its HDR10, HLG or SDR picture as it is, instead of the server re-encoding it.
      */
-    fun pictureRanges(baseLayer: Boolean): List<String> = buildList {
+    fun pictureRanges(baseLayer: Boolean, dolbyVision: Boolean = true): List<String> = buildList {
         addAll(listOf("SDR", "HDR10", "HDR10Plus", "HLG"))
-        if (MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn in dvProfiles) add("DOVI")
-        if (MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt in dvProfiles || (baseLayer && hevc))
+        // [dolbyVision] off (Settings' No Dolby Vision): only the picture under it, which any HEVC decoder shows
+        if (dolbyVision && MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn in dvProfiles) add("DOVI")
+        if ((dolbyVision && MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt in dvProfiles) || ((baseLayer || !dolbyVision) && hevc))
             addAll(listOf("DOVIWithHDR10", "DOVIWithHLG", "DOVIWithSDR", "DOVIWithHDR10Plus"))
     }
 

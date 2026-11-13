@@ -1698,3 +1698,7 @@ TV show	Serie
 NEW SEASON	NEUE STAFFEL
 See it	Ansehen
 Season {} is out	Staffel {} ist da
+No Dolby Vision	Keine Dolby Vision
+SDR only	Nur SDR
+Colours too dark, green or washed out? Try another. Starts with the next film	Farben zu dunkel, grün oder blass? Probier eine andere Einstellung. Gilt ab dem nächsten Film
+HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR ist auf „Nur SDR“ gestellt, daher wandelt der Server diesen HDR-Film in ein normales Bild um.

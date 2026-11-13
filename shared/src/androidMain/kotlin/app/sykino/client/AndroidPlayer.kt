@@ -150,7 +150,7 @@ import kotlinx.coroutines.launch
 private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @OptIn(UnstableApi::class)
-private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean): ExoPlayer {
+private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean, dolbyVision: Boolean = true): ExoPlayer {
     val http = OkHttpDataSource.Factory(api.http)
         .setDefaultRequestProperties(mapOf("Authorization" to api.authHeader()))
     // The device's own decoders (sound it can't decode is converted by the server, see DeviceCaps).
@@ -165,6 +165,11 @@ private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean): 
                 .build()
     }
         .setEnableDecoderFallback(true)
+        // No Dolby Vision: its decoders are left out, so Media3 plays the HDR10, HLG or SDR picture underneath
+        .apply { if (!dolbyVision) setMediaCodecSelector { mime, secure, tunneling ->
+            if (mime == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION) emptyList()
+            else androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+        } }
     return ExoPlayer.Builder(context, renderers)
         // downloaded films play from the phone's own storage; everything else goes through the signed-in client
         .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, StartTimeFix.Factory(http))))
@@ -248,7 +253,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     val isTv = LocalIsTv.current
     val scope = rememberCoroutineScope()
     // a new one for every next episode or film, as if it were opened again (see play)
-    var player by remember { mutableStateOf(buildPlayer(context, api, settings.passthrough)) }
+    var player by remember { mutableStateOf(buildPlayer(context, api, settings.passthrough, settings.picture == Settings.Picture.Auto)) }
     val presentation = rememberPresentationState(player)
 
     var current by remember { mutableStateOf<Item?>(null) }
@@ -345,6 +350,13 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         if (!started) return
         val pos = player.currentPosition
         started = false
+        // the show's sound and subtitles, for its next episode (a conversion carries the ones it started with)
+        if (!inf.converted && !offline) runCatching {
+            val groups = player.currentTracks.groups
+            val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }.indexOfFirst { it.isSelected }.takeIf { it >= 0 }
+            val text = groups.filter { it.type == C.TRACK_TYPE_TEXT }.indexOfFirst { it.isSelected }.takeIf { it >= 0 }
+            ShowTracks.remember(platform.prefs("tracks"), it, inf.source, audio, text)
+        }
         // a downloaded film remembers where it was left, and tells the server when it can
         if (offline) platform.downloads?.let { d ->
             val dur = player.duration
@@ -360,7 +372,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         // the next episode (or film) gets a fresh player, like opening it again: one that played to the
         // end can keep its decoders and sound output in a state the next file never gets going from,
         // stuck loading on "Your connection is slow" (the old one is let go with its listeners)
-        if (needsFreshPlayer(current?.id, item.id)) player = buildPlayer(context, api, settings.passthrough)
+        if (needsFreshPlayer(current?.id, item.id)) player = buildPlayer(context, api, settings.passthrough, settings.picture == Settings.Picture.Auto)
         jumpedAt = System.currentTimeMillis()   // starting counts as a jump: loading at first is normal
         startAt = if (fromStart) 0L else item.positionTicks / 10_000
         runtimeMs = item.runTimeTicks / 10_000
@@ -395,11 +407,13 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         // playback, or after this device failed to play it)
         val decodable: (String, Int, Int, Double) -> Boolean = if (smoother) { _, _, _, _ -> false } else { _, _, _, _ -> true }
         suspend fun ask(p: Item): PlayInfo {
-            val picked = startTracks?.takeIf { it.itemId == p.id } ?: defaultTracks(p.id, null)
+            val picked = startTracks?.takeIf { it.itemId == p.id } ?: ShowTracks.start(platform.prefs("tracks"), p, p.sources.firstOrNull())
+                ?: defaultTracks(p.id, null)
             return api.playbackInfo(p, fromStart, source.takeIf { p.id == item.id }, decodable, reencode = smoother,
                 canPlayAudio = { DeviceCaps.canPlayAudio(context, it, settings.passthrough) },
-                pictureRanges = DeviceCaps.pictureRanges(baseLayer = api.serverAtLeast(12, 2)),
-                audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity)
+                pictureRanges = DeviceCaps.pictureRanges(baseLayer = api.serverAtLeast(12, 2), dolbyVision = settings.picture == Settings.Picture.Auto),
+                audioIndex = picked?.audio, subtitleIndex = picked?.subtitle, clarity = settings.clarity,
+                sdrOnly = settings.picture == Settings.Picture.SdrOnly)
         }
         val inf = try { ask(p) } catch (_: Exception) {
             // it may have a new id since its page was read (it just came in, or a better copy replaced it): once
@@ -504,7 +518,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 if (inf == null || cur == null || t.groups.isEmpty() || inf.converted) return
                 if (appliedTracks == cur.id) return
                 appliedTracks = cur.id
-                val want = takeStartTracks(cur.id) ?: defaultTracks(cur.id, inf.source)
+                val want = takeStartTracks(cur.id) ?: ShowTracks.start(platform.prefs("tracks"), cur, inf.source) ?: defaultTracks(cur.id, inf.source)
                 val params = player.trackSelectionParameters.buildUpon()
                 want.audio?.let { audioOrdinal(inf.source, it) }?.let { n ->
                     t.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(n)?.let { g ->
@@ -1194,7 +1208,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         } else if (shown == SETTINGS_MENU) {
             // no volume of its own here (the device's buttons do that): surround sound instead
             PlayerSettingsPanel(settings, volumeBoost = platform.hasOwnVolume, surround = true, onDismiss = { menu = null; show() },
-                anchor = MenuAnchors[SETTINGS_MENU], filmPace = true,
+                anchor = MenuAnchors[SETTINGS_MENU], filmPace = true, hdrModes = true,
                 clarityNote = if (offline) "This film plays the copy on this device, at its own size" else null,
                 subDelayMs = subDelay,
                 onSubDelay = if (textChoices.any { it.selected }) ({ subDelay = it }) else null,
