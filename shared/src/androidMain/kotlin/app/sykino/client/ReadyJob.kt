@@ -37,8 +37,9 @@ import kotlinx.coroutines.withContext
  */
 object ReadyAlerts {
     private const val EVERY = 7101
-    // (every 15 minutes: new episodes are told from here when the app is closed; Android may run it a little later)
-    private const val EVERY_MS = 15 * 60_000L
+    // every 2 hours, or every hour when picked in Settings: new episodes are told from here when the app is closed
+    // (Android may run it a little later)
+    private fun everyMs(ctx: Context) = platform(ctx).prefs("settings").getInt("checkHours", 2).coerceIn(1, 2) * 60 * 60_000L
     private const val FIRST_MS = 30 * 60_000L
     private const val LATER_MS = 60 * 60_000L
     // how long after leaving the app the alarm keeps looking; the job every few hours does the rest
@@ -67,11 +68,11 @@ object ReadyAlerts {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
         // (7102 and 7103 were the quick looks of older versions)
         if (!enabled(ctx)) { js.cancel(EVERY); js.cancel(7102); js.cancel(7103); js.cancel(ONLINE); alarm(ctx, null); return }
-        // every 15 minutes, the least Android allows, so a new episode is said soon after it lands (older versions
-        // looked every 2 hours: that one is replaced)
-        if (js.getPendingJob(EVERY)?.intervalMillis != EVERY_MS) js.schedule(
+        // (a different interval, picked in Settings or from an older version, replaces the one there)
+        val every = everyMs(ctx)
+        if (js.getPendingJob(EVERY)?.intervalMillis != every) js.schedule(
             JobInfo.Builder(EVERY, ComponentName(ctx, ReadyJob::class.java))
-                .setPeriodic(EVERY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
+                .setPeriodic(every).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
     }
 
     /** The app was just left: look in half an hour, and on from there while something is still on its way. */

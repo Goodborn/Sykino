@@ -176,6 +176,12 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     /** A message (a notification on phones) when a film this person asked for is ready to watch. */
     /** New episodes of shows they're caught up on, and new films in series they watch: told, or not. */
+    /** A phone with Sykino closed looks for new episodes every this many hours (1 or 2). */
+    private val _checkHours = mutableStateOf(prefs.getInt("checkHours", 2).coerceIn(1, 2))
+    var checkHours: Int
+        get() = _checkHours.value
+        set(v) { _checkHours.value = v.coerceIn(1, 2); prefs.putInt("checkHours", v.coerceIn(1, 2)) }
+
     private val _episodeAlerts = mutableStateOf(prefs.getBoolean("episodeAlerts", true))
     var episodeAlerts: Boolean
         get() = _episodeAlerts.value
