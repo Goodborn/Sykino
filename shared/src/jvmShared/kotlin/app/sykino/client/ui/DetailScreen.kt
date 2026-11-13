@@ -930,20 +930,23 @@ fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onCl
     val density = LocalDensity.current
     val url = photo ?: api?.personImage(p, with(density) { (width * 1.3f).roundToPx() })
     val style = androidx.compose.material3.LocalTextStyle.current
+    // a round photo in a thin champagne ring, the name and part centred under it
     Column(Modifier.width(width).hoverable(source)
-        .clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        .clickable(interactionSource = source, indication = null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp), lit = lit).background(Jb.surface),
+            Modifier.fillMaxWidth().aspectRatio(1f).border(2.dp, Jb.accent.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                .padding(4.dp).posterHover(source, androidx.compose.foundation.shape.CircleShape, lit = lit).background(Jb.surface),
             contentAlignment = Alignment.Center,
         ) {
             if (url != null) RowImage(url, Modifier.fillMaxSize())
             else androidx.compose.foundation.text.BasicText(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
                 style = style.merge(color = Jb.textFaint, fontSize = 22.sp))
         }
-        androidx.compose.foundation.text.BasicText(p.name, Modifier.padding(top = 7.dp), style.merge(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+        val centre = androidx.compose.ui.text.style.TextAlign.Center
+        androidx.compose.foundation.text.BasicText(p.name, Modifier.padding(top = 9.dp), style.merge(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = centre),
             maxLines = 1, overflow = TextOverflow.Ellipsis, color = { if (lit.value) Jb.text else Jb.textDim })
         val role = p.role?.takeIf { it.isNotBlank() } ?: p.type.takeIf { it != "Actor" }
-        role?.let { androidx.compose.foundation.text.BasicText(it, style = style.merge(color = Jb.textFaint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        role?.let { androidx.compose.foundation.text.BasicText(it, style = style.merge(color = Jb.accent.copy(alpha = 0.8f), fontSize = 12.sp, textAlign = centre), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
