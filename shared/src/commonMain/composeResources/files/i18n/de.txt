@@ -1702,34 +1702,10 @@ No Dolby Vision	Keine Dolby Vision
 SDR only	Nur SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	Farben zu dunkel, grün oder blass? Probier eine andere Einstellung. Gilt ab dem nächsten Film
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR ist auf „Nur SDR“ gestellt, daher wandelt der Server diesen HDR-Film in ein normales Bild um.
-Link Trakt	Trakt verbinden
-Trakt linked	Trakt verbunden
-Unlinked	Getrennt
-Restart Jellyfin to finish Trakt	Jellyfin neu starten, um Trakt fertig einzurichten
-Anyone watching stops for a minute	Wer gerade schaut, wird für eine Minute unterbrochen
-Restart Jellyfin (or its container) yourself, then open this again	Starte Jellyfin (oder seinen Container) selbst neu und öffne das hier dann wieder
-Set up. Restart Jellyfin to finish	Eingerichtet. Starte Jellyfin neu, um fertig zu werden
-Jellyfin is restarting…	Jellyfin startet neu…
-The code ran out. Tap to get a new one	Der Code ist abgelaufen. Tippe für einen neuen
-Tap again to unlink	Zum Trennen nochmal tippen
-Tap again to restart now. Anyone watching stops for a minute	Nochmal tippen, um jetzt neu zu starten. Wer schaut, wird für eine Minute unterbrochen
-Type this code on {}	Gib diesen Code auf {} ein
-On any phone or computer, signed in to Trakt as {}	Auf einem beliebigen Handy oder Computer, bei Trakt angemeldet als {}
-Send what {} watches to Trakt, and bring back what was watched elsewhere	Sende, was {} schaut, an Trakt, und hole zurück, was woanders geschaut wurde
-Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Sende, was {} schaut, an Trakt, und hole zurück, was woanders geschaut wurde. Richtet das Trakt-Plugin von Jellyfin ein
-What {} watches goes to Trakt. Tap to unlink	Was {} schaut, geht an Trakt. Zum Trennen tippen
-Linked: what {} watches now goes to Trakt	Verbunden: Was {} schaut, geht jetzt an Trakt
 Look while closed	Prüfen, wenn geschlossen
 How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Wie oft dieses Handy nach neuen Folgen sucht, während Sykino geschlossen ist. Stündlich braucht etwas mehr Akku
 Every hour	Jede Stunde
 Every 2 hours	Alle 2 Stunden
-Unlink Trakt	Trakt trennen
-Waiting…	Einen Moment…
-What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	Was du schaust, geht an dein Trakt-Konto, und was du woanders geschaut hast, gilt hier als gesehen (alle paar Stunden)
-One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	Einen Moment: Das macht das Sykino des Server-Besitzers, es muss also irgendwo offen sein (etwa eine Minute)
-On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	Öffne auf einem Handy oder Computer trakt.tv/activate, melde dich bei Trakt an und gib {} ein
-The code ran out before it was typed. Get a new one	Der Code ist abgelaufen, bevor er eingegeben wurde. Hol dir einen neuen
-Send what you watch to your Trakt account, and bring in what you watched elsewhere	Sende, was du schaust, an dein Trakt-Konto, und hole, was du woanders geschaut hast
 Line up with	Angleichen an
 Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	Durchgehend versetzt? Wähle Untertitel, die stimmen – diese werden daran angeglichen und für alle auf dem Server gespeichert
 Lining them up…	Wird angeglichen…

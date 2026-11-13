@@ -1702,34 +1702,10 @@ No Dolby Vision	Dolby Vision नहीं
 SDR only	सिर्फ़ SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	रंग बहुत गहरे, हरे या फीके हैं? दूसरा चुनें। अगली फ़िल्म से लागू होगा
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR को सिर्फ़ SDR पर रखा गया है, इसलिए सर्वर इस HDR फ़िल्म को सामान्य तस्वीर में बदलता है।
-Link Trakt	Trakt जोड़ें
-Trakt linked	Trakt जुड़ा है
-Unlinked	हटा दिया
-Restart Jellyfin to finish Trakt	Trakt पूरा करने के लिए Jellyfin फिर से शुरू करें
-Anyone watching stops for a minute	जो देख रहा है वह एक मिनट रुकेगा
-Restart Jellyfin (or its container) yourself, then open this again	Jellyfin (या उसका कंटेनर) खुद फिर से शुरू करें, फिर इसे दोबारा खोलें
-Set up. Restart Jellyfin to finish	सेट हो गया। पूरा करने के लिए Jellyfin फिर से शुरू करें
-Jellyfin is restarting…	Jellyfin फिर से शुरू हो रहा है…
-The code ran out. Tap to get a new one	कोड की समय-सीमा खत्म। नया पाने के लिए टैप करें
-Tap again to unlink	हटाने के लिए फिर टैप करें
-Tap again to restart now. Anyone watching stops for a minute	अभी फिर से शुरू करने के लिए फिर टैप करें। जो देख रहा है वह एक मिनट रुकेगा
-Type this code on {}	यह कोड {} पर लिखें
-On any phone or computer, signed in to Trakt as {}	किसी भी फ़ोन या कंप्यूटर पर, Trakt में {} के रूप में साइन इन करके
-Send what {} watches to Trakt, and bring back what was watched elsewhere	{} जो देखता है वह Trakt को भेजें, और कहीं और देखा हुआ वापस लाएँ
-Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	{} जो देखता है वह Trakt को भेजें, और कहीं और देखा हुआ वापस लाएँ। Jellyfin का Trakt प्लगइन सेट करता है
-What {} watches goes to Trakt. Tap to unlink	{} जो देखता है वह Trakt पर जाता है। हटाने के लिए टैप करें
-Linked: what {} watches now goes to Trakt	जुड़ गया: {} जो देखता है वह अब Trakt पर जाता है
 Look while closed	बंद होने पर जाँचें
 How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sykino बंद होने पर यह फ़ोन कितनी बार नए एपिसोड देखे। हर घंटे थोड़ी ज़्यादा बैटरी लेता है
 Every hour	हर घंटे
 Every 2 hours	हर 2 घंटे
-Unlink Trakt	Trakt हटाएँ
-Waiting…	एक पल…
-What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	आप जो देखते हैं वह आपके Trakt खाते में जाता है, और कहीं और देखा हुआ यहाँ देखा हुआ दिखता है (हर कुछ घंटों में)
-One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	एक पल: यह सर्वर के मालिक का Sykino करता है, इसलिए उसे कहीं खुला होना चाहिए (लगभग एक मिनट)
-On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	किसी भी फ़ोन या कंप्यूटर पर trakt.tv/activate खोलें, Trakt में साइन इन करें और {} लिखें
-The code ran out before it was typed. Get a new one	कोड लिखने से पहले खत्म हो गया। नया लें
-Send what you watch to your Trakt account, and bring in what you watched elsewhere	आप जो देखते हैं वह अपने Trakt खाते में भेजें, और कहीं और देखा हुआ यहाँ लाएँ
 Line up with	इससे मिलाएँ
 Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	पूरी फ़िल्म में आगे-पीछे? सही सबटाइटल चुनें, ये उनसे मिलाकर सबके लिए सर्वर पर सहेजे जाएँगे
 Lining them up…	मिला रहे हैं…

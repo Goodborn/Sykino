@@ -529,7 +529,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var quickConnectChecked by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
-    val traktServer = remember(session.serverId, session.userId) { app.sykino.client.data.Trakt(api) }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
         app.sykino.client.data.HealthLight.now = null
         if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
@@ -559,8 +558,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyLateSearch(platform.prefs("ready"), session.serverId) }
             // once a day: Sonarr watches for the next seasons of shows someone follows, so they show under Missing
             if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyNewSeasons(api, platform.prefs("ready"), session.serverId) }
-            // Trakt: hands out link codes to whoever asked in their own Settings (only an admin may get one)
-            runCatching { traktServer.serve() }
             // a TV looks less often: it's the weakest device, and the admin's phone does the telling
             kotlinx.coroutines.delay(if (platform.isTv) 300_000 else 60_000)
         }

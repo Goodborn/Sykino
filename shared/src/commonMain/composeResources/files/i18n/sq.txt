@@ -1702,34 +1702,10 @@ No Dolby Vision	Pa Dolby Vision
 SDR only	Vetëm SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	Ngjyrat shumë të errëta, të gjelbra ose të zbehta? Provo një tjetër. Vlen nga filmi i radhës
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR është vendosur në Vetëm SDR, ndaj serveri e kthen këtë film HDR në figurë të zakonshme.
-Link Trakt	Lidh Trakt
-Trakt linked	Trakt i lidhur
-Unlinked	U shkëput
-Restart Jellyfin to finish Trakt	Rinis Jellyfin për të përfunduar Trakt
-Anyone watching stops for a minute	Kush po shikon ndalet për një minutë
-Restart Jellyfin (or its container) yourself, then open this again	Rinis vetë Jellyfin (ose kontejnerin e tij), pastaj hape sërish këtë
-Set up. Restart Jellyfin to finish	U vendos. Rinis Jellyfin për ta përfunduar
-Jellyfin is restarting…	Jellyfin po riniset…
-The code ran out. Tap to get a new one	Kodi skadoi. Prek për një të ri
-Tap again to unlink	Prek sërish për ta shkëputur
-Tap again to restart now. Anyone watching stops for a minute	Prek sërish për ta rinisur tani. Kush po shikon ndalet për një minutë
-Type this code on {}	Shkruaje këtë kod te {}
-On any phone or computer, signed in to Trakt as {}	Në çdo telefon ose kompjuter, i futur në Trakt si {}
-Send what {} watches to Trakt, and bring back what was watched elsewhere	Dërgo në Trakt çfarë shikon {}, dhe sill çfarë është parë gjetkë
-Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Dërgo në Trakt çfarë shikon {}, dhe sill çfarë është parë gjetkë. Vendos shtojcën Trakt të Jellyfin
-What {} watches goes to Trakt. Tap to unlink	Çfarë shikon {} shkon në Trakt. Prek për ta shkëputur
-Linked: what {} watches now goes to Trakt	U lidh: çfarë shikon {} tani shkon në Trakt
 Look while closed	Kontrollo kur është mbyllur
 How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sa shpesh ky telefon kërkon episode të reja kur Sykino është mbyllur. Çdo orë harxhon pak më shumë bateri
 Every hour	Çdo orë
 Every 2 hours	Çdo 2 orë
-Unlink Trakt	Shkëput Trakt
-Waiting…	Një moment…
-What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	Çfarë shikon shkon në llogarinë tënde Trakt, dhe çfarë ke parë gjetkë shfaqet si e parë këtu (çdo disa orë)
-One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	Një moment: këtë e bën Sykino i pronarit të serverit, ndaj duhet të jetë i hapur diku (rreth një minutë)
-On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	Në çdo telefon ose kompjuter, hap trakt.tv/activate, hyr në Trakt dhe shkruaj {}
-The code ran out before it was typed. Get a new one	Kodi skadoi para se të shkruhej. Merr një të ri
-Send what you watch to your Trakt account, and bring in what you watched elsewhere	Dërgo në llogarinë tënde Trakt çfarë shikon, dhe sill çfarë ke parë gjetkë
 Line up with	Sinkronizo me
 Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	Gjithë kohën jashtë kohe? Zgjidh titrat që janë në rregull, dhe këto përshtaten me to dhe ruhen në server për të gjithë
 Lining them up…	Po i sinkronizoj…

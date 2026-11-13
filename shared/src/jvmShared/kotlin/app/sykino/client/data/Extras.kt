@@ -318,27 +318,6 @@ suspend fun Jellyfin.setEpisodeAlerts(showId: String, on: Boolean): Boolean = tr
     true
 } } catch (_: Exception) { false }
 
-/**
- * Linking Trakt from a person's own Settings, carried through their preferences on the server, because only an admin
- * may ask the Trakt plugin for a code ([Trakt.serve] runs on the owner's Sykino): "" nothing, "want" they asked,
- * "code:<code>:<ms>" the code to type, "linked", "unlink" they asked to stop, "expired" the code ran out.
- */
-const val TRAKT_LINK = "jb.trakt"
-/** "1" once the owner's Sykino has the Trakt plugin running, so Settings offers it to everyone. */
-const val TRAKT_ON = "jb.traktOn"
-
-suspend fun Jellyfin.customPref(key: String, userId: String = session.userId): String =
-    storedPrefs(userId)?.optJSONObject("CustomPrefs")?.optString(key).orEmpty()
-
-/** Sets one of [userId]'s own preferences (admins may set anyone's). True when the server took it. */
-suspend fun Jellyfin.setCustomPref(key: String, value: String, userId: String = session.userId): Boolean = try { changingPrefs {
-    val prefs = prefsToChange(userId)
-    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
-    custom.put(key, value)
-    savePrefs(userId, prefs.put("CustomPrefs", custom))
-    true
-} } catch (_: Exception) { false }
-
 fun readyKey(tv: Boolean, tmdbId: Int) = (if (tv) "tv:" else "movie:") + tmdbId
 
 /** Shows taken off Continue watching as up next: show id to when (epoch ms), kept on the server like [hiddenNextUp]. */

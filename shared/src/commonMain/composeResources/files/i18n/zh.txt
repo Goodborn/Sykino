@@ -1702,34 +1702,10 @@ No Dolby Vision	不用杜比视界
 SDR only	仅 SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	颜色太暗、发绿或发白？换一个试试。从下一部影片起生效
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR 设为“仅 SDR”，所以服务器把这部 HDR 影片转换成普通画面。
-Link Trakt	连接 Trakt
-Trakt linked	Trakt 已连接
-Unlinked	已断开
-Restart Jellyfin to finish Trakt	重启 Jellyfin 以完成 Trakt 设置
-Anyone watching stops for a minute	正在观看的人会中断一分钟
-Restart Jellyfin (or its container) yourself, then open this again	请自己重启 Jellyfin（或它的容器），然后再打开这里
-Set up. Restart Jellyfin to finish	已设置。重启 Jellyfin 即可完成
-Jellyfin is restarting…	Jellyfin 正在重启…
-The code ran out. Tap to get a new one	验证码已过期。点按获取新的
-Tap again to unlink	再点一次以断开
-Tap again to restart now. Anyone watching stops for a minute	再点一次立即重启。正在观看的人会中断一分钟
-Type this code on {}	在 {} 输入这个验证码
-On any phone or computer, signed in to Trakt as {}	在任意手机或电脑上，以 {} 的身份登录 Trakt
-Send what {} watches to Trakt, and bring back what was watched elsewhere	把 {} 看过的内容发送到 Trakt，并同步其他地方看过的内容
-Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	把 {} 看过的内容发送到 Trakt，并同步其他地方看过的内容。会安装 Jellyfin 的 Trakt 插件
-What {} watches goes to Trakt. Tap to unlink	{} 看过的内容会发送到 Trakt。点按以断开
-Linked: what {} watches now goes to Trakt	已连接：{} 看过的内容现在会发送到 Trakt
 Look while closed	关闭时检查
 How often this phone checks for new episodes while Sykino is closed. Every hour uses a little more battery	Sykino 关闭时这部手机多久检查一次新剧集。每小时会多耗一点电
 Every hour	每小时
 Every 2 hours	每 2 小时
-Unlink Trakt	断开 Trakt
-Waiting…	请稍候…
-What you watch goes to your Trakt account, and what you watched elsewhere shows as watched here (every few hours)	你看过的内容会发送到你的 Trakt 账号，在别处看过的也会在这里标为已看（每隔几小时）
-One moment: the server's owner's Sykino does this, so it has to be open somewhere (a minute or so)	请稍候：这由服务器主人的 Sykino 完成，所以它要在某处开着（大约一分钟）
-On any phone or computer, open trakt.tv/activate, sign in to Trakt and type {}	在任意手机或电脑上打开 trakt.tv/activate，登录 Trakt 并输入 {}
-The code ran out before it was typed. Get a new one	验证码在输入前已过期。获取新的
-Send what you watch to your Trakt account, and bring in what you watched elsewhere	把你看过的内容发送到你的 Trakt 账号，并同步你在别处看过的
 Line up with	对齐到
 Out of step all the way through? Pick subtitles that are right, and these are matched to them and saved on the server for everyone	整部都对不上？选一份正确的字幕，这份会对齐到它，并为所有人保存在服务器上
 Lining them up…	正在对齐…
