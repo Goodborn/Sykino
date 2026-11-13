@@ -159,7 +159,7 @@ internal fun gridPoster(api: app.sykino.client.data.Jellyfin, item: Item, cellPx
 internal fun gridCell(compact: Boolean) = if (compact) 104.dp else 150.dp
 
 enum class Section(val label: String) {
-    Home("Home"), Movies("Movies"), Shows("Series"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
+    Home("Home"), Movies("Movies"), Shows("Shows"), Favorites("Favorites"), Franchises("Franchises"), Search("Search");
     val icon get() = when (this) {
         Home -> JbIcons.home; Movies -> JbIcons.film; Shows -> JbIcons.tv
         Favorites -> JbIcons.heart; Franchises -> JbIcons.stack; Search -> JbIcons.search

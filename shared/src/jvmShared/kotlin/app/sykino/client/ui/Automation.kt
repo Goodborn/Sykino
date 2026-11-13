@@ -662,7 +662,7 @@ private fun RequestRow(r: FilmRequest, compact: Boolean, actions: @Composable ()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val what = if (r.tv) (if (r.seasons.isEmpty()) "Series" else "Series · season ${r.seasons.joinToString(", ")}") else "Film"
+            val what = if (r.tv) (if (r.seasons.isEmpty()) "TV show" else "Show · season ${r.seasons.joinToString(", ")}") else "Film"
             Text(listOfNotNull(what, r.who.ifBlank { null }?.let { "asked by $it" }, if (compact) null else r.at?.let(::ago)).joinToString(" · "),
                 fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

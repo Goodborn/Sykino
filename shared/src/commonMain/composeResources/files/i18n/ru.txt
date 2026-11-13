@@ -578,7 +578,7 @@ Movie	Фильм
 Movie marathon	Киномарафон
 Movie stopped by Administrator, you can resume anytime 🙂	Администратор остановил фильм, можно продолжить в любое время 🙂
 Movies	Фильмы
-Movies & series	Фильмы и сериалы
+Movies & shows	Фильмы и сериалы
 Moving	Перемещение
 Music	Музыка
 Musical	Мюзикл
@@ -614,7 +614,7 @@ New lines show over the film for a few seconds, then fade. Off keeps them in the
 New password again	Новый пароль ещё раз
 New password or PIN	Новый пароль или PIN
 New requests download in {}	Новые запросы скачиваются в {}
-New series & episodes	Новые сериалы и серии
+New shows & episodes	Новые сериалы и серии
 New shows	Новые сериалы
 New:	Новое:
 News	Новости
@@ -873,8 +873,8 @@ Sent to {} devices	Отправлено на {} устройств
 Sent, but {} may not show it (update the app there)	Отправлено, но {} может не показать (обновите там приложение)
 Sep	сент.
 Series	Сериалы
-Series binger	Сериаломан
-Series · season {}	Сериал · сезон {}
+Show binger	Сериаломан
+Show · season {}	Сериал · сезон {}
 Server admin	Админ сервера
 Servers	Серверы
 Set it all up	Настроить всё
@@ -1224,7 +1224,7 @@ You	Вы
 You add where downloads come from yourself. Only download what you have the right to.	Источники загрузок вы добавляете сами. Скачивайте только то, на что у вас есть право.
 You ask for a film	Вы запрашиваете фильм
 You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Вы можете читать. Чтобы писать, владелец сервера должен один раз открыть Sykino — это включит чат для всех.
-You can watch movies and series again {} 🙂	Снова смотреть фильмы и сериалы можно {} 🙂
+You can watch movies and shows again {} 🙂	Снова смотреть фильмы и сериалы можно {} 🙂
 You can't ask for films here	Здесь нельзя запрашивать фильмы
 You have the newest version.	У вас последняя версия.
 You · online	Вы · в сети
@@ -1694,3 +1694,4 @@ Downloading without the VPN	Загрузка без VPN
 The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN не подключился, поэтому его kill switch приостановил загрузки. Проверьте его данные или пока загружайте без него.
 Not connected: its kill switch has paused downloads (check the VPN's details)	Не подключён: kill switch приостановил загрузки (проверьте данные VPN)
 Downloads paused by the kill switch: the VPN isn't connected	Загрузки приостановлены kill switch: VPN не подключён
+TV show	Сериал

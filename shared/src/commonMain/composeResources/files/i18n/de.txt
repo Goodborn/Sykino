@@ -578,7 +578,7 @@ Movie	Film
 Movie marathon	Filmmarathon
 Movie stopped by Administrator, you can resume anytime 🙂	Film vom Administrator gestoppt, du kannst jederzeit weiterschauen 🙂
 Movies	Filme
-Movies & series	Filme & Serien
+Movies & shows	Filme & Serien
 Moving	Wird verschoben
 Music	Musik
 Musical	Musical
@@ -614,7 +614,7 @@ New lines show over the film for a few seconds, then fade. Off keeps them in the
 New password again	Neues Passwort wiederholen
 New password or PIN	Neues Passwort oder PIN
 New requests download in {}	Neue Anfragen laden in {}
-New series & episodes	Neue Serien & Folgen
+New shows & episodes	Neue Serien & Folgen
 New shows	Neue Serien
 New:	Neu:
 News	Nachrichten
@@ -873,8 +873,8 @@ Sent to {} devices	An {} Geräte gesendet
 Sent, but {} may not show it (update the app there)	Gesendet, aber {} zeigt es evtl. nicht (dort die App aktualisieren)
 Sep	Sept.
 Series	Serien
-Series binger	Serienjunkie
-Series · season {}	Serie · Staffel {}
+Show binger	Serienjunkie
+Show · season {}	Serie · Staffel {}
 Server admin	Server-Admin
 Servers	Server
 Set it all up	Alles einrichten
@@ -1224,7 +1224,7 @@ You	Du
 You add where downloads come from yourself. Only download what you have the right to.	Woher Downloads kommen, legst du selbst fest. Lade nur herunter, was du darfst.
 You ask for a film	Du fragst nach einem Film
 You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Du kannst mitlesen. Zum Schreiben muss der Server-Besitzer Sykino einmal öffnen, dann ist der Chat für alle an.
-You can watch movies and series again {} 🙂	Du kannst {} wieder Filme und Serien schauen 🙂
+You can watch movies and shows again {} 🙂	Du kannst {} wieder Filme und Serien schauen 🙂
 You can't ask for films here	Du kannst hier keine Filme anfragen
 You have the newest version.	Du hast die neueste Version.
 You · online	Du · online
@@ -1694,3 +1694,4 @@ Downloading without the VPN	Download ohne VPN
 The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	Das VPN hat sich nicht verbunden, daher hat sein Kill-Switch die Downloads pausiert. Prüf die Angaben oder lade vorerst ohne VPN herunter.
 Not connected: its kill switch has paused downloads (check the VPN's details)	Nicht verbunden: der Kill-Switch hat die Downloads pausiert (prüf die Angaben des VPN)
 Downloads paused by the kill switch: the VPN isn't connected	Downloads vom Kill-Switch pausiert: das VPN ist nicht verbunden
+TV show	Serie

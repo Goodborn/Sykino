@@ -578,7 +578,7 @@ Movie	电影
 Movie marathon	电影马拉松
 Movie stopped by Administrator, you can resume anytime 🙂	管理员已停止播放，你可以随时继续 🙂
 Movies	电影
-Movies & series	电影和剧集
+Movies & shows	电影和剧集
 Moving	移动中
 Music	音乐
 Musical	音乐剧
@@ -614,7 +614,7 @@ New lines show over the film for a few seconds, then fade. Off keeps them in the
 New password again	再次输入新密码
 New password or PIN	新密码或 PIN
 New requests download in {}	新请求将以 {} 下载
-New series & episodes	新剧集与新集
+New shows & episodes	新剧集与新集
 New shows	新剧集
 New:	新增：
 News	新闻
@@ -873,8 +873,8 @@ Sent to {} devices	已发送到 {} 台设备
 Sent, but {} may not show it (update the app there)	已发送，但 {} 可能不显示（请更新该设备上的应用）
 Sep	9月
 Series	剧集
-Series binger	追剧达人
-Series · season {}	剧集 · 第 {} 季
+Show binger	追剧达人
+Show · season {}	剧集 · 第 {} 季
 Server admin	服务器管理
 Servers	服务器
 Set it all up	全部设置
@@ -1224,7 +1224,7 @@ You	你
 You add where downloads come from yourself. Only download what you have the right to.	下载来源由你自己添加。只下载你有权下载的内容。
 You ask for a film	你请求一部电影
 You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	你可以阅读。服务器所有者打开一次 Sykino 后，所有人即可发言。
-You can watch movies and series again {} 🙂	你可以在 {} 再次观看电影和剧集 🙂
+You can watch movies and shows again {} 🙂	你可以在 {} 再次观看电影和剧集 🙂
 You can't ask for films here	你不能在这里请求电影
 You have the newest version.	你已是最新版本。
 You · online	你 · 在线
@@ -1694,3 +1694,4 @@ Downloading without the VPN	正在不使用 VPN 下载
 The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN 未能连接，所以它的 kill switch 已暂停下载。请检查它的设置，或暂时不用它下载。
 Not connected: its kill switch has paused downloads (check the VPN's details)	未连接：kill switch 已暂停下载（请检查 VPN 的设置）
 Downloads paused by the kill switch: the VPN isn't connected	下载已被 kill switch 暂停：VPN 未连接
+TV show	剧集

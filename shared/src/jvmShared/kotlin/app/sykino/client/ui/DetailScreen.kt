@@ -783,10 +783,10 @@ private fun FactRows(item: Item, onGenre: (String) -> Unit) {
 private fun AboutSheet(item: Item, compact: Boolean, onGenre: (String) -> Unit, onDismiss: () -> Unit) =
     AboutPanel(compact, onDismiss, aboutTitle(item)) { FactRows(item, onGenre) }
 
-/** "About this anime", "About this series" or "About this film". */
+/** "About this anime", "About this show" or "About this film". */
 private fun aboutTitle(item: Item) = when {
     item.isAnime -> "About this anime"
-    item.type == "Series" -> "About this series"
+    item.type == "Series" -> "About this show"
     else -> "About this film"
 }
 

@@ -578,7 +578,7 @@ Movie	Film
 Movie marathon	Maratonë filmash
 Movie stopped by Administrator, you can resume anytime 🙂	Filmi u ndal nga administratori, mund ta vazhdosh kur të duash 🙂
 Movies	Filma
-Movies & series	Filma dhe seriale
+Movies & shows	Filma dhe seriale
 Moving	Po zhvendoset
 Music	Muzikë
 Musical	Muzikal
@@ -614,7 +614,7 @@ New lines show over the film for a few seconds, then fade. Off keeps them in the
 New password again	Fjalëkalimi i ri përsëri
 New password or PIN	Fjalëkalim ose PIN i ri
 New requests download in {}	Kërkesat e reja shkarkohen në {}
-New series & episodes	Seriale dhe episode të reja
+New shows & episodes	Seriale dhe episode të reja
 New shows	Seriale të reja
 New:	E re:
 News	Lajme
@@ -873,8 +873,8 @@ Sent to {} devices	U dërgua te {} pajisje
 Sent, but {} may not show it (update the app there)	U dërgua, por {} mund të mos e tregojë (përditëso aplikacionin atje)
 Sep	Sht
 Series	Seriale
-Series binger	Maratonist serialesh
-Series · season {}	Serial · sezoni {}
+Show binger	Maratonist serialesh
+Show · season {}	Serial · sezoni {}
 Server admin	Administrimi i serverit
 Servers	Serverët
 Set it all up	Konfiguroji të gjitha
@@ -1224,7 +1224,7 @@ You	Ti
 You add where downloads come from yourself. Only download what you have the right to.	Ti vetë shton nga vijnë shkarkimet. Shkarko vetëm atë që ke të drejtë.
 You ask for a film	Ti kërkon një film
 You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.	Mund të lexosh. Për të shkruar, pronari i serverit duhet të hapë Sykino një herë, gjë që ndez bisedën për të gjithë.
-You can watch movies and series again {} 🙂	Mund të shikosh përsëri filma dhe seriale {} 🙂
+You can watch movies and shows again {} 🙂	Mund të shikosh përsëri filma dhe seriale {} 🙂
 You can't ask for films here	Nuk mund të kërkosh filma këtu
 You have the newest version.	Ke versionin më të ri.
 You · online	Ti · në linjë
@@ -1694,3 +1694,4 @@ Downloading without the VPN	Po shkarkohet pa VPN
 The VPN didn't connect, so its kill switch has paused downloads. Check its details, or download without it for now.	VPN-ja nuk u lidh, ndaj kill switch-i i saj i ndaloi shkarkimet. Kontrollo të dhënat e saj ose shkarko pa të tani për tani.
 Not connected: its kill switch has paused downloads (check the VPN's details)	Jo e lidhur: kill switch-i i ndaloi shkarkimet (kontrollo të dhënat e VPN-së)
 Downloads paused by the kill switch: the VPN isn't connected	Shkarkimet u ndalën nga kill switch-i: VPN-ja nuk është e lidhur
+TV show	Serial

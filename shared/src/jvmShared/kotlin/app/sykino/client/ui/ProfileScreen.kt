@@ -106,7 +106,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.star(c: Offset, s: 
 
 /** "Night-owl sci-fi fan": when they watch, and what. */
 private fun persona(i: Jellyfin.ProfileInfo): String {
-    val genre = i.genres.firstOrNull()?.first ?: return if (i.episodes > 0) "Series binger" else "Just getting started"
+    val genre = i.genres.firstOrNull()?.first ?: return if (i.episodes > 0) "Show binger" else "Just getting started"
     val what = when (genre) {
         "Science Fiction", "Sci-Fi" -> "sci-fi fan"; "Horror" -> "horror fan"; "Comedy" -> "comedy lover"; "Drama" -> "drama buff"
         "Action" -> "action hero"; "Animation" -> "animation fan"; "Thriller" -> "thrill seeker"; "Romance" -> "romantic"
