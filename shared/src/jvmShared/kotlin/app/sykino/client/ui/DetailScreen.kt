@@ -934,8 +934,10 @@ fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onCl
     Column(Modifier.width(width).hoverable(source)
         .clickable(interactionSource = source, indication = null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1f).border(2.dp, Jb.accent.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
-                .padding(4.dp).posterHover(source, androidx.compose.foundation.shape.CircleShape, lit = lit).background(Jb.surface),
+            // the hover's grow takes the ring with the photo (it grows what comes after it)
+            Modifier.fillMaxWidth().aspectRatio(1f).posterHover(source, androidx.compose.foundation.shape.CircleShape, lit = lit)
+                .border(2.dp, Jb.accent.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                .padding(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Jb.surface),
             contentAlignment = Alignment.Center,
         ) {
             if (url != null) RowImage(url, Modifier.fillMaxSize())
