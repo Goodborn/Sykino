@@ -1702,3 +1702,20 @@ No Dolby Vision	不用杜比视界
 SDR only	仅 SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	颜色太暗、发绿或发白？换一个试试。从下一部影片起生效
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR 设为“仅 SDR”，所以服务器把这部 HDR 影片转换成普通画面。
+Link Trakt	连接 Trakt
+Trakt linked	Trakt 已连接
+Unlinked	已断开
+Restart Jellyfin to finish Trakt	重启 Jellyfin 以完成 Trakt 设置
+Anyone watching stops for a minute	正在观看的人会中断一分钟
+Restart Jellyfin (or its container) yourself, then open this again	请自己重启 Jellyfin（或它的容器），然后再打开这里
+Set up. Restart Jellyfin to finish	已设置。重启 Jellyfin 即可完成
+Jellyfin is restarting…	Jellyfin 正在重启…
+The code ran out. Tap to get a new one	验证码已过期。点按获取新的
+Tap again to unlink	再点一次以断开
+Tap again to restart now. Anyone watching stops for a minute	再点一次立即重启。正在观看的人会中断一分钟
+Type this code on {}	在 {} 输入这个验证码
+On any phone or computer, signed in to Trakt as {}	在任意手机或电脑上，以 {} 的身份登录 Trakt
+Send what {} watches to Trakt, and bring back what was watched elsewhere	把 {} 看过的内容发送到 Trakt，并同步其他地方看过的内容
+Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	把 {} 看过的内容发送到 Trakt，并同步其他地方看过的内容。会安装 Jellyfin 的 Trakt 插件
+What {} watches goes to Trakt. Tap to unlink	{} 看过的内容会发送到 Trakt。点按以断开
+Linked: what {} watches now goes to Trakt	已连接：{} 看过的内容现在会发送到 Trakt

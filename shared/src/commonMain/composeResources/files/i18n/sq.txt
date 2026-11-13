@@ -1702,3 +1702,20 @@ No Dolby Vision	Pa Dolby Vision
 SDR only	Vetëm SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	Ngjyrat shumë të errëta, të gjelbra ose të zbehta? Provo një tjetër. Vlen nga filmi i radhës
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	HDR është vendosur në Vetëm SDR, ndaj serveri e kthen këtë film HDR në figurë të zakonshme.
+Link Trakt	Lidh Trakt
+Trakt linked	Trakt i lidhur
+Unlinked	U shkëput
+Restart Jellyfin to finish Trakt	Rinis Jellyfin për të përfunduar Trakt
+Anyone watching stops for a minute	Kush po shikon ndalet për një minutë
+Restart Jellyfin (or its container) yourself, then open this again	Rinis vetë Jellyfin (ose kontejnerin e tij), pastaj hape sërish këtë
+Set up. Restart Jellyfin to finish	U vendos. Rinis Jellyfin për ta përfunduar
+Jellyfin is restarting…	Jellyfin po riniset…
+The code ran out. Tap to get a new one	Kodi skadoi. Prek për një të ri
+Tap again to unlink	Prek sërish për ta shkëputur
+Tap again to restart now. Anyone watching stops for a minute	Prek sërish për ta rinisur tani. Kush po shikon ndalet për një minutë
+Type this code on {}	Shkruaje këtë kod te {}
+On any phone or computer, signed in to Trakt as {}	Në çdo telefon ose kompjuter, i futur në Trakt si {}
+Send what {} watches to Trakt, and bring back what was watched elsewhere	Dërgo në Trakt çfarë shikon {}, dhe sill çfarë është parë gjetkë
+Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Dërgo në Trakt çfarë shikon {}, dhe sill çfarë është parë gjetkë. Vendos shtojcën Trakt të Jellyfin
+What {} watches goes to Trakt. Tap to unlink	Çfarë shikon {} shkon në Trakt. Prek për ta shkëputur
+Linked: what {} watches now goes to Trakt	U lidh: çfarë shikon {} tani shkon në Trakt

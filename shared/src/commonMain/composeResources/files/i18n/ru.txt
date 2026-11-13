@@ -1702,3 +1702,20 @@ No Dolby Vision	Без Dolby Vision
 SDR only	Только SDR
 Colours too dark, green or washed out? Try another. Starts with the next film	Цвета слишком тёмные, зелёные или блёклые? Попробуйте другой вариант. Действует со следующего фильма
 HDR is set to SDR only, so the server converts this HDR film to a plain picture.	Для HDR выбрано «Только SDR», поэтому сервер переводит этот HDR-фильм в обычное изображение.
+Link Trakt	Подключить Trakt
+Trakt linked	Trakt подключён
+Unlinked	Отключено
+Restart Jellyfin to finish Trakt	Перезапустите Jellyfin, чтобы закончить с Trakt
+Anyone watching stops for a minute	Кто смотрит, прервётся на минуту
+Restart Jellyfin (or its container) yourself, then open this again	Перезапустите Jellyfin (или его контейнер) сами, потом откройте это снова
+Set up. Restart Jellyfin to finish	Готово. Перезапустите Jellyfin, чтобы закончить
+Jellyfin is restarting…	Jellyfin перезапускается…
+The code ran out. Tap to get a new one	Код истёк. Нажмите, чтобы получить новый
+Tap again to unlink	Нажмите ещё раз, чтобы отключить
+Tap again to restart now. Anyone watching stops for a minute	Нажмите ещё раз, чтобы перезапустить. Кто смотрит, прервётся на минуту
+Type this code on {}	Введите этот код на {}
+On any phone or computer, signed in to Trakt as {}	На любом телефоне или компьютере, войдя в Trakt как {}
+Send what {} watches to Trakt, and bring back what was watched elsewhere	Отправлять в Trakt то, что смотрит {}, и возвращать просмотренное в других местах
+Send what {} watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin	Отправлять в Trakt то, что смотрит {}, и возвращать просмотренное в других местах. Устанавливает плагин Trakt для Jellyfin
+What {} watches goes to Trakt. Tap to unlink	То, что смотрит {}, уходит в Trakt. Нажмите, чтобы отключить
+Linked: what {} watches now goes to Trakt	Подключено: то, что смотрит {}, теперь уходит в Trakt

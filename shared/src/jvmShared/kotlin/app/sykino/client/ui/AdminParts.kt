@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -220,6 +221,7 @@ internal fun PersonPanel(api: Jellyfin, p: Admin.Person, now: Admin.Watching?, o
             RowLine()
             GroupRow("Can ask for films", "Films and shows that aren't here yet, when New films by themselves is on", JbIcons.plus,
                 onClick = { onRequests(!p.requests) }) { RailSwitch(p.requests) }
+            TraktRow(api, p)
             RowLine()
             GroupRow(if (isMe) "Change your password" else "Change password", "Or leave it empty for one-tap sign in", JbIcons.lock, onClick = onPassword) { Chevron() }
             // admins are never held to hours, so only the others get them
@@ -407,3 +409,74 @@ private fun Stepper(min: Int, onChange: (Int) -> Unit) = Row(verticalAlignment =
         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(62.dp))
     RoundButton(JbIcons.plus, "Later", size = 28.dp) { onChange((min + 30) % 1440) }
 }
+
+/**
+ * A person's Trakt link ([app.sykino.client.data.Trakt]): sets up Jellyfin's Trakt plugin, links them with a code they
+ * type on trakt.tv/activate, or unlinks them. Restarting Jellyfin and unlinking each take a second tap.
+ */
+@Composable
+private fun TraktRow(api: Jellyfin, p: Admin.Person) {
+    val trakt = remember(api) { app.sykino.client.data.Trakt(api) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember { mutableStateOf<app.sykino.client.data.Trakt.State?>(null) }
+    var linked by remember { mutableStateOf(false) }
+    var canRestart by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var round by remember { mutableStateOf(0) }
+    LaunchedEffect(round) {
+        state = runCatching { trakt.state() }.getOrNull()
+        canRestart = state == app.sykino.client.data.Trakt.State.NeedsRestart && trakt.canRestart()
+        linked = state == app.sykino.client.data.Trakt.State.Ready && runCatching { trakt.isLinked(trakt.linked(), p.id) }.getOrDefault(false)
+    }
+    // waiting for the code to be typed: the plugin's own settings say when it's linked
+    LaunchedEffect(code) {
+        if (code == null) return@LaunchedEffect
+        repeat(120) {
+            kotlinx.coroutines.delay(5_000)
+            if (runCatching { trakt.isLinked(trakt.linked(), p.id) }.getOrDefault(false)) {
+                linked = true; code = null; note = "Linked: what ${p.name} watches now goes to Trakt"; return@LaunchedEffect
+            }
+        }
+        code = null; note = "The code ran out. Tap to get a new one"
+    }
+    val s = state ?: return
+    val name = p.name
+    val (title, line) = when {
+        code != null -> "Type this code on ${app.sykino.client.data.Trakt.ACTIVATE}" to "On any phone or computer, signed in to Trakt as $name"
+        s == app.sykino.client.data.Trakt.State.NotInstalled -> "Trakt" to "Send what $name watches to Trakt, and bring back what was watched elsewhere. Sets up Jellyfin's Trakt plugin"
+        s == app.sykino.client.data.Trakt.State.NeedsRestart -> "Restart Jellyfin to finish Trakt" to
+            if (!canRestart) "Restart Jellyfin (or its container) yourself, then open this again"
+            else if (armed) "Tap again to restart now. Anyone watching stops for a minute" else "Anyone watching stops for a minute"
+        linked -> "Trakt linked" to if (armed) "Tap again to unlink" else "What $name watches goes to Trakt. Tap to unlink"
+        else -> "Link Trakt" to "Send what $name watches to Trakt, and bring back what was watched elsewhere"
+    }
+    fun run(what: suspend () -> Unit) {
+        if (busy) return
+        busy = true; note = null
+        scope.launch {
+            runCatching { what() }.onFailure { note = "Couldn't: ${it.message ?: "the server said no"}" }
+            busy = false
+        }
+    }
+    RowLine()
+    GroupRow(title, note ?: line, JbIcons.spark, onClick = {
+        when {
+            code != null -> Unit
+            s == app.sykino.client.data.Trakt.State.NotInstalled -> run { trakt.install(); round++; note = "Set up. Restart Jellyfin to finish" }
+            s == app.sykino.client.data.Trakt.State.NeedsRestart -> if (canRestart) {
+                if (!armed) armed = true else run { armed = false; trakt.restart(); note = "Jellyfin is restarting…"; kotlinx.coroutines.delay(25_000); round++ }
+            }
+            linked -> if (!armed) armed = true else run { armed = false; trakt.unlink(p.id); linked = false; note = "Unlinked" }
+            else -> run { code = trakt.code(p.id) }
+        }
+    }) {
+        val c = code
+        if (c != null) Text(c, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = Jb.accent)
+        else if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Jb.accent)
+        else Chevron()
+    }
+}
+
