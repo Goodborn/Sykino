@@ -136,13 +136,14 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     val films = w.filter { it.film != null }
     val all = people.orEmpty()
     val server = api.session.serverName.ifEmpty { "Your server" }
-    val online = w.map { it.userId }.toSet().size
+    // (the admin looking at this page counts too: their own card says "You · online", the number said 0)
+    val online = (w.map { it.userId } + api.session.userId).toSet().size
     // each part of the page; Features always as a list that opens in place (it sits in half the width)
     @Composable
     fun part(tab: Int, compact: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (tab) {
             0 -> if (watching == null) Waiting() else {
-                NowStats(w, all, compact)
+                NowStats(w, all, compact, api.session.userId)
                 if (films.isEmpty()) NothingHere(JbIcons.playLine, "Nobody's watching a film right now", "When someone starts one, it shows here as a card.")
                 else WatchWall(api, films, compact,
                     onStop = { s -> ask = Ask("Stop ${s.film} for ${s.user}?", "Their player closes on ${s.device}.", "Stop", danger = true,
@@ -437,9 +438,9 @@ internal fun NothingHere(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** Four quiet numbers in one strip, split by hairlines (two by two on a phone). */
 @Composable
-private fun NowStats(w: List<Admin.Watching>, people: List<Admin.Person>, compact: Boolean) {
+private fun NowStats(w: List<Admin.Watching>, people: List<Admin.Person>, compact: Boolean, me: String) {
     val films = w.filter { it.film != null }
-    val online = w.map { it.userId }.toSet().size
+    val online = (w.map { it.userId } + me).toSet().size
     val stats = listOf(
         "${films.size}" to "Watching now",
         "${films.count { !it.converted }}" to "Playing the original",
