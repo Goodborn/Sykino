@@ -16,6 +16,9 @@ object Pictures {
     private val client by lazy {
         OkHttpClient.Builder()
             .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+            // as many connections kept open as are used at once: with the usual five, each new screenful of posters
+            // made eleven of its sixteen connections anew (slowest over Tailscale or https, a few round trips each)
+            .connectionPool(okhttp3.ConnectionPool(16, 5, java.util.concurrent.TimeUnit.MINUTES))
             .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build()

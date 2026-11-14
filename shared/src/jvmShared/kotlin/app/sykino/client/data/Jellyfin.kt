@@ -1704,6 +1704,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // a page asks the server a dozen things at once (Home's rows, a film's page), and only five connections
+            // were kept open between pages: the rest were made anew each time, which over Tailscale or https is a few
+            // round trips each before the first answer
+            .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
             .build()
     }
 }
