@@ -43,7 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -121,6 +121,9 @@ private fun shotBars(engine: MpvEngine, shot: java.io.File): Float? = runCatchin
     app.sykino.client.edgeBars(small.getRGB(0, 0, 96, 216, null, 0, 96), 96, 216)
 }.getOrNull()
 
+/** How often mpv's own window failed to show a picture since Sykino started (a PC without a usable graphics chip, a remote desktop). */
+@Volatile private var nativeFailures = 0
+
 private data class MpvTrack(val id: String, val type: String, val label: String, val selected: Boolean)
 
 /**
@@ -131,7 +134,9 @@ private data class MpvTrack(val id: String, val type: String, val label: String,
 fun MpvPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Boolean, sourceId: String?, platform: DesktopPlatform, onClose: () -> Unit) {
     // films play through the system's mpv library: without it, how to get it on this PC instead of a crash
     if (!mpvThere) { NoMpv(onClose); return }
-    var native by remember { mutableStateOf(canEmbedVideo(platform)) }
+    // (a PC where mpv's own window failed twice since Sykino started isn't asked a third time: each try cost the
+    // film's first two and a half seconds before the backup way took over, on every film)
+    var native by remember { mutableStateOf(canEmbedVideo(platform) && nativeFailures < 2) }
     var resumeAt by remember { mutableStateOf<Double?>(null) }
     val options = remember {
         buildMap {
@@ -145,7 +150,10 @@ fun MpvPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: B
             if (settings.hush) put("af", HUSH)
         }
     }
-    val fallBack: (Double?) -> Unit = { at -> PlayerLog.write("video: native mpv window failed, copying frames instead"); resumeAt = at; native = false }
+    val fallBack: (Double?) -> Unit = { at ->
+        nativeFailures++
+        PlayerLog.write("video: native mpv window failed ($nativeFailures), copying frames instead"); resumeAt = at; native = false
+    }
     val owner = platform.window
     if (native && owner != null) {
         var wid by remember { mutableStateOf<Long?>(null) }
@@ -543,13 +551,23 @@ private fun PlayerBody(
     // each new video frame -> an image for Compose
     if (!native) LaunchedEffect(engine) {
         var last: MpvEngine.Frame? = null
+        // Each frame's picture is memory outside Java's own (4 MB for a small window, 33 MB for a 4K one), which Java
+        // only gave back when it next tidied up, and it rarely had reason to: a film played this way took 2 to 3 GB
+        // within a minute and kept it. Each picture is now let go by hand a few frames after the next one replaced it
+        // (not at once: the frame being drawn may still be the one before).
+        val shown = ArrayDeque<org.jetbrains.skia.Bitmap>()
         while (isActive) {
             withFrameNanos { }
             val f = engine.latest.get()
             if (f != null && f !== last) {
                 last = f
-                frame = org.jetbrains.skia.Image.makeRaster(ImageInfo(f.w, f.h, ColorType.RGBA_8888, ColorAlphaType.OPAQUE), f.rgba, f.w * 4)
-                    .toComposeImageBitmap()
+                val picture = org.jetbrains.skia.Bitmap()
+                if (picture.installPixels(ImageInfo(f.w, f.h, ColorType.RGBA_8888, ColorAlphaType.OPAQUE), f.rgba, f.w * 4)) {
+                    picture.setImmutable()
+                    frame = picture.asComposeImageBitmap()
+                    shown.addLast(picture)
+                    while (shown.size > 4) runCatching { shown.removeFirst().close() }
+                } else runCatching { picture.close() }
             }
         }
     }
