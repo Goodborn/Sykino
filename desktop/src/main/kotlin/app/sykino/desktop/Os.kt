@@ -55,7 +55,24 @@ object Os {
     fun open(url: String) {
         runCatching {
             if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
-            else ProcessBuilder("xdg-open", url).start()
+            else ownEnvironment(ProcessBuilder("xdg-open", url)).start()
+        }
+    }
+
+    /**
+     * A program started by Sykino gets the person's own environment, not Sykino's: the app's launcher leaves two
+     * things in it for itself (a marker that it has set itself up, and its own folder in the library path). Handed
+     * on to a second Sykino they made its launcher skip its set-up and quit at once, so "Restart now" after an
+     * update closed Sykino and never opened it again; handed to a browser they put Sykino's libraries before its own.
+     */
+    fun ownEnvironment(pb: ProcessBuilder): ProcessBuilder = pb.apply {
+        runCatching {
+            val env = environment()
+            env.remove("_JPACKAGE_LAUNCHER")
+            env["LD_LIBRARY_PATH"]?.let { path ->
+                val rest = path.split(':').filter { it.isNotEmpty() && !it.endsWith("/lib/app") && !it.endsWith("/lib/runtime/lib") }
+                if (rest.isEmpty()) env.remove("LD_LIBRARY_PATH") else env["LD_LIBRARY_PATH"] = rest.joinToString(":")
+            }
         }
     }
 

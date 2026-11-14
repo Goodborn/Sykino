@@ -304,7 +304,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
                 return "The update couldn't be unpacked. It'll try again later."
             val script = work.listFiles()?.firstOrNull { it.isDirectory }?.let { File(it, "install.sh") }?.takeIf { it.isFile }
                 ?: return "The update couldn't be unpacked. It'll try again later."
-            val p = ProcessBuilder("/bin/sh", script.path).redirectErrorStream(true)
+            val p = Os.ownEnvironment(ProcessBuilder("/bin/sh", script.path)).redirectErrorStream(true)
                 .apply { environment()["XDG_DATA_HOME"] = root.parentFile.path }.start()
             val log = p.inputStream.bufferedReader().readText()
             return if (p.waitFor() == 0) null else { System.err.println("update failed: $log"); "The update couldn't be installed. It'll try again later." }
@@ -367,12 +367,12 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             ?: File("/usr/bin/${Os.id}").takeIf { it.canExecute() }?.path ?: Os.id
         val start = "sleep 1; LC_NUMERIC=C exec ${app.sykino.client.data.JellyfinInstall.quote(launcher)}"
         val systemd = runCatching {
-            ProcessBuilder("systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit=sykino-${System.currentTimeMillis()}", "sh", "-c", start)
+            Os.ownEnvironment(ProcessBuilder("systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit=sykino-${System.currentTimeMillis()}", "sh", "-c", start))
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         }.getOrNull()
         Thread.sleep(400)
         if (systemd == null || (!systemd.isAlive && systemd.exitValue() != 0))
-            runCatching { ProcessBuilder("setsid", "-f", "sh", "-c", start).start() }
+            runCatching { Os.ownEnvironment(ProcessBuilder("setsid", "-f", "sh", "-c", start)).start() }
     }
 
     // Esc goes back, like the phone's back gesture: the newest enabled handler wins

@@ -137,7 +137,7 @@ class LinuxServerInstaller(
                     run(listOf(flatpak, "kill", JellyfinInstall.FLATPAK_ID), env = flatpakEnv)
                     val log = File(home, ".cache/sykino-jellyfin.log").apply { parentFile.mkdirs() }
                     runCatching {
-                        ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service")
+                        Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
                             .apply { environment().putAll(flatpakEnv) }.redirectErrorStream(true).redirectOutput(log)
                             .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
                     }
@@ -191,7 +191,7 @@ class LinuxServerInstaller(
             run(listOf(flatpak, "kill", JellyfinInstall.FLATPAK_ID), env = flatpakEnv)
             val log = File(home, ".cache/sykino-jellyfin.log").apply { parentFile.mkdirs() }
             runCatching {
-                ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service")
+                Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
                     .apply { environment().putAll(flatpakEnv) }.redirectErrorStream(true).redirectOutput(log)
                     .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
             }.onFailure { return "Jellyfin couldn't be started." }
@@ -351,7 +351,7 @@ class LinuxServerInstaller(
      */
     internal fun run(cmd: List<String>, env: Map<String, String> = emptyMap(), seconds: Long = 1800, quiet: Boolean = false,
                     log: ((String) -> Unit)? = null): Int = runCatching {
-        val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+        val p = Os.ownEnvironment(ProcessBuilder(cmd)).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
             .apply { environment().putAll(env) }.start()
         val reader = Thread {
             p.inputStream.bufferedReader().forEachLine { line ->
