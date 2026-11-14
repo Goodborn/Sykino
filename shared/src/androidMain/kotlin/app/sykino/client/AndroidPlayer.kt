@@ -909,7 +909,9 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         while (isActive) {
             delay(600)
             val lost = !anyFocus || (controlsShown() && rootFocused)
-            if (lost && window.hasWindowFocus() && menu == null && !sleepAsking) {
+            // (not while a finger is what's in use: Android gives no spot to anything then, so on a phone this asked
+            // again every 0.6 s for the whole film and never could succeed; the first key pressed ends touch mode)
+            if (lost && window.hasWindowFocus() && menu == null && !sleepAsking && !window.isInTouchMode) {
                 android.util.Log.w("Sykino", "player: the remote had nowhere to go, taking it back")
                 if (!(controlsShown() && runCatching { playFocus.requestFocus() }.isSuccess)) runCatching { rootFocus.requestFocus() }
             }
