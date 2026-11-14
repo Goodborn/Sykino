@@ -38,7 +38,9 @@ interface Platform {
     /** The PC app (Linux or Windows): a mouse, a keyboard and a big screen. */
     /** Sykino Beta: its own app beside the stable one, with its own settings, updated from the beta releases only. */
     val beta: Boolean get() = false
-    val isPc: Boolean get() = updateChannel == "linux" || updateChannel == "windows"
+    // (every PC edition: the any-distro Linux install, "linux-portable", was left out, so it got the phone's
+    // settings page and player buttons, no phone sign-in, and "this phone" in its words)
+    val isPc: Boolean get() = updateChannel == "linux" || updateChannel == "linux-portable" || updateChannel == "windows"
 
     /** Set by the app: runs whenever the app comes back to the front (to re-check the server address). */
     var onForeground: (() -> Unit)?
