@@ -40,6 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 
+/** The page is one of the tabs, which share one background drawn under them all (see App): it draws none of its own. */
+val LocalSharedAmbient = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** A list page's background: its own, unless it's a tab lying on the one the tabs share. */
+@Composable
+fun PageAmbient() { if (!LocalSharedAmbient.current) SearchAmbient() }
+
 /** Search's background: the soft colours of the film last on Home's banner, on near-black. */
 @Composable
 fun SearchAmbient(modifier: Modifier = Modifier) {

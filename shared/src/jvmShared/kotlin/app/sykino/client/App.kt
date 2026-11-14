@@ -799,7 +799,31 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 }
             },
     ) {
-    for ((index, page) in built.withIndex()) key(page) {
+    // The tabs (Movies, Shows, Franchises, Search) share one background, the soft colours behind them, which stays
+    // put while one tab is left for another: only what's on the tabs crossfades over it. Each tab used to bring its
+    // own dark background and fade in whole, which dimmed the tab under it halfway through (a dark blink on every
+    // switch). It comes in with the first tab opened from Home and goes only when Home is back.
+    fun Screen.sharesBackdrop() = isTab() && this !is Screen.Home
+    val firstTab = built.indexOfFirst { it.screen.sharesBackdrop() }
+    for ((index, page) in built.withIndex()) {
+    if (index == firstTab) key("tab-backdrop") {
+        val tabs = built.filter { it.screen.sharesBackdrop() }
+        val over = built.getOrNull(built.indexOfLast { it.screen.sharesBackdrop() } + 1)
+        Box(Modifier.fillMaxSize()
+            // not drawn while a page above the tabs covers them (a film's page), still there for the way back
+            .drawWithContent {
+                val a = over?.let { hosts[it] }
+                if (a == null || a.exiting || a.appear.value < 1f) drawContent()
+            }
+            .graphicsLayer {
+                // as strong as the most present tab: a tab coming in from Home brings it, the last one leaving takes it
+                alpha = tabs.maxOfOrNull { t ->
+                    val th = hosts[t]
+                    when { th == null -> 0f; th.exiting && th.under != null -> 1f; th.exiting -> 1f - th.gone.value; else -> th.appear.value }
+                } ?: 0f
+            }) { app.sykino.client.ui.SearchAmbient() }
+    }
+    key(page) {
         val h = hosts.getOrPut(page) { HostedPage(enter = false, dir = 0) }
         val s = page.screen
         val above = built.getOrNull(index + 1)?.let { hosts[it] }
@@ -843,7 +867,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             .graphicsLayer {
                 val k = h.appear.value; val out = h.gone.value
                 // the fade reaches its end before the glide does (a fade that lags reads as a pop)
-                alpha = (if (h.dir > 0) (k * 1.4f).coerceAtMost(1f) else k) * (1f - (out * 1.4f).coerceAtMost(1f))
+                alpha = (if (h.dir > 0) (k * 1.4f).coerceAtMost(1f) else k) * (1f - (out * 1.4f).coerceAtMost(1f)) *
+                    // a tab left for another goes as the new one comes (both lie on the background they share)
+                    (h.under?.let { 1f - it.appear.value } ?: 1f)
                 val move = if (h.dir > 0) 1f - k else if (h.dir < 0) -out else 0f
                 if (move != 0f) { translationX = move * size.width / 16f; val sc = 1f - 0.015f * kotlin.math.abs(move); scaleX = sc; scaleY = sc }
                 // a page that holds still while it's seen (under the one fading in, or fading out itself) is drawn once
@@ -854,7 +880,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             }
             // every page is solid while it fades in or out, so the one underneath doesn't show through it (the player's
             // picture is a hole in the window that must stay clear); once in, the same colour is already underneath
-            .then(if (s is Screen.Player) Modifier else Modifier.drawBehind { if (solid) drawRect(Jb.bg) })
+            // (nor a tab: the background the tabs share is what's solid under it)
+            .then(if (s is Screen.Player || s.sharesBackdrop()) Modifier else Modifier.drawBehind { if (solid) drawRect(Jb.bg) })
             // the remote can't wander into a page under the top one (back on top, the page puts it where it was itself)
             .focusProperties { onEnter = { if (!onTop) cancelFocusChange() } }
             .focusRequester(pageFocus)
@@ -874,6 +901,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         androidx.compose.runtime.SideEffect { topState.value = onTop }
         Box(pageModifier) {
         CompositionLocalProvider(app.sykino.client.ui.LocalPageLeaving provides h.exiting, app.sykino.client.ui.LocalPageOnTop provides onTop,
+            app.sykino.client.ui.LocalSharedAmbient provides s.sharesBackdrop(),
             app.sykino.client.ui.LocalPageTop provides topState) {
         when (s) {
             Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
@@ -942,6 +970,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             })
         }
         }
+    }
     }
     }
     }

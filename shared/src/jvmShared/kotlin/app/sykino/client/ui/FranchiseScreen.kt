@@ -82,7 +82,7 @@ fun FranchisesScreen(
     LaunchedEffect(Unit) { if (list == null) list = api.franchises() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         // the soft colours of the film last on Home's banner, as on Movies, Series and Search
-        SearchAmbient()
+        PageAmbient()
         val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
         val compact = maxWidth < 600.dp
         val gutter = pageGutter(maxWidth, compact)
