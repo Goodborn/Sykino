@@ -409,6 +409,8 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
     // fade's first frame doesn't have to set that up
     var readyToLeave by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+      // whatever goes wrong in the opening, it ends: the app is never left behind it
+      try {
         val began = System.currentTimeMillis()
         // let the app's first, heavy frames pass (the window settling, the first page being built behind),
         // so the whole opening plays smoothly: it starts once a quarter second has passed without a slow
@@ -493,6 +495,8 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         // a soft, unhurried fade into the app
         leave.animateTo(1f, tween(if (quick) 300 else 380, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
         onDone()
+      } catch (e: kotlinx.coroutines.CancellationException) { throw e
+      } catch (e: Throwable) { Intro.playing = false; Intro.covering = false; onDone() }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
     // the flight through the stars: seconds since the opening began (Beautify off: a still sky)
@@ -581,9 +585,14 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     // a trail behind each star while the flight is quick
                     val zTail = (z + speed * 0.09f).coerceAtMost(1f)
                     val tail = Offset(c.x + sx / zTail * lens, c.y + sy / zTail * lens)
-                    if ((p - tail).getDistance() > r * 1.5f)
-                        drawLine(Brush.linearGradient(listOf(Color.Transparent, s.color.copy(alpha = a)), start = tail, end = p), tail, p,
-                            strokeWidth = r * 1.2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    // two plain strokes, faint then brighter towards the star: a gradient per trail made up to 520 new
+                    // shaders a frame (on a 240 Hz screen over a hundred thousand a second), more than a busy PC
+                    // could tidy away
+                    if ((p - tail).getDistance() > r * 1.5f) {
+                        val mid = tail + (p - tail) * 0.5f
+                        drawLine(s.color, tail, mid, strokeWidth = r * 1.2f, alpha = a * 0.22f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(s.color, mid, p, strokeWidth = r * 1.2f, alpha = a * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
                     if (s.sparkle && speed < 0.2f) {
                         drawCircle(s.color, r * 1.6f, p, alpha = 0.12f * a)
                         sparkle(p, r * 2.2f, s.color, a)

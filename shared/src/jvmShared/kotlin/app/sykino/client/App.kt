@@ -1128,6 +1128,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     if (languageShown && !splash) app.sykino.client.ui.LanguageFirst(settings.language) { l ->
         settings.language = l; settings.languageChosen = true; languageShown = false
     }
+    // the opening can never hold the app: if it hasn't ended by itself (a step stuck, a device too busy to draw it), it
+    // goes after a set time on the plain clock (not the drawing's), with the app shown as it is
+    if (splash) LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(if (firstRun) 12_000L else 8_000L)
+        if (splash) { app.sykino.client.ui.Intro.playing = false; app.sykino.client.ui.Intro.covering = false; splash = false }
+    }
     if (splash) Splash(quick = perf, holdMs = if (firstRun) 5000 else 0,
         caption = if (firstRun) "Looking for your Jellyfin server…" else null) { splash = false; if (TourProbe.on) TourProbe.report("intro", 3000) }
     }
