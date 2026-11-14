@@ -211,7 +211,15 @@ class DesktopPlatform(override val versionName: String, override val versionCode
      */
     override suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
         val cache = Os.cache.apply { mkdirs() }
-        val file = File(cache, update.apkUrl.substringAfterLast('/'))
+        // the name comes from whatever answered as the update service: only a plain file name is taken (no folders,
+        // no "..", on Windows no "\" either), so nothing can be written outside the cache folder
+        val name = update.apkUrl.substringBefore('?').substringAfterLast('/').substringAfterLast('\\')
+        if (!Regex("[A-Za-z0-9][A-Za-z0-9._+:~-]{0,120}").matches(name) || ".." in name || (Os.windows && ':' in name))
+            return@withContext "The download didn't check out. Try again."
+        // never an older Sykino than this one: the signature covers the file's name, which says its version, so an
+        // old (rightly signed) package can't be passed off as the newest by whatever answers as the update service
+        if (olderThanThis(name)) return@withContext "The download didn't check out. Try again."
+        val file = File(cache, name)
         val sig = File(cache, file.name + ".sig")
         try {
             val sum = api.http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
@@ -223,6 +231,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
                         val buf = ByteArray(64 * 1024); var done = 0L
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
+                            // (Sykino is a few hundred MB at most: an answer that never ends doesn't fill the disk)
+                            if (done + n > MAX_UPDATE_BYTES) throw java.io.IOException("update too big")
                             out.write(buf, 0, n); digest.update(buf, 0, n); done += n
                             onProgress((done.toFloat() / total).coerceAtMost(0.99f))
                         }
@@ -278,6 +288,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             throw e
         } catch (e: Exception) {
             // no addresses or ports in front of people: the download failed, it'll be offered again
+            runCatching { file.delete(); sig.delete() }
             "The update couldn't be downloaded. Try again in a moment."
         }
     }
@@ -313,6 +324,21 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             verify(signature)
         }
     }.getOrDefault(false)
+
+    /**
+     * Whether the package [name] ("sykino-0.122-linux-x86_64.tar.gz", "Sykino-0.122.msi", "sykino-1:0.122-1-x86_64.pkg.tar.zst")
+     * is an older version than the one running. Only said when both are plain numbers ("0.122"): a name or a build
+     * that says it another way is let through, as before.
+     */
+    internal fun olderThanThis(name: String, running: String = versionName): Boolean {
+        fun parts(v: String): Pair<Int, Int>? {
+            val (a, b) = Regex("""^(\d+)\.(\d+)$""").find(v)?.destructured ?: return null
+            return (a.toIntOrNull() ?: return null) to (b.toIntOrNull() ?: return null)
+        }
+        val mine = parts(running) ?: return false
+        val its = Regex("""-(?:\d+:)?(\d+\.\d+)(?=-|\.msi$)""").find(name)?.groupValues?.get(1)?.let(::parts) ?: return false
+        return compareValuesBy(its, mine, { it.first }, { it.second }) < 0
+    }
 
     /** Pacman's lock: there while the PC installs or updates something. */
     private val pacmanLock = File("/var/lib/pacman/db.lck")
@@ -399,6 +425,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         MpvPlayerScreen(api, settings, item, fromStart, sourceId, this, onClose)
 }
 
+private const val MAX_UPDATE_BYTES = 1024L * 1024 * 1024
+
 /** Sykino's release key for PC updates (Ed25519, X.509 DER in base64), the same as packaging/linux/update-key.pub. */
 private const val UPDATE_KEY = "MCowBQYDK2VwAyEAgE8ywvNbnKMCS3FXoWVSFLQ0kC1Mkv53RAohKljQB8U="
 
@@ -437,6 +465,12 @@ private class FilePrefs(private val file: File) : Prefs {
     @Synchronized private fun write() {
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
+            // only this person can read it from the moment it's there (the sign-in is in one of these): made first,
+            // empty and private, then filled; Windows keeps a profile's folder private by itself
+            runCatching {
+                tmp.delete()
+                Files.createFile(tmp.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+            }
             tmp.outputStream().use { p.store(it, null) }
             runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------")) }
             runCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }

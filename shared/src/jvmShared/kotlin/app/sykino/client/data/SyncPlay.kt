@@ -131,7 +131,9 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
                             override fun onClosed(ws: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
                             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) { log("connection failed: $t ${response?.code ?: ""}"); closed.complete(Unit) }
                         })
-                }
+                // it couldn't even be started (an address the connection can't be made from): tried again like a lost
+                // one, instead of waiting for ever for an end that never comes
+                }.onFailure { log("connection couldn't start: $it"); closed.complete(Unit) }
                 closed.await()
                 socket = null
                 delay(wait); wait = (wait * 2).coerceAtMost(30_000)

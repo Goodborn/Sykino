@@ -29,14 +29,21 @@ data class TvAsk(val serverId: String, val userId: String, val userName: String,
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
         fun parse(link: String): TvAsk? {
-            if (!link.startsWith("sykino://signin")) return null
-            val q = link.substringAfter('?', "").split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+            // a link comes from outside (any web page or app can open one, a QR code can hold anything): one that's
+            // too long or badly written is no ask, never an error (a broken "%" in it used to close the app)
+            if (!link.startsWith("sykino://signin") || link.length > 2000) return null
+            val q = runCatching {
+                link.substringAfter('?', "").split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+            }.getOrNull() ?: return null
             return of(q)
         }
 
+        /** What the asking device says about itself, as plain short words: nothing that could pose as Sykino's own text. */
+        private fun words(s: String?, max: Int) = s.orEmpty().filter { !it.isISOControl() }.trim().take(max)
+
         fun of(t: Map<String, String?>): TvAsk? {
-            val code = t["c"]?.filter { it.isDigit() }?.takeIf { it.length >= 4 } ?: return null
-            return TvAsk(t["s"].orEmpty(), t["u"].orEmpty(), t["n"].orEmpty(), code, t["d"].orEmpty().ifBlank { "A TV" })
+            val code = t["c"]?.filter { it.isDigit() }?.takeIf { it.length in 4..12 } ?: return null
+            return TvAsk(words(t["s"], 64), words(t["u"], 64), words(t["n"], 40), code, words(t["d"], 40).ifBlank { "A TV" })
         }
     }
 }

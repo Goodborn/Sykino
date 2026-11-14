@@ -35,10 +35,17 @@ class CastRelay private constructor(private val server: String, private val sock
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
+    private val slots = java.util.concurrent.Semaphore(MAX_AT_ONCE)
+
     private val accept = Thread({
         while (!socket.isClosed) {
             val c = runCatching { socket.accept() }.getOrNull() ?: break
-            Thread({ runCatching { c.use { serve(it) } } }, "cast-relay-req").apply { isDaemon = true; start() }
+            // a TV opens a handful at once (the film, its sound, subtitles, the poster): more than [MAX_AT_ONCE] is
+            // something else on the Wi-Fi knocking, which is turned away instead of getting a thread each
+            if (!local(c.inetAddress) || !slots.tryAcquire()) { runCatching { c.close() }; continue }
+            runCatching {
+                Thread({ try { runCatching { c.use { serve(it) } } } finally { slots.release() } }, "cast-relay-req").apply { isDaemon = true; start() }
+            }.onFailure { slots.release(); runCatching { c.close() } }
         }
     }, "cast-relay").apply { isDaemon = true }
 
@@ -50,15 +57,20 @@ class CastRelay private constructor(private val server: String, private val sock
     private fun serve(c: Socket) {
         // only devices on the local network (the TV), never the internet or the VPN
         if (!local(c.inetAddress)) return
-        c.soTimeout = 120_000
+        // the request itself comes at once (a connection that says nothing is let go after 15 s, not held for minutes);
+        // the film then gets the long wait
+        c.soTimeout = 15_000
         c.tcpNoDelay = true
         val input = BufferedInputStream(c.getInputStream())
         val out = c.getOutputStream()
         // one request per connection (Connection: close): simple, and every TV takes it
         val line = readLine(input) ?: return
-        val headers = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }.mapNotNull { h ->
+        // (a TV sends a dozen header lines; a request with more than a hundred isn't one)
+        val headers = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }.take(MAX_HEADERS + 1).mapNotNull { h ->
             val i = h.indexOf(':'); if (i <= 0) null else h.substring(0, i).trim() to h.substring(i + 1).trim()
         }.toList()
+        if (headers.size > MAX_HEADERS) { reply(out, 431, "Request Header Fields Too Large"); return }
+        c.soTimeout = 120_000
         val parts = line.split(' ')
         val method = parts.getOrNull(0)?.uppercase() ?: return
         val target = parts.getOrNull(1) ?: return
@@ -125,6 +137,8 @@ class CastRelay private constructor(private val server: String, private val sock
             "access-control-request-method", "access-control-request-headers",
             // DLNA TVs ask for these and some won't play without the answers (Samsung's .sec ones too)
             "getcontentfeatures.dlna.org", "transfermode.dlna.org", "getcaptioninfo.sec", "getmediainfo.sec")
+        private const val MAX_AT_ONCE = 32
+        private const val MAX_HEADERS = 100
         private val dropped = setOf("connection", "keep-alive", "transfer-encoding", "content-encoding")
 
         /**

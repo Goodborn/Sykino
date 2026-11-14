@@ -189,6 +189,8 @@ class AndroidPlatform(
                             while (true) {
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                // (Sykino is well under this: an answer that never ends doesn't fill the phone)
+                                if (done + n > 1024L * 1024 * 1024) throw java.io.IOException("update too big")
                                 out.write(buf, 0, n)
                                 done += n
                                 onProgress((done.toFloat() / total).coerceAtMost(0.99f))
