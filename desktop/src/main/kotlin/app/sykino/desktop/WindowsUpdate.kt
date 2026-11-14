@@ -40,7 +40,12 @@ object WindowsUpdate {
         val exe = Os.windowsExe
         val script = buildString {
             append("try { Wait-Process -Id ${ProcessHandle.current().pid()} -Timeout 120 -ErrorAction SilentlyContinue } catch {}; ")
-            append("\$p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', ${q("\"" + msi.path + "\"")}, '/qn', '/norestart', '/l*', ${q("\"" + log.path + "\"")}); ")
+            // No double quote anywhere in this script: Windows drops them from a program's words on the way to
+            // PowerShell, so a path with a space in it ("Sykino Beta", or a user folder like "John Smith") reached
+            // the installer in two pieces. It answered with its help window, the update never went in and Sykino
+            // never opened again. The quotes the installer needs around each path are made inside PowerShell instead.
+            append("\$q = [char]34; ")
+            append("\$p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList ('/i ' + \$q + ${q(msi.path)} + \$q + ' /qn /norestart /l* ' + \$q + ${q(log.path)} + \$q); ")
             append("Remove-Item -LiteralPath ${q(msi.path)} -ErrorAction SilentlyContinue; ")
             if (reopen && exe != null) append("Start-Process -FilePath ${q(exe.path)}")
         }
