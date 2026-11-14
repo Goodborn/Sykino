@@ -293,7 +293,8 @@ data class PlayInfo(
 
 fun formatRuntime(seconds: Long): String {
     val m = (seconds + 30) / 60
-    return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
+    // (a clip under half a minute said "0m")
+    return if (m >= 60) "${m / 60}h ${m % 60}m" else if (m == 0L && seconds > 0) "<1m" else "${m}m"
 }
 
 fun formatClock(ms: Long): String {

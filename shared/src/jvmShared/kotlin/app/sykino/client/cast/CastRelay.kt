@@ -36,16 +36,28 @@ class CastRelay private constructor(private val server: String, private val sock
         .build()
 
     private val slots = java.util.concurrent.Semaphore(MAX_AT_ONCE)
+    private val perDevice = java.util.concurrent.ConcurrentHashMap<InetAddress, Int>()
+
+    private fun enter(who: InetAddress): Boolean {
+        var ok = false
+        perDevice.compute(who) { _, n -> if ((n ?: 0) < PER_DEVICE) { ok = true; (n ?: 0) + 1 } else n }
+        if (ok && !slots.tryAcquire()) { ok = false; leaveDevice(who) }
+        return ok
+    }
+    private fun leaveDevice(who: InetAddress) { perDevice.compute(who) { _, n -> if (n == null || n <= 1) null else n - 1 } }
+    private fun leave(who: InetAddress) { leaveDevice(who); slots.release() }
 
     private val accept = Thread({
         while (!socket.isClosed) {
             val c = runCatching { socket.accept() }.getOrNull() ?: break
-            // a TV opens a handful at once (the film, its sound, subtitles, the poster): more than [MAX_AT_ONCE] is
-            // something else on the Wi-Fi knocking, which is turned away instead of getting a thread each
-            if (!local(c.inetAddress) || !slots.tryAcquire()) { runCatching { c.close() }; continue }
+            // a TV opens a handful at once (the film, its sound, subtitles, the poster): each device gets [PER_DEVICE]
+            // connections at most, and all of them together [MAX_AT_ONCE], so something else on the Wi-Fi knocking
+            // again and again gets no thread each, and can't take the TV's share either
+            val who = c.inetAddress
+            if (!local(who) || !enter(who)) { runCatching { c.close() }; continue }
             runCatching {
-                Thread({ try { runCatching { c.use { serve(it) } } } finally { slots.release() } }, "cast-relay-req").apply { isDaemon = true; start() }
-            }.onFailure { slots.release(); runCatching { c.close() } }
+                Thread({ try { runCatching { c.use { serve(it) } } } finally { leave(who) } }, "cast-relay-req").apply { isDaemon = true; start() }
+            }.onFailure { leave(who); runCatching { c.close() } }
         }
     }, "cast-relay").apply { isDaemon = true }
 
@@ -137,7 +149,8 @@ class CastRelay private constructor(private val server: String, private val sock
             "access-control-request-method", "access-control-request-headers",
             // DLNA TVs ask for these and some won't play without the answers (Samsung's .sec ones too)
             "getcontentfeatures.dlna.org", "transfermode.dlna.org", "getcaptioninfo.sec", "getmediainfo.sec")
-        private const val MAX_AT_ONCE = 32
+        private const val MAX_AT_ONCE = 96
+        internal const val PER_DEVICE = 24
         private const val MAX_HEADERS = 100
         private val dropped = setOf("connection", "keep-alive", "transfer-encoding", "content-encoding")
 

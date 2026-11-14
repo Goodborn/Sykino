@@ -25,6 +25,37 @@ class CastRelayTest {
         connectTimeout = 5000; readTimeout = 30_000
     }
 
+    /**
+     * Something on the Wi-Fi opening connection after connection and saying nothing gets its share and no more: the
+     * TV (another address) is still served, and the silent ones are let go by themselves. JB_RELAY_TV as above,
+     * JB_RELAY_OTHER = another address of this PC the "something else" connects from (e.g. 127.0.0.1).
+     */
+    @Test
+    fun aFloodFromOneDeviceLeavesTheTvItsShare() {
+        val server = System.getenv("JB_TEST_SERVER") ?: return
+        val tv = System.getenv("JB_RELAY_TV") ?: return
+        val other = System.getenv("JB_RELAY_OTHER") ?: "127.0.0.1"
+        val relay = assertNotNull(CastRelay.open(server, tv, ::println))
+        relay.use { r ->
+            val port = java.net.URI(r.base).port
+            // 80 silent connections from the other address: more than its share, fewer threads than that are made
+            val before = Thread.getAllStackTraces().keys.count { it.name == "cast-relay-req" }
+            val silent = (1..80).mapNotNull { runCatching { java.net.Socket().apply { bind(java.net.InetSocketAddress(other, 0)); connect(java.net.InetSocketAddress(other, port), 3000) } }.getOrNull() }
+            Thread.sleep(500)
+            val held = Thread.getAllStackTraces().keys.count { it.name == "cast-relay-req" } - before
+            println("silent connections made: ${silent.size}, relay threads held: $held")
+            assertTrue(held <= CastRelay.PER_DEVICE, "one device held $held threads")
+            // the TV's own address is served meanwhile
+            assertEquals(200, open("${r.base}/System/Info/Public").responseCode)
+            // and the silent ones are dropped after 15 s, so that device is served again too
+            Thread.sleep(16_500)
+            val after = Thread.getAllStackTraces().keys.count { it.name == "cast-relay-req" } - before
+            println("after 16 s: $after threads still held")
+            assertTrue(after <= 1, "silent connections were kept: $after")
+            silent.forEach { runCatching { it.close() } }
+        }
+    }
+
     @Test
     fun passesTheFilmOn() {
         val server = System.getenv("JB_TEST_SERVER") ?: return
