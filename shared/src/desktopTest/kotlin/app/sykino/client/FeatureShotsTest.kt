@@ -81,7 +81,7 @@ class FeatureShotsTest {
         // Home scrolled down a little: the banner's foot, Continue watching and Top new releases (JB_TEST_TOP) together
         if (System.getenv("JB_SHOT_ROWS") != null) {
             paint(dir, "home-rows", true, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 436f, films.firstOrNull { it.name == "Wing It!" }) }
-            paint(dir, "home-phone-rows", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 7) { ScrolledHome(api, 620f, films.firstOrNull { it.name == "Spring" }) }
+            paint(dir, "home-phone-rows", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 7) { ScrolledHome(api, 190f, films.firstOrNull { it.name == "Spring" }) }
             return@runBlocking
         }
         // the film with the most buttons: one with subtitles (and a choice of sound) when the server has one
