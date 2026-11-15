@@ -220,8 +220,27 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         androidx.compose.runtime.snapshotFlow { app.sykino.client.ui.Intro.covering }.first { !it }
         kotlinx.coroutines.delay(1500)
         // test runs stay quiet unless they're about updates (JB_TEST_UPDATES=1)
-        if (platform.canUpdate && session.serverUrl.isNotEmpty() && (test == null || System.getenv("JB_TEST_UPDATES") != null))
-            updates.available = runCatching { Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }.getOrNull()
+        if (!(platform.canUpdate && (test == null || System.getenv("JB_TEST_UPDATES") != null))) return@LaunchedEffect
+        // asked again while the app stays open (a TV or PC is often left on for days): every so often, and when it comes
+        // back on screen after a while away. Never while a film plays; a newer version than the one offered (or put
+        // aside with Later) is offered again, the same one isn't
+        var lastAt = 0L
+        while (true) {
+            if (session.serverUrl.isNotEmpty() && !updates.installed && updates.progress == null) {
+                lastAt = System.currentTimeMillis()
+                runCatching { Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }.getOrNull()?.let { u ->
+                    if (u.versionCode != updates.available?.versionCode) { updates.available = u; updates.dismissed = false }
+                }
+            }
+            val every = if (platform.beta) 30 * 60_000L else 3 * 60 * 60_000L
+            // wait out the time, but look sooner when the app comes back on screen after being away a few minutes
+            kotlinx.coroutines.withTimeoutOrNull(every) {
+                androidx.compose.runtime.snapshotFlow { AppVisibility.visible }.first { !it }
+                androidx.compose.runtime.snapshotFlow { AppVisibility.visible }.first { it }
+                if (System.currentTimeMillis() - lastAt < 5 * 60_000L) kotlinx.coroutines.awaitCancellation()
+            }
+            AppVisibility.awaitQuiet()
+        }
     }
 
     LaunchedEffect(test) {
