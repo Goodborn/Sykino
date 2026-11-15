@@ -426,7 +426,9 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
 
 /** Background picture: a poster fits the width and fades out below; a backdrop fills the box. */
 @Composable
-fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null, topFade: Dp = 28.dp) {
+fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null, topFade: Dp = 28.dp,
+                  /** Where a poster's foot starts fading, in px from its top (a film's page: its title), else half-way down. */
+                  fadeFrom: (() -> Float?)? = null) {
     val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
         .crossfade(crossfadeMs).build()
     // the poster fades out to see-through (never to a colour), at its foot and, under a phone's top icons, at its top:
@@ -443,7 +445,8 @@ fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop:
                 top * 0.55f to (if (fadeTop) Color.Black.copy(alpha = 0.5f) else Color.Black),
                 top to Color.Black,
                 *(if (height != null) arrayOf(1f to Color.Black)
-                  else arrayOf(0.5f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))),
+                  else (fadeFrom?.invoke()?.let { (it / size.height).coerceIn(0.3f, 0.92f) } ?: 0.5f).let { f ->
+                      arrayOf(f to Color.Black, f + (1f - f) * 0.56f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent) })),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) {
         coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)

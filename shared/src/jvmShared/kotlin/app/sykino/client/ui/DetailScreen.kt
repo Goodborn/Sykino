@@ -235,11 +235,14 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val whole = !isSeries && !tall
         // where Cast & Crew starts on the page: the picture's shade begins there (measured, as the page's layout moves it)
         val castAt = remember { mutableStateOf<Float?>(null) }
+        // a phone: where the title starts, so the poster above it stays clear and only fades from there down
+        val titleAt = remember { mutableStateOf<Float?>(null) }
         var pageTop by remember { mutableStateOf(0f) }
         Box(Modifier.fillMaxWidth().height(if (whole) maxHeight else maxHeight * 0.8f)
             .onGloballyPositioned { pageTop = it.positionInRoot().y }
             .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier).paintOnce()) {
-            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
+            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
+                fadeFrom = { titleAt.value?.let { it - pageTop } }) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(if (whole) Brush.verticalGradient(
@@ -291,7 +294,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
                   // a phone: the title, its line and the buttons sit close above the story below them
-                  Column(arrive.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
+                  Column(arrive.onGloballyPositioned { titleAt.value = it.positionInRoot().y }.padding(start = g, end = g, bottom = if (compact) 4.dp else 18.dp).widthIn(max = 620.dp).fillMaxWidth(if (compact) 1f else 0.55f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // the poster behind already shows the title artwork: plain text here then
                     val logo = if (tall && api.poster(item, 1) != null) null else api.logo(item, 800)

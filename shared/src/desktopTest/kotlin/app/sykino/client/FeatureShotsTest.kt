@@ -81,6 +81,7 @@ class FeatureShotsTest {
         // a film's page on a PC window the size of a small laptop's (JB_SHOT_FILM_PC)
         if (System.getenv("JB_SHOT_FILM_PC") != null) {
             paint(dir, "film-pc", false, 1280, 800, 1f, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}, onWatchTogether = { _, _ -> }) }
+            paint(dir, "film-phone", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}, onWatchTogether = { _, _ -> }) }
             return@runBlocking
         }
         // Home scrolled down a little: the banner's foot, Continue watching and Top new releases (JB_TEST_TOP) together
