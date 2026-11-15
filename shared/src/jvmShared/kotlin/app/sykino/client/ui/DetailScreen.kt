@@ -309,11 +309,13 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         // a phone: always one line, a long name in smaller letters rather than a second line
                         if (!logoOk && compact) androidx.compose.foundation.text.BasicText(item.name,
                             style = androidx.compose.material3.LocalTextStyle.current.merge(color = androidx.compose.material3.LocalContentColor.current,
-                                fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, lineHeight = 1.15.em),
+                                fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, lineHeight = 1.15.em, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 2f), 24f)),
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp, stepSize = 0.5.sp))
                         else if (!logoOk) Text(item.name, fontSize = 40.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp, lineHeight = 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            letterSpacing = (-0.6).sp, lineHeight = 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            // the same soft shadow as Home's banner: lost on a dark picture, readable on a light one
+                            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 2f), 24f)))
                         if (logo != null) AsyncImage(logo, item.name,
                             Modifier.heightIn(max = if (compact || short) 70.dp else 110.dp).widthIn(max = if (compact) 260.dp else 420.dp),
                             contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onSuccess = { logoOk = true })
