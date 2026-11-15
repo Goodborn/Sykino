@@ -249,7 +249,8 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
             Box(Modifier.fillMaxSize().background(if (tall) Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)
               else Brush.verticalGradient(0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            // (a phone shows its poster as it is, without the left side's shade)
+            if (!tall) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }
         val bars = WindowInsets.safeDrawing.asPaddingValues()

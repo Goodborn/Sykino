@@ -245,8 +245,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             Box(Modifier.fillMaxSize().background(if (whole) Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent)
               else Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.8f to Color.Transparent,
-                0.88f to Jb.bg.copy(alpha = 0.3f), 0.95f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg)))
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.84f to Color.Transparent,
+                0.91f to Jb.bg.copy(alpha = 0.3f), 0.97f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg)))
         }
 
         val list = rememberLazyListState()

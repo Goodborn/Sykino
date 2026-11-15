@@ -575,7 +575,8 @@ fun HomeScreen(
                     .drawWithContent {
                         drawContent()
                         drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, startY = size.height, endY = 0f))
-                        drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
+                        // the left side's shade behind the words: wide screens only, a phone shows its poster as it is
+                        if (!tall) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
                         if (tall) {
                             // long, eased fades at both ends (no visible line where the picture meets the colours): in from
                             // the screen's top edge to a little below the bar, and out over the poster's lower half
