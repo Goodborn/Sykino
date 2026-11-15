@@ -234,12 +234,15 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         val tall = maxWidth < maxHeight * 0.8f
         val pageHeight = maxHeight
         // the same picture and veils as a film's own page
-        Box(Modifier.fillMaxWidth().height(maxHeight * 0.8f).paintOnce()) {
+        // on a wide screen the picture fills the page and the cast stands on it, as on a film's own page
+        Box(Modifier.fillMaxWidth().height(if (tall) maxHeight * 0.8f else maxHeight).paintOnce()) {
             val poster = f.poster
             val picture = if (tall && poster != null) poster.replace("/w342/", "/w780/") else (f.backdrop?.replace("/w780/", "/w1280/") ?: f.poster)
             picture?.let { BackdropImage(it, poster = tall && f.poster != null, if (LocalPerformance.current) 0 else 500) }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)))
+            Box(Modifier.fillMaxSize().background(if (tall) Brush.verticalGradient(
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)
+              else Brush.verticalGradient(
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 1f to Jb.bg.copy(alpha = 0.6f))))
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }

@@ -224,8 +224,12 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
     if (!r.showing) return
     // the circle's soft shadow only where shadows are cheap (a TV's or a slow device's chip pays for it every frame)
     val shadowed = !LocalIsTv.current && !DrawSpeed.slow
-    androidx.compose.foundation.layout.Box(Modifier.matchParentSize().graphicsLayer { alpha = r.amount.value }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize().graphicsLayer { alpha = r.amount.value }
         .drawWithCache { onDrawBehind { drawRect(Color.Black.copy(alpha = 0.5f)); drawBaked(veil) } }) {
+        // the circle and words are sized for a poster 150 dp wide (a wide tile 120 dp high): on a smaller one (a TV's, a
+        // phone's) they shrink with it, so they keep the same share of the picture instead of covering it
+        val fit = minOf(maxWidth / 150.dp, maxHeight / (if (small) 120.dp else 225.dp)).coerceIn(0.5f, 1f)
+        Scaled(fit) {
         androidx.compose.foundation.layout.Column(
             Modifier.align(androidx.compose.ui.Alignment.Center).padding(horizontal = 10.dp)
                 .graphicsLayer { translationY = (1f - r.amount.value) * 16.dp.toPx() },
@@ -256,6 +260,7 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
                         color = Color.White.copy(alpha = 0.8f))
                 }
             }
+        }
         }
     }
 }

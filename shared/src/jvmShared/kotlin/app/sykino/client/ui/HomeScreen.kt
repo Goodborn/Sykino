@@ -192,16 +192,11 @@ fun HomeScreen(
     val topKept = LocalPlatform.current.let { p -> remember { p.prefs("home-top-kept") } }
     val topKey = "${api.session.serverId}|${api.session.userId}"
     suspend fun rowOf(list: List<app.sykino.client.data.Findable>): HomeRow {
-        // the films already on the server are looked up all at once, not one after another, so the row is ready sooner
-        val entries = kotlinx.coroutines.coroutineScope {
-            list.map { f ->
-                async {
-                    app.sykino.client.data.TopEntry(f, if (f.wanted == app.sykino.client.data.Wanted.Here)
-                        runCatching { api.library("Movie", 0, term = f.title, limit = 5).first.firstOrNull { it.name.equals(f.title, ignoreCase = true) } }.getOrNull() else null)
-                }
-            }.map { it.await() }
-        }
-        return HomeRow("top-new", "Top new releases", emptyList(), entries)
+        // only films that aren't on the server yet: one that's here is in the library's own rows, where it plays. The
+        // server itself is asked (one short list), as Seerr's list is kept for a day and a film may have come since
+        val here = api.newFilmTmdbIds()
+        val missing = list.filter { it.wanted != app.sykino.client.data.Wanted.Here && here?.contains(it.tmdbId) != true }
+        return HomeRow("top-new", "Top new releases", emptyList(), missing.map { app.sykino.client.data.TopEntry(it, null) })
     }
     /** The list Seerr gave last time, as a row; null when none was kept. */
     suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowOf(it) }
@@ -663,7 +658,8 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy((tileWidth * 0.045f).coerceAtLeast(10.dp)),
                         ) {
-                            val tops = row.top.take(TOP_SHOWN)
+                            // (one that arrived while Home was open leaves the row too)
+                            val tops = row.top.filter { AskedFor.latest(it.find).wanted != app.sykino.client.data.Wanted.Here }.take(TOP_SHOWN)
                             if (tops.isNotEmpty()) itemsIndexed(tops, key = { _, e -> "top-" + e.find.tmdbId }, contentType = { _, _ -> "top" }) { i, top ->
                                 // what the film's own page learned since (asked for, on its way)
                                 val e = top.copy(find = AskedFor.latest(top.find))

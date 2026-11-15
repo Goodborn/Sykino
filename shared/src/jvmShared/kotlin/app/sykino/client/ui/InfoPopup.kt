@@ -77,14 +77,20 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.45f)).tapToClose(onClose),
         contentAlignment = Alignment.Center) {
         val compact = maxWidth < 600.dp
-        val w = if (compact) maxWidth else min(maxWidth - 64.dp, 900.dp)
-        val h = if (compact) maxHeight else min(maxHeight * 0.92f, 860.dp)
+        // a TV's screen is few dp wide and low, so the card at its usual sizes filled it: there the card and all in it are
+        // drawn smaller, leaving it in the middle of the screen with Home around it, as on a PC
+        val tvScale = if (isTv && maxHeight < 600.dp) 0.7f else 1f
+        val roomW = maxWidth / tvScale
+        val roomH = maxHeight / tvScale
+        val w = if (compact) roomW else min(roomW - 64.dp, if (tvScale < 1f) 820.dp else 900.dp)
+        val h = if (compact) roomH else min(roomH * (if (tvScale < 1f) 0.88f else 0.92f), 860.dp)
         val shape = RoundedCornerShape(if (compact) 0.dp else 26.dp)
-        val px = with(LocalDensity.current) { w.roundToPx() }.coerceAtMost(1920)
+        val px = with(LocalDensity.current) { (w * tvScale).roundToPx() }.coerceAtMost(1920)
         // an upright card (a phone) shows the film's poster, a wide one its backdrop, as Home's banner does
         val tall = w < h * 0.8f
         val picture = api.background(film, px, tall)
         val ambientHash = if (tall) film.posterHash ?: film.backdropHash else film.backdropHash
+        Scaled(tvScale) {
         Box(
             Modifier.size(w, h)
                 .graphicsLayer { val k = 0.95f + 0.05f * appear; scaleX = k; scaleY = k; translationY = (1f - appear) * 20.dp.toPx() }
@@ -195,6 +201,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
             Box(Modifier.align(Alignment.TopEnd).then(if (compact) Modifier.safeDrawingPadding() else Modifier).padding(16.dp)) {
                 GlassRound(JbIcons.close, "Close", plain = true, onClick = onClose)
             }
+        }
         }
     }
 }

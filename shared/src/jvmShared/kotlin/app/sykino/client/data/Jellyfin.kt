@@ -1316,6 +1316,17 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         of("Movie") to of("Series")
     } catch (_: Exception) { null }
 
+    /**
+     * The TMDB ids of the server's films from this year and last (films in a collection too): what Top new releases
+     * leaves out. One short list, not the whole library; null when it couldn't be asked.
+     */
+    suspend fun newFilmTmdbIds(): Set<Int>? = try {
+        val year = java.time.LocalDate.now().year
+        getObj("/Items?IncludeItemTypes=Movie&Recursive=true&CollapseBoxSetItems=false&Years=${year - 1},$year&Fields=ProviderIds&EnableImages=false&EnableUserData=false")
+            .optJSONArray("Items").objects().mapNotNull { it.optJSONObject("ProviderIds")?.optString("Tmdb")?.toIntOrNull() }.toSet()
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (_: Exception) { null }
+
     /** The TMDB collections the server's films belong to. */
     suspend fun collectionIds(): List<Int> = try {
         getObj("/Items?IncludeItemTypes=Movie&Recursive=true&CollapseBoxSetItems=false&Fields=ProviderIds&EnableImages=false")
