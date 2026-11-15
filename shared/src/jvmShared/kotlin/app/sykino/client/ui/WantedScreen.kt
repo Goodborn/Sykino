@@ -242,7 +242,7 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
             Box(Modifier.fillMaxSize().background(if (tall) Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)
               else Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.68f to Jb.bg.copy(alpha = 0.35f), 1f to Jb.bg.copy(alpha = 0.78f))))
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.42f to Color.Transparent, 0.6f to Jb.bg.copy(alpha = 0.55f), 0.72f to Jb.bg.copy(alpha = 0.66f), 1f to Jb.bg.copy(alpha = 0.72f))))
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }

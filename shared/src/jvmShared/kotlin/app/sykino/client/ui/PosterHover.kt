@@ -215,7 +215,16 @@ private val veil = Baked {
 }
 
 /**
- * What a poster shows under the mouse or the remote (see [Reveal]): dimmed to half, a soft light from its top corner,
+ * A lit poster's shade, as a film's page shades its picture behind the cast: light at the top, so the picture still
+ * shows, fading to a middle dark at the foot. Painted once and stretched, like [veil].
+ */
+private val litShade = Baked {
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.18f), 0.35f to Color.Black.copy(alpha = 0.3f), 0.65f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.72f)))
+}
+
+/**
+ * What a poster shows under the mouse or the remote (see [Reveal]): shaded ([litShade]), a soft light from its top corner,
  * and a white play circle with the name, year and rating sliding up into the middle. [small]: a wide, short tile
  * (one line of name, a smaller circle).
  */
@@ -225,7 +234,7 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
     // the circle's soft shadow only where shadows are cheap (a TV's or a slow device's chip pays for it every frame)
     val shadowed = !LocalIsTv.current && !DrawSpeed.slow
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize().graphicsLayer { alpha = r.amount.value }
-        .drawWithCache { onDrawBehind { drawRect(Color.Black.copy(alpha = 0.5f)); drawBaked(veil) } }) {
+        .drawWithCache { onDrawBehind { drawBaked(litShade); drawBaked(veil) } }) {
         // the circle and words are sized for a poster 150 dp wide (a wide tile 120 dp high): on a smaller one (a TV's, a
         // phone's) they shrink with it, so they keep the same share of the picture instead of covering it
         val fit = minOf(maxWidth / 150.dp, maxHeight / (if (small) 120.dp else 225.dp)).coerceIn(0.5f, 1f)
