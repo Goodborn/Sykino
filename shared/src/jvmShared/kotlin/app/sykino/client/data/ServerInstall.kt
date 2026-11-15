@@ -91,6 +91,12 @@ object JellyfinInstall {
     /** A shell word: the text in single quotes, its own single quotes kept. */
     fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
+    /** What the root script exits with when the PC must restart before it can go on (see [Packages.installLines]). */
+    const val RESTART_CODE = 75
+    /** Said then: restart, open Sykino, press the button again (the wizard keeps the answers but the password). */
+    const val NEEDS_RESTART = "Your PC installed its updates and needs a restart first. Restart it, open Sykino and press Set it all up: " +
+        "your answers are kept, only your password needs typing again."
+
     /** The system's package manager, only for putting Flatpak or Docker on when they're missing. */
     enum class Packages(val command: String, val flatpak: String, val docker: String) {
         Pacman("pacman", "flatpak", "docker"),
@@ -175,6 +181,9 @@ object JellyfinInstall {
         appendLine("export PATH")
         appendLine("echo '${MARK}Prepare'")
         if (job.install.isNotEmpty()) job.packages?.installLines(job.install)?.forEach(::appendLine)
+        // the running kernel's drivers are gone (an update, Sykino's or the PC's own, replaced the kernel and it wasn't
+        // restarted yet): Docker and the firewall can't start until it is, so stop here and say so (RESTART_CODE)
+        appendLine("[ -d \"/usr/lib/modules/\$(uname -r)\" ] || [ ! -d /usr/lib/modules ] || { echo 'This PC needs a restart to finish its updates'; exit $RESTART_CODE; }")
         job.joinDocker?.let {
             appendLine("getent group docker >/dev/null 2>&1 || groupadd -r docker")
             appendLine("usermod -aG docker ${quote(it)}")

@@ -273,6 +273,7 @@ class LinuxServerInstaller(
         } finally { file.parentFile.deleteRecursively() }
         return when {
             code == 0 -> null
+            code == JellyfinInstall.RESTART_CODE -> JellyfinInstall.NEEDS_RESTART
             // the script never started: the password window was closed, or there's none on this desktop
             step == null && recent.any { "authentication agent" in it } -> "This desktop couldn't show the password window."
             step == null -> "No password was given, so nothing was changed."

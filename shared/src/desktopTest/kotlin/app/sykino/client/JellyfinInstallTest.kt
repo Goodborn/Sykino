@@ -41,6 +41,7 @@ class JellyfinInstallTest {
                 // the first line out says the password was given
                 "echo '@@ Prepare'",
                 "pacman -S --needed --noconfirm 'flatpak' || { echo 'Updating this PC first…'; pacman -Sy --needed --noconfirm archlinux-keyring; pacman -Su --noconfirm && pacman -S --needed --noconfirm 'flatpak'; }",
+                "[ -d \"/usr/lib/modules/$(uname -r)\" ] || [ ! -d /usr/lib/modules ] || { echo 'This PC needs a restart to finish its updates'; exit 75; }",
                 "printf '[Jellyfin-Sykino]\\ntitle=Jellyfin\\ndescription=Jellyfin, set up by Sykino\\nports=8096/tcp|7359/udp\\n' | tee /etc/ufw/applications.d/sykino >/dev/null",
                 "ufw allow from 192.168.1.0/24 to any app Jellyfin-Sykino comment Jellyfin",
                 "loginctl enable-linger 'mia' || true",

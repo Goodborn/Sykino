@@ -190,6 +190,20 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     var reachAt by remember { mutableStateOf<String?>(null) }
     // the server had every film in before Done showed
     var filled by remember { mutableStateOf(false) }
+    // a setup that didn't get through (stopped, the app closed, the PC had to restart): its answers come back, all but
+    // the password, which is never kept
+    var automateKept by remember { mutableStateOf<Boolean?>(null) }
+    remember {
+        prefs.getString("answers", null)?.let { kept -> runCatching { org.json.JSONObject(kept) }.getOrNull() }?.let { o ->
+            name = o.optString("name")
+            automateKept = o.optBoolean("automate")
+            val list = o.optJSONArray("folders")
+            if (list != null) for (i in 0 until list.length()) list.optJSONObject(i)?.let { f ->
+                if (java.io.File(f.optString("path")).isDirectory)
+                    folders += PickedFolder(f.optString("path"), f.optString("name"), f.optString("kind"), f.optInt("videos", -1).takeIf { it >= 0 })
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (installer == null) return@LaunchedEffect
@@ -225,7 +239,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     val autoInstaller = platform.automationInstaller
     val asksAuto = here && autoInstaller != null
     // (render tests open it picked with -Dsykino.wizardAutomate=true)
-    var automate by remember { mutableStateOf(System.getProperty("sykino.wizardAutomate") == "true") }
+    var automate by remember { mutableStateOf(automateKept ?: (System.getProperty("sykino.wizardAutomate") == "true")) }
     // why automation didn't finish (Jellyfin's setup carries on without it)
     var autoProblem by remember { mutableStateOf<String?>(null) }
 
@@ -242,6 +256,9 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
         work.reset(steps)
         check?.let { work.asks = it.asks }
         phase = Phase.Work
+        prefs.putString("answers", org.json.JSONObject().put("name", name.trim()).put("automate", automate)
+            .put("folders", org.json.JSONArray(folders.map { f -> org.json.JSONObject().put("path", f.path).put("name", f.name).put("kind", f.kind)
+                .apply { f.videos?.let { put("videos", it) } } })).toString())
         scope.launch {
             val address = if (here) {
                 // remembered first, so a setup cut short (the app closed halfway) carries on the same way next time
@@ -269,6 +286,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             app.sykino.client.data.DiskGuard.quietAfterSetup(platform.prefs("ready"))
             kotlinx.coroutines.delay(700)
             // then the films going in, poster by poster
+            prefs.putString("answers", null)
             phase = Phase.Filling
         }
     }
