@@ -104,7 +104,7 @@ class WindowsAutomationInstaller(
         if (!installed() || !WindowsDocker.installed()) return@withContext
         // set to start at sign-in from now on, and started now if a restart left it off (requests wait meanwhile)
         WindowsDocker.noWindow()
-        dockerStarted()
+        if (dockerStarted()) WindowsDocker.settle { dockerUp(10) }
         Unit
     }
 
@@ -239,7 +239,7 @@ class WindowsAutomationInstaller(
         progress.step(SetupStep.Automation)
         progress.log("Starting Docker Desktop…")
         runCatching { WindowsDocker.noWindow(); ProcessBuilder(WindowsDocker.app).start() }
-        repeat(100) { if (dockerUp(10)) return null; delay(3000) }
+        repeat(100) { if (dockerUp(10)) { withContext(Dispatchers.IO) { WindowsDocker.settle { dockerUp(10) } }; return null }; delay(3000) }
         if (!installedDocker) { waitForRestart(); return RESTART_WORDS }
         return if (restart) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
         else "Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again."
@@ -614,11 +614,32 @@ object WindowsDocker {
      * without its own window (it opened over Sykino, asking to sign in, at every start). Its other settings stay.
      */
     fun noWindow() = runCatching {
-        val f = java.io.File(System.getenv("APPDATA") ?: return@runCatching, "Docker\\settings-store.json")
+        val f = settingsFile() ?: return@runCatching
         val o = runCatching { org.json.JSONObject(f.readText()) }.getOrNull() ?: org.json.JSONObject()
-        if (o.optBoolean("OpenUIOnStartupDisabled") && o.optBoolean("AutoStart")) return@runCatching
+        if (settled(o)) return@runCatching
         f.parentFile.mkdirs()
-        f.writeText(o.put("OpenUIOnStartupDisabled", true).put("AutoStart", true).toString(2))
+        f.writeText(o.put("OpenUIOnStartupDisabled", true).put("AutoStart", true).put("DisplayedOnboarding", true).toString(2))
+    }
+
+    private fun settingsFile() = System.getenv("APPDATA")?.let { java.io.File(it, "Docker\\settings-store.json") }
+    private fun settled(o: org.json.JSONObject) =
+        o.optBoolean("OpenUIOnStartupDisabled") && o.optBoolean("AutoStart") && o.optBoolean("DisplayedOnboarding")
+
+    /**
+     * Docker Desktop keeps its settings in memory while it runs and writes them all back, so [noWindow] written before its
+     * first start or while it runs was lost (its window then opened over Sykino with "Welcome to Docker, sign in", and
+     * it didn't start with Windows). Once it's up: when they didn't stick, its window app is closed, they're written
+     * and it's started again (the containers keep running meanwhile). True when nothing was needed or it's back up.
+     */
+    fun settle(up: () -> Boolean): Boolean {
+        val f = settingsFile() ?: return true
+        if (runCatching { settled(org.json.JSONObject(f.readText())) }.getOrDefault(false)) return true
+        runCatching { ProcessBuilder("taskkill", "/IM", "Docker Desktop.exe", "/F").redirectErrorStream(true).start().waitFor() }
+        Thread.sleep(5000)
+        noWindow()
+        runCatching { ProcessBuilder(app).start() }
+        repeat(60) { if (up()) return true; Thread.sleep(3000) }
+        return false
     }
     private val cliPath: String get() = "$programFiles\\Docker\\Docker\\resources\\bin\\docker.exe"
     /** Docker Desktop's own installer (always the current one). */

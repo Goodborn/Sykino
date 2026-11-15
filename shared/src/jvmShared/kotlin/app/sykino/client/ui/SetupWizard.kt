@@ -220,9 +220,17 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     LaunchedEffect(here) {
         if (!here || folders.isNotEmpty()) return@LaunchedEffect
         looking = true
-        for ((f, look) in local.suggested()) {
+        fun add(f: File, look: FolderLook?) {
+            if (folders.any { it.path == f.path }) return
             val kind = LocalFolders.kindOf(f.name, look)
-            folders += PickedFolder(f.path, LocalFolders.libraryName(f, kind, local.home), kind, look.videos)
+            folders += PickedFolder(f.path, LocalFolders.libraryName(f, kind, local.home), kind, look?.videos)
+        }
+        for ((f, look) in local.suggested()) {
+            // a folder that only sorts films from shows ("Media" with "Films" and "Shows") goes in as those two, as a
+            // folder picked by hand does, so the shows aren't counted as films
+            val inside = runCatching { LocalFolders.sortedInside(local.list(f.path)) }.getOrNull()
+            if (inside == null) add(f, look)
+            else inside.forEach { add(File(it.path), runCatching { local.look(it.path) }.getOrNull()) }
         }
         looking = false
     }
