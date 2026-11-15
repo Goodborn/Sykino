@@ -549,7 +549,7 @@ fun HomeScreen(
             // the picture stays sharp past the Play button (the banner's measured foot) and only then fades, over a long
             // eased curve; across the full width at the poster's own shape, a touch taller (at most 10 %, a sliver off
             // each side) when that is what it takes to reach below Play
-            val fadeLen = 150.dp
+            val fadeLen = 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
             val sharpTo = heroFoot - below - 10.dp
             val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.5f, w * 1.65f)
@@ -592,8 +592,13 @@ fun HomeScreen(
                                 for (i in 0..n) { val x = i / n.toFloat(); add(outFrom + (end - outFrom) * x to Color.Black.copy(alpha = ease(1f - x))) }
                             }.toTypedArray()
                             drawRect(Brush.verticalGradient(*stops), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                        } else drawRect(Brush.verticalGradient(0f to Color.Black, 0.4f to Color.Black, 0.98f to Color.Transparent),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        } else {
+                            // a wide screen: whole down to 40 %, then out over an eased curve in many small steps (a straight
+                            // fade showed a line where it began, by the first row)
+                            fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
+                            val stops = (0..16).map { i -> val x = i / 16f; 0.4f + 0.58f * x to Color.Black.copy(alpha = ease(1f - x)) }
+                            drawRect(Brush.verticalGradient(0f to Color.Black, *stops.toTypedArray()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        }
                     }) {
                     Crossfade(featured?.let { api.background(it, px, tall) }, animationSpec = if (light) snap() else motion(tween(1200)), label = "backdrop") { url ->
                         if (url != null) BackdropImage(url, poster = tall && featured?.let { api.poster(it, 1) } != null,
