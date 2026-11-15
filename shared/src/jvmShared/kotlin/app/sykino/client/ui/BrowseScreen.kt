@@ -492,7 +492,8 @@ fun BrowseScreen(
     // the admin switched story search off: back to names
     if (!storySearch && searchBy == SearchBy.Story) searchBy = SearchBy.Name
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+    // (a tab has no fill of its own: it lies on the colours the tabs share, see App)
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalSharedAmbient.current) Modifier else Modifier.background(Jb.bg))) {
         // every list page lies on the soft colours of the film last on Home's banner
         PageAmbient()
         // what lies under the top bar, shared with it for its see-through blur (not on a TV, or a slow device)

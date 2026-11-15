@@ -80,7 +80,8 @@ fun FranchisesScreen(
     BackHandler { onSection(Section.Home) }
     var list by memory::list
     LaunchedEffect(Unit) { if (list == null) list = api.franchises() }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+    // (a tab has no fill of its own: it lies on the colours the tabs share, see App)
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalSharedAmbient.current) Modifier else Modifier.background(Jb.bg))) {
         // the soft colours of the film last on Home's banner, as on Movies, Series and Search
         PageAmbient()
         val haze = if (LocalIsTv.current || DrawSpeed.slow) null else dev.chrisbanes.haze.rememberHazeState()
