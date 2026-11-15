@@ -307,12 +307,12 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                     var logoOk by remember(logo) { mutableStateOf(false) }
                     Box(contentAlignment = Alignment.BottomStart) {
                         // a phone: always one line, a long name in smaller letters rather than a second line
-                        if (!logoOk && compact) androidx.compose.foundation.text.BasicText(item.name,
+                        if (!logoOk && compact) androidx.compose.foundation.text.BasicText(item.name, Modifier.titleGlow(),
                             style = androidx.compose.material3.LocalTextStyle.current.merge(color = androidx.compose.material3.LocalContentColor.current,
                                 fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, lineHeight = 1.15.em, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 2f), 24f)),
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp, stepSize = 0.5.sp))
-                        else if (!logoOk) Text(item.name, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                        else if (!logoOk) Text(item.name, Modifier.titleGlow(), fontSize = 40.sp, fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.6).sp, lineHeight = 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             // the same soft shadow as Home's banner: lost on a dark picture, readable on a light one
                             style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 2f), 24f)))

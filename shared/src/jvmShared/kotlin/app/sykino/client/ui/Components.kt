@@ -71,6 +71,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
@@ -420,6 +422,22 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onPick: (In
                     if (i == selected) Image(JbIcons.check, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(Jb.accent))
                 }
             }
+        }
+    }
+}
+
+/**
+ * A soft dark oval just behind a title, a little wider and taller than its words, so a white name reads on a white
+ * picture; on a dark one it's barely seen. Drawn once per size (a baked picture would cost the same).
+ */
+fun Modifier.titleGlow(): Modifier = this.drawWithCache {
+    val w = size.width; val h = size.height
+    val brush = Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.55f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent,
+        center = androidx.compose.ui.geometry.Offset(w / 2f, h / 2f), radius = w * 0.62f)
+    onDrawBehind {
+        // stretched to the words' shape: wide and low
+        scale(1f, (h * 2.2f / w).coerceIn(0.15f, 1f), androidx.compose.ui.geometry.Offset(w / 2f, h / 2f)) {
+            drawRect(brush, topLeft = androidx.compose.ui.geometry.Offset(-w * 0.15f, h / 2f - w * 0.62f), size = androidx.compose.ui.geometry.Size(w * 1.3f, w * 1.24f))
         }
     }
 }
