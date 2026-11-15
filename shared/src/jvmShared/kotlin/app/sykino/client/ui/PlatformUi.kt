@@ -27,3 +27,7 @@ fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     // still taken while settling, so the press doesn't fall through to the system (which would close the app)
     LocalPlatform.current.BackHandler(enabled && top) { if (settled) onBack() }
 }
+
+/** A TV or a PC: things there are picked with a remote or a mouse, not tapped, and the words say so. */
+@Composable
+fun noTouch(): Boolean = LocalIsTv.current || LocalPlatform.current.isPc

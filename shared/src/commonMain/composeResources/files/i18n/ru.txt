@@ -1716,3 +1716,7 @@ These two don't line up well enough to trust. Try other subtitles to match	Эт�
 They're already in step	Они уже совпадают
 The server didn't take the fixed copy (its films folder may be read-only)	Сервер не принял исправленную копию (папка с фильмами может быть только для чтения)
 Saved, but the server hasn't listed it yet. It shows next time the film is opened	Сохранено, но сервер ещё не показал их. Появятся при следующем открытии фильма
+Pick one to connect.	Выберите, чтобы подключиться.
+Online · pick to connect	В сети · выберите, чтобы подключиться
+Connected · pick for profiles	Подключено · выберите, чтобы открыть профили
+That's the computer where your films and shows are kept. Pick the one to watch from.	Это компьютер, где хранятся фильмы и сериалы. Выберите тот, с которого будете смотреть.

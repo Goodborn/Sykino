@@ -145,9 +145,26 @@ object Updater {
     internal fun notesSince(o: JSONObject, installed: Long): String {
         val h = o.optJSONArray("history")
         val all = if (h == null) listOf(o.optString("notes"))
-            else (0 until h.length()).map { h.getJSONObject(it) }.filter { it.optLong("versionCode") > installed }.map { it.optString("notes") }
+            else (0 until h.length()).map { h.getJSONObject(it) }.filter { it.optLong("versionCode") > installed }
+                .sortedByDescending { it.optLong("versionCode") }.map { it.optString("notes") }
+        // Something a newer release took out again isn't announced as new by an older one: "Removed: Trakt …" drops the
+        // older lines about Trakt (someone updating over several versions was told to link an account that's gone).
+        // It goes by what follows "Removed:" up to the first bracket or stop, when that's a short name (four words at
+        // most): a whole sentence there names nothing to look for.
+        val gone = mutableListOf<Regex>()
+        val kept = all.flatMap { notes ->
+            val lines = notes.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val shown = lines.filter { l -> l.removePrefix("Admin ").startsWith("Removed:") || gone.none { it.containsMatchIn(l) } }
+            lines.forEach { l ->
+                val what = l.removePrefix("Admin ").takeIf { it.startsWith("Removed:") }?.removePrefix("Removed:")
+                    ?.substringBefore('(')?.substringBefore(':')?.substringBefore(',')?.substringBefore('.')?.trim()
+                if (what != null && what.length >= 4 && what.split(' ').size <= 4)
+                    gone += Regex("\\b" + Regex.escape(what) + "\\b", RegexOption.IGNORE_CASE)
+            }
+            shown
+        }
         // early releases wrote the generic line without a heading
-        return all.flatMap { it.lines() }.map { it.trim() }.filter { it.isNotEmpty() }
+        return kept
             .map { if (it == "Stability and performance improvements.") "Tweak: Performance and stability improvements" else it }
             .distinct().joinToString("\n")
     }

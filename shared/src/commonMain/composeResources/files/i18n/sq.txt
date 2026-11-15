@@ -1716,3 +1716,7 @@ These two don't line up well enough to trust. Try other subtitles to match	Këto
 They're already in step	Janë tashmë në kohë
 The server didn't take the fixed copy (its films folder may be read-only)	Serveri nuk e pranoi kopjen e rregulluar (dosja e filmave mund të jetë vetëm për lexim)
 Saved, but the server hasn't listed it yet. It shows next time the film is opened	U ruajt, por serveri ende nuk e shfaq. Do të duket herën tjetër që hapet filmi
+Pick one to connect.	Zgjidh njërën për t'u lidhur.
+Online · pick to connect	Në linjë · zgjidh për t'u lidhur
+Connected · pick for profiles	I lidhur · zgjidh për profilet
+That's the computer where your films and shows are kept. Pick the one to watch from.	Ky është kompjuteri ku ruhen filmat dhe serialet. Zgjidh atë nga i cili do të shikosh.

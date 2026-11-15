@@ -137,7 +137,8 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
                         modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp),
                     )
                     Text(
-                        "That's the computer where your films and shows are kept. Tap the one to watch from.",
+                        if (noTouch()) "That's the computer where your films and shows are kept. Pick the one to watch from."
+                            else "That's the computer where your films and shows are kept. Tap the one to watch from.",
                         color = Jb.textDim, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp),
                     )

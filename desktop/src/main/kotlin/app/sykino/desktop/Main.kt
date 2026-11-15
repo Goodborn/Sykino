@@ -42,6 +42,8 @@ fun main(args: Array<String>) {
     val platform = DesktopPlatform(version.getProperty("versionName", "dev"), version.getProperty("versionCode", "0").toLong())
     // Windows: an update that waited for Sykino to close goes in now
     if (Os.windows) Runtime.getRuntime().addShutdownHook(Thread(WindowsUpdate::onQuit, "update-on-quit"))
+    // Linux: the C library is opened now, so closing can end through it (it can't be opened once closing has begun)
+    else runCatching { LibC.lib }
     // Keep server awake is gone: a PC that still has its helper loses it (in the background, once)
     Thread({ KeepAwake.removeOld() }, "old-helper").apply { isDaemon = true }.start()
     // automation on this PC: what keeps it running is put right, and started after a restart (in the background)

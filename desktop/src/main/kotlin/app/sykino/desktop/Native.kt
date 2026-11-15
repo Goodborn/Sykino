@@ -37,10 +37,20 @@ interface Mpv : Library {
 /** The C library's setlocale: libmpv only starts with numbers in the "C" locale, which other libraries can change. */
 interface LibC : Library {
     fun setlocale(category: Int, locale: String?): Pointer?
+    /** Ends the program at once, without the C library's own goodbye steps (see [leaveQuietly]). */
+    fun _exit(status: Int)
     companion object {
         val lib: LibC by lazy { Native.load("c", LibC::class.java) }
         /** LC_NUMERIC back to "C" (glibc's LC_NUMERIC is 1); Windows' libmpv doesn't ask for it. */
         fun numbersInC() { if (!Os.windows) runCatching { lib.setlocale(1, "C") } }
+
+        /**
+         * Linux: the last thing Sykino does as it closes. The app's launcher (the JDK's) trips over itself in the C
+         * library's goodbye steps ("pure virtual method called"), which ended every close of Sykino as a crash in the
+         * system's records, with a crash file each time. Everything of Sykino's own is saved by now, so the program
+         * ends here instead of walking into that.
+         */
+        fun leaveQuietly() { if (!Os.windows) runCatching { lib._exit(0) } }
     }
 }
 

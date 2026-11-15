@@ -187,7 +187,7 @@ internal fun SearchStatus(searching: Boolean, count: Int, onAgain: () -> Unit, m
                 Text(
                     when (l.kind) {
                         0 -> "Checking your Wi-Fi or network. A few seconds."
-                        1 -> "Tap one to connect."
+                        1 -> if (noTouch()) "Pick one to connect." else "Tap one to connect."
                         else -> "Is Jellyfin switched on, and are you on the same Wi-Fi?"
                     },
                     fontSize = 13.sp, color = Jb.textDim, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp),

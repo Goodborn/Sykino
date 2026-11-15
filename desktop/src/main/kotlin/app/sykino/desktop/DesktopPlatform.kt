@@ -437,6 +437,8 @@ private val prefsWriter = java.util.concurrent.Executors.newSingleThreadSchedule
     // whatever is still waiting to be written goes out as the app closes (a restart after an update too)
     Runtime.getRuntime().addShutdownHook(Thread({
         synchronized(openPrefs) { openPrefs.values.toList() }.forEach { (it as? FilePrefs)?.flush() }
+        // (Linux: and that's the end, see LibC.leaveQuietly)
+        LibC.leaveQuietly()
     }, "prefs-flush"))
 }
 

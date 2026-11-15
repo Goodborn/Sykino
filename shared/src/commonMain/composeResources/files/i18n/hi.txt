@@ -1716,3 +1716,7 @@ These two don't line up well enough to trust. Try other subtitles to match	य�
 They're already in step	ये पहले से मेल खाते हैं
 The server didn't take the fixed copy (its films folder may be read-only)	सर्वर ने ठीक की गई कॉपी नहीं ली (फ़िल्मों का फ़ोल्डर शायद सिर्फ़ पढ़ने के लिए है)
 Saved, but the server hasn't listed it yet. It shows next time the film is opened	सहेज दिया, पर सर्वर ने अभी नहीं दिखाया। अगली बार फ़िल्म खोलने पर दिखेगा
+Pick one to connect.	जुड़ने के लिए किसी को चुनें।
+Online · pick to connect	ऑनलाइन · जुड़ने के लिए चुनें
+Connected · pick for profiles	जुड़ा है · प्रोफ़ाइल के लिए चुनें
+That's the computer where your films and shows are kept. Pick the one to watch from.	यह वह कंप्यूटर है जहाँ आपकी फ़िल्में और शो रखे हैं। जिससे देखना है उसे चुनें।

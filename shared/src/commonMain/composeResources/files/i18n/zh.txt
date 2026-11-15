@@ -1716,3 +1716,7 @@ These two don't line up well enough to trust. Try other subtitles to match	这�
 They're already in step	它们已经同步了
 The server didn't take the fixed copy (its films folder may be read-only)	服务器没有接受修正后的字幕（影片文件夹可能是只读的）
 Saved, but the server hasn't listed it yet. It shows next time the film is opened	已保存，但服务器还没列出。下次打开影片时就会出现
+Pick one to connect.	选择一个进行连接。
+Online · pick to connect	在线 · 选择以连接
+Connected · pick for profiles	已连接 · 选择以查看资料
+That's the computer where your films and shows are kept. Pick the one to watch from.	这是存放你电影和剧集的电脑。选择要观看的那台。

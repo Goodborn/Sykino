@@ -84,12 +84,15 @@ fun UpdateBanner(api: Jellyfin, state: UpdateState, modifier: Modifier = Modifie
     ) {
         if (state.installed) {
             Text("Update installed ✓", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            // a PC can't be trusted to start itself again: it says how instead, and Quit closes it
-            if (platform.isPc) Text("Quit Sykino, then open it again to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
+            // Windows puts the update in as Sykino closes: it says to quit and open it again. Linux starts itself again
+            // (that used to fail, which is why every PC said Quit: the new Sykino was handed the old one's launcher
+            // marks and quit at once; fixed and tried on a fresh Linux)
+            val quits = platform.updateChannel == "windows"
+            if (quits) Text("Quit Sykino, then open it again to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
             else Text("Restart Sykino to start using ${update.versionName}.", color = Jb.textDim, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 JbButton("Later", { state.dismissed = true })
-                if (platform.isPc) JbButton("Quit now", { platform.quit() }, primary = true, modifier = Modifier.focusRequester(main))
+                if (quits) JbButton("Quit now", { platform.quit() }, primary = true, modifier = Modifier.focusRequester(main))
                 else JbButton("Restart now", { platform.restart() }, primary = true, modifier = Modifier.focusRequester(main))
             }
             return@Column

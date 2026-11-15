@@ -210,7 +210,12 @@ internal fun PinCard(p: ServerInfo, all: List<ServerInfo>, up: Boolean?, current
                 KindPill(kind, Modifier.padding(start = 8.dp))
             }
             Text(
-                when { busy -> "Connecting…"; current -> "Connected · tap for profiles"; up == true -> "Online · tap to connect"; up == false -> "Offline"; else -> "Checking…" },
+                when {
+                    busy -> "Connecting…"
+                    current -> if (noTouch()) "Connected · pick for profiles" else "Connected · tap for profiles"
+                    up == true -> if (noTouch()) "Online · pick to connect" else "Online · tap to connect"
+                    up == false -> "Offline"; else -> "Checking…"
+                },
                 fontSize = 12.sp, color = if (current) Jb.accent else if (up == true) online else Jb.textFaint, modifier = Modifier.padding(top = 4.dp),
             )
         }

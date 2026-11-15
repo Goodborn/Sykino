@@ -1716,3 +1716,7 @@ These two don't line up well enough to trust. Try other subtitles to match	Die b
 They're already in step	Sie sind schon synchron
 The server didn't take the fixed copy (its films folder may be read-only)	Der Server hat die korrigierte Fassung nicht angenommen (der Filmordner ist vielleicht schreibgeschützt)
 Saved, but the server hasn't listed it yet. It shows next time the film is opened	Gespeichert, aber der Server zeigt sie noch nicht. Beim nächsten Öffnen des Films ist sie da
+Pick one to connect.	Wähle einen zum Verbinden.
+Online · pick to connect	Online · Auswählen zum Verbinden
+Connected · pick for profiles	Verbunden · Auswählen für Profile
+That's the computer where your films and shows are kept. Pick the one to watch from.	Das ist der Computer, auf dem deine Filme und Serien liegen. Wähle den, von dem du schauen willst.
