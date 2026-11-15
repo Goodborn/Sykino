@@ -542,17 +542,17 @@ fun HomeScreen(
             // size) and whole a little below it
             val barBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing
                 .asPaddingValues().calculateTopPadding() + 50.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
-            // the picture starts a little lower (two fifths of the bar's height), so less of its top sits under the bar;
-            // it still fades in softly from there, so the top edge shows no cut
-            val below = if (tall) barBottom * 0.4f else 0.dp
+            // a phone: the picture starts just under the bar and ends above the first row, its middle shown (a little off
+            // its top and foot), so it sits centred in the space between; it still fades in softly at the top
+            val below = if (tall) barBottom * 0.85f else 0.dp
             val topFade = barBottom + 60.dp
             // the picture stays sharp past the Play button (the banner's measured foot) and only then fades, over a long
             // eased curve; across the full width at the poster's own shape, a touch taller (at most 10 %, a sliver off
             // each side) when that is what it takes to reach below Play
             val fadeLen = 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
-            val sharpTo = heroFoot - below - 80.dp
-            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.3f, w * 1.65f)
+            val sharpTo = heroFoot - below - 220.dp
+            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.05f, w * 1.65f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -570,8 +570,7 @@ fun HomeScreen(
             Box(Modifier.fillMaxWidth().height(screenH * 1.05f).drawWithContent { if (!(light && covered)) drawContent() }
                 .graphicsLayer { translationY = -scrolled }
                 .paintOnce()) {
-                // a phone: the poster a little higher, so its foot (often its credits) is gone before Top new releases
-                Box(Modifier.fillMaxSize().padding(top = below).offset(y = if (tall) (-56).dp else 0.dp)
+                Box(Modifier.fillMaxSize().padding(top = below)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
