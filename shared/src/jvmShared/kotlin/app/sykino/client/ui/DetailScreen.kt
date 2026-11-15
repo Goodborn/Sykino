@@ -243,7 +243,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val posterFoot = storyAt.value?.let { with(density) { (it - pageTop).toDp() } + 90.dp }?.coerceAtLeast(maxWidth * 1.5f)
         Box(Modifier.fillMaxWidth().height(if (whole || tall) maxHeight else maxHeight * 0.8f)
             .onGloballyPositioned { pageTop = it.positionInRoot().y }
-            .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier).paintOnce()) {
+            .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier)
+            .then(if (tall) Modifier.titleShade({ titleAt.value?.let { it - pageTop } }, { storyAt.value?.let { it - pageTop } }) else Modifier)
+            .paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
                 height = if (tall) posterFoot else null,
                 fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 70.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
@@ -1001,6 +1003,22 @@ internal fun Modifier.castShade(castTop: () -> Float?): Modifier = drawWithCache
         Brush.verticalGradient(*stops, startY = start, endY = end)
     }
     onDrawWithContent { drawContent(); brush?.let { drawRect(it) } }
+}
+
+/**
+ * A phone's film page: a very light shade over the poster from its title ([titleTop], px from the picture's top) down to
+ * its story ([storyTop]), where the poster itself fades into the page, so the title and buttons read a little better
+ * while the picture stays bright; nothing above the title. Nothing until the title's place is known.
+ */
+internal fun Modifier.titleShade(titleTop: () -> Float?, storyTop: () -> Float?): Modifier = drawWithCache {
+    val t = titleTop()
+    val brush = t?.let { top ->
+        val start = top - 16.dp.toPx()
+        val end = (storyTop() ?: (top + 220.dp.toPx())).coerceAtLeast(start + 60.dp.toPx())
+        val stops = (0..10).map { i -> val x = i / 10f; val e = x * x * (3f - 2f * x); x to Jb.bg.copy(alpha = 0.22f * e) }.toTypedArray()
+        Brush.verticalGradient(*stops, startY = start, endY = end)
+    }
+    onDrawWithContent { drawContent(); brush?.let { drawRect(it, topLeft = androidx.compose.ui.geometry.Offset(0f, t!! - 16.dp.toPx())) } }
 }
 
 /** How much smaller a TV draws a film's page under the back arrow, and Home's banner words and buttons. */
