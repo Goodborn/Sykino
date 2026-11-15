@@ -551,8 +551,8 @@ fun HomeScreen(
             // each side) when that is what it takes to reach below Play
             val fadeLen = 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
-            val sharpTo = heroFoot - below - 10.dp
-            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.5f, w * 1.65f)
+            val sharpTo = heroFoot - below - 80.dp
+            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.3f, w * 1.65f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -570,7 +570,8 @@ fun HomeScreen(
             Box(Modifier.fillMaxWidth().height(screenH * 1.05f).drawWithContent { if (!(light && covered)) drawContent() }
                 .graphicsLayer { translationY = -scrolled }
                 .paintOnce()) {
-                Box(Modifier.fillMaxSize().padding(top = below)
+                // a phone: the poster a little higher, so its foot (often its credits) is gone before Top new releases
+                Box(Modifier.fillMaxSize().padding(top = below).offset(y = if (tall) (-56).dp else 0.dp)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
