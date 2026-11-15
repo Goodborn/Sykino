@@ -245,21 +245,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier)
             .then(if (tall) Modifier.titleShade({ titleAt.value?.let { it - pageTop } }, { storyAt.value?.let { it - pageTop } }) else Modifier)
             .paintOnce()) {
-            // a phone: the film's own soft colours behind the whole page, as on Home (its BlurHash stretched, at half
-            // strength on near-black), so the poster fades into them and the page is never plain black
-            if (tall) {
-                val img = remember(item.posterHash, item.backdropHash) { (item.posterHash ?: item.backdropHash)?.let { Ambient.image(it) } }
-                Box(Modifier.fillMaxSize().background(Color(0xFF050505)))
-                if (img != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                        alpha = 0.5f, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-                }
-            }
-            // and the poster a little higher (a tenth of it under the top), so more of it shows above the story
-            val lift = if (tall) with(density) { (pageWidth * 1.5f * 0.1f).toPx() } else 0f
-            api.background(item, px, tall)?.let { Box(Modifier.graphicsLayer { translationY = -lift }) {
-                BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
-                fadeFrom = { storyAt.value?.let { it - pageTop + lift - with(density) { 110.dp.toPx() } } ?: titleAt.value?.let { it - pageTop + lift } }) } }
+            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
+                fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 70.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(if (whole || tall) Brush.verticalGradient(
