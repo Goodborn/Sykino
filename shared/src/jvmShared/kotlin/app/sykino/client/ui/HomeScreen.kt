@@ -579,10 +579,12 @@ fun HomeScreen(
                         if (!tall) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent))
                         if (tall) {
                             // long, eased fades at both ends (no visible line where the picture meets the colours): in from
-                            // the screen's top edge to a little below the bar, and out over the poster's lower half
+                            // the screen's top edge to the bar's foot, and out over the poster's lower half
                             val end = (posterBox.toPx() / size.height).coerceIn(0.2f, 1f)
                             val outFrom = ((posterBox - fadeLen).toPx() / size.height).coerceIn(0.1f, end - 0.01f)
-                            val inTo = ((topFade + 60.dp - below).coerceAtLeast(90.dp).toPx() / size.height).coerceIn(0.05f, outFrom * 0.8f)
+                            // the fade in ends at the bar's foot: the picture is whole from just under the bar, the soft blend
+                            // into the colours only above it
+                            val inTo = ((barBottom - below).coerceAtLeast(40.dp).toPx() / size.height).coerceIn(0.02f, outFrom * 0.8f)
                             val n = 12
                             fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
                             val stops = buildList {
