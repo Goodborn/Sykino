@@ -237,15 +237,19 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val castAt = remember { mutableStateOf<Float?>(null) }
         // a phone: where the title starts, so the poster above it stays clear and only fades from there down
         val titleAt = remember { mutableStateOf<Float?>(null) }
+        // a phone: where the story starts; the poster reaches down to it, clear above, and fades softly into the page there
+        val storyAt = remember { mutableStateOf<Float?>(null) }
         var pageTop by remember { mutableStateOf(0f) }
-        Box(Modifier.fillMaxWidth().height(if (whole) maxHeight else maxHeight * 0.8f)
+        val posterFoot = storyAt.value?.let { with(density) { (it - pageTop).toDp() } + 90.dp }?.coerceAtLeast(maxWidth * 1.5f)
+        Box(Modifier.fillMaxWidth().height(if (whole || tall) maxHeight else maxHeight * 0.8f)
             .onGloballyPositioned { pageTop = it.positionInRoot().y }
             .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier).paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
-                fadeFrom = { titleAt.value?.let { it - pageTop } }) }
+                height = if (tall) posterFoot else null,
+                fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 70.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
-            Box(Modifier.fillMaxSize().background(if (whole) Brush.verticalGradient(
+            Box(Modifier.fillMaxSize().background(if (whole || tall) Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent)
               else Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.84f to Color.Transparent,
@@ -432,9 +436,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (item.sources.size > 1) Chip("Version  ·  ${(source ?: item.sources.first()).label}") { versionMenu = true }
                     }
                     if (item.progress > 0.01f && !isSeries) ProgressLine(item.progress, item.runTimeTicks, item.positionTicks)
-                    if (compact) item.overview?.let {
+                    if (compact) item.overview?.let { Box(Modifier.onGloballyPositioned { storyAt.value = it.positionInRoot().y }) {
                         Unspoiled(item) { ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp) }
-                    }
+                    } }
                   }
                   if (!isSeries && cast.isNotEmpty()) Box(Modifier.onGloballyPositioned { castAt.value = it.positionInRoot().y }) {
                       CastAndSeries(api, cast, emptyList(), g, compact, short, isTv, aboutOrNull, onPerson, { onFranchise?.invoke(it) }) }

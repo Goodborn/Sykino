@@ -444,9 +444,11 @@ fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop:
                 0f to (if (fadeTop) Color.Transparent else Color.Black),
                 top * 0.55f to (if (fadeTop) Color.Black.copy(alpha = 0.5f) else Color.Black),
                 top to Color.Black,
-                *(if (height != null) arrayOf(1f to Color.Black)
-                  else (fadeFrom?.invoke()?.let { (it / size.height).coerceIn(0.3f, 0.92f) } ?: 0.5f).let { f ->
-                      arrayOf(f to Color.Black, f + (1f - f) * 0.56f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent) })),
+                *(if (height != null && fadeFrom == null) arrayOf(1f to Color.Black)
+                  else (fadeFrom?.invoke()?.let { (it / size.height).coerceIn(0.3f, 0.95f) } ?: 0.5f).let { f ->
+                      // eased in many small steps from the start to the foot, so no line shows where it begins or ends
+                      (0..10).map { i -> val t = i / 10f; val e = t * t * (3f - 2f * t); f + (1f - f) * t to Color.Black.copy(alpha = 1f - e) }
+                          .toTypedArray() })),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) {
         coil3.compose.AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
