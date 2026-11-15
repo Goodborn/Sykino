@@ -256,13 +256,10 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 }
             }
             // and the poster a little higher (a tenth of it under the top), so more of it shows above the story
-            // the poster reaches just past Play (a sliver off its sides when it's that tall) and fades into them only
-            // below the button: the story starts about 20 dp under it
-            val storyDp = storyAt.value?.let { with(density) { (it - pageTop).toDp() } }
-            val posterH = if (tall && storyDp != null) (storyDp + 60.dp).coerceIn(pageWidth * 1.5f, pageWidth * 1.75f) else null
-            api.background(item, px, tall)?.let {
-                BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500, height = posterH,
-                fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 24.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
+            val lift = if (tall) with(density) { (pageWidth * 1.5f * 0.1f).toPx() } else 0f
+            api.background(item, px, tall)?.let { Box(Modifier.graphicsLayer { translationY = -lift }) {
+                BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
+                fadeFrom = { storyAt.value?.let { it - pageTop + lift - with(density) { 110.dp.toPx() } } ?: titleAt.value?.let { it - pageTop + lift } }) } }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(if (whole || tall) Brush.verticalGradient(
