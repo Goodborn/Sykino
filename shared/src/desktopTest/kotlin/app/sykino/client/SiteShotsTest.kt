@@ -69,7 +69,9 @@ class SiteShotsTest {
         check(hostSp.startRoom("Grandma's room · ${shared.name}", shared, 0)) { "couldn't open the party" }
         try {
             val sp = SyncPlay(api, scope)
-            paint(dir, "party-home", api, sp, seconds = 9) { HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
+            // the banner on a film of its own (a random one could be a test clip), not the party's
+            val banner = films.firstOrNull { it.name == "Tears of Steel" }?.takeIf { it.id != shared.id } ?: films.first { it.name == "Big Buck Bunny" }
+            paint(dir, "party-home", api, sp, seconds = 9) { HomeScreen(api, HomeState().apply { featured = banner }, UpdateState(), {}, {}, {}, {}, {}, {}, {}) }
         } finally {
             hostSp.leave(); hostSp.disconnect()
         }
