@@ -57,13 +57,15 @@ object ProblemReport {
             .put("app", if (platform.beta) "Sykino Beta" else "Sykino")
             .put("version", platform.versionName)
             .put("channel", platform.updateChannel)
-            .put("device", platform.deviceName + if (platform.isTv) " (TV)" else "")
+            // a phone's or TV's model; a PC's own name is often its owner's ("Anna-PC"), so only what kind of PC it is
+            .put("device", (if (platform.isPc) "${System.getProperty("os.name")} PC" else platform.deviceName) + if (platform.isTv) " (TV)" else "")
             .put("system", "${System.getProperty("os.name")} ${System.getProperty("os.version")}")
             .put("where", where)
             .put("deviceId", (api?.session?.deviceId ?: platform.deviceName).hashCode().toString(16))
             .put("signedIn", api != null)
             .put("jellyfin", server?.optString("Version") ?: "not reachable")
-            .put("log", clean(log))
+            .put("log", clean(log, names = listOfNotNull(platform.deviceName, api?.session?.serverName, api?.session?.userName,
+                System.getProperty("user.name"))))
         progress(0.6f)
         val ok = post(report.toString(), api)
         progress(1f)
@@ -99,8 +101,13 @@ object ProblemReport {
             .post(text.toRequestBody("text/plain".toMediaType())).build()).execute().use { it.isSuccessful }
     }.getOrDefault(false)
 
-    /** Takes out what's nobody else's business: keys, tokens, passwords, addresses and e-mails. */
-    fun clean(s: String): String = s
+    /**
+     * Takes out what's nobody else's business: keys, tokens, passwords, addresses, e-mails, network and hardware
+     * addresses, and [names] (this computer's, the server's and the person's own) wherever they show up.
+     */
+    fun clean(s: String, names: List<String> = emptyList()): String = names.filter { it.trim().length >= 3 }.distinct()
+        .sortedByDescending { it.length }
+        .fold(s) { acc, n -> acc.replace(Regex("(?i)" + Regex.escape(n.trim())), "•name•") }
         .replace(Regex("""(?i)(api_?key|token|password|pw|secret|auth[a-z]*)(["']?\s*[=:]\s*["']?)[^\s"'&,;}]+"""), "$1$2•••")
         .replace(Regex("""(?i)(Bearer|MediaBrowser[^"\n]*Token=")\s*[^\s"]+"""), "$1 •••")
         .replace(Regex("""[\w.+-]+@[\w-]+\.[\w.]+"""), "•@•")
@@ -108,6 +115,9 @@ object ProblemReport {
         .replace(Regex("""\b([0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b"""), "x:x::x")
         .replace(Regex("""(?i)\b[0-9a-f]{32,}\b"""), "•••")
         .replace(Regex("""(?i)(https?|wss?)://[^/\s"']+"""), "$1://•••")
+        // network names (nas.local, tv.lan, laptop.tail1234.ts.net) and hardware addresses (aa:bb:cc:dd:ee:ff)
+        .replace(Regex("""(?i)\b[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.(local|lan|home|internal|localdomain|ts\.net|home\.arpa)\b"""), "•host•")
+        .replace(Regex("""(?i)\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b"""), "xx:xx:xx:xx:xx:xx")
         .replace(Regex("""/home/[^/\s"']+"""), "/home/•")
         .replace(Regex("""(?i)C:\\Users\\[^\\\s"']+"""), """C:\\Users\\•""")
 }

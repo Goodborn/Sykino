@@ -533,6 +533,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      */
     suspend fun learnTailscale() {
         val id = session.serverId.ifEmpty { return }
+        // an admin's device: notes left in the public CSS by older versions move into everyone's own settings
+        runCatching { tidySharedNotes() }
         runCatching { shareTailscale() }
         runCatching { learnRuns() }
         val saved = savedTailscale()
@@ -572,17 +574,17 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         if (saved != null || runCatching { getObjAt(address, "/Branding/Configuration") }.isSuccess) ServerBrands.set(id, saved)
     }
 
-    /** The server's saved Tailscale addresses (readable before signing in), or none. */
+    /** The server's saved Tailscale addresses (from this profile's own settings; the old public note on an untidied server), or none. */
     internal suspend fun savedTailscale(): List<String> = runCatching {
-        TAILSCALE_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
+        (sharedNote(SharedNote.TAILSCALE) ?: TAILSCALE_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1))
             ?.split(' ')?.filter { it.startsWith("http") && isTailscale(it) }.orEmpty()
     }.getOrDefault(emptyList())
 
     /**
      * An admin's Sykino saves the server's Tailscale addresses in the server, for every other device to
      * find: on the server's own PC it reads them from Tailscale itself (and keeps them current); anywhere
-     * else it shares the ones typed in by hand, if the server has none yet. They go into Jellyfin's custom
-     * CSS as a comment, the one setting every app can read before signing in, which changes nothing on screen.
+     * else it shares the ones typed in by hand, if the server has none yet. They go into every profile's own
+     * settings on the server ([shareNotes]), never into anything the server shows without signing in.
      */
     internal suspend fun shareTailscale() {
         val id = session.serverId.ifEmpty { return }
@@ -594,11 +596,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             else if (saved.isEmpty()) session.addresses(id).filter { isTailscale(it) }
             else return
         if (urls.isEmpty() || urls == saved) return
-        val config = getObj("/System/Configuration/branding")
-        val rest = config.optString("CustomCss").replace(TAILSCALE_MARK, "").trim()
-        val line = "/* sykino-tailscale: ${urls.joinToString(" ")} */"
-        config.put("CustomCss", if (rest.isEmpty()) line else "$rest\n$line")
-        post("/System/Configuration/branding", config)
+        shareNotes(mapOf(SharedNote.TAILSCALE to urls.joinToString(" ")))
     }
 
     /**
@@ -1731,7 +1729,7 @@ fun isHomeNetwork(url: String): Boolean {
     return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
 }
 
-/** Where a server keeps its Tailscale addresses: a comment in Jellyfin's custom CSS (see Jellyfin.shareTailscale). */
+/** Where older versions kept the server's Tailscale addresses: a comment in Jellyfin's public custom CSS (see tidySharedNotes). */
 internal val KIDS_MARK = Regex("""/\* sykino-kids: ([^*]*?) ?\*/""")
 
 /** Which profiles are children's: an age limit on the server (shared by an admin's Sykino), or simply named Kids. */

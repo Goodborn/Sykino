@@ -285,22 +285,17 @@ suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
     shareSeerr(keys[Service.Seerr]?.url)
 }
 
-/** Where Seerr is, for everyone's devices: a comment in Jellyfin's custom CSS, which anyone can read (no key in it). */
+/** Where older versions kept Seerr's address: a comment in Jellyfin's custom CSS, which anyone can read (see [tidySharedNotes]). */
 internal val SEERR_MARK = Regex("""/\* sykino-seerr: (\S+) \*/""")
 
-/** Writes (or with null, removes) [url] as Seerr's address in Jellyfin's branding, so family members' devices find it. */
+/** Writes (or with null, removes) [url] as Seerr's address in every profile's own settings, so family members' devices find it. */
 internal suspend fun Jellyfin.shareSeerr(url: String?) {
-    val config = getObj("/System/Configuration/branding")
-    val rest = config.optString("CustomCss").replace(SEERR_MARK, "").trim()
-    val line = url?.let { "/* sykino-seerr: $it */" }
-    val css = listOfNotNull(rest.ifEmpty { null }, line).joinToString("\n")
-    if (css == config.optString("CustomCss").trim()) return
-    config.put("CustomCss", css)
-    post("/System/Configuration/branding", config)
+    shareNotes(mapOf(SharedNote.SEERR to url))
+    runCatching { tidySharedNotes() }
 }
 
-/** Seerr's address as the admin shared it ([shareSeerr]), or null. */
-internal suspend fun Jellyfin.sharedSeerr(): String? = runCatching {
+/** Seerr's address as the admin shared it ([shareSeerr]); from a server an admin's newer Sykino hasn't tidied yet, the old public note. */
+internal suspend fun Jellyfin.sharedSeerr(): String? = sharedNote(SharedNote.SEERR) ?: runCatching {
     SEERR_MARK.find(getObj("/Branding/Configuration").optString("CustomCss"))?.groupValues?.get(1)
 }.getOrNull()
 
