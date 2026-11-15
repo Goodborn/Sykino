@@ -226,8 +226,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val px = with(density) { maxWidth.roundToPx() }.coerceAtMost(1920)
 
         val tall = maxWidth < maxHeight * 0.8f
-        // a film on a wide screen: its picture fills the page, the cast standing on it under a light shade that only
-        // deepens towards the foot (no dark band behind the cast). Painted once, so it costs no more than before. A
+        // a film on a wide screen: its picture fills the page, the cast standing on it under a soft shade that deepens
+        // towards the foot (about three quarters dark at the very bottom, not the solid band it used to be). Painted once, so it costs no more than before. A
         // series' page scrolls its episodes over the picture, and a phone shows the poster: those end in the page's colour
         val whole = !isSeries && !tall
         Box(Modifier.fillMaxWidth().height(if (whole) maxHeight else maxHeight * 0.8f).paintOnce()) {
@@ -235,7 +235,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(if (whole) Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 1f to Jb.bg.copy(alpha = 0.6f))
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.68f to Jb.bg.copy(alpha = 0.35f), 1f to Jb.bg.copy(alpha = 0.78f))
               else Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.8f to Color.Transparent,
                 0.88f to Jb.bg.copy(alpha = 0.3f), 0.95f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg)))
