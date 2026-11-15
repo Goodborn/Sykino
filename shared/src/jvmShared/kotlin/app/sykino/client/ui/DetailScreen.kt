@@ -237,17 +237,15 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         val castAt = remember { mutableStateOf<Float?>(null) }
         // a phone: where the title starts, so the poster above it stays clear and only fades from there down
         val titleAt = remember { mutableStateOf<Float?>(null) }
-        // a phone: where the story starts; the poster reaches down to it, clear above, and fades softly into the page there
+        // a phone: where the story starts; the poster (its whole width, never cropped) is clear above it and fades softly there
         val storyAt = remember { mutableStateOf<Float?>(null) }
         var pageTop by remember { mutableStateOf(0f) }
-        val posterFoot = storyAt.value?.let { with(density) { (it - pageTop).toDp() } + 90.dp }?.coerceAtLeast(maxWidth * 1.5f)
         Box(Modifier.fillMaxWidth().height(if (whole || tall) maxHeight else maxHeight * 0.8f)
             .onGloballyPositioned { pageTop = it.positionInRoot().y }
             .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier)
             .then(if (tall) Modifier.titleShade({ titleAt.value?.let { it - pageTop } }, { storyAt.value?.let { it - pageTop } }) else Modifier)
             .paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
-                height = if (tall) posterFoot else null,
                 fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 70.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
