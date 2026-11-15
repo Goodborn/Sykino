@@ -101,7 +101,10 @@ object JellyfinInstall {
         fun installLines(names: List<String>): List<String> {
             val n = names.joinToString(" ") { quote(it) }
             return when (this) {
-                Pacman -> listOf("pacman -S --needed --noconfirm $n")
+                // a PC whose package list is a few days old can't fetch those versions any more (the mirrors moved on):
+                // then the keys and the system are brought up to date first, Arch's own safe way, and it's tried again
+                Pacman -> listOf("pacman -S --needed --noconfirm $n || { echo 'Updating this PC first…'; " +
+                    "pacman -Sy --needed --noconfirm archlinux-keyring; pacman -Su --noconfirm && pacman -S --needed --noconfirm $n; }")
                 Apt -> listOf("apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get install -y $n")
                 Dnf -> listOf("dnf install -y $n")
                 Zypper -> listOf("zypper --non-interactive install $n")
