@@ -822,7 +822,7 @@ private fun Hero(api: Jellyfin, item: Item?, height: Dp, drop: Dp, gutter: Dp, c
                 val logo = if (onPoster && api.poster(it, 1) != null) null else api.logo(it, 800)
                 var logoOk by remember(logo) { mutableStateOf(false) }
                 Box(contentAlignment = Alignment.BottomStart) {
-                    if (!logoOk) Text(it.title, Modifier.titleGlow(), fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
+                    if (!logoOk) Text(it.title, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 34.sp else 44.sp,
                         // a soft shadow: lost on a dark picture, it keeps the white name readable on a light one
                         style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f),
