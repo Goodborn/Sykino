@@ -542,17 +542,18 @@ fun HomeScreen(
             // size) and whole a little below it
             val barBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing
                 .asPaddingValues().calculateTopPadding() + 50.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
-            // a phone: the picture starts just under the bar and ends above the first row, its middle shown (a little off
-            // its top and foot), so it sits centred in the space between; it still fades in softly at the top
-            val below = if (tall) barBottom * 0.85f else 0.dp
+            val below = 0.dp
+            // where the bar starts: on a phone the picture fades in only above it (behind the status icons)
+            val statusTop = androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
             val topFade = barBottom + 60.dp
             // the picture stays sharp past the Play button (the banner's measured foot) and only then fades, over a long
             // eased curve; across the full width at the poster's own shape, a touch taller (at most 10 %, a sliver off
             // each side) when that is what it takes to reach below Play
-            val fadeLen = 230.dp
+            val fadeLen = if (tall) 110.dp else 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
             val sharpTo = heroFoot - below - 220.dp
-            val posterBox = (sharpTo + fadeLen).coerceIn(w * 1.05f, w * 1.65f)
+            // a phone: the whole poster at its own shape, from the top down (almost all of it seen above the first row)
+            val posterBox = if (tall) w * 1.5f else (sharpTo + fadeLen).coerceIn(w * 1.05f, w * 1.65f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
@@ -584,7 +585,7 @@ fun HomeScreen(
                             val outFrom = ((posterBox - fadeLen).toPx() / size.height).coerceIn(0.1f, end - 0.01f)
                             // the fade in ends at the bar's foot: the picture is whole from just under the bar, the soft blend
                             // into the colours only above it
-                            val inTo = ((barBottom - below).coerceAtLeast(40.dp).toPx() / size.height).coerceIn(0.02f, outFrom * 0.8f)
+                            val inTo = (statusTop.coerceAtLeast(20.dp).toPx() / size.height).coerceIn(0.01f, outFrom * 0.8f)
                             val n = 12
                             fun ease(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
                             val stops = buildList {
