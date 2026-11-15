@@ -15,7 +15,23 @@ import kotlin.concurrent.withLock
  * Dolby Vision, 10-bit). Without it, frames are rendered off-screen and copied into Compose.
  */
 class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
-    class Frame(val w: Int, val h: Int, val rgba: ByteArray)
+    /**
+     * One picture of the film for the backup drawing. Three of them are filled in turn and used again ([seq] says
+     * which picture it holds now): a new array for every frame was 8 MB a frame at full HD, 33 MB at 4K, dozens of
+     * times a second, for Java to clear away. Filled and read under its own lock, so it's never read half written.
+     */
+    class Frame(val w: Int, val h: Int, val rgba: ByteArray) { @Volatile var seq = 0L }
+    private val ring = arrayOfNulls<Frame>(3)
+    private var ringAt = 0
+    private var pictures = 0L
+
+    /** The next picture's pixels (from [from], [w] x [h]) into the frame whose turn it is, which becomes [latest]. */
+    private fun publish(from: Memory, w: Int, h: Int): Boolean {
+        ringAt = (ringAt + 1) % ring.size
+        val f = ring[ringAt]?.takeIf { it.w == w && it.h == h } ?: Frame(w, h, ByteArray(w * h * 4)).also { ring[ringAt] = it }
+        synchronized(f) { from.read(0, f.rgba, 0, w * h * 4); f.seq = ++pictures }
+        return latest.getAndSet(f) == null
+    }
 
     val latest = AtomicReference<Frame?>(null)
     @Volatile var targetW = 1280
@@ -221,7 +237,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
             size.setInt(0, w); size.setInt(4, hh); stride.setLong(0, w * 4L)
             // SW_SIZE, SW_FORMAT, SW_STRIDE, SW_POINTER
             val r = mpv.mpv_render_context_render(rctx, renderParams(17 to size, 18 to format, 19 to stride, 20 to buf))
-            if (latest.getAndSet(Frame(w, hh, buf.getByteArray(0, w * hh * 4))) == null) log("first frame ${w}x$hh (CPU, render $r)")
+            if (publish(buf, w, hh)) log("first frame ${w}x$hh (CPU, render $r)")
         }
         mpv.mpv_render_context_free(rctx)
     }
@@ -275,7 +291,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
             gl.glBindFramebuffer(0x8D40, fbo)
             gl.glPixelStorei(0x0D05, 1)
             gl.glReadPixels(0, 0, w, hh, 0x1908, 0x1401, buf)
-            if (latest.getAndSet(Frame(w, hh, buf.getByteArray(0, w * hh * 4))) == null) log("first frame ${w}x$hh (GPU)")
+            if (publish(buf, w, hh)) log("first frame ${w}x$hh (GPU)")
         }
         mpv.mpv_render_context_free(rctx)
         glc.release()

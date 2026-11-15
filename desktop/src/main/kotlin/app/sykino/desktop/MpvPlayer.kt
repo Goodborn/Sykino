@@ -550,7 +550,7 @@ private fun PlayerBody(
 
     // each new video frame -> an image for Compose
     if (!native) LaunchedEffect(engine) {
-        var last: MpvEngine.Frame? = null
+        var last = -1L
         // Each frame's picture is memory outside Java's own (4 MB for a small window, 33 MB for a 4K one), which Java
         // only gave back when it next tidied up, and it rarely had reason to: a film played this way took 2 to 3 GB
         // within a minute and kept it. Each picture is now let go by hand a few frames after the next one replaced it
@@ -559,10 +559,14 @@ private fun PlayerBody(
         while (isActive) {
             withFrameNanos { }
             val f = engine.latest.get()
-            if (f != null && f !== last) {
-                last = f
+            if (f != null && f.seq != last) {
                 val picture = org.jetbrains.skia.Bitmap()
-                if (picture.installPixels(ImageInfo(f.w, f.h, ColorType.RGBA_8888, ColorAlphaType.OPAQUE), f.rgba, f.w * 4)) {
+                // (copied out under the frame's lock: the player fills the same three frames again and again)
+                val copied = synchronized(f) {
+                    last = f.seq
+                    picture.installPixels(ImageInfo(f.w, f.h, ColorType.RGBA_8888, ColorAlphaType.OPAQUE), f.rgba, f.w * 4)
+                }
+                if (copied) {
                     picture.setImmutable()
                     frame = picture.asComposeImageBitmap()
                     shown.addLast(picture)
