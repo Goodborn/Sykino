@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import app.sykino.client.data.roomFor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
@@ -235,14 +238,17 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         val pageHeight = maxHeight
         // the same picture and veils as a film's own page
         // on a wide screen the picture fills the page and the cast stands on it, as on a film's own page
-        Box(Modifier.fillMaxWidth().height(if (tall) maxHeight * 0.8f else maxHeight).paintOnce()) {
+        val castAt = remember { mutableStateOf<Float?>(null) }
+        var pageTop by remember { mutableStateOf(0f) }
+        Box(Modifier.fillMaxWidth().height(if (tall) maxHeight * 0.8f else maxHeight)
+            .onGloballyPositioned { pageTop = it.positionInRoot().y }
+            .then(if (!tall) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier).paintOnce()) {
             val poster = f.poster
             val picture = if (tall && poster != null) poster.replace("/w342/", "/w780/") else (f.backdrop?.replace("/w780/", "/w1280/") ?: f.poster)
             picture?.let { BackdropImage(it, poster = tall && f.poster != null, if (LocalPerformance.current) 0 else 500) }
             Box(Modifier.fillMaxSize().background(if (tall) Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.62f to Jb.bg.copy(alpha = 0.28f), 1f to Jb.bg)
-              else Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.42f to Color.Transparent, 0.6f to Jb.bg.copy(alpha = 0.55f), 0.72f to Jb.bg.copy(alpha = 0.66f), 1f to Jb.bg.copy(alpha = 0.72f))))
+              else Brush.verticalGradient(0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to Jb.bg.copy(alpha = 0.85f), 0.42f to Jb.bg.copy(alpha = 0.3f), 0.72f to Color.Transparent)))
         }
@@ -309,8 +315,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
             if (credits.isNotEmpty()) {
                 val byId = remember(credits) { credits.associateBy { "tmdb:${it.tmdbId}/${it.type}" } }
                 val people = remember(credits) { credits.map { Person("tmdb:${it.tmdbId}/${it.type}", it.name, it.role, it.type, null) } }
+                Box(Modifier.onGloballyPositioned { castAt.value = it.positionInRoot().y }) {
                 CastRow(api, people, g, compact || short, onPerson = { p -> byId[p.id]?.let(::openPerson) }, small = isTv && short,
-                    photo = { byId[it.id]?.photo })
+                    photo = { byId[it.id]?.photo }) }
                 Spacer(Modifier.height(4.dp))
             }
             }

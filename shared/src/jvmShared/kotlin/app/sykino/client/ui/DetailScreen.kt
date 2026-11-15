@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -230,12 +233,17 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // middle dark where the cast stands, so their photos stand out at a glance (never the solid band it used to be). Painted once, so it costs no more than before. A
         // series' page scrolls its episodes over the picture, and a phone shows the poster: those end in the page's colour
         val whole = !isSeries && !tall
-        Box(Modifier.fillMaxWidth().height(if (whole) maxHeight else maxHeight * 0.8f).paintOnce()) {
+        // where Cast & Crew starts on the page: the picture's shade begins there (measured, as the page's layout moves it)
+        val castAt = remember { mutableStateOf<Float?>(null) }
+        var pageTop by remember { mutableStateOf(0f) }
+        Box(Modifier.fillMaxWidth().height(if (whole) maxHeight else maxHeight * 0.8f)
+            .onGloballyPositioned { pageTop = it.positionInRoot().y }
+            .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier).paintOnce()) {
             api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
             Box(Modifier.fillMaxSize().background(if (whole) Brush.verticalGradient(
-                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.42f to Color.Transparent, 0.6f to Jb.bg.copy(alpha = 0.55f), 0.72f to Jb.bg.copy(alpha = 0.66f), 1f to Jb.bg.copy(alpha = 0.72f))
+                0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent)
               else Brush.verticalGradient(
                 0f to Jb.bg.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.8f to Color.Transparent,
                 0.88f to Jb.bg.copy(alpha = 0.3f), 0.95f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg)))
@@ -425,8 +433,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         Unspoiled(item) { ExpandableText(it, lines = 2, fontSize = 15.sp, lineHeight = 23.sp) }
                     }
                   }
-                  if (!isSeries) CastAndSeries(api, cast, emptyList(), g, compact, short, isTv, aboutOrNull,
-                      onPerson, { onFranchise?.invoke(it) })
+                  if (!isSeries && cast.isNotEmpty()) Box(Modifier.onGloballyPositioned { castAt.value = it.positionInRoot().y }) {
+                      CastAndSeries(api, cast, emptyList(), g, compact, short, isTv, aboutOrNull, onPerson, { onFranchise?.invoke(it) }) }
                   // a series' seasons and episodes sit at the bottom of the first screen, as a film's cast does,
                   // so the title and buttons stand at the same height on both
                   if (isSeries && seasons.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(if (short) 10.dp else 16.dp)) {
@@ -968,6 +976,23 @@ private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", 
 
 /** Marks a sideways list's first item for [enterFirst]. */
 private fun Modifier.firstOf(index: Int, first: FocusRequester) = if (index == 0) focusRequester(first) else this
+
+/**
+ * A film's picture darkened from where its Cast & Crew starts ([castTop], in px from the picture's top; nothing until
+ * it's known) down: from clear just above the heading, eased very gently to a steady middle dark behind the photos, so
+ * they stand out at a glance; nothing above the heading changes.
+ */
+internal fun Modifier.castShade(castTop: () -> Float?): Modifier = drawWithCache {
+    val at = castTop()
+    val brush = at?.let { y ->
+        val start = y - 10.dp.toPx()
+        val end = y + 150.dp.toPx()
+        // smoothstep's curve in many small steps, so there's no visible edge where it starts or ends
+        val stops = (0..12).map { i -> val t = i / 12f; val e = t * t * (3f - 2f * t); t to Jb.bg.copy(alpha = 0.7f * e) }.toTypedArray()
+        Brush.verticalGradient(*stops, startY = start, endY = end)
+    }
+    onDrawWithContent { drawContent(); brush?.let { drawRect(it) } }
+}
 
 /** How much smaller a TV draws a film's page under the back arrow, and Home's banner words and buttons. */
 internal const val TV_DETAIL_SCALE = 0.75f

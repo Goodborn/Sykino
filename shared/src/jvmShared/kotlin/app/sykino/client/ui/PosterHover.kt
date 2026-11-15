@@ -86,11 +86,16 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
         scaleX = sc; scaleY = sc
         val r = if (reveal != null) 0f else rise.value
         translationY = -8.dp.toPx() * strength * r
-        // a revealing poster has no shadow at rest; one comes in under it as it grows (not on a TV: too costly there)
-        val rv = reveal
-        shadowElevation = if (rv != null) (if (tv || strength == 0f) 0f else 22.dp.toPx() * rv.amount.value * strength) else 16.dp.toPx() * strength * r
+        // its shadow is drawn by [draw] (see [liftShadow]), not the layer's: a row is painted once into a picture of its
+        // own, which cut the layer's shadow off below the poster, and the next poster covered its right side
         shape = this@PosterHoverNode.shape; clip = true
-        ambientShadowColor = Color.Black; spotShadowColor = Color.Black
+    }
+
+    /** How much of its shadow a poster casts now: a revealing one as it grows (the remote's too), a rising one as it rises. */
+    private fun shadowAmount(): Float {
+        if (strength == 0f) return 0f
+        val rv = reveal
+        return if (rv != null) rv.amount.value * strength else rise.value * strength
     }
 
     fun update(source: InteractionSource, shape: Shape, strength: Float, tv: Boolean, still: Boolean) {
@@ -161,6 +166,18 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
     }
 
     override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.draw() {
+        // the shadow falls down and a little to the left, as from a light above and to the right, so the lit poster
+        // stands up off the page; it grows and rises with the poster. One small picture stretched: cheap on any chip
+        val sh = shadowAmount()
+        if (sh > 0f) {
+            val sc = scale.value
+            val w = size.width * sc; val h = size.height * sc
+            val lift = if (reveal != null) 0f else -8.dp.toPx() * strength * rise.value
+            val left = (size.width - w) / 2f; val top = (size.height - h) / 2f + lift
+            val mx = w * 0.16f; val my = h * 0.12f
+            drawBaked(liftShadow, androidx.compose.ui.geometry.Offset(left - mx - w * 0.05f, top - my + h * 0.07f),
+                androidx.compose.ui.geometry.Size(w + mx * 2f, h + my * 2f), alpha = 0.85f * sh)
+        }
         drawContent()
         val a = outline.value
         // a 3 dp line inside the edge, as a border draws it: twice as wide along the edge, half of it cut off by the clip
@@ -191,6 +208,21 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBaked(b: Baked, topLeft
     drawImage(b.image, dstOffset = androidx.compose.ui.unit.IntOffset(topLeft.x.toInt(), topLeft.y.toInt()),
         dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(size.width).toInt(), kotlin.math.ceil(size.height).toInt()),
         alpha = alpha, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+}
+
+/**
+ * A lit poster's shadow: dark in the middle, softening out to nothing at its edges (rings of faint dark, each a little
+ * smaller, stacked), painted once. [PosterHoverNode] stretches it a little wider than the poster under it.
+ */
+private val liftShadow = Baked {
+    val n = 14
+    val step = size.minDimension * 0.24f / n
+    for (i in 0 until n) {
+        val inset = step * i
+        drawRoundRect(Color.Black.copy(alpha = 0.075f), topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius((size.minDimension * 0.22f - inset).coerceAtLeast(2f)))
+    }
 }
 
 private val edgeShade = Baked {
