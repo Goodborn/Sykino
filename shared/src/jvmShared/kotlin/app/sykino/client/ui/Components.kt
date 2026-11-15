@@ -463,7 +463,7 @@ fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop:
                 top * 0.55f to (if (fadeTop) Color.Black.copy(alpha = 0.5f) else Color.Black),
                 top to Color.Black,
                 *(if (height != null && fadeFrom == null) arrayOf(1f to Color.Black)
-                  else (fadeFrom?.invoke()?.let { (it / size.height).coerceIn(0.3f, 0.72f) } ?: 0.5f).let { f ->
+                  else (fadeFrom?.invoke()?.let { (it / size.height).coerceIn(0.3f, 0.92f) } ?: 0.5f).let { f ->
                       // eased in many small steps from the start to the foot, so no line shows where it begins or ends
                       (0..10).map { i -> val t = i / 10f; val e = t * t * (3f - 2f * t); f + (1f - f) * t to Color.Black.copy(alpha = 1f - e) }
                           .toTypedArray() })),
