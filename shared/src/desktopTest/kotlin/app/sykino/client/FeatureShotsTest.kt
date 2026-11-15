@@ -6,6 +6,7 @@ package app.sykino.client
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -75,6 +76,12 @@ class FeatureShotsTest {
         paint(dir, "home-phone", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 6) {
             HomeScreen(api, HomeState(), UpdateState(), {}, {}, {}, {}, {}, {}, {})
         }
+        // Home scrolled down a little: the banner's foot, Continue watching and Top new releases (JB_TEST_TOP) together
+        if (System.getenv("JB_SHOT_ROWS") != null) {
+            paint(dir, "home-rows", true, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 470f) }
+            paint(dir, "home-phone-rows", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 620f) }
+            return@runBlocking
+        }
         paint(dir, "film", true, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}) }
         paint(dir, "profile", true, api = api, settings = settings, seconds = 6) { ProfileScreen(api, {}, {}, {}) }
         paint(dir, "settings", true, api = api, settings = settings) { SettingsScreen(api, settings, {}) }
@@ -89,6 +96,16 @@ class FeatureShotsTest {
             Player(bunny, still)
             PlayerSettingsPanel(settings, volumeBoost = false, surround = true, onDismiss = {}, anchor = MenuAnchors[SETTINGS_MENU],
                 filmPace = true, startTab = 1)
+        }
+    }
+
+    @Composable
+    private fun ScrolledHome(api: Jellyfin, px: Float) {
+        val state = remember { HomeState() }
+        HomeScreen(api, state, UpdateState(), {}, {}, {}, {}, {}, {}, {})
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(5500)
+            state.listState.animateScrollBy(px, androidx.compose.animation.core.tween(600))
         }
     }
 

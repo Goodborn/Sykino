@@ -202,6 +202,13 @@ fun HomeScreen(
     suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowOf(it) }
     /** Seerr's list now, else (with [orKept]) the last one it gave; null when there's neither. */
     suspend fun topNewRow(orKept: Boolean = false): HomeRow? {
+        // screenshots: JB_TEST_TOP (or the debug "top" extra) fills the row from the server's own films, shown as not here
+        // yet, so the website's pictures need no Seerr (and show open films, not real new releases' posters)
+        if ((System.getProperty("jb.test.top") ?: System.getenv("JB_TEST_TOP")) != null)
+            return HomeRow("top-new", "Top new releases", emptyList(), api.library("Movie", 0, limit = 10).first.mapIndexed { i, it ->
+                app.sykino.client.data.TopEntry(app.sykino.client.data.Findable(i + 1, false, it.name, it.year?.toString(), it.overview.orEmpty(),
+                    api.poster(it, 400), null, app.sykino.client.data.Wanted.None, null), null)
+            })
         val requests = requestsNow
         if (!canAskNow) return null
         if (requests == null) return if (orKept) keptRow() else null
