@@ -1015,7 +1015,10 @@ internal fun HomeRow.kind(): Settings.HomeRowKind = when {
 internal fun arrange(rows: List<HomeRow>, genres: List<HomeRow>?, order: List<Settings.HomeRowKind>): List<HomeRow> {
     // screenshots: JB_TEST_NO_RESUME (or the debug "noresume" extra) hides Continue watching
     val hideResume = (System.getProperty("jb.test.noresume") ?: System.getenv("JB_TEST_NO_RESUME")) != null
-    val all = rows.filterNot { hideResume && it.key == "resume" } + genres.orEmpty()
+    // screenshots: JB_TEST_HIDE="Name,Name" leaves those films out (a test server's colour-bar clips)
+    val hideNames = (System.getProperty("jb.test.hide") ?: System.getenv("JB_TEST_HIDE"))?.split(',')?.map { it.trim() }?.toSet().orEmpty()
+    val all = (rows.filterNot { hideResume && it.key == "resume" } + genres.orEmpty())
+        .map { r -> if (hideNames.isEmpty()) r else r.copy(items = r.items.filterNot { it.name in hideNames }) }
     // what's in Continue watching shows only there on home (search and the library still list it)
     val hide = resumeIds(rows)
     return order.flatMap { k -> all.filter { it.kind() == k } }

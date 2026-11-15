@@ -45,7 +45,9 @@ import kotlin.test.Test
 class FeatureShotsTest {
     private fun paint(dir: File, name: String, tv: Boolean, w: Int = 1920, h: Int = 1080, density: Float = 2f, seconds: Int = 5,
                       api: Jellyfin? = null, settings: Settings? = null, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(w, h, Density(density)) {
+        // a TV's pictures for the website can be drawn roomier than a real TV's (JB_SHOT_TV_DENSITY, e.g. 1.5)
+        val d = if (tv) System.getenv("JB_SHOT_TV_DENSITY")?.toFloatOrNull() ?: density else density
+        val scene = ImageComposeScene(w, h, Density(d)) {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv), LocalIsTv provides tv) {
                 SykinoTheme {
                     if (api != null) CompositionLocalProvider(LocalApi provides api, LocalSettings provides (settings ?: Settings(ScreensTestPrefs())), content = content)
@@ -78,11 +80,14 @@ class FeatureShotsTest {
         }
         // Home scrolled down a little: the banner's foot, Continue watching and Top new releases (JB_TEST_TOP) together
         if (System.getenv("JB_SHOT_ROWS") != null) {
-            paint(dir, "home-rows", true, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 470f) }
-            paint(dir, "home-phone-rows", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 620f) }
+            paint(dir, "home-rows", true, api = api, settings = settings, seconds = 9) { ScrolledHome(api, 436f, films.firstOrNull { it.name == "Wing It!" }) }
+            paint(dir, "home-phone-rows", false, 1080, 2340, 2.75f, api = api, settings = settings, seconds = 7) { ScrolledHome(api, 620f, films.firstOrNull { it.name == "Spring" }) }
             return@runBlocking
         }
-        paint(dir, "film", true, api = api, settings = settings, seconds = 6) { DetailScreen(api, bunny, { _, _, _ -> }, {}, {}, {}) }
+        // the film with the most buttons: one with subtitles (and a choice of sound) when the server has one
+        val full = films.mapNotNull { runCatching { api.item(it.id) }.getOrNull() }
+            .maxByOrNull { f -> f.sources.firstOrNull()?.let { s -> (if (s.subtitles.isNotEmpty()) 2 else 0) + (if (s.audio.size > 1) 1 else 0) } ?: -1 } ?: bunny
+        paint(dir, "film", true, api = api, settings = settings, seconds = 6) { DetailScreen(api, full, { _, _, _ -> }, {}, {}, {}, onWatchTogether = { _, _ -> }) }
         paint(dir, "profile", true, api = api, settings = settings, seconds = 6) { ProfileScreen(api, {}, {}, {}) }
         paint(dir, "settings", true, api = api, settings = settings) { SettingsScreen(api, settings, {}) }
         paint(dir, "admin", true, api = api, settings = settings) { AdminScreen(api, onBack = {}, startTab = 0) }
@@ -100,8 +105,9 @@ class FeatureShotsTest {
     }
 
     @Composable
-    private fun ScrolledHome(api: Jellyfin, px: Float) {
-        val state = remember { HomeState() }
+    private fun ScrolledHome(api: Jellyfin, px: Float, banner: Item? = null) {
+        // the banner on one film (a random one changing mid-picture left two films blended)
+        val state = remember { HomeState().apply { featured = banner } }
         HomeScreen(api, state, UpdateState(), {}, {}, {}, {}, {}, {}, {})
         androidx.compose.runtime.LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(5500)

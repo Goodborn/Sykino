@@ -30,7 +30,7 @@ import kotlin.test.Test
 /** Website pictures of the watch party: a film's page with its button, and a party card on Home. */
 class SiteShotsTest {
     private fun paint(dir: File, name: String, api: Jellyfin, sp: SyncPlay?, seconds: Int = 7, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(1920, 1080, Density(2f)) {
+        val scene = ImageComposeScene(1920, 1080, Density(System.getenv("JB_SHOT_TV_DENSITY")?.toFloatOrNull() ?: 2f)) {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(true), LocalIsTv provides true) {
                 SykinoTheme {
                     CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalSyncPlay provides sp, content = content)
