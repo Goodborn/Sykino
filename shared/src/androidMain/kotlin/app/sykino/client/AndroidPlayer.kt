@@ -1219,7 +1219,12 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 anchor = MenuAnchors[VIEW_MENU])
         } else if (shown == SETTINGS_MENU) {
             // admins: the subtitles showing, and the others they can be lined up with (not a conversion or a download)
-            val syncPick = subSync.choices(info?.takeIf { !it.converted && !offline }?.source, textChoices.indexOfFirst { it.selected }.takeIf { it >= 0 })
+            // which ones by their place among the player's subtitle tracks (as they were picked), not among the choices
+            // listed, which leave out the ones this device can't show and so can point at other subtitles
+            val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+            val showing = textGroups.indexOfFirst { it.isSelected }.takeIf { it >= 0 }
+            val showingLang = showing?.let { g -> textGroups[g].let { grp -> (0 until grp.length).firstOrNull { grp.isTrackSelected(it) }?.let { grp.getTrackFormat(it).language } } }
+            val syncPick = subSync.choices(info?.takeIf { !it.converted && !offline }?.source, showing, showingLang)
             // no volume of its own here (the device's buttons do that): surround sound instead
             PlayerSettingsPanel(settings, volumeBoost = platform.hasOwnVolume, surround = true, onDismiss = { menu = null; show() },
                 anchor = MenuAnchors[SETTINGS_MENU], filmPace = true, hdrModes = true,

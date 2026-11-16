@@ -36,6 +36,21 @@ class SubSyncTest {
     }
 
     @Test
+    fun linesUpAcrossACut() {
+        val ref = reference()
+        // made for a copy with an extra 12 s scene a third of the way in, and 2 s late from the start
+        val cut = ref[ref.size / 3].start - 500
+        val target = ref.filterIndexed { i, _ -> i % 29 != 0 }.map { c -> val d = 2_000L + if (c.start > cut) 12_000 else 0; SubSync.Cue(c.start + d, c.end + d, c.text) }
+        val (fixed, fit) = assertNotNull(SubSync.lineUp(target, ref))
+        val diffs = fixed.map { b -> b.start - ref.first { it.text == b.text }.start }
+        val off = diffs.count { kotlin.math.abs(it) > 150 }
+        assertTrue(off <= 3, "$off lines still off (worst ${diffs.maxOf { kotlin.math.abs(it) }} ms), ${fit.words()}")
+        // only shifted the whole way: every line already right
+        val (same, _) = assertNotNull(SubSync.lineUp(ref.map { it.copy(start = it.start + 3_000, end = it.end + 3_000) }, ref))
+        assertTrue(same.zip(ref).all { (a, b) -> kotlin.math.abs(a.start - b.start) <= 60 })
+    }
+
+    @Test
     fun saysNoToUnrelatedSubtitles() {
         val r = java.util.Random(99)
         var t = 0L

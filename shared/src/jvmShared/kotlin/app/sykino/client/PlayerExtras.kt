@@ -363,12 +363,22 @@ class SubSyncRunner(private val api: app.sykino.client.data.Jellyfin, private va
     var status by androidx.compose.runtime.mutableStateOf<String?>(null)
     var busy by androidx.compose.runtime.mutableStateOf(false)
 
-    /** The subtitles [current] (the player's own order) can be matched to: the other text ones, named by language. */
-    fun choices(source: app.sykino.client.data.Source?, current: Int?): Pair<app.sykino.client.data.Stream, List<app.sykino.client.data.Stream>>? {
-        if (!api.session.isAdmin || source == null || current == null) return null
+    /**
+     * The subtitles showing and what they can be matched to: English whenever there's one ([app.sykino.client.data.SubSync.references]).
+     * [ordinal]: where the showing ones sit among the player's own subtitle tracks ([subtitleOrdinal]'s order);
+     * [language]: the language the player says they are, to check it found the right ones.
+     */
+    fun choices(source: app.sykino.client.data.Source?, ordinal: Int?, language: String?): Pair<app.sykino.client.data.Stream, List<app.sykino.client.data.Stream>>? {
+        if (!api.session.isAdmin || source == null || ordinal == null) return null
         val subs = source.subtitles.filter { !it.isExternal } + source.subtitles.filter { it.isExternal }
-        val target = subs.getOrNull(current)?.takeIf(app.sykino.client.data.SubSync::isText) ?: return null
-        val others = subs.filter { it.index != target.index && app.sykino.client.data.SubSync.isText(it) }
+        fun same(a: String?, b: String?) = a != null && b != null &&
+            runCatching { java.util.Locale.forLanguageTag(a).isO3Language == java.util.Locale.forLanguageTag(b).isO3Language }.getOrDefault(false) || a.equals(b, true)
+        val known = language?.takeIf { it.isNotBlank() && it != "und" }
+        // the track at that place, unless the player says another language: then the only text one in that language
+        val target = subs.getOrNull(ordinal)?.takeIf { known == null || it.language == null || same(it.language, known) }
+            ?: known?.let { l -> subs.filter { same(it.language, l) && app.sykino.client.data.SubSync.isText(it) }.singleOrNull() }
+        if (target == null || !app.sykino.client.data.SubSync.isText(target)) return null
+        val others = app.sykino.client.data.SubSync.references(target, subs)
         return if (others.isEmpty()) null else target to others
     }
 

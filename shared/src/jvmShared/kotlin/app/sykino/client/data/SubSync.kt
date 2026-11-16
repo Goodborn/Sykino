@@ -14,8 +14,11 @@ import org.json.JSONObject
 object SubSync {
     data class Cue(val start: Long, val end: Long, val text: String)
 
-    /** [target]'s times become `time * scale + offsetMs`; [match]: how much of the shorter one then lines up (0..1). */
-    data class Fit(val scale: Double, val offsetMs: Long, val match: Double) {
+    /**
+     * [target]'s times become `time * scale + offsetMs`; [match]: how much of the shorter one then lines up (0..1);
+     * [tuned]: how many stretches of the film were then moved a little more on their own (a scene cut or added, a slow drift).
+     */
+    data class Fit(val scale: Double, val offsetMs: Long, val match: Double, val tuned: Int = 0) {
         /** "2.3 s later", "1.0 s earlier and slower (25 → 23.976 fps)". */
         fun words(): String {
             val shift = when {
@@ -24,7 +27,8 @@ object SubSync {
                 else -> "%.1f s earlier".format(java.util.Locale.ROOT, -offsetMs / 1000.0)
             }
             val speed = SPEEDS.firstOrNull { kotlin.math.abs(it.first - scale) < 1e-6 }?.second
-            return listOfNotNull(shift, speed).joinToString(" and ").ifEmpty { "already in step" }
+            val parts = if (tuned > 0) "fine-tuned in $tuned ${if (tuned == 1) "place" else "places"}" else null
+            return listOfNotNull(shift, speed, parts).joinToString(" and ").ifEmpty { "already in step" }
         }
     }
 
@@ -114,6 +118,111 @@ object SubSync {
         return if (match < 0.33) null else Fit(best.first, best.second, match.coerceAtMost(1.0))
     }
 
+    /** How much of [cues] (by time) [ref] also shows when they're moved by [delta], counting only [from] until [until]. */
+    private fun localOverlap(cues: List<Cue>, from: Int, until: Int, rs: LongArray, re: LongArray, delta: Long): Long {
+        if (from >= until) return 0
+        // the first reference line still showing when the stretch starts
+        var lo = 0; var hi = re.size
+        val first = cues[from].start + delta
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (re[mid] <= first) lo = mid + 1 else hi = mid }
+        var i = from; var j = lo; var total = 0L
+        while (i < until && j < rs.size) {
+            val a = cues[i].start + delta; val b = cues[i].end + delta
+            val l = maxOf(a, rs[j]); val h = minOf(b, re[j])
+            if (h > l) total += h - l
+            if (b < re[j]) i++ else j++
+        }
+        return total
+    }
+
+    /** The best shift up to [range] ms either way for [from] until [until] (a tenth of a second apart, then to 10 ms), and its share lined up. */
+    private fun bestShift(cues: List<Cue>, from: Int, until: Int, rs: LongArray, re: LongArray, range: Long): Pair<Long, Double> {
+        val shown = (from until until).sumOf { cues[it].end - cues[it].start }.coerceAtLeast(1)
+        var top = localOverlap(cues, from, until, rs, re, 0); var at = 0L
+        var d = -range
+        while (d <= range) { val o = localOverlap(cues, from, until, rs, re, d); if (o > top) { top = o; at = d }; d += 100 }
+        val coarse = at
+        d = coarse - 100
+        while (d <= coarse + 100) { val o = localOverlap(cues, from, until, rs, re, d); if (o > top) { top = o; at = d }; d += 10 }
+        return at to top.toDouble() / shown
+    }
+
+    /**
+     * [target] moved onto [ref]: the whole of it first ([align]), then every minute of the film on its own, a stretch
+     * of five minutes around it shifted up to 30 s more, so subtitles made for a copy with a scene cut, added or a
+     * slow drift line up all the way through, not only where the whole-film shift happens to fit. Each line takes
+     * the shift of the stretches around it (the nearer one when a cut sits between them). Null when nothing lines up.
+     */
+    fun lineUp(target: List<Cue>, ref: List<Cue>): Pair<List<Cue>, Fit>? {
+        val whole = align(target, ref) ?: return null
+        val moved = retime(target, whole).sortedBy { it.start }
+        if (moved.size < 10) return null
+        val rs = LongArray(ref.size) { ref[it].start }; val re = LongArray(ref.size) { ref[it].end }
+        // the stretches, a minute apart: their middle, and the shift that suits them (only those that line up well)
+        data class Anchor(val at: Long, val shift: Long)
+        val anchors = ArrayList<Anchor>()
+        var t = moved.first().start
+        val last = moved.last().end
+        var a = 0; var b = 0
+        while (t <= last) {
+            while (a < moved.size && moved[a].start < t - 150_000) a++
+            while (b < moved.size && moved[b].start < t + 150_000) b++
+            if (b - a >= 8) {
+                val here = localOverlap(moved, a, b, rs, re, 0).toDouble() / (a until b).sumOf { moved[it].end - moved[it].start }.coerceAtLeast(1)
+                val (shift, share) = bestShift(moved, a, b, rs, re, 30_000)
+                // a stretch with lines the other doesn't have (or a different translation's pacing): keeps what's around it
+                if (share >= 0.35) anchors += Anchor(t, if (share > here + 0.03 && kotlin.math.abs(shift) >= 40) shift else 0L)
+            }
+            t += 60_000
+        }
+        if (anchors.isEmpty()) return moved to whole
+        // one odd stretch between two that agree is noise, not a cut
+        val smooth = anchors.mapIndexed { i, x ->
+            if (i == 0 || i == anchors.lastIndex) x
+            else x.copy(shift = listOf(anchors[i - 1].shift, x.shift, anchors[i + 1].shift).sorted()[1])
+        }
+        val starts = LongArray(smooth.size) { smooth[it].at }
+        val out = moved.mapIndexed { i, c ->
+            val k = java.util.Arrays.binarySearch(starts, c.start).let { if (it >= 0) it else -it - 1 }
+            val shift = when {
+                k <= 0 -> smooth.first().shift
+                k >= smooth.size -> smooth.last().shift
+                else -> {
+                    val l = smooth[k - 1]; val r = smooth[k]
+                    if (l.shift == r.shift) l.shift else {
+                        // a cut between them jumps, a drift glides: whichever of the two (or between) fits the lines around
+                        val f = (c.start - l.at).toDouble() / (r.at - l.at)
+                        val glide = (l.shift + (r.shift - l.shift) * f).toLong()
+                        val from = (i - 3).coerceAtLeast(0); val until = (i + 4).coerceAtMost(moved.size)
+                        listOf(glide, l.shift, r.shift).maxBy { localOverlap(moved, from, until, rs, re, it) }
+                    }
+                }
+            }
+            if (shift == 0L) c else c.copy(start = c.start + shift, end = c.end + shift)
+        }.filter { it.end > 0 }.sortedBy { it.start }
+        val tuned = smooth.withIndex().count { (i, x) -> x.shift != 0L && (i == 0 || smooth[i - 1].shift == 0L || kotlin.math.abs(smooth[i - 1].shift - x.shift) >= 300) }
+        val total = localOverlap(out, 0, out.size, rs, re, 0)
+        val shown = minOf(out.sumOf { it.end - it.start }, ref.sumOf { it.end - it.start })
+        val match = if (shown > 0) (total.toDouble() / shown).coerceAtMost(1.0) else whole.match
+        return out to whole.copy(match = maxOf(match, whole.match).coerceAtMost(1.0), tuned = tuned)
+    }
+
+    /** English, said any of the ways servers say it. */
+    fun isEnglish(s: Stream) = s.language?.lowercase()?.let { it == "eng" || it == "en" || it == "english" || it.startsWith("en-") } == true
+
+    /**
+     * The subtitles to line [target] up with: English, always, when there's one (the one inside the film file first,
+     * since it came with the picture, then not forced and not for the hard of hearing); every other text one only
+     * when [target] is the English or there's none.
+     */
+    fun references(target: Stream, subs: List<Stream>): List<Stream> {
+        val others = subs.filter { it.index != target.index && isText(it) }
+        if (isEnglish(target)) return others
+        val english = others.filter(::isEnglish).sortedWith(compareBy<Stream>({ it.isForced }, { it.isExternal },
+            { "sdh" in it.title.lowercase() || "hearing" in it.title.lowercase() }))
+        return english.firstOrNull()?.let(::listOf) ?: others
+    }
+
     sealed interface Result {
         /** Saved on the server as its own subtitle, now stream [index]. */
         data class Saved(val index: Int, val fit: Fit) : Result
@@ -140,13 +249,13 @@ object SubSync {
             ?: return Result.Failed("Couldn't read these subtitles from the server")
         val good = runCatching { parseSrt(api.getText(srt(reference.index))) }.getOrNull()
             ?: return Result.Failed("Couldn't read the subtitles to match")
-        val fit = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { align(mine, good) }
+        val (fixed, fit) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { lineUp(mine, good) }
             ?: return Result.Failed("These two don't line up well enough to trust. Try other subtitles to match")
-        if (fit.scale == 1.0 && kotlin.math.abs(fit.offsetMs) < 50) return Result.Failed("They're already in step")
+        if (fit.scale == 1.0 && kotlin.math.abs(fit.offsetMs) < 50 && fit.tuned == 0) return Result.Failed("They're already in step")
         val before = streams(api, itemId, sourceId)
         val oldPath = before.firstOrNull { it.optInt("Index") == target.index }?.takeIf { it.optBoolean("IsExternal") }?.optString("Path")
         val paths = before.mapNotNull { it.optString("Path").ifBlank { null } }.toSet()
-        val data = java.util.Base64.getEncoder().encodeToString(toSrt(retime(mine, fit)).toByteArray(Charsets.UTF_8))
+        val data = java.util.Base64.getEncoder().encodeToString(toSrt(fixed).toByteArray(Charsets.UTF_8))
         runCatching {
             api.post("/Videos/$itemId/Subtitles", JSONObject().put("Language", target.language ?: "und").put("Format", "srt")
                 .put("IsForced", target.isForced).put("IsHearingImpaired", false).put("Data", data))
