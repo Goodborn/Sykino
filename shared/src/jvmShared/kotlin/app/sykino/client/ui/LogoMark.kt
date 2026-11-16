@@ -140,10 +140,10 @@ private fun DrawScope.halo(size: Float, strength: Float) {
  * light (a projector's flicker), [sky] fades the stars in, [twinkle] (0..1, looping) makes the sparkles
  * breathe one after another, [spark] is a point of light blooming where the lens sits, and [aim] swings
  * the beam up (or down, below 0) by that many degrees, about the lens. [ting] (0..1) is one glint flashing
- * on the glass, the opening's last touch.
+ * on the glass, the opening's last touch, and [glass] fades the whole lens in where it stands.
  */
 private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f, shine: Float = 1f, sky: Float = 1f, twinkle: Float = 0f,
-                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f) {
+                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f, glass: Float = 1f) {
     val k = size.minDimension / 100f
     scale(k, k, pivot = Offset.Zero) {
         val square = Path().apply {
@@ -188,11 +188,11 @@ private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f,
             }
             if (lens > 0f) {
                 // a cream ring round a blue glass lens with one highlight
-                drawCircle(navyLow, 21f * lens, lensAt)
-                if (rim >= 1f) drawCircle(ring, 21f * lens, lensAt, style = Stroke(4.5f * lens))
+                drawCircle(navyLow, 21f * lens, lensAt, alpha = glass)
+                if (rim >= 1f) drawCircle(ring, 21f * lens, lensAt, alpha = glass, style = Stroke(4.5f * lens))
                 drawCircle(Brush.radialGradient(listOf(lensLight, lensMid, lensDeep), center = lensAt + Offset(-3f, -3.5f), radius = 16f * lens),
-                    12.5f * lens, lensAt)
-                drawCircle(Color.White, 3.4f * lens, lensAt + Offset(-4.5f, -4.5f) * lens, alpha = 0.9f)
+                    12.5f * lens, lensAt, alpha = glass)
+                drawCircle(Color.White, 3.4f * lens, lensAt + Offset(-4.5f, -4.5f) * lens, alpha = 0.9f * glass)
             }
             if (ting > 0f && ting < 1f) {
                 // a glint on the glass: a small star flaring up and gone, turning a little as it does
@@ -261,17 +261,53 @@ private fun DrawScope.cutEdge(cut: Float, tile: Float, fade: Float = 1f) {
     }
 }
 
-// when the beam bursts out, on the opening's clock
-private const val HIT_MS = 840
-/** How fast the opening flies through the stars at [t] seconds: quick as it begins, a leap as the light hits, then a calm drift. */
-private fun flightSpeed(t: Float): Float {
-    val since = t - HIT_MS / 1000f
-    return 0.04f + 0.9f * kotlin.math.exp(-t / 0.7f) + if (since > 0f) 0.7f * kotlin.math.exp(-since / 0.3f) else 0f
+// when the flare on the lens opens into the beam, on the opening's clock
+private const val HIT_MS = 1140
+
+/**
+ * The whole mark as one line, on the 100-unit square: in along the beam's lower edge, round the lens,
+ * out along its upper edge to the tile's top, and once round the tile.
+ */
+private val threadLine by lazy {
+    Path().apply {
+        moveTo(100f, 43.9f)
+        arcTo(androidx.compose.ui.geometry.Rect(lensAt.x - 21f, lensAt.y - 21f, lensAt.x + 21f, lensAt.y + 21f),
+            -(BEAM_AIM - BEAM_HALF), 360f - 2 * BEAM_HALF, false)
+        lineTo(67.1f, 0f)
+        lineTo(77f, 0f)
+        arcTo(androidx.compose.ui.geometry.Rect(54f, 0f, 100f, 46f), -90f, 90f, false)
+        arcTo(androidx.compose.ui.geometry.Rect(54f, 54f, 100f, 100f), 0f, 90f, false)
+        arcTo(androidx.compose.ui.geometry.Rect(0f, 54f, 46f, 100f), 90f, 90f, false)
+        arcTo(androidx.compose.ui.geometry.Rect(0f, 0f, 46f, 46f), 180f, 90f, false)
+        lineTo(67.1f, 0f)
+    }
 }
-/** How far it has flown by then (the sum of [flightSpeed]). */
-private fun flownAhead(t: Float): Float {
-    val since = t - HIT_MS / 1000f
-    return 0.04f * t + 0.63f * (1f - kotlin.math.exp(-t / 0.7f)) + if (since > 0f) 0.21f * (1f - kotlin.math.exp(-since / 0.3f)) else 0f
+private val threadMeasure by lazy { androidx.compose.ui.graphics.PathMeasure().apply { setPath(threadLine, false) } }
+
+/**
+ * A thread of light drawing the mark in one go, never lifting ([p] 0..1 of the way), a bright point
+ * leading it; [fade] dims it once the mark has filled in under it.
+ */
+private fun DrawScope.thread(p: Float, fade: Float) {
+    if (p <= 0f || fade <= 0f) return
+    val k = size.minDimension / 100f
+    scale(k, k, pivot = Offset.Zero) {
+        val length = threadMeasure.length
+        val drawn = Path()
+        threadMeasure.getSegment(0f, length * p.coerceAtMost(1f), drawn, true)
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        val join = androidx.compose.ui.graphics.StrokeJoin.Round
+        // a soft glow as two wider, fainter strokes (no blur), then the bright thread itself
+        drawPath(drawn, beamAmber, alpha = 0.14f * fade, style = Stroke(6.5f, cap = cap, join = join))
+        drawPath(drawn, beamGold, alpha = 0.40f * fade, style = Stroke(3.2f, cap = cap, join = join))
+        drawPath(drawn, beamHot, alpha = fade, style = Stroke(1.4f, cap = cap, join = join))
+        if (p < 1f) {
+            val head = threadMeasure.getPosition(length * p)
+            drawCircle(Brush.radialGradient(listOf(beamHot.copy(alpha = 0.9f), beamGold.copy(alpha = 0.35f), Color.Transparent), center = head, radius = 15f),
+                15f, head, alpha = fade)
+            drawCircle(Color.White, 1.7f, head, alpha = fade)
+        }
+    }
 }
 
 /** A star in the start screen's sky, placed as fractions of the screen. */
@@ -290,13 +326,13 @@ private fun nightSky(count: Int): List<NightStar> {
 }
 
 /**
- * The name coming up letter by letter ([n] 0..1): each rises from under the line it stands on, a touch
- * past its place and back, one after another; then a gold glint ([g] 0..1) runs across it. [letters] are
- * the letters' boxes once the words are laid out. Read only while drawing, so the words are laid out once
- * and just redrawn, and kept in their own layer the whole time: switching it off as the glint ended
- * nudged the letters for a frame.
+ * The name closing in ([n] 0..1): its letters start set wide apart and faint, and draw together into the
+ * word as they light up, one after another; then a gold glint ([g] 0..1) runs across it. [letters] are
+ * the letters' boxes once the words are laid out, [pad] room kept either side for the letters to start
+ * in. Read only while drawing, so the words are laid out once and just redrawn, and kept in their own
+ * layer the whole time: switching it off as the glint ended nudged the letters for a frame.
  */
-private fun Modifier.nameRise(letters: () -> List<androidx.compose.ui.geometry.Rect>, n: () -> Float, g: () -> Float) = graphicsLayer {
+private fun Modifier.nameClose(letters: () -> List<androidx.compose.ui.geometry.Rect>, n: () -> Float, g: () -> Float, pad: Dp = 34.dp) = graphicsLayer {
     compositingStrategy = CompositingStrategy.Offscreen
 }.drawWithContent {
     val p = n()
@@ -304,22 +340,28 @@ private fun Modifier.nameRise(letters: () -> List<androidx.compose.ui.geometry.R
     if (p >= 1f) drawContent() else if (p > 0f) {
         val boxes = letters()
         val count = if (boxes.isEmpty()) 6 else boxes.size
+        val edge = pad.toPx()
+        val wide = size.width - 2 * edge
         // each letter's column: from halfway to the letter before it to halfway to the next
         fun leftOf(i: Int) = when {
             i <= 0 -> -size.width
             i >= count -> size.width * 2
-            boxes.isEmpty() -> size.width * i / count
-            else -> (boxes[i - 1].right + boxes[i].left) / 2
+            boxes.isEmpty() -> edge + wide * i / count
+            else -> edge + (boxes[i - 1].right + boxes[i].left) / 2
         }
-        val each = 0.5f
+        val u = 1f - p
+        val e = 1f - u * u * u * u * u
         for (i in 0 until count) {
-            val t = ((p - i * (1f - each) / (count - 1).coerceAtLeast(1)) / each).coerceIn(0f, 1f)
-            if (t <= 0f) continue
-            // out a little past its place, then back
-            val u = t - 1f
-            val e = 1f + 2.4f * u * u * u + 1.4f * u * u
-            clipRect(leftOf(i), 0f, leftOf(i + 1), size.height) {
-                translate(0f, (1f - e) * size.height) { this@drawWithContent.drawContent() }
+            val a = (p * 2.2f - i * 0.12f).coerceIn(0f, 1f)
+            if (a <= 0f) continue
+            val mid = if (boxes.isEmpty()) edge + wide * (i + 0.5f) / count else edge + boxes[i].center.x
+            translate((mid - size.width / 2) * 0.5f * (1f - e), 0f) {
+                clipRect(leftOf(i), 0f, leftOf(i + 1), size.height) {
+                    this@drawWithContent.drawContent()
+                    // dimmed in place: only this letter's column is touched
+                    if (a < 1f) drawRect(Color.Black, Offset(-size.width, 0f), androidx.compose.ui.geometry.Size(size.width * 3, size.height),
+                        alpha = a, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                }
             }
         }
     }
@@ -329,7 +371,7 @@ private fun Modifier.nameRise(letters: () -> List<androidx.compose.ui.geometry.R
         drawRect(Brush.horizontalGradient(listOf(Color.Transparent, beamHot.copy(alpha = 0.9f), Color.Transparent), startX = x - band / 2, endX = x + band / 2),
             blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
     }
-}
+}.padding(horizontal = pad)
 
 /**
  * The projector's light thrown right across the screen: the logo's own beam carried on past the tile,
@@ -359,32 +401,6 @@ private fun DrawScope.throwLight(from: Offset, grow: Float, strength: Float, dri
         val off = ((seed * 3.7f) % 1f * 2f - 1f) * BEAM_HALF * 0.85f * grow
         val p = from + dir(BEAM_AIM + off) * (far * (0.12f + 0.6f * along))
         drawCircle(Color.White, (0.7f + (i % 4) * 0.35f) * unit, p, alpha = strength * 0.7f * kotlin.math.sin(along * kotlin.math.PI.toFloat()))
-    }
-}
-
-/**
- * The screen shut like a cinema's curtain, or an eye: dark above and below the line at [c], a streak of
- * warm light along it ([slit] 0..1, drawn out from the middle), parting as [open] goes 0..1, the light
- * staying on both edges as they go.
- */
-private fun DrawScope.shutter(c: Offset, slit: Float, open: Float) {
-    if (open >= 1f) return
-    val gap = maxOf(c.y, size.height - c.y) * open
-    drawRect(Jb.bgDeep, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, (c.y - gap).coerceAtLeast(0f)))
-    drawRect(Jb.bgDeep, Offset(0f, c.y + gap), androidx.compose.ui.geometry.Size(size.width, (size.height - c.y - gap).coerceAtLeast(0f)))
-    val fade = (1f - open) * (1f - open)
-    if (slit <= 0f || fade < 0.01f) return
-    val unit = 1.dp.toPx()
-    val half = size.width * 0.5f * slit
-    val soft = minOf(half, 380f * unit)
-    for (y in if (gap < 0.5f) listOf(c.y) else listOf(c.y - gap, c.y + gap)) {
-        val at = Offset(c.x, y)
-        scale(1f, 0.05f, pivot = at) {
-            drawCircle(Brush.radialGradient(listOf(beamHot.copy(alpha = 0.8f), beamGold.copy(alpha = 0.25f), Color.Transparent), center = at, radius = soft + 0.1f),
-                soft + 0.1f, at, alpha = fade)
-        }
-        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Color.White, Color.Transparent), startX = c.x - half, endX = c.x + half + 0.1f),
-            Offset(c.x - half, y), Offset(c.x + half, y), strokeWidth = 1.6f * unit, alpha = fade)
     }
 }
 
@@ -426,21 +442,10 @@ private fun Tagline(p: () -> Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** The shooting star at [m] (0..1) along from [from] to [to]. */
-private fun DrawScope.meteor(m: Float, from: Offset, to: Offset) {
-    val unit = 1.dp.toPx()
-    val head = from + (to - from) * m
-    val tail = from + (to - from) * (m - 0.22f).coerceAtLeast(0f)
-    val fade = kotlin.math.sin((m * kotlin.math.PI).toFloat())
-    drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f * fade)), start = tail, end = head),
-        tail, head, strokeWidth = 1.6f * unit, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-    drawCircle(Color.White, 1.6f * unit, head, alpha = fade)
-}
-
 /**
  * Everything the start animation will draw, drawn once very faintly while the screen is still dark: the
  * graphics card prepares each new kind of drawing the first time it meets it, which took a long frame in
- * the middle of the animation (the light's spark, the glint over the name, the shooting star).
+ * the middle of the animation (the thread of light, the flare, the glint over the name).
  */
 @Composable
 private fun WarmUp(modifier: Modifier) = Box(modifier.graphicsLayer { alpha = 0.02f }) {
@@ -448,16 +453,15 @@ private fun WarmUp(modifier: Modifier) = Box(modifier.graphicsLayer { alpha = 0.
         Canvas(Modifier.size(140.dp)) {
             halo(size.minDimension, 1f)
             cutOut(1f, 1f)
-            gaze(tile = 1f, beam = 1f, lens = 1f, shine = 1f, sky = 1f, twinkle = 0.5f, rim = 1f, spark = 1f, ting = 0.5f)
+            gaze(tile = 1f, beam = 1f, lens = 1f, shine = 1f, sky = 1f, twinkle = 0.5f, rim = 1f, spark = 1f, ting = 0.5f, glass = 0.5f)
             cutEdge(1f, 1f, 1f)
+            thread(0.5f, 1f)
             throwLight(Offset(size.width * 0.32f, size.height * 0.66f), 1f, 1f, 1f)
-            shutter(center, 1f, 0.5f)
             sparkle(center, size.minDimension * 0.1f, Color.White, 1f)
-            meteor(0.5f, Offset.Zero, Offset(size.width, size.height))
             drawCircle(Brush.radialGradient(listOf(beamGold.copy(alpha = 0.10f), lensMid.copy(alpha = 0.16f), Color.Transparent)), size.minDimension / 2)
         }
         Text(remember { sykinoName() }, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp,
-            modifier = Modifier.nameRise({ emptyList() }, { 0.5f }, { 0.5f }))
+            modifier = Modifier.nameClose({ emptyList() }, { 0.5f }, { 0.5f }))
         Text("Your films, beautifully.", color = Jb.textDim, fontSize = 16.sp, letterSpacing = 0.4.sp)
     }
 }
@@ -473,20 +477,22 @@ object Intro {
 }
 
 /**
- * Start screen, a film starting: in the dark a streak of light is drawn across the screen, and the screen
- * opens from it like a cinema's curtain (or an eye) onto a night sky rushing past. The tile is already
- * coming up out of it, its lens's cream ring drawing round and the glass filling; then the light sparks
- * and the beam bursts out, across the tile and on over the whole screen, dust in it, the stars leaping
- * forward as it hits. The name comes up letter by letter with a gold glint passing over it, the tagline
- * rises, one shooting star goes by and a glint flashes on the lens. It ends with a short fade.
- * [quick] (Beautify off): a softer, shorter version of it, lighter to draw.
+ * Start screen, the logo drawn in one line: in the dark a thread of light comes in along the beam's
+ * edge, runs round the lens, out again and once round the tile, never lifting. As it closes, a flare
+ * goes off on the lens and opens into the beam, across the tile and on over the whole screen for a
+ * moment; the tile fills with colour under the line, the night sky lights up outwards from it, the name's
+ * letters draw together with a gold glint passing over them, the tagline rises and a glint flashes on
+ * the lens. It ends with a short fade.
+ * [quick] (Beautify off): a shorter version of it, lighter to draw.
  */
 @Composable
 fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: () -> Unit) {
+    // the thread of light drawing the mark, and its fading once the mark has filled in
+    val line = remember { Animatable(0f) }
+    val lineOut = remember { Animatable(0f) }
     val spark = remember { Animatable(0f) }
     val tile = remember { Animatable(0f) }
-    val rim = remember { Animatable(0f) }
-    val lens = remember { Animatable(0f) }
+    val glass = remember { Animatable(0f) }
     val beam = remember { Animatable(0f) }
     val shine = remember { Animatable(0.35f) }
     val sky = remember { Animatable(0f) }
@@ -495,24 +501,18 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
     val name = remember { Animatable(0f) }
     val glint = remember { Animatable(0f) }
     val tagline = remember { Animatable(0f) }
-    val meteor = remember { Animatable(0f) }
     val leave = remember { Animatable(0f) }
-    // the screen opening: the streak of light, the dark parting from it, the beam thrown across the screen,
-    // the push the logo gets as the light hits, and the glint on the lens at the end
-    val slit = remember { Animatable(0f) }
-    val open = remember { Animatable(0f) }
+    // the beam thrown across the screen, the push the logo gets as the light hits, the shadow it keeps,
+    // and the glint on the lens at the end
     val flash = remember { Animatable(0f) }
     val kick = remember { Animatable(0f) }
+    val lift = remember { Animatable(0f) }
     val ting = remember { Animatable(0f) }
     var letters by remember { mutableStateOf(emptyList<androidx.compose.ui.geometry.Rect>()) }
-    // the backdrop forms first, in the tile's own navy, so the tile is part of it and can't be told apart;
-    // then it pops up out of it like a puzzle piece ([pop] the push forward, [lift] the shadow and edge it keeps)
-    val ground = remember { Animatable(0f) }
-    val pop = remember { Animatable(0f) }
-    val lift = remember { Animatable(0f) }
     var stage by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     var piece by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val calm = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val steady = CubicBezierEasing(0.5f, 0f, 0.25f, 1f)
     val stars = remember { nightSky(900) }
     // until the animation starts: everything it draws, drawn faintly once (see WarmUp)
     var warming by remember { mutableStateOf(true) }
@@ -538,66 +538,55 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         warming = false
         Intro.playing = true
         app.sykino.client.TourProbe.mark("intro steps")
-        // Beautify off (TVs, slower phones): a softer, shorter opening of the same scene, light to
-        // draw. The backdrop is there at once, the tile rises gently out of it as its ring draws round, the
-        // beam opens without flickering and the stars spread out once (fewer, not twinkling), then the name
-        // and tagline fade up. No spark, glint or shooting star
+        // Beautify off (TVs, slower phones): the same line, drawn a little quicker; the mark fills in and
+        // the beam opens without a flare or flicker, the stars come up once (fewer, not twinkling), then
+        // the name and tagline. No light across the screen, no glints
         if (quick) {
-            listOf(ground, tile, shine, slit).forEach { it.snapTo(1f) }
+            shine.snapTo(1f)
             listOf(
-                launch { open.animateTo(1f, tween(600, 0, CubicBezierEasing(0.5f, 0f, 0.1f, 1f))) },
-                launch { night.animateTo(1f, tween(700, 0, LinearEasing)) },
-                launch { pop.animateTo(0.4f, tween(600, 150, calm)) },
-                launch { lift.animateTo(1f, tween(600, 150, calm)) },
-                launch { rim.animateTo(1f, tween(500, 200, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
-                launch { lens.animateTo(1f, tween(500, 250, calm)) },
-                launch { beam.animateTo(1f, tween(650, 500, calm)) },
-                launch { sky.animateTo(1f, tween(650, 500)) },
-                launch { glow.animateTo(1f, tween(700, 550, calm)) },
-                launch { name.animateTo(1f, tween(600, 750, LinearEasing)) },
-                launch { tagline.animateTo(1f, tween(700, 1000, LinearEasing)) },
+                launch { line.animateTo(1f, tween(800, 0, steady)) },
+                launch { tile.animateTo(1f, tween(450, 720, FastOutSlowInEasing)) },
+                launch { glass.animateTo(1f, tween(400, 720, FastOutSlowInEasing)) },
+                launch { lift.animateTo(1f, tween(500, 760, calm)) },
+                launch { lineOut.animateTo(1f, tween(450, 850, LinearEasing)) },
+                launch { beam.animateTo(1f, tween(550, 820, calm)) },
+                launch { sky.animateTo(1f, tween(550, 850)) },
+                launch { night.animateTo(1f, tween(700, 800, LinearEasing)) },
+                launch { glow.animateTo(1f, tween(700, 850, calm)) },
+                launch { name.animateTo(1f, tween(550, 950, LinearEasing)) },
+                launch { tagline.animateTo(1f, tween(600, 1250, LinearEasing)) },
             ).joinAll()
             delay(150)
         // every step is placed on the animation clock (start, length), so the timing holds on any device
         } else listOf(
-            // a lot happens, side by side and close together, so it's lively without being long (about
-            // two and a half seconds): the light is drawn across the dark and the screen opens from it…
-            launch { slit.animateTo(1f, tween(320, 0, calm)) },
-            launch { open.animateTo(1f, tween(750, 240, CubicBezierEasing(0.5f, 0f, 0.1f, 1f))) },
-            launch { ground.animateTo(1f, tween(400, 150, calm)) },
-            launch { night.animateTo(1f, tween(700, 250, LinearEasing)) },
-            launch { sky.animateTo(1f, tween(800, 500, calm)) },
-            // …onto the tile, which takes over its patch of the backdrop (the same colours) and pops up out
-            // of it towards you, settling a little in front
-            launch { tile.animateTo(1f, tween(16, 380, LinearEasing)) },
-            launch {
-                pop.animateTo(0.4f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 700; delayMillis = 420
-                    0f at 0; 1f at 300 using FastOutSlowInEasing; 0.4f at 700 using calm
-                })
-            },
-            launch { lift.animateTo(1f, tween(700, 420, calm)) },
-            launch { rim.animateTo(1f, tween(520, 480, CubicBezierEasing(0.45f, 0f, 0.2f, 1f))) },
-            launch { lens.animateTo(1f, tween(520, 520, calm)) },
-            // the light sparks and the beam grows wide, warming up with a couple of soft flickers; it carries
-            // on over the whole screen for a moment, and the logo takes a small push as it hits (HIT_MS)
-            launch { spark.animateTo(1f, tween(180, 760, calm)); spark.animateTo(0f, tween(380)) },
-            launch { beam.animateTo(1f, tween(800, 820, calm)) },
+            // about two and a half seconds: the thread draws the whole mark, slow to start and to end…
+            launch { line.animateTo(1f, tween(1020, 80, steady)) },
+            // …and as it closes a flare goes off on the lens, the mark filling in under the line
+            launch { spark.animateTo(1.25f, tween(200, HIT_MS - 160, calm)); spark.animateTo(0f, tween(420)) },
+            launch { tile.animateTo(1f, tween(520, 1000, FastOutSlowInEasing)) },
+            launch { glass.animateTo(1f, tween(420, 1020, FastOutSlowInEasing)) },
+            launch { lift.animateTo(1f, tween(650, 1050, calm)) },
+            launch { lineOut.animateTo(1f, tween(550, 1150, LinearEasing)) },
+            // the flare opens into the beam, warming up with a couple of soft flickers; it carries on over
+            // the whole screen for a moment, and the logo takes a small push as it hits (HIT_MS)
+            launch { beam.animateTo(1f, tween(700, HIT_MS - 20, calm)) },
             launch {
                 shine.animateTo(1f, androidx.compose.animation.core.keyframes {
-                    durationMillis = 800; delayMillis = 820
-                    0.35f at 0 using calm; 1f at 260 using FastOutSlowInEasing; 0.78f at 400 using FastOutSlowInEasing; 1f at 560 using FastOutSlowInEasing; 0.93f at 680; 1f at 800
+                    durationMillis = 700; delayMillis = HIT_MS - 20
+                    0.35f at 0 using calm; 1f at 240 using FastOutSlowInEasing; 0.8f at 360 using FastOutSlowInEasing; 1f at 500 using FastOutSlowInEasing; 0.94f at 600; 1f at 700
                 })
             },
             launch { flash.animateTo(1f, tween(260, HIT_MS, calm)); flash.animateTo(0.22f, tween(900, easing = FastOutSlowInEasing)) },
             launch { kick.animateTo(1f, tween(140, HIT_MS, calm)); kick.animateTo(0f, tween(420, easing = calm)) },
-            launch { glow.animateTo(1f, tween(1000, HIT_MS, calm)) },
-            // the name, letter by letter; the tagline right behind it; the shooting star and the glints last
-            launch { name.animateTo(1f, tween(750, 1150, LinearEasing)) },
-            launch { tagline.animateTo(1f, tween(800, 1500, LinearEasing)) },
-            launch { meteor.animateTo(1f, tween(800, 1500, LinearEasing)) },
-            launch { glint.animateTo(1f, tween(700, 1850, FastOutSlowInEasing)) },
-            launch { ting.animateTo(1f, tween(650, 1950, LinearEasing)) },
+            launch { glow.animateTo(1f, tween(900, HIT_MS, calm)) },
+            // the night lights up outwards from the logo, the stars on the tile with it
+            launch { night.animateTo(1f, tween(850, 1050, LinearEasing)) },
+            launch { sky.animateTo(1f, tween(700, 1150, calm)) },
+            // the name draws together; the tagline right behind it; the glints last
+            launch { name.animateTo(1f, tween(700, 1300, LinearEasing)) },
+            launch { tagline.animateTo(1f, tween(700, 1700, LinearEasing)) },
+            launch { ting.animateTo(1f, tween(600, 1850, LinearEasing)) },
+            launch { glint.animateTo(1f, tween(650, 1900, FastOutSlowInEasing)) },
         ).joinAll()
         // all still now but the stars: the page below can build what it loaded, before the fade
         Intro.playing = false
@@ -617,48 +606,31 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
       } catch (e: Throwable) { Intro.playing = false; Intro.covering = false; onDone() }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
-    // the flight through the stars: seconds since the opening began (Beautify off: a still sky)
-    val flight = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // seconds since the opening began, for the dust drifting in the light (not with Beautify off)
+    val drift = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     if (!quick) LaunchedEffect(warming) {
         if (warming) return@LaunchedEffect
         val t0 = androidx.compose.runtime.withFrameNanos { it }
-        while (true) androidx.compose.runtime.withFrameNanos { flight.floatValue = (it - t0) / 1e9f }
+        while (true) androidx.compose.runtime.withFrameNanos { drift.floatValue = (it - t0) / 1e9f }
     }
     // the stars twinkle (held still with Beautify off, so the sky is drawn once)
     val twinkle by endless(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), still = 0.25f, label = "twinkle")
     val shimmer by endless(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), still = 0.25f, label = "shimmer")
     val time = rememberInfiniteTransition(label = "night")
     // with Beautify off it fades out by dimming each thing it draws (painting the whole sky
-    // off-screen on every frame of the fade is too much for a slow graphics chip); with them on, every
-    // device, a TV too, plays the very same opening
+    // off-screen on every frame of the fade is too much for a slow graphics chip)
     val lightFade = quick
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             alpha = (if (readyToLeave) 0.999f else 1f) * (1f - leave.value)
             if (lightFade) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         }.background(Jb.bgDeep)
-            .onGloballyPositioned { stage = it }.drawWithContent {
-            drawContent()
-            // over everything: the dark the screen opens out of, parting from the line the logo sits on
-            if (open.value < 1f) {
-                val at = stage?.let { st -> piece?.takeIf { it.isAttached }?.let { st.localBoundingBoxOf(it) } }?.center
-                    ?: Offset(size.width / 2, size.height * 0.42f)
-                shutter(at, slit.value, open.value)
-            }
-        }.drawBehind {
-            // where the tile sits on this screen, unscaled
+            .onGloballyPositioned { stage = it }.drawBehind {
+            // where the tile sits on this screen
             val tileAt = stage?.let { st -> piece?.takeIf { it.isAttached }?.let { st.localBoundingBoxOf(it) } }
             val c = tileAt?.center ?: Offset(size.width / 2, size.height * 0.42f)
-            // the backdrop: the tile's own navy, running on past it and fading into the night
-            if (tileAt != null && ground.value > 0f) {
-                drawRect(Brush.linearGradient(listOf(navyLow, navyHigh), start = tileAt.bottomLeft, end = tileAt.topRight), alpha = ground.value)
-                val reachOut = size.minDimension * 0.75f
-                val inner = (tileAt.width * 0.8f / reachOut).coerceIn(0f, 0.9f)
-                drawRect(Brush.radialGradient(0f to Color.Transparent, inner to Color.Transparent, 1f to Jb.bgDeep, center = c, radius = reachOut))
-            }
             // soft coloured clouds far off in the night, drifting slowly (not with Beautify off: too much to draw)
             if (!quick && night.value > 0f) {
-                val ahead = flownAhead(flight.floatValue)
                 val turn = (shimmer * 2f * kotlin.math.PI).toFloat()
                 listOf(
                     Triple(Offset(0.18f, 0.22f), Color(0xFF3B2F7A), 0.55f),
@@ -666,108 +638,71 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     Triple(Offset(0.70f, 0.15f), Color(0xFF6B4A1F), 0.40f),
                     Triple(Offset(0.12f, 0.85f), Color(0xFF2A3F80), 0.45f),
                 ).forEachIndexed { i, (at, tint, big) ->
-                    val drift = Offset(kotlin.math.sin(turn + i * 1.7f) * 0.025f, kotlin.math.cos(turn * 0.8f + i) * 0.02f)
-                    val grow = 1f + ahead * 0.35f
-                    val cc = c + (Offset((at.x + drift.x) * size.width, (at.y + drift.y) * size.height) - c) * grow
-                    val rr = size.minDimension * big * grow
-                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.22f * night.value), tint.copy(alpha = 0.08f * night.value), Color.Transparent),
+                    val sway = Offset(kotlin.math.sin(turn + i * 1.7f) * 0.025f, kotlin.math.cos(turn + i) * 0.02f)
+                    val cc = Offset((at.x + sway.x) * size.width, (at.y + sway.y) * size.height)
+                    val rr = size.minDimension * big
+                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.20f * night.value), tint.copy(alpha = 0.07f * night.value), Color.Transparent),
                         center = cc, radius = rr), radius = rr, center = cc)
                 }
             }
-            // a faint wash of light across the room once the logo has landed
+            // a faint wash of light across the room once the logo is lit
             val r = size.minDimension * 0.6f
             drawCircle(Brush.radialGradient(listOf(beamGold.copy(alpha = 0.10f * glow.value), lensMid.copy(alpha = 0.16f * glow.value), Color.Transparent),
                 center = c, radius = r), radius = r, center = c)
             // the sky: each star lights up as the wave of light spreading from the logo reaches it, then twinkles
-            val reach = kotlin.math.hypot(size.width, size.height) * 0.75f
-            val front = night.value * 1.25f
-            val unit = 1.dp.toPx()
-            // the same density of stars on every screen (about one per 4500 square dp, as on a PC); fewer when the device is slow
-            val area = (size.width / density) * (size.height / density)
-            val count = (area / (if (quick) 4500f else 2600f)).toInt().coerceIn(70, if (quick) 160 else stars.size)
-            if (!quick) {
-                // flying through the stars: they come from far ahead (a small point near the logo) and stream past,
-                // fast as it begins, as light trails, then slowing to a calm drift once the logo is in place
-                val speed = flightSpeed(flight.floatValue)
-                val ahead = flownAhead(flight.floatValue)
-                val lens = size.minDimension * 0.16f
-                val reveal = night.value
-                for (k in 0 until minOf(count, 520)) {
+            if (night.value > 0f) {
+                val reach = kotlin.math.hypot(size.width, size.height) * 0.75f
+                val front = night.value * 1.25f
+                val unit = 1.dp.toPx()
+                // the same density of stars on every screen; fewer when the device is slow
+                val area = (size.width / density) * (size.height / density)
+                val count = (area / (if (quick) 4500f else 3000f)).toInt().coerceIn(70, if (quick) 160 else 420)
+                val keepOut = tileAt?.inflate(6.dp.toPx())
+                for (k in 0 until count) {
                     val s = stars[k]
-                    val sx = (s.x - 0.5f) * 9f
-                    val sy = (s.y - 0.5f) * 9f * (size.height / size.width).coerceAtLeast(0.6f)
-                    val z = 0.05f + 0.95f * (((s.phase + k * 0.0137f - ahead * (0.6f + 0.4f * s.speed)) % 1f + 1f) % 1f)
-                    val p = Offset(c.x + sx / z * lens, c.y + sy / z * lens)
-                    if (p.x < -20 || p.y < -20 || p.x > size.width + 20 || p.y > size.height + 20) continue
-                    if (tileAt != null && tileAt.inflate(4.dp.toPx()).contains(p)) continue
-                    // faint far away, brightest close by; gone just before passing
-                    val near = ((1f - z) / 0.25f).coerceIn(0f, 1f) * (z / 0.08f).coerceIn(0f, 1f)
-                    val tw = 0.75f + 0.25f * kotlin.math.sin(((shimmer * s.speed + s.phase) * 2f * kotlin.math.PI).toFloat())
-                    val a = s.alpha * near * tw * reveal
-                    if (a <= 0.01f) continue
-                    val r = (s.r * 0.22f / z).coerceIn(0.4f, 3.2f) * unit
-                    // a trail behind each star while the flight is quick
-                    val zTail = (z + speed * 0.09f).coerceAtMost(1f)
-                    val tail = Offset(c.x + sx / zTail * lens, c.y + sy / zTail * lens)
-                    // two plain strokes, faint then brighter towards the star: a gradient per trail made up to 520 new
-                    // shaders a frame (on a 240 Hz screen over a hundred thousand a second), more than a busy PC
-                    // could tidy away
-                    if ((p - tail).getDistance() > r * 1.5f) {
-                        val mid = tail + (p - tail) * 0.5f
-                        drawLine(s.color, tail, mid, strokeWidth = r * 1.2f, alpha = a * 0.22f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        drawLine(s.color, mid, p, strokeWidth = r * 1.2f, alpha = a * 0.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    }
-                    if (s.sparkle && speed < 0.2f) {
-                        drawCircle(s.color, r * 1.6f, p, alpha = 0.12f * a)
-                        sparkle(p, r * 2.2f, s.color, a)
-                    } else drawCircle(s.color, r, p, alpha = a)
+                    val p = Offset(s.x * size.width, s.y * size.height)
+                    // none where the tile is
+                    if (keepOut != null && keepOut.contains(p)) continue
+                    val far = (p - c).getDistance()
+                    val on = ((front - far / reach) / 0.18f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+                    if (on <= 0f) continue
+                    val tw = 0.6f + 0.4f * kotlin.math.sin(((shimmer * s.speed + s.phase) * 2f * kotlin.math.PI).toFloat())
+                    // stars right behind the logo and the name stay dim, so they keep the stage
+                    val near = (far / (size.minDimension * 0.22f)).coerceIn(0.25f, 1f)
+                    val a = s.alpha * on * tw * near
+                    if (s.sparkle) {
+                        drawCircle(s.color, s.r * 1.6f * unit, p, alpha = 0.12f * a)
+                        sparkle(p, s.r * 2.2f * unit, s.color, a)
+                    } else drawCircle(s.color, s.r * unit, p, alpha = a)
                 }
-            } else for (k in 0 until count) {
-                val s = stars[k]
-                val p = Offset(s.x * size.width, s.y * size.height)
-                // none where the tile is: it's cut from this very sky, so the two match exactly
-                if (tileAt != null && tileAt.inflate(4.dp.toPx()).contains(p)) continue
-                val dist = (p - c).getDistance() / reach
-                val on = ((front - dist) / 0.18f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
-                if (on <= 0f) continue
-                val tw = 0.6f + 0.4f * kotlin.math.sin(((shimmer * s.speed + s.phase) * 2f * kotlin.math.PI).toFloat())
-                // stars right behind the logo stay dim, so it keeps the stage
-                val near = ((p - c).getDistance() / (size.minDimension * 0.22f)).coerceIn(0.25f, 1f)
-                val a = s.alpha * on * tw * near
-                if (s.sparkle) {
-                    drawCircle(s.color, s.r * 1.6f * unit, p, alpha = 0.12f * a)
-                    sparkle(p, s.r * 2.2f * unit, s.color, a)
-                } else drawCircle(s.color, s.r * unit, p, alpha = a)
             }
             // the projector's light, carried on from the tile's beam right across the screen
             if (tileAt != null) throwLight(tileAt.topLeft + Offset(tileAt.width * lensAt.x / 100f, tileAt.height * lensAt.y / 100f),
-                beam.value, flash.value, flight.floatValue)
-            // one shooting star, high on the right
-            val m = meteor.value
-            if (m > 0f && m < 1f) meteor(m, Offset(size.width * 0.92f, size.height * 0.08f), Offset(size.width * 0.55f, size.height * 0.30f))
+                beam.value, flash.value, drift.floatValue)
         },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size(140.dp).onGloballyPositioned { piece = it }.graphicsLayer {
-                // flush with the backdrop, then pushed out towards you, settling a little in front
-                val z = 1f + 0.08f * pop.value + 0.06f * kick.value; scaleX = z; scaleY = z
+                // a small push towards you as the light hits
+                val z = 1f + 0.05f * kick.value; scaleX = z; scaleY = z
             }) {
-                // the halo glows up behind the tile once it's out
+                // the halo glows up behind the tile once it's lit
                 halo(size.minDimension, glow.value)
                 cutOut(1f, lift.value)
-                gaze(tile = tile.value, beam = beam.value, lens = lens.value, shine = shine.value, sky = sky.value, twinkle = twinkle,
-                    rim = rim.value, spark = spark.value, ting = ting.value)
-                // its edge catches the light only once it stands out of the backdrop
+                gaze(tile = tile.value, beam = beam.value, lens = if (glass.value > 0f) 1f else 0f, shine = shine.value, sky = sky.value, twinkle = twinkle,
+                    spark = spark.value, ting = ting.value, glass = glass.value)
+                // the edge keeps a faint line of the light that drew it
                 cutEdge(1f, 1f, lift.value)
+                thread(line.value, 1f - lineOut.value)
             }
-            // the name comes up letter by letter, then a gold glint runs across it. The animation is only read
+            // the name's letters draw together, then a gold glint runs across it. The animation is only read
             // while drawing (never here), so the words are laid out once and just redrawn, and they stay in
             // their own layer the whole time: switching it off as the glint ended nudged the letters for a frame
             val words = remember { sykinoName() }
             Text(words, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp,
                 onTextLayout = { laid -> letters = List(words.length) { laid.getBoundingBox(it) } },
-                modifier = Modifier.padding(top = 18.dp).nameRise({ letters }, { name.value }, { glint.value }))
+                modifier = Modifier.padding(top = 18.dp).nameClose({ letters }, { name.value }, { glint.value }))
             Tagline({ tagline.value }, Modifier.padding(top = 8.dp))
         }
         if (warming) WarmUp(Modifier.align(Alignment.TopStart))
@@ -788,6 +723,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         }
     }
 }
+
 
 /**
  * Loading: the beam sweeps slowly up and down inside the tile like a searchlight, flickering softly.
