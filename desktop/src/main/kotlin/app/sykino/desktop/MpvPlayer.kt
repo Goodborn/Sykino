@@ -938,7 +938,7 @@ private fun PlayerBody(
                 startWith = System.getenv("JB_TEST_FIND").orEmpty())
             app.sykino.client.SETTINGS_MENU -> {
               // admins: the subtitles showing (mpv's own order), and the others they can be lined up with
-              val syncPick = subSync.choices(info?.takeIf { !it.converted }?.source, tracks.filter { it.type == "sub" }.indexOfFirst { it.selected }.takeIf { it >= 0 })
+              val syncPick = subSync.choices(info?.takeIf { !it.converted }?.source, tracks.filter { it.type == "sub" }.indexOfFirst { it.selected }.takeIf { it >= 0 }, null)
               app.sykino.client.PlayerSettingsPanel(settings, volumeBoost = true, surround = false,
                 subDelayMs = subDelay, onSubDelay = if (tracks.any { it.type == "sub" }) ({ subDelay = it }) else null,
                 subDelayNote = "Lines too early or too late? Nudge them for this film (Z and X work too)",
