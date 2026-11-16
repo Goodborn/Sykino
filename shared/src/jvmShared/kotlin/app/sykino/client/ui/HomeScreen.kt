@@ -551,9 +551,10 @@ fun HomeScreen(
             // each side) when that is what it takes to reach below Play
             val fadeLen = if (tall) 110.dp else 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
-            val sharpTo = heroFoot - below - 220.dp
-            // a phone: the whole poster at its own shape, from the top down (almost all of it seen above the first row)
-            val posterBox = if (tall) w * 1.5f else (sharpTo + fadeLen).coerceIn(w * 1.05f, w * 1.65f)
+            // just under the first row's title (Top new releases): the picture is clear all the way down to there
+            val sharpTo = heroFoot + rowGap + (if (compact) 26.dp else 30.dp) - below
+            // the fade begins at sharpTo and runs fadeLen; on a phone never shorter than the poster at its own shape
+            val posterBox = if (tall) (sharpTo + fadeLen).coerceAtLeast(w * 1.5f) else (sharpTo + fadeLen).coerceAtLeast(w * 1.05f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
             // server's BlurHash) stretched over the screen, at half strength on near-black, crossfading as the film changes
             Box(Modifier.fillMaxSize().paintOnce().background(Color(0xFF050505))) {
