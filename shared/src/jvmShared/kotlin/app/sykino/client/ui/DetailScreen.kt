@@ -282,7 +282,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
               // a series' too, a little, so its episodes show whole, their stories to the last line
               HeroOver(heroHeight, page = maxHeight - bars.calculateBottomPadding(), least = if (isSeries) 0.75f else 0f, onOver = { over -> fit = (fit * over * 0.99f).coerceAtLeast(0.45f) }, hero = {
                 Box(Modifier.fillMaxWidth()) {
-                  PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding())
+                  PageBack(onBack, inset = bars.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), Modifier.safeDrawingPadding(),
+                      big = app.sykino.client.LocalPlatform.current.isPc)
                   // a phone and a PC: an admin's Edit up in the top right, Back's button level with it, the same distance in
                   // from the other side (a TV keeps it in the row, where the remote goes)
                   // a show still on air: its next episode's air day and the alert bell sit there too, left of Edit, so
@@ -293,7 +294,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                       .offset(x = bars.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - backIn)) {
                       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                           if (airHere) AirCorner(api, item)
-                          if (editHere) app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true)
+                          if (editHere) app.sykino.client.PlayerButton(JbIcons.edit, "Edit", { identify = true }, glass = true,
+                              size = if (app.sykino.client.LocalPlatform.current.isPc) PAGE_BIG else 44.dp, iconSize = if (app.sykino.client.LocalPlatform.current.isPc) PAGE_BIG_ICON else 22.dp)
                       }
                   }
                   Box(Modifier.align(Alignment.BottomStart).padding(top = 72.dp)) { Scaled(tvScale) {
@@ -573,16 +575,21 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
  * same spot, 14 dp in from the screen's side (6 on a narrow phone) and 14 dp under the top. [inset]: how far
  * in from the screen's side the page puts it otherwise (its side insets and margins).
  */
+/** A film's page on a PC: Back, Home and an admin's Edit a size up, easier to see and hit with the mouse. */
+private val PAGE_BIG = 54.dp
+private val PAGE_BIG_ICON = 27.dp
+
 @Composable
-internal fun PageBack(onBack: () -> Unit, inset: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+internal fun PageBack(onBack: () -> Unit, inset: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, big: Boolean = false) {
+    val size = if (big) PAGE_BIG else 44.dp; val icon = if (big) PAGE_BIG_ICON else 22.dp
     val density = androidx.compose.ui.platform.LocalDensity.current
     val playerCompact = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp
     Box(modifier.padding(top = 14.dp).offset(x = (if (playerCompact) 6.dp else 14.dp) - inset)) {
         val goHome = LocalGoHome.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // on dark glass, so they show on a white picture too
-            app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack, glass = true)
-            if (goHome != null) app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome, glass = true)
+            app.sykino.client.PlayerButton(JbIcons.back, "Back", onBack, glass = true, size = size, iconSize = icon)
+            if (goHome != null) app.sykino.client.PlayerButton(JbIcons.home, "Home", goHome, glass = true, size = size, iconSize = icon)
         }
     }
 }
