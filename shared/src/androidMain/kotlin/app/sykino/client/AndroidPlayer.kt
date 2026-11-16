@@ -625,16 +625,6 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         onDispose { runCatching { fx?.release() } }
     }
 
-    // admins: subtitles lined up with others and saved on the server; the film starts again at the same moment with them
-    val subSync = remember { SubSyncRunner(api, scope) }
-    fun reloadWithSubtitle(index: Int) {
-        val cur = current ?: return
-        val pos = player.currentPosition
-        stopReport()
-        startTracks = StartTracks(cur.id, null, index)
-        scope.launch { play(cur.copy(positionTicks = pos * 10_000), false, playingSource()) }
-    }
-
     // the phone casting here picked another sound or subtitle track (Jellyfin index, subtitles -1 = off): switched
     // in the file as it plays; a conversion carries its tracks, so that one starts again at the same moment
     fun remoteTrack(audio: Boolean, index: Int) {
@@ -1218,13 +1208,6 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 selected = viewMode.ordinal, onPick = { viewMode = ViewMode.entries[it]; settings.viewMode = viewMode.name; menu = null; show() }, onDismiss = { menu = null },
                 anchor = MenuAnchors[VIEW_MENU])
         } else if (shown == SETTINGS_MENU) {
-            // admins: the subtitles showing, and the others they can be lined up with (not a conversion or a download)
-            // which ones by their place among the player's subtitle tracks (as they were picked), not among the choices
-            // listed, which leave out the ones this device can't show and so can point at other subtitles
-            val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-            val showing = textGroups.indexOfFirst { it.isSelected }.takeIf { it >= 0 }
-            val showingLang = showing?.let { g -> textGroups[g].let { grp -> (0 until grp.length).firstOrNull { grp.isTrackSelected(it) }?.let { grp.getTrackFormat(it).language } } }
-            val syncPick = subSync.choices(info?.takeIf { !it.converted && !offline }?.source, showing, showingLang)
             // no volume of its own here (the device's buttons do that): surround sound instead
             PlayerSettingsPanel(settings, volumeBoost = platform.hasOwnVolume, surround = true, onDismiss = { menu = null; show() },
                 anchor = MenuAnchors[SETTINGS_MENU], filmPace = true, hdrModes = true,
@@ -1233,12 +1216,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 onSubDelay = if (textChoices.any { it.selected }) ({ subDelay = it }) else null,
                 // picture subtitles (PGS, VobSub) have no text to redraw at another time
                 subDelayNote = if (subDelay != 0L && timed?.isEmpty() == true) "These subtitles are pictures, so their timing can't be changed here"
-                    else if (offline) "Downloaded films keep their subtitles' own timing" else null,
-                syncWith = syncPick?.second?.map(::subName).orEmpty(), syncStatus = subSync.status, syncBusy = subSync.busy,
-                onSyncWith = syncPick?.let { (target, others) -> { i: Int ->
-                    val inf = info; val cur = current
-                    if (inf != null && cur != null) subSync.run(cur.id, inf.mediaSourceId, target, others[i], ::reloadWithSubtitle)
-                } })
+                    else if (offline) "Downloaded films keep their subtitles' own timing" else null)
         } else if (shown == BRIGHT_MENU) {
             BrightnessPanel(if (brightness < 0f) currentBrightness(context) else brightness, { brightness = it; poke++ }, { menu = null })
         } else if (shown == SLEEP_MENU) {
