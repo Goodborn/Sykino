@@ -685,7 +685,12 @@ fun BrowseScreen(
         AmbientEdges()
         NavBar(section, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {
             when (layout) { Settings.Layout.Grid -> memory.grid.firstVisibleItemIndex; Settings.Layout.List -> memory.list.firstVisibleItemIndex
-                else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze, onLogo = { scope.launch { refresh() } })
+                else -> memory.rows.firstVisibleItemIndex } == 0 }, haze = haze, onLogo = refresh,
+            // the tab pressed again: back to the top, as the page's end does (a genre's page opens the whole tab instead)
+            onTop = if (genre != null) null else ({ scope.launch { runCatching { when (layout) {
+                Settings.Layout.Grid -> memory.grid.animateScrollToItem(0)
+                Settings.Layout.List -> memory.list.animateScrollToItem(0)
+                else -> memory.rows.animateScrollToItem(0) } } } }))
 
 
         Leaving(menu.takeIf { it == "random" }) { _ ->

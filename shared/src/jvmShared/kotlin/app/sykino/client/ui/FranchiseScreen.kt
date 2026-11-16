@@ -60,6 +60,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 
 /** Every film series with two or more films here. */
 /** The franchises loaded and where the page was scrolled, kept while it's in the back stack. */
@@ -79,6 +80,7 @@ fun FranchisesScreen(
 ) {
     BackHandler { onSection(Section.Home) }
     var list by memory::list
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { if (list == null) list = api.franchises() }
     // (a tab has no fill of its own: it lies on the colours the tabs share, see App)
     BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalSharedAmbient.current) Modifier else Modifier.background(Jb.bg))) {
@@ -110,7 +112,11 @@ fun FranchisesScreen(
         }
         AmbientEdges()
         NavBar(Section.Franchises, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
-            reachable = { memory.grid.firstVisibleItemIndex == 0 }, haze = haze)
+            reachable = { memory.grid.firstVisibleItemIndex == 0 }, haze = haze,
+            // the logo: the film series looked up fresh (what's shown stays until the new list is in)
+            onLogo = { runCatching { api.franchises() }.getOrNull()?.let { list = it } },
+            // Franchises pressed again: back to the top
+            onTop = { scope.launch { runCatching { memory.grid.animateScrollToItem(0) } } })
     }
 }
 

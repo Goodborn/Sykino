@@ -738,14 +738,14 @@ fun HomeScreen(
             }
         }
 
-        // Home pressed while on Home does nothing; the logo gives a fresh look (as pulling down does on a phone)
+        // Home pressed while on Home: back to the top (as the page's end does); the logo gives a fresh look (as pulling down does on a phone)
         // the bar stays clear over the page (no dark band behind it once it scrolls)
         NavBar(Section.Home, { 0f }, compact, gutter, { s -> if (s != Section.Home) onSection(s) }, onSettings, onSignOut, page,
             // only while the banner (and so the party) is there to land on
             faceDown = if (isTv && rooms.isNotEmpty() && state.listState.firstVisibleItemIndex == 0) roomFocus else null,
             // the remote goes up into the bar only from the banner, the page at its very top
             reachable = { state.heroFocused || (state.listState.firstVisibleItemIndex == 0 && state.listState.firstVisibleItemScrollOffset == 0) },
-            haze = haze, onLogo = { scope.launch { refresh() } })
+            haze = haze, onLogo = refresh, onTop = { scope.launch { runCatching { state.listState.animateScrollToItem(0) } } })
 
         // films still going in (after setup or a folder added): a small bar just under the top bar, right
         ScanPill(api, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing)

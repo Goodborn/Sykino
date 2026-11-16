@@ -45,6 +45,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInParent
@@ -119,8 +120,17 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
            /** what the page draws under the bar, for the bar's see-through blur (null: plain dark glass) */
            haze: dev.chrisbanes.haze.HazeState? = null,
            /** the logo: a fresh look at the page (Home's rows, Continue watching included); null: just the logo */
-           onLogo: (() -> Unit)? = null) {
+           onLogo: (suspend () -> Unit)? = null,
+           /** the tab of the page you're on, pressed again: back to the page's top (null: it opens the tab as any other) */
+           onTop: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
+    val pick: (Section) -> Unit = { t -> if (t == current && onTop != null) onTop() else onSection(t) }
+    // the logo's fresh look: its beam sweeps while it runs, and pressing it again meanwhile starts no second one
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val logo: (() -> Unit)? = onLogo?.let { fresh -> {
+        if (!busy) { busy = true; scope.launch { try { fresh() } finally { busy = false } } }
+    } }
     val tv = LocalIsTv.current
     val s = BarSizes(compact, tv, isWide(), modern = !compact && isModern())
     // Down on the remote goes back to where it was on the page; set on every button of the bar itself, as a
@@ -142,7 +152,7 @@ fun NavBar(current: Section, solid: () -> Float, compact: Boolean, gutter: Dp, o
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = gutter).padding(top = if (s.wide) 18.dp else if (tv) 14.dp else 4.dp, bottom = 22.dp),
     ) {
-        Underline(current, s, down, onSection, profile, faceDown ?: page, haze, onLogo)
+        Underline(current, s, down, pick, profile, faceDown ?: page, haze, logo, busy)
     }
     }
 }
@@ -159,7 +169,7 @@ internal val LocalBarDown = androidx.compose.runtime.compositionLocalOf<FocusReq
 /** Plain tab words; the one you're on has a glowing gold line under it. Face in a brand ring. */
 @Composable
 private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: (Section) -> Unit, profile: @Composable (Frame) -> Unit,
-                      faceDown: FocusRequester?, haze: dev.chrisbanes.haze.HazeState?, onLogo: (() -> Unit)?) {
+                      faceDown: FocusRequester?, haze: dev.chrisbanes.haze.HazeState?, onLogo: (() -> Unit)?, busy: Boolean) {
     // Jeva-style: the tabs in one glass pill, the open one filled in the brand colour
     @Composable fun Pill(modifier: Modifier) {
         // one gold pill for the whole bar: it slides from the tab you were on to the new one
@@ -236,7 +246,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     // the bar's buttons each send Down to the page themselves; the face sends it to [faceDown] (Home's watch party)
     if (s.modern) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // the logo: a fresh look at the page (Continue watching and the rest)
-        BarLogo(s, Modifier.align(Alignment.CenterStart), onLogo)
+        BarLogo(s, Modifier.align(Alignment.CenterStart), onLogo, busy)
         // the tabs' pill sits at the right, an admin's bell just before it
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             NotificationsButton(s)
@@ -251,7 +261,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         // a PC window too narrow for the pill: the logo, the tabs as words, the face
         run {
-            BarLogo(s, Modifier.offset(y = s.level), onLogo)
+            BarLogo(s, Modifier.offset(y = s.level), onLogo, busy)
             Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
             Spacer(Modifier.weight(1f))
         }
@@ -355,10 +365,11 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
 
 /** The logo, just the logo, as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
 @Composable
-private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
+private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: (() -> Unit)?, busy: Boolean = false) {
     val size = (with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp) * 1.3f
     Box(modifier.focusProperties { canFocus = false }.then(if (onClick != null) Modifier.clickableQuiet(onClick) else Modifier)) {
-        Logo(size, showName = false)
+        // while the page loads fresh, the beam sweeps as it does wherever Sykino is loading
+        if (busy) LogoLoader(size) else Logo(size, showName = false)
     }
 }
 
