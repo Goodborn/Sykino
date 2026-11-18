@@ -37,6 +37,7 @@ class Requests(private val api: Jellyfin) {
         private set
 
     private var client: SeerrClient? = null
+    private var noneUntil = 0L
     private val lock = Mutex()
     /** Titles and posters of requests already looked up. */
     val known = mutableMapOf<String, Findable>()
@@ -44,6 +45,10 @@ class Requests(private val api: Jellyfin) {
     /** The Seerr to use, found once (and again after [forget]); null when there's none or no way in yet. */
     suspend fun seerr(): SeerrClient? = lock.withLock {
         client?.let { return it }
+        // no Seerr found a moment ago: not looked for again yet. Most servers have none, and Home, the bell and the
+        // new-episode checks each asked, every one costing two questions to the server and a try at Seerr's port
+        // (seconds where a firewall drops it), several times a second while Home first loaded
+        if (state == State.None && System.currentTimeMillis() < noneUntil && api.keysSavedAt < noneUntil - 120_000) return null
         val keys = runCatching { api.automationKeys() }.getOrNull()
         val link = keys?.get(Service.Seerr)?.reachFrom(api.session.serverUrl)
         if (link != null) {
@@ -51,7 +56,7 @@ class Requests(private val api: Jellyfin) {
             val me = runCatching { c.me() }.getOrNull()
             if (me != null) { approves = true; autoApproved = true; state = State.Ready; client = c; return c }
         }
-        val url = link?.url ?: findSeerr(api) ?: run { state = State.None; return null }
+        val url = link?.url ?: findSeerr(api) ?: run { state = State.None; noneUntil = System.currentTimeMillis() + 120_000; return null }
         val c = SeerrClient(ServiceLink(Service.Seerr, url), cookie = api.session.seerrCookie)
         var me = if (c.cookie != null) runCatching { c.me() }.getOrNull() else null
         // signed in with the Seerr sign-in the owner's Sykino gave this profile
@@ -199,7 +204,7 @@ class Requests(private val api: Jellyfin) {
         return out
     }
 
-    fun forget() { client = null; state = State.Looking }
+    fun forget() { client = null; noneUntil = 0L; state = State.Looking }
 
     companion object {
         /** For sign-in's own Seerr session, which never holds the sign-in up. */

@@ -272,6 +272,8 @@ class Session(private val prefs: Prefs) {
 }
 
 class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpClient = defaultClient()) {
+    /** When this device last saved the automation keys: a Seerr just set up is looked for again at once (see Requests.seerr). */
+    @Volatile var keysSavedAt = 0L
 
     fun authHeader(withToken: Boolean = true): String {
         val base = """MediaBrowser Client="Sykino", Device="${deviceName.replace("\"", "")}", """ +
@@ -297,10 +299,25 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val key = url.removePrefix(session.serverUrl)
         if (answers?.reuse == true) return answers.saved[key] ?: throw ApiException(0, "not kept")
         // anything changed on the server: what was fetched ahead may be out of date
-        if (method != "GET") early.clear()
+        if (method != "GET") { early.clear(); brief.clear() }
         else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
+        // the server's small settings answers, asked by several parts at once as the app starts and pages open (the
+        // branding note 5 times, the shared notes 4, who's signed in twice at once): the same answer for a few seconds
+        val short = method == "GET" && answers == null && BRIEF.any { key.startsWith(it) }
+        if (short) {
+            brief[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
+            // asked twice at the same moment: one question, both get its answer
+            val job = briefAsking.computeIfAbsent(key) { briefScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { fetch(method, url, body) } }
+            if (job.start()) job.invokeOnCompletion { briefAsking.remove(key, job) }
+            return job.await().also { brief[key] = System.currentTimeMillis() + 15_000 to it }
+        }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
+    private val briefAsking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<String>>()
+    private val briefScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** Answers to [BRIEF] questions, each with when it stops being used; any change sent to the server empties it. */
+    private val brief = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     /** Answers fetched ahead ([ahead]), each with when it stops being used. */
     private val early = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
@@ -365,12 +382,15 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             .header("Authorization", authHeader(withToken = ownServer(url)))
             .method(method, body?.toString()?.toRequestBody(JSON) ?: if (method == "POST") "".toRequestBody(JSON) else null)
             .build()
-        http.newCall(req).execute().use { res ->
-            val text = res.body.string()
-            if ((res.code == 403 || res.code == 401) && session.signedIn && !session.isAdmin && ownServer(url)) maybeShutOut.tryEmit(Unit)
-            if (!res.isSuccessful) throw ApiException(res.code, "HTTP ${res.code}")
-            text
-        }
+        // only questions stop with the page that asked; a change (marked watched, a stop reported) is always sent
+        // through, even when the page that made it has just closed
+        val call = http.newCall(req)
+        val t0 = if (NET_LOG) System.nanoTime() else 0L
+        val (code, text) = if (method == "GET") call.await() else call.execute().use { it.code to it.body.string() }
+        if (NET_LOG) System.err.println("jb-net $method ${url.removePrefix(session.serverUrl).substringBefore("&api_key")} ${(System.nanoTime() - t0) / 1_000_000} ms ${text.length} B")
+        if ((code == 403 || code == 401) && session.signedIn && !session.isAdmin && ownServer(url)) maybeShutOut.tryEmit(Unit)
+        if (code !in 200..299) throw ApiException(code, "HTTP $code")
+        text
     }
 
     /** Sends a picture's bytes as the item's image (Jellyfin wants them base64 in the body, the type in the header). */
@@ -892,13 +912,22 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val next = near + back.await().filter { b -> near.none { it.seriesId == b.seriesId } }.map { it.copy(upNext = true) }
         if (next.isEmpty()) return@coroutineScope emptyList()
         val hidden = hiddenUpNext()
+        // when they last watched each show, from one list of the episodes they watched last (it was one question per
+        // show, two dozen at each Home load for someone following many); only a show not in it is asked about alone
+        val lastPlays = runCatching {
+            itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&EnableImages=false&EnableTotalRecordCount=false&Limit=$LAST_PLAYS")
+        }.getOrNull()
+        val lastByShow = HashMap<String, Long>().apply { lastPlays?.forEach { e -> e.seriesId?.let { id -> if (e.lastPlayed > (get(id) ?: 0L)) put(id, e.lastPlayed) } } }
+        // the whole list came (fewer than asked for): a show missing from it was never watched
+        val complete = lastPlays != null && lastPlays.size < LAST_PLAYS
         val gate = kotlinx.coroutines.sync.Semaphore(6)
         next.map { ep ->
             async {
                 gate.withPermit {
                     val base = "/Items$u&ParentId=${ep.seriesId}&Recursive=true&IncludeItemTypes=Episode&EnableImages=false&Limit=1"
                     // when they last watched the show
-                    val watched = runCatching { itemsOf("$base&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending").firstOrNull()?.lastPlayed }
+                    val watched = lastByShow[ep.seriesId] ?: if (complete) 0L else
+                        runCatching { itemsOf("$base&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending").firstOrNull()?.lastPlayed }
                         .getOrNull() ?: 0L
                     // taken off: back once the episode waiting for them came after that, or they watched more since
                     hidden[ep.seriesId]?.let { at -> if (ep.added <= at && watched <= at) return@withPermit null }
@@ -1158,8 +1187,16 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     private suspend fun cachedFranchises(): List<Franchise>? {
         val owner = "${session.serverUrl}|${session.userId}"
         return franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
-            ?: (try { franchises() } catch (_: Exception) { return null }).also { if (it.isNotEmpty()) franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
+            ?: franchiseLock.withLock {
+                // one reading at a time: Home's warm-up, a tile's look-ahead and the film page each started the whole
+                // film list at once; the ones that waited take what the first one read
+                franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
+                    // a library with no film series is kept too: it read the whole film list again on every film page
+                    ?: (try { franchises() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null })
+                        .also { franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
+            }
     }
+    private val franchiseLock = kotlinx.coroutines.sync.Mutex()
 
     /** Every film series [item] is part of (a film can be in a few collections), for "Included in" on its page. */
     suspend fun franchisesWith(item: Item): List<Franchise> =
@@ -1707,17 +1744,28 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     companion object {
         const val VERSION = "0.1.0"
+        /** JB_NET_LOG=1: every question to the server on the error output, with its time and size (for finding repeats). */
+        private val NET_LOG = System.getenv("JB_NET_LOG") != null
+        /** How many of the last watched episodes Continue watching reads to know when each show was last watched. */
+        private const val LAST_PLAYS = 300
+        /** Small answers that barely change, kept a few seconds (see call). */
+        private val BRIEF = listOf("/Branding/Configuration", "/DisplayPreferences/", "/Users/Me", "/Users/Public")
         const val FIELDS = "Overview,PrimaryImageAspectRatio,ProductionYear,OfficialRating,ChildCount"
         private val JSON = "application/json".toMediaType()
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        /** One for the whole app: each client brings its own threads and open connections, and the phone's
+         *  background checks (new episodes, requests) made a fresh one every run. */
+        fun defaultClient(): OkHttpClient = shared
+        private val shared: OkHttpClient by lazy { OkHttpClient.Builder()
+            // a page's questions run side by side (OkHttp's own limit is five to one server at a time)
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             // a page asks the server a dozen things at once (Home's rows, a film's page), and only five connections
             // were kept open between pages: the rest were made anew each time, which over Tailscale or https is a few
             // round trips each before the first answer
             .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
-            .build()
+            .build() }
     }
 }
 
@@ -1775,3 +1823,19 @@ internal fun mergeResume(started: List<Item>, listed: List<Item>, upNext: List<I
     // a show's half-watched episode wins over its next one
     (started + listed + upNext).distinctBy { it.id }.distinctBy { it.seriesId ?: it.id }
         .sortedByDescending { if (it.upNext) it.upNextAt else it.lastPlayed }
+
+/**
+ * Runs the call and reads its answer (code, text), stopped as soon as whoever asked no longer wants it: a page left
+ * or a row scrolled away used to keep its questions going to the end (up to half a minute each on a slow line),
+ * holding connections and the network that the page now on screen was waiting for.
+ */
+internal suspend fun okhttp3.Call.await(): Pair<Int, String> = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { runCatching { cancel() } }
+    enqueue(object : okhttp3.Callback {
+        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { if (cont.isActive) cont.resumeWith(Result.failure(e)) }
+        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+            val got = runCatching { response.use { it.code to it.body.string() } }
+            if (cont.isActive) cont.resumeWith(got)
+        }
+    })
+}

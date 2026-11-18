@@ -438,7 +438,14 @@ fun BrowseScreen(
         total = if (split && memory.fetched < count) items.size + 1 else if (split) items.size else count
         loading = false
     }
-    fun reload() { memory.generation++; memory.fetched = 0; items.clear(); total = -1; loading = false; scope.launch { more() } }
+    // the list asked for last: a newer one (another letter typed, a filter changed) stops it, rather than it carrying
+    // on to the end only to be thrown away, while the one wanted now waits behind it
+    val reloading = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    fun reload() {
+        reloading[0]?.cancel()
+        memory.generation++; memory.fetched = 0; items.clear(); total = -1; loading = false
+        reloading[0] = scope.launch { more() }
+    }
     // back from a film's page: what was loaded is still here, so only a real change loads again
     fun reloadIfChanged() {
         val key = listOf(filter, layout, query, searchBy)

@@ -283,6 +283,7 @@ suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
     }.getOrDefault(emptyList())
     for (id in (listOf(session.userId) + admins).distinct()) post(KEYS_PREFS.format(id), body)
     shareSeerr(keys[Service.Seerr]?.url)
+    keysSavedAt = System.currentTimeMillis()
 }
 
 /** Where older versions kept Seerr's address: a comment in Jellyfin's custom CSS, which anyone can read (see [tidySharedNotes]). */
