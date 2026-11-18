@@ -22,8 +22,11 @@ enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
  * How closely a [title] matches what was typed, best first: 0 the very name ("Life" for life), 1 starts with it,
  * 2 has it as whole words, 3 anything else. Case, punctuation and a leading "The" don't count.
  */
+/** Anything but letters and digits (made once: [nameRank] runs for every result of a search). */
+private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
 fun nameRank(title: String, query: String): Int {
-    fun plain(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().removePrefix("the ")
+    fun plain(t: String) = t.lowercase().replace(NOT_WORD, " ").trim().removePrefix("the ")
     val t = plain(title); val q = plain(query)
     if (q.isEmpty()) return 3
     return when {

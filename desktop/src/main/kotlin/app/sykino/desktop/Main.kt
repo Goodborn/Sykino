@@ -63,8 +63,9 @@ fun main(args: Array<String>) {
             System.getenv("JB_TEST_ROOM"))
     }
 
+    softHeap()
     // posters and backdrops: more at once from the server, and kept in Sykino's own cache folder (see Pictures)
-    app.sykino.client.data.Pictures.install(java.io.File(Os.cache, "pictures"))
+    app.sykino.client.data.Pictures.install(java.io.File(Os.cache, "pictures"), pictureMemoryBytes())
 
     // a film's keys work whichever of the app's windows has the keyboard (see PlayerKeys)
     java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(PlayerKeys(platform))
@@ -137,4 +138,28 @@ fun main(args: Array<String>) {
             }
         }
     }
+}
+
+/**
+ * How much a PC keeps of decoded pictures in memory. The picture library sizes it at 15% of Java's largest heap,
+ * which is a quarter of the PC's memory: on a 32 GB PC that let 1.2 GB of posters pile up outside Java's own
+ * memory (the pictures live in Skia's), far more than a few screenfuls need. Now a 32nd of the PC's memory,
+ * between 96 and 256 MB: that holds every poster of a long Home and its film pages, and a weak PC keeps less.
+ */
+private fun pictureMemoryBytes(): Long {
+    // Java's largest heap is a quarter of the PC's memory unless told otherwise (no extra Java modules needed to ask)
+    val heap = Runtime.getRuntime().maxMemory().takeIf { it != Long.MAX_VALUE } ?: (2L shl 30)
+    return minOf((heap * 0.15).toLong(), (heap / 8).coerceIn(96L shl 20, 256L shl 20))
+}
+
+/**
+ * Java aims to keep its memory near 256 MB, and still takes more when it truly needs it: left alone, on a big PC its
+ * heap grew towards gigabytes before it tidied up (peak memory on a Home, film, Settings tour 696 -> 625 MB). Set here
+ * rather than on the command line, where a PC with under 1 GB for Java would refuse to start at all; never above
+ * Java's own ceiling, and nothing happens where it can't be set.
+ */
+private fun softHeap() = runCatching {
+    val max = Runtime.getRuntime().maxMemory().takeIf { it != Long.MAX_VALUE } ?: return@runCatching
+    java.lang.management.ManagementFactory.getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean::class.java)
+        .setVMOption("SoftMaxHeapSize", minOf(256L shl 20, max).toString())
 }

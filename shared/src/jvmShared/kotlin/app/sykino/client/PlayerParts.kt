@@ -1410,7 +1410,7 @@ fun sleepLength(minutes: Int): String = when {
 
 /** The clock time [ms] from now, "23:40"; null when unknown or a day or more away. */
 fun sleepClock(ms: Long, now: java.time.LocalTime = java.time.LocalTime.now()): String? =
-    if (ms in 0 until 24 * 3_600_000L) now.plusSeconds(ms / 1000).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else null
+    if (ms in 0 until 24 * 3_600_000L) now.plusSeconds(ms / 1000).format(HOURS_MINUTES) else null
 
 /** How far into the sleep timer's last minute we are: 0 until then, rising to 1 as it runs out. */
 fun sleepFade(leftMs: Long): Float = if (leftMs in 0..60_000) 1f - leftMs / 60_000f else 0f
@@ -1624,3 +1624,5 @@ fun LockLayer(lock: PlayerLock, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private val HOURS_MINUTES = java.time.format.DateTimeFormatter.ofPattern("HH:mm")

@@ -447,8 +447,9 @@ fun Modifier.titleGlow(): Modifier = this.drawWithCache {
 fun BackdropImage(url: String, poster: Boolean, crossfadeMs: Int = 400, fadeTop: Boolean = false, height: Dp? = null, topFade: Dp = 28.dp,
                   /** Where a poster's foot starts fading, in px from its top (a film's page: its title), else half-way down. */
                   fadeFrom: (() -> Float?)? = null) {
-    val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url)
-        .crossfade(crossfadeMs).build()
+    val context = coil3.compose.LocalPlatformContext.current
+    // built once per picture, not on every redraw of the page around it (a scrolling film page redraws it each frame)
+    val request = remember(url, crossfadeMs) { coil3.request.ImageRequest.Builder(context).data(url).crossfade(crossfadeMs).build() }
     // the poster fades out to see-through (never to a colour), at its foot and, under a phone's top icons, at its top:
     // whatever lies behind it (the film's soft colours on Home) shows through with no edge or band, on any screen
     // given a height, the poster fills that box (cropped) and only its top fades: the caller fades its foot

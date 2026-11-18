@@ -26,7 +26,7 @@ JDK_SHA=f9d6e191ab098c0d416e7d588a24420a8621cd2f4720dab2459b8b7b2d2d8b4e
 MPV_7Z=mpv-dev-x86_64-20261005-git-c152964208.7z
 MPV_URL="https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261005/$MPV_7Z"
 MPV_SHA=7d9dd506da6b77e6054f56052f7423d9f7eed764f85154a6221925aba37dbfb2
-MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.security.sasl,java.naming,jdk.crypto.ec,jdk.unsupported
+MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.security.sasl,java.naming,jdk.crypto.ec,jdk.unsupported,java.management,jdk.management
 
 for tool in clang lld-link llvm-rc llvm-dlltool wixl wixl-heat magick 7z bsdtar; do
   command -v "$tool" >/dev/null || { echo "missing $tool (clang, lld, llvm, msitools, imagemagick, 7zip, libarchive)" >&2; exit 1; }

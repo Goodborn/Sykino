@@ -69,6 +69,9 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         val base = mapOf(
             "hwdec" to "auto-safe", "terminal" to "no", "keep-open" to "yes", "idle" to "yes",
             "input-default-bindings" to "no", "osc" to "no", "cache" to "yes", "demuxer-max-bytes" to "300MiB",
+            // what was already watched is kept for a jump back (10 s even of a big 4K copy), not mpv's
+            // usual 150 MB: 50 MB less memory taken for the whole film, which a 4 GB PC feels
+            "demuxer-max-back-bytes" to "100MiB",
             "sub-auto" to "no", "network-timeout" to "20",
         )
         val video = if (wid != null) mapOf(

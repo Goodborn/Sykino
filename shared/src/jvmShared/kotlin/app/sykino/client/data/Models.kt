@@ -311,7 +311,5 @@ internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() 
 internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
 /** "2001-05-18T00:00:00.0000000Z" -> "18 May 2001" */
-fun formatDate(iso: String): String? = runCatching {
-    val d = java.time.LocalDate.parse(iso.take(10))
-    d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))
-}.getOrNull()
+fun formatDate(iso: String): String? = runCatching { java.time.LocalDate.parse(iso.take(10)).format(DAY_MONTH_YEAR) }.getOrNull()
+private val DAY_MONTH_YEAR = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)

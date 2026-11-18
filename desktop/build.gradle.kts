@@ -83,7 +83,8 @@ compose.desktop {
             targetFormats(TargetFormat.AppImage)
             packageName = if (beta) "sykino-beta" else "sykino"
             packageVersion = "2.0.0"
-            modules("java.naming", "jdk.unsupported")
+            // java.management + jdk.management: Java's memory aim is set from inside (see softHeap in Main.kt)
+            modules("java.naming", "jdk.unsupported", "java.management", "jdk.management")
             linux { iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/" + if (beta) "logo_beta.png" else "logo.png")) }
         }
     }
