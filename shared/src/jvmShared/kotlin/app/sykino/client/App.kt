@@ -736,6 +736,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // moving parts), which then popped in at full strength
     val wholeFade = platform.isPc
     val now = stack.mapIndexed { i, sc -> Page(sc, i + 1) }
+    // the pages kept built: the first (Home) and the few just under the top, so Back is instant there. A long chain
+    // (a film, an actor, another film, another actor…) used to keep every page built with its pictures, memory that
+    // grew with each step, most felt on a TV; a page further down is built again when Back reaches it (its film's
+    // details are kept, so it shows straight away)
+    val keep = now.filterIndexed { i, _ -> i == 0 || i >= now.size - 1 - KEPT_UNDER }
     // a film's page, as a page of its own or in the popup Home's ⓘ opens ([close] leaves it; going on from it closes the popup first)
     @Composable
     fun FilmPage(film: Item, close: () -> Unit, popup: Boolean = false) {
@@ -767,12 +772,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             if (g == top && !h.exiting && fadeMs(g.screen) > 0 && now.isNotEmpty()) h.exiting = true
             else if (!h.exiting) hosts.remove(g)
         }
-        for ((i, pg) in now.withIndex()) if (pg !in hosts) {
+        for ((i, pg) in now.withIndex()) if (pg !in hosts && pg in keep) {
             val from = was.lastOrNull()?.screen
             val first = was.isEmpty()
             val still = from == null || pg.screen is Screen.Player || from is Screen.Player || perf || app.sykino.client.ui.DrawSpeed.slow ||
                 (from.isTab() && pg.screen.isTab())
-            hosts[pg] = HostedPage(enter = !first && i == now.lastIndex && fadeMs(pg.screen) > 0, dir = if (still) 0 else 1)
+            // (a page built again as Back reaches it is simply there under the one leaving, as if it had stayed)
+            hosts[pg] = HostedPage(enter = !first && i == now.lastIndex && fadeMs(pg.screen) > 0 && pg !in was, dir = if (still) 0 else 1)
         }
         // one tab for another (Movies, Shows, Franchises; not back to Home, which is what should show then): the old
         // one stays whole under the new one as it fades in
@@ -783,7 +789,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     // what's built, bottom to top: the stack (a tab left for another just under the new one), then the pages going out
     val heldUnder = hosts.filter { it.value.exiting && it.value.under != null }.keys
-    val built = now.dropLast(1) + heldUnder + now.takeLast(1) + hosts.filter { it.value.exiting && it.value.under == null }.keys
+    val built = keep.dropLast(1) + heldUnder + keep.takeLast(1) + hosts.filter { it.value.exiting && it.value.under == null }.keys
     hosts.keys.retainAll(built.toSet())
     val cardsUp = arrivals.isNotEmpty() || episodes.isNotEmpty() || asking.isNotEmpty() || disk?.let { it.low && diskLater != it.paused } == true
     Box(
@@ -1196,6 +1202,9 @@ private suspend fun openRequest(api: app.sykino.client.data.Jellyfin, r: app.syk
         }
 
 /** One page in the stack, built (see SykinoApp): how far it has faded in, and out once it's leaving. */
+/** How many pages under the top one stay built besides the first (see keep in SykinoApp). */
+private const val KEPT_UNDER = 3
+
 internal class HostedPage(enter: Boolean, dir: Int) {
     val appear = androidx.compose.animation.core.Animatable(if (enter) 0f else 1f)
     val gone = androidx.compose.animation.core.Animatable(0f)
