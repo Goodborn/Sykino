@@ -737,7 +737,10 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
 @Composable
 fun LogoLoader(size: Dp = 64.dp, modifier: Modifier = Modifier, dim: Boolean = false) {
     val sweep = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    // held still on a page under another one (a loading part of a film page under the player): it isn't seen there
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(onTop) {
+        if (!onTop) return@LaunchedEffect
         while (true) {
             androidx.compose.runtime.withFrameMillis { now -> sweep.floatValue = (now % 2600) / 2600f }
             kotlinx.coroutines.delay(28)

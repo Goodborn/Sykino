@@ -448,6 +448,9 @@ fun HomeScreen(
         state.bannerPool = pool
         state.bannerAt = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
+            // nothing while Sykino is out of sight (a phone in a pocket, a PC minimised for hours) or a film plays:
+            // it kept fetching the next film's picture every 15 s for no one
+            app.sykino.client.AppVisibility.awaitQuiet()
             // the next film's picture and logo are fetched while this one is on show, so it fades straight
             // into the next instead of dipping dark while the new picture is still on its way
             val at = (state.bannerAt + 1) % pool.size
@@ -1063,7 +1066,21 @@ private fun openRooms(): List<app.sykino.client.data.SyncPlay.Room> {
     val api = LocalApi.current ?: return emptyList()
     val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // not while a film's page or the player is over Home
-    LaunchedEffect(Unit) { while (true) { app.sykino.client.AppVisibility.awaitQuiet(); if (onTop.value) sp.refreshRooms(); kotlinx.coroutines.delay(3000) } }
+    // every 3 s at first and whenever the list just changed, easing off to every 10 s while nothing does (a TV left on
+    // Home all evening asked 1200 times an hour, and a phone's Wi-Fi never got to rest between two questions)
+    LaunchedEffect(Unit) {
+        var wait = 3000L
+        while (true) {
+            if (!app.sykino.client.AppVisibility.visible || app.sykino.client.AppVisibility.playing || !onTop.value) wait = 3000L
+            app.sykino.client.AppVisibility.awaitQuiet()
+            if (onTop.value) {
+                val before = sp.rooms
+                sp.refreshRooms()
+                wait = if (sp.rooms != before) 3000L else (wait + 1500L).coerceAtMost(10_000L)
+            }
+            kotlinx.coroutines.delay(wait)
+        }
+    }
     val open = sp.rooms.filter { it.id != sp.room?.id }
     // only rooms on a film this profile can watch (Kids don't see rooms on older films)
     val allowed = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }

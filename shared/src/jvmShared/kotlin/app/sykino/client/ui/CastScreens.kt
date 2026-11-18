@@ -278,7 +278,7 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
     BackHandler(onBack = onBack)
     // the clock moves on by itself between the TV's reports
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(s) { while (true) { delay(250); tick++ } }
+    LaunchedEffect(s) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); delay(250); tick++ } }
     val r = s.remote
     @Suppress("UNUSED_EXPRESSION") tick
     val pos = s.positionNow()
@@ -410,7 +410,7 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
 @Composable
 fun CastBar(api: Jellyfin, s: CastSession, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(s) { while (true) { delay(1000); tick++ } }
+    LaunchedEffect(s) { while (true) { app.sykino.client.AppVisibility.awaitVisible(); delay(1000); tick++ } }
     @Suppress("UNUSED_EXPRESSION") tick
     val r = s.remote
     Row(
