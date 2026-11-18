@@ -1001,19 +1001,18 @@ private fun castOf(item: Item) = item.people.filter { it.type in setOf("Actor", 
 private fun Modifier.firstOf(index: Int, first: FocusRequester) = if (index == 0) focusRequester(first) else this
 
 /**
- * A film's picture darkened from its Cast & Crew down ([castTop]: where the heading starts, in px from the picture's
- * top; nothing until it's known): clear a little above the heading, eased to a steady middle dark by the photos, so they
- * stand out at a glance; the title, story and buttons above stay on the clear picture.
+ * A film's picture darkened under its Cast & Crew ([castTop]: where the heading starts, in px from the picture's top;
+ * nothing until it's known): clear down to just under the heading, then eased slowly darker all the way to the foot,
+ * so the names sit on dark and no line shows where it starts, even on a white picture. The heading itself reads on
+ * [readingShade]'s corner.
  */
 internal fun Modifier.castShade(castTop: () -> Float?): Modifier = drawWithCache {
     val at = castTop()
     val brush = at?.let { y ->
-        // eased in over the heading itself, so it's already at full strength behind the photos (on a TV the cast is the
-        // screen's last strip: a fade starting at the heading ran out of screen before it showed)
-        val start = y - 64.dp.toPx()
-        val end = y + 28.dp.toPx()
-        // smoothstep's curve in many small steps, so there's no visible edge where it starts or ends
-        val stops = (0..16).map { i -> val t = i / 16f; val e = t * t * (3f - 2f * t); t to Jb.bg.copy(alpha = 0.72f * e) }.toTypedArray()
+        val start = y + 8.dp.toPx()
+        val end = size.height.coerceAtLeast(start + 80.dp.toPx())
+        // smootherstep (flat at both ends) in many small steps, so neither end shows an edge
+        val stops = (0..32).map { i -> val t = i / 32f; val e = t * t * t * (t * (t * 6f - 15f) + 10f); t to Jb.bg.copy(alpha = 0.8f * e) }.toTypedArray()
         Brush.verticalGradient(*stops, startY = start, endY = end)
     }
     onDrawWithContent { drawContent(); brush?.let { drawRect(it) } }
