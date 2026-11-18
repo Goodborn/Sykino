@@ -4,6 +4,8 @@
 package app.sykino.client.ui
 
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -240,12 +242,18 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         // a phone: where the story starts; the poster (its whole width, never cropped) is clear above it and fades softly there
         val storyAt = remember { mutableStateOf<Float?>(null) }
         var pageTop by remember { mutableStateOf(0f) }
-        Box(Modifier.fillMaxWidth().height(if (whole || tall) maxHeight else maxHeight * 0.8f)
+        val picture = api.background(item, px, tall)
+        val pictureH = if (whole || tall) maxHeight else maxHeight * 0.8f
+        // how light the picture is behind the title, story, tags and buttons: a light one (snow, sky, a bright room) gets
+        // a soft shade there, just as much as it needs, so the white words and glass buttons read; a dark one stays clear
+        val reading = readingStrength(picture, with(density) { maxWidth.toPx() }, with(density) { pictureH.toPx() }, tall)
+        Box(Modifier.fillMaxWidth().height(pictureH)
             .onGloballyPositioned { pageTop = it.positionInRoot().y }
             .then(if (whole) Modifier.castShade { castAt.value?.let { it - pageTop } } else Modifier)
-            .then(if (tall) Modifier.titleShade({ titleAt.value?.let { it - pageTop } }, { storyAt.value?.let { it - pageTop } }) else Modifier)
+            .then(if (!tall) Modifier.readingShade({ titleAt.value?.let { it - pageTop } }) { reading.value } else Modifier)
+            .then(if (tall) Modifier.titleShade({ titleAt.value?.let { it - pageTop } }, { storyAt.value?.let { it - pageTop } }) { reading.value } else Modifier)
             .paintOnce()) {
-            api.background(item, px, tall)?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
+            picture?.let { BackdropImage(it, poster = tall && api.poster(item, 1) != null, if (LocalPerformance.current) 0 else 500,
                 fadeFrom = { storyAt.value?.let { it - pageTop - with(density) { 70.dp.toPx() } } ?: titleAt.value?.let { it - pageTop } }) }
             // the picture as Home shows it, so opening a film doesn't darken it: only a soft shade at the top (the icons)
             // and, at the very foot, a short eased fade into the page (no shade over the picture's lower part)
@@ -970,7 +978,8 @@ fun PersonCard(api: Jellyfin?, p: Person, width: Dp, photo: String? = null, onCl
                 .padding(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Jb.surface),
             contentAlignment = Alignment.Center,
         ) {
-            if (url != null) RowImage(url, Modifier.fillMaxSize())
+            // a portrait photo cut to a circle from near its top, not its middle: the whole head shows, the face centred
+            if (url != null) RowImage(url, Modifier.fillMaxSize(), alignment = androidx.compose.ui.BiasAlignment(0f, -0.8f))
             else androidx.compose.foundation.text.BasicText(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
                 style = style.merge(color = Jb.textFaint, fontSize = 22.sp))
         }
@@ -1017,15 +1026,124 @@ internal fun Modifier.castShade(castTop: () -> Float?): Modifier = drawWithCache
  * its story ([storyTop]), where the poster itself fades into the page, so the title and buttons read a little better
  * while the picture stays bright; nothing above the title. Nothing until the title's place is known.
  */
-internal fun Modifier.titleShade(titleTop: () -> Float?, storyTop: () -> Float?): Modifier = drawWithCache {
+internal fun Modifier.titleShade(titleTop: () -> Float?, storyTop: () -> Float?, light: () -> Float = { 0f }): Modifier = drawWithCache {
     val t = titleTop()
     val brush = t?.let { top ->
         val start = top - 16.dp.toPx()
         val end = (storyTop() ?: (top + 220.dp.toPx())).coerceAtLeast(start + 60.dp.toPx())
-        val stops = (0..10).map { i -> val x = i / 10f; val e = x * x * (3f - 2f * x); x to Jb.bg.copy(alpha = 0.22f * e) }.toTypedArray()
+        val stops = (0..10).map { i -> val x = i / 10f; val e = x * x * (3f - 2f * x); x to Jb.bg.copy(alpha = e) }.toTypedArray()
         Brush.verticalGradient(*stops, startY = start, endY = end)
     }
-    onDrawWithContent { drawContent(); brush?.let { drawRect(it, topLeft = androidx.compose.ui.geometry.Offset(0f, t!! - 16.dp.toPx())) } }
+    // a light poster gets more of it (up to 0.62), so its title and buttons still read
+    onDrawWithContent { drawContent(); brush?.let { drawRect(it, topLeft = androidx.compose.ui.geometry.Offset(0f, t!! - 16.dp.toPx()), alpha = 0.22f + 0.4f * light()) } }
+}
+
+/**
+ * A wide film or series page: a soft dark oval rising from the picture's bottom-left corner behind the title, story,
+ * tags and buttons, drawn [strength] strong (0 on a dark picture, where it isn't drawn at all; 1 on a white one).
+ * Strongest by the corner, eased away to nothing towards the picture's middle and top, so there is no edge anywhere.
+ */
+internal fun Modifier.readingShade(titleTop: () -> Float?, strength: () -> Float): Modifier = drawWithCache {
+    val w = size.width; val h = size.height
+    val top = titleTop() ?: (h * 0.42f)
+    // reaches a good way above the title (faint there), and well past the words' column to the right
+    val ry = ((h - top) * 1.6f).coerceIn(h * 0.35f, h)
+    val rx = w * 0.9f
+    val stops = (0..16).map { i ->
+        val t = i / 16f
+        // full by the corner, then eased out (smoothstep) over the outer three quarters
+        val u = ((t - 0.25f) / 0.75f).coerceIn(0f, 1f)
+        t to Jb.bg.copy(alpha = 0.86f * (1f - u * u * (3f - 2f * u)))
+    }.toTypedArray()
+    val corner = androidx.compose.ui.geometry.Offset(0f, h)
+    val brush = Brush.radialGradient(*stops, center = corner, radius = rx)
+    onDrawWithContent {
+        drawContent()
+        val s = strength()
+        // the circle squashed into an oval about the corner: rx wide, ry tall
+        if (s > 0.01f) scale(1f, ry / rx, corner) {
+            drawRect(brush, topLeft = androidx.compose.ui.geometry.Offset(0f, h - rx), size = androidx.compose.ui.geometry.Size(rx, rx), alpha = s)
+        }
+    }
+}
+
+/** A film picture's pixels, tiny, kept per picture so coming back to a film knows at once how light it is. */
+private class TinyPicture(val w: Int, val h: Int, val px: IntArray)
+private val tinyPictures = object : LinkedHashMap<String, TinyPicture>(32, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TinyPicture>?) = size > 48
+}
+
+/**
+ * How strong [readingShade] (or a phone's [titleShade]) should be for [url]: 0 for a dark picture, rising to 1 for a
+ * light one, judged from where the words sit. A wide page's picture fills a [boxW] x [boxH] box (cropped, top
+ * aligned), so the words' corner is found in the picture through that crop; a phone's poster has them in its lower
+ * part. Eases in when it's first known, so a page never jumps darker; never a crash over it (stays 0).
+ */
+@Composable
+private fun readingStrength(url: String?, boxW: Float, boxH: Float, tall: Boolean): androidx.compose.runtime.State<Float> {
+    var tiny by remember(url) { mutableStateOf(url?.let { synchronized(tinyPictures) { tinyPictures[it] } }) }
+    if (url != null && tiny == null) {
+        val context = LocalPlatformContext.current
+        val platform = LocalPlatform.current
+        val request = remember(url) { platform.paintable(ImageRequest.Builder(context).data(url).size(64, 64)).build() }
+        val painter = coil3.compose.rememberAsyncImagePainter(request)
+        val state by painter.state.collectAsState()
+        (state as? coil3.compose.AsyncImagePainter.State.Success)?.painter?.let { p ->
+            LaunchedEffect(p) { tiny = runCatching { tinyOf(p) }.getOrNull()?.also { synchronized(tinyPictures) { tinyPictures[url] = it } } }
+        }
+    }
+    val target = remember(tiny, boxW, boxH, tall) {
+        tiny?.let { t -> runCatching { strengthFor(if (tall) t.lightness(0f, 1f, 0.55f, 1f) else t.lightnessInBox(boxW, boxH)) }.getOrNull() }
+    }
+    val shade = remember(url) { androidx.compose.animation.core.Animatable(target ?: 0f) }
+    LaunchedEffect(target) { target?.let { shade.animateTo(it, tween(650)) } }
+    return shade.asState()
+}
+
+/** 0 up to a fairly dark picture, 1 from a light one, eased between. */
+private fun strengthFor(light: Float): Float { val u = ((light - 0.2f) / 0.4f).coerceIn(0f, 1f); return u * u * (3f - 2f * u) }
+
+private fun tinyOf(p: androidx.compose.ui.graphics.painter.Painter): TinyPicture {
+    val s = p.intrinsicSize
+    val ok = s.isSpecified && s.width > 0f && s.height > 0f
+    val w = (if (ok) s.width else 64f).toInt().coerceIn(1, 96)
+    val h = (if (ok) s.height else 36f).toInt().coerceIn(1, 96)
+    val bmp = androidx.compose.ui.graphics.ImageBitmap(w, h)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) { with(p) { draw(size) } }
+    val px = IntArray(w * h)
+    bmp.readPixels(px)
+    return TinyPicture(w, h, px)
+}
+
+/**
+ * How light the picture is in a part of it (fractions of its width and height): the brightness three quarters of the
+ * way up from its darkest pixel to its brightest, as a white word fails on the light patches, not on the average.
+ */
+private fun TinyPicture.lightness(x0: Float, x1: Float, y0: Float, y1: Float): Float {
+    val ax = (x0 * w).toInt().coerceIn(0, w - 1); val bx = (x1 * w).toInt().coerceIn(ax + 1, w)
+    val ay = (y0 * h).toInt().coerceIn(0, h - 1); val by = (y1 * h).toInt().coerceIn(ay + 1, h)
+    val l = FloatArray((bx - ax) * (by - ay))
+    var n = 0
+    for (y in ay until by) for (x in ax until bx) {
+        val c = px[y * w + x]
+        val a = (c ushr 24 and 0xFF) / 255f
+        // a see-through pixel shows the page's dark behind it
+        l[n++] = a * (0.2126f * (c shr 16 and 0xFF) + 0.7152f * (c shr 8 and 0xFF) + 0.0722f * (c and 0xFF)) / 255f
+    }
+    l.sort()
+    return l[((n - 1) * 0.75f).toInt()]
+}
+
+/** [lightness] where a wide page's words sit: the left 55 %, from above the title to the cast, through the picture's crop. */
+private fun TinyPicture.lightnessInBox(boxW: Float, boxH: Float): Float {
+    if (boxW <= 0f || boxH <= 0f) return lightness(0f, 0.55f, 0.4f, 0.76f)
+    // ContentScale.Crop, top centre: the picture covers the box, its sides cut evenly, its foot cut off
+    val k = maxOf(boxW / w, boxH / h)
+    val offX = (boxW - w * k) / 2f
+    fun ix(f: Float) = ((f * boxW - offX) / (w * k)).coerceIn(0f, 1f)
+    fun iy(f: Float) = (f * boxH / (h * k)).coerceIn(0f, 1f)
+    return lightness(ix(0f), ix(0.55f), iy(0.4f), iy(0.76f))
 }
 
 /** How much smaller a TV draws a film's page under the back arrow, and Home's banner words and buttons. */
