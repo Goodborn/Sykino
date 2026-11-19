@@ -215,6 +215,8 @@ private fun PlayerBody(
 
     var current by remember { mutableStateOf<Item?>(null) }
     var info by remember { mutableStateOf<PlayInfo?>(null) }
+    // playing the copy downloaded to this computer
+    var offline by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var networkLost by remember { mutableStateOf(false) }
     var reconnecting by remember { mutableStateOf(false) }
@@ -281,7 +283,16 @@ private fun PlayerBody(
             app.sykino.client.ShowTracks.remember(platform.prefs("tracks"), it, inf.source,
                 engine.get("aid")?.toIntOrNull()?.minus(1), engine.get("sid")?.toIntOrNull()?.minus(1))
         }
-        reportScope.launch { api.report(Jellyfin.Report.Stop, it, inf, pos, false); api.stopConversion(inf) }
+        // a downloaded film remembers where it was left, and tells the server when it can
+        if (offline) platform.downloads?.let { d ->
+            d.rememberPosition(it.id, pos, duration > 0 && pos >= duration * 0.92)
+            reportScope.launch { d.sync(api) }
+            return
+        }
+        reportScope.launch {
+            api.report(Jellyfin.Report.Stop, it, inf, pos, false); api.stopConversion(inf)
+            if (it.isEpisode) platform.downloads?.let { d -> runCatching { app.sykino.client.data.DownloadKeeper.run(api, d, settings, platform.unmetered) } }
+        }
     }
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null, at: Double? = null) {
@@ -291,6 +302,19 @@ private fun PlayerBody(
         nextFilm = null; nextDismissed = false; buffering = true; started = false; subDelay = 0
         position = at?.let { (it * 1000).toLong() } ?: if (fromStart) 0L else item.positionTicks / 10_000
         duration = item.runTimeTicks / 10_000
+        // downloaded: the copy on this computer, even online (progress is kept for the server)
+        platform.downloads?.file(item.id)?.takeIf { !smoother }?.let { local ->
+            val startMs = at?.let { (it * 1000).toLong() } ?: if (fromStart) 0L else platform.downloads?.position(item.id) ?: (item.positionTicks / 10_000)
+            current = item; offline = true
+            info = app.sykino.client.data.PlayInfo(local, item.sources.firstOrNull()?.id ?: item.id, "", startMs / 1000.0, emptyList(), source = item.sources.firstOrNull())
+            position = startMs
+            chapters = item.chapters.meaningful()
+            kotlinx.coroutines.withContext(Dispatchers.IO) { engine.awaitReady() }
+            engine.log("play ${item.name} · the downloaded copy · video ${engine.mode}")
+            engine.load(local, startMs / 1000.0, paused = room?.room != null)
+            return
+        }
+        offline = false
         var p = try { api.playable(item) } catch (_: Exception) { null } ?: run {
             networkLost = !api.reachable(); error = "Nothing to play here."; return
         }
@@ -520,7 +544,7 @@ private fun PlayerBody(
                 started = true
                 engine.log("playing")
                 val it = current!!; val inf = info!!
-                launch { api.report(Jellyfin.Report.Start, it, inf, position, false) }
+                if (!offline) launch { api.report(Jellyfin.Report.Start, it, inf, position, false) }
             }
             val count = engine.get("track-list/count")?.toIntOrNull() ?: 0
             if (count != lastTrackCount || System.currentTimeMillis() % 3000 < 250) { lastTrackCount = count; tracks = readTracks(engine, count) }
@@ -540,7 +564,7 @@ private fun PlayerBody(
             if (started && now - lastReport > 10_000) {
                 lastReport = now
                 val it = current; val inf = info
-                if (it != null && inf != null) launch { api.report(Jellyfin.Report.Progress, it, inf, position, paused) }
+                if (it != null && inf != null && !offline) launch { api.report(Jellyfin.Report.Progress, it, inf, position, paused) }
             }
             // the end: next episode, the next film of the collection, or back
             if (started && !ended && engine.flag("eof-reached")) {

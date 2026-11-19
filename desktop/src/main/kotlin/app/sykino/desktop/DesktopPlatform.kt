@@ -35,6 +35,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     override val deviceName: String = Os.computerName
     override val isTv = false
+    /** Films kept on this computer for watching offline. */
+    override val downloads: app.sykino.client.data.Downloads by lazy { DesktopDownloads(prefs("downloads")) }
     override val hasOwnVolume = true
     // the Arch package, or the portable folder for any other Linux (each has its own release)
     override val updateChannel = if (Os.windows) "windows" else if (Os.portableRoot != null) "linux-portable" else "linux"

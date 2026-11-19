@@ -128,7 +128,7 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
     Leaving(removing) { d ->
         ConfirmDialog(if (d.done) "Delete the download?" else "Stop downloading?", "Delete",
             onConfirm = { downloads?.remove(d.item.id); list = downloads?.all().orEmpty(); removing = null },
-            onDismiss = { removing = null }, detail = "${d.item.title} stays on the server; only this phone's copy goes.")
+            onDismiss = { removing = null }, detail = "${d.item.title} stays on the server; only this device's copy goes.")
     }
 }
 
@@ -140,7 +140,7 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
 private fun KeepShowsCard(settings: app.sykino.client.data.Settings, onChanged: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill).padding(horizontal = 14.dp, vertical = 8.dp)) {
         ToggleRow("Keep shows up to date", settings.keepShows) { settings.keepShows = it; if (it) onChanged() }
-        Text(if (settings.keepShows) "Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room."
+        Text(if (settings.keepShows) "Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room."
             else "Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.",
             fontSize = 12.sp, color = Jb.textDim, modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
         if (settings.keepShows) {

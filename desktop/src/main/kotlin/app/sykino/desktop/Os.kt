@@ -41,6 +41,11 @@ object Os {
         return root.takeIf { File(it, "current").exists() && it.canWrite() }
     }
 
+    /** Films kept for watching offline: ~/.local/share/sykino/downloads, or %LOCALAPPDATA%\Sykino\Downloads. */
+    val offline: File get() =
+        if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", "$appName\\Downloads")
+        else File(env("XDG_DATA_HOME") ?: "$home/.local/share", "$id/downloads")
+
     /** Downloads and logs: ~/.cache/sykino, or %LOCALAPPDATA%\Sykino. */
     val cache: File get() =
         if (windows) File(env("LOCALAPPDATA") ?: "$home\\AppData\\Local", appName)

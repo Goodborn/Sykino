@@ -1822,3 +1822,22 @@ Can't find these subtitles on the server.	ये सबटाइटल सर्
 These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	ये सबटाइटल फ़िल्म की फ़ाइल के अंदर हैं, इसलिए आमतौर पर मेल खाते हैं। सिर्फ़ जोड़ी गई सबटाइटल फ़ाइलें ठीक की जा सकती हैं।
 Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr अभी इस सबटाइटल फ़ाइल को नहीं जानता। कुछ मिनट में फिर कोशिश करें।
 Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr अभी इन सबटाइटल को नहीं जानता। कुछ मिनट में फिर कोशिश करें।
+{} started. {}	{} शुरू हुए। {}
+They're all downloaded already.	ये सब पहले से डाउनलोड हैं।
+1 download started. See them all under Downloads.	1 डाउनलोड शुरू हुआ। सभी डाउनलोड में देखें।
+{} downloads started. See them all under Downloads.	{} डाउनलोड शुरू हुए। सभी डाउनलोड में देखें।
+Just this film	सिर्फ़ यह फ़िल्म
+Next episode · {}	अगला एपिसोड · {}
+Delete this download	यह डाउनलोड हटाएँ
+Stop this download	यह डाउनलोड रोकें
+This season · {}	यह सीज़न · {}
+Whole show	पूरा शो
+All {} films of {}	{2} की सभी {1} फ़िल्में
+Downloads are off for your profile	आपकी प्रोफ़ाइल के लिए डाउनलोड बंद हैं
+You're an admin, so you can turn them on for yourself. For others: Server admin → People.	आप एडमिन हैं, इसलिए इन्हें अपने लिए चालू कर सकते हैं। दूसरों के लिए: सर्वर एडमिन → लोग।
+An admin can turn them on for you in Server admin → People.	कोई एडमिन इन्हें आपके लिए सर्वर एडमिन → लोग में चालू कर सकता है।
+Couldn't turn them on. Try again in Server admin → People.	चालू नहीं हो सके। सर्वर एडमिन → लोग में फिर कोशिश करें।
+{} stays on the server; only this device's copy goes.	{} सर्वर पर रहेगी; सिर्फ़ इस डिवाइस की कॉपी हटेगी।
+Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	डाउनलोड किए गए शो के अगले एपिसोड इस डिवाइस पर रहते हैं। देखे गए एपिसोड जगह बनाने के लिए हटा दिए जाते हैं।
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	इस प्रोफ़ाइल के लिए डाउनलोड की अनुमति नहीं है। कोई एडमिन इन्हें सर्वर एडमिन → लोग में चालू कर सकता है।
+Not enough free space on this computer for it.	इस कंप्यूटर पर इसके लिए पर्याप्त जगह नहीं है।

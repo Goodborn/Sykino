@@ -372,7 +372,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             }
                         }, icon = JbIcons.cast, round = compact, description = "Play on a TV")
                         // download for offline viewing (phones, when the admin allows it)
-                        if (target != null && !target.isFolderLike) DownloadButton(api, target, compact)
+                        if (target != null && !target.isFolderLike) DownloadButton(api, target, compact,
+                            show = item.takeIf { isSeries }, season = season.takeIf { isSeries },
+                            franchise = includedIn.firstOrNull { it.films.size > 1 }.takeIf { !isSeries && !item.isEpisode })
                         // director, writers and the rest, in a panel: its button sits by "Cast & Crew", here only with no cast
                         if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()) && cast.isEmpty())
                             JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, tint = Jb.accent, description = aboutTitle(item))
@@ -1103,9 +1105,12 @@ internal fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose
 
 /** "Download · 2.1 GB", its progress, or "Downloaded" (tap to delete). Only where downloads exist and are allowed. */
 @Composable
-internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean) {
+internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean,
+                            // a show's page: also this season or the whole show; a film in a franchise: also all its films
+                            show: Item? = null, season: Item? = null, franchise: app.sykino.client.data.Franchise? = null) {
     val downloads = app.sykino.client.LocalPlatform.current.downloads ?: return
-    var allowed by remember { mutableStateOf(false) }
+    // null while asking the server
+    var allowed by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { allowed = api.canDownload() }
     var state by remember(item.id) { mutableStateOf(downloads.get(item.id)) }
     // follow the download while it runs
@@ -1117,32 +1122,79 @@ internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean) {
     }
     var problem by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    var askAllow by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    if (!allowed && state == null) return
+    val many = show != null || franchise != null
     val size = item.sources.firstOrNull()?.size?.takeIf { it > 0 }
     val s = state
     val label = when {
-        s == null -> "Download" + (size?.let { " · ${formatBytes(it)}" } ?: "")
+        s == null -> "Download" + (size?.takeIf { !many }?.let { " · ${formatBytes(it)}" } ?: "")
         s.failed -> "Download failed · retry"
         !s.done -> "Downloading ${(s.progress * 100).toInt()}%"
         else -> "Downloaded"
     }
+    fun one() = scope.launch {
+        if (state?.failed == true) downloads.remove(item.id)
+        problem = downloads.start(api, item)
+        state = downloads.get(item.id)
+    }
+    // several at once, in order; stops at the first that can't (no room, no longer allowed)
+    fun all(list: List<Item>) = scope.launch {
+        var started = 0
+        for (it in list) {
+            if (downloads.get(it.id)?.failed == false) continue
+            downloads.get(it.id)?.let { _ -> downloads.remove(it.id) }
+            val p = downloads.start(api, it)
+            if (p != null) { problem = if (started == 0) p else "$started started. $p"; break }
+            started++
+        }
+        if (problem == null) problem = when (started) { 0 -> "They're all downloaded already."; 1 -> "1 download started. See them all under Downloads."
+            else -> "$started downloads started. See them all under Downloads." }
+        state = downloads.get(item.id)
+    }
     JbButton(if (compact) null else label, {
         when {
-            s == null || s.failed -> scope.launch {
-                if (s?.failed == true) downloads.remove(item.id)
-                problem = downloads.start(api, item)
-                state = downloads.get(item.id)
-            }
+            allowed == false -> askAllow = true
+            many -> choosing = true
+            s == null || s.failed -> one()
             else -> confirm = true
         }
     }, icon = if (s?.done == true) JbIcons.check else JbIcons.download, round = compact, description = label,
         tint = if (s?.done == true) Jb.accent else null)
+
+    Leaving(choosing) {
+        val options = buildList<Pair<String, () -> Unit>> {
+            if (s == null || s.failed) add((if (show != null) "Next episode · ${item.subtitle}" else "Just this film") to { one() })
+            else add((if (s.done) "Delete this download" else "Stop this download") to { confirm = true })
+            if (show != null && season != null) add("This season · ${season.name}" to {
+                scope.launch { all(api.episodes(show.id, season.id)) }
+            })
+            if (show != null) add("Whole show" to {
+                scope.launch { all(api.seasons(show.id).flatMap { api.episodes(show.id, it.id) }) }
+            })
+            if (franchise != null) add("All ${franchise.films.size} films of ${franchise.name}" to { all(franchise.films) })
+        }
+        ChoiceSheet("Download", options.map { it.first }, -1, onPick = { i -> choosing = false; options[i].second() }, onDismiss = { choosing = false })
+    }
+    // downloads are off for this profile: an admin can turn them on for themselves here; anyone else is told who can
+    Leaving(askAllow) {
+        if (api.session.isAdmin) ConfirmDialog("Downloads are off for your profile", "Turn on", onConfirm = {
+            askAllow = false
+            scope.launch {
+                val ok = runCatching { app.sykino.client.data.Admin(api).setDownloads(api.session.userId, true) }.isSuccess
+                allowed = ok && api.canDownload()
+                if (allowed == true) { if (many) choosing = true else one() } else problem = "Couldn't turn them on. Try again in Server admin → People."
+            }
+        }, onDismiss = { askAllow = false }, detail = "You're an admin, so you can turn them on for yourself. For others: Server admin → People.")
+        else ConfirmDialog("Downloads are off for your profile", "OK", onConfirm = { askAllow = false }, onDismiss = { askAllow = false },
+            detail = "An admin can turn them on for you in Server admin → People.")
+    }
     Leaving(problem) { ConfirmDialog(it, "OK", onConfirm = { problem = null }, onDismiss = { problem = null }) }
     Leaving(confirm) {
         ConfirmDialog(if (s?.done == true) "Delete the download?" else "Stop downloading?", "Delete",
             onConfirm = { confirm = false; downloads.remove(item.id); state = null }, onDismiss = { confirm = false },
-            detail = "${item.title} stays on the server; only this phone's copy goes.")
+            detail = "${item.title} stays on the server; only this device's copy goes.")
     }
 }
 

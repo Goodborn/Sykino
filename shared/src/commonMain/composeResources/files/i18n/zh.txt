@@ -1822,3 +1822,22 @@ Can't find these subtitles on the server.	服务器上找不到这些字幕。
 These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	这些字幕在电影文件里，通常是对齐的。只有外加的字幕文件可以校准。
 Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr 还不认识这个字幕文件。几分钟后再试。
 Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr 还不认识这些字幕。几分钟后再试。
+{} started. {}	已开始 {} 个。{}
+They're all downloaded already.	它们都已下载。
+1 download started. See them all under Downloads.	已开始 1 个下载。在“下载”里查看全部。
+{} downloads started. See them all under Downloads.	已开始 {} 个下载。在“下载”里查看全部。
+Just this film	只下载这部电影
+Next episode · {}	下一集 · {}
+Delete this download	删除这个下载
+Stop this download	停止这个下载
+This season · {}	这一季 · {}
+Whole show	整部剧
+All {} films of {}	{2} 的全部 {1} 部电影
+Downloads are off for your profile	你的个人资料已关闭下载
+You're an admin, so you can turn them on for yourself. For others: Server admin → People.	你是管理员，可以给自己打开。其他人：服务器管理 → 成员。
+An admin can turn them on for you in Server admin → People.	管理员可以在“服务器管理 → 成员”里为你打开。
+Couldn't turn them on. Try again in Server admin → People.	没能打开。请到“服务器管理 → 成员”里再试。
+{} stays on the server; only this device's copy goes.	{} 仍留在服务器上，只删除这台设备上的副本。
+Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	已下载的剧集会在这台设备上保留接下来的几集。看过的剧集会被删除以腾出空间。
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	这个个人资料不允许下载。管理员可以在“服务器管理 → 成员”里打开。
+Not enough free space on this computer for it.	这台电脑空间不够。

@@ -1822,3 +1822,22 @@ Can't find these subtitles on the server.	Эти субтитры не найд�
 These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	Эти субтитры внутри файла фильма, поэтому обычно совпадают. Исправить можно только добавленные файлы субтитров.
 Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr пока не знает этот файл субтитров. Попробуйте через несколько минут.
 Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr пока не знает эти субтитры. Попробуйте через несколько минут.
+{} started. {}	Начато: {}. {}
+They're all downloaded already.	Всё уже скачано.
+1 download started. See them all under Downloads.	Начата 1 загрузка. Все загрузки — в разделе «Загрузки».
+{} downloads started. See them all under Downloads.	Начато загрузок: {}. Все загрузки — в разделе «Загрузки».
+Just this film	Только этот фильм
+Next episode · {}	Следующая серия · {}
+Delete this download	Удалить эту загрузку
+Stop this download	Остановить эту загрузку
+This season · {}	Этот сезон · {}
+Whole show	Весь сериал
+All {} films of {}	Все фильмы ({}) из «{}»
+Downloads are off for your profile	Загрузки выключены для вашего профиля
+You're an admin, so you can turn them on for yourself. For others: Server admin → People.	Вы администратор и можете включить их себе. Для других: Админ сервера → Люди.
+An admin can turn them on for you in Server admin → People.	Администратор может включить их вам в разделе Админ сервера → Люди.
+Couldn't turn them on. Try again in Server admin → People.	Не удалось включить. Попробуйте в разделе Админ сервера → Люди.
+{} stays on the server; only this device's copy goes.	«{}» остаётся на сервере; удаляется только копия на этом устройстве.
+Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	Скачанные сериалы держат следующие серии на этом устройстве. Просмотренные серии удаляются, чтобы освободить место.
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	Загрузки для этого профиля не разрешены. Администратор может включить их в разделе Админ сервера → Люди.
+Not enough free space on this computer for it.	На этом компьютере недостаточно места.

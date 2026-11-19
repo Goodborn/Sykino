@@ -1822,3 +1822,22 @@ Can't find these subtitles on the server.	Diese Untertitel sind auf dem Server n
 These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	Diese Untertitel stecken in der Filmdatei und passen deshalb meist. Nur hinzugefügte Untertiteldateien lassen sich korrigieren.
 Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr kennt diese Untertiteldatei noch nicht. Versuche es in ein paar Minuten noch einmal.
 Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr kennt diese Untertitel noch nicht. Versuche es in ein paar Minuten noch einmal.
+{} started. {}	{} gestartet. {}
+They're all downloaded already.	Sie sind alle schon heruntergeladen.
+1 download started. See them all under Downloads.	1 Download gestartet. Alle findest du unter Downloads.
+{} downloads started. See them all under Downloads.	{} Downloads gestartet. Alle findest du unter Downloads.
+Just this film	Nur diesen Film
+Next episode · {}	Nächste Folge · {}
+Delete this download	Diesen Download löschen
+Stop this download	Diesen Download stoppen
+This season · {}	Diese Staffel · {}
+Whole show	Ganze Serie
+All {} films of {}	Alle {} Filme von {}
+Downloads are off for your profile	Downloads sind für dein Profil aus
+You're an admin, so you can turn them on for yourself. For others: Server admin → People.	Du bist Admin und kannst sie für dich selbst einschalten. Für andere: Server-Admin → Personen.
+An admin can turn them on for you in Server admin → People.	Ein Admin kann sie für dich unter Server-Admin → Personen einschalten.
+Couldn't turn them on. Try again in Server admin → People.	Ließ sich nicht einschalten. Versuche es unter Server-Admin → Personen.
+{} stays on the server; only this device's copy goes.	{} bleibt auf dem Server; nur die Kopie auf diesem Gerät wird entfernt.
+Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	Heruntergeladene Serien behalten ihre nächsten Folgen auf diesem Gerät. Gesehene Folgen werden gelöscht, um Platz zu schaffen.
+Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	Downloads sind für dieses Profil nicht erlaubt. Ein Admin kann sie unter Server-Admin → Personen einschalten.
+Not enough free space on this computer for it.	Auf diesem Computer ist nicht genug Platz dafür.
