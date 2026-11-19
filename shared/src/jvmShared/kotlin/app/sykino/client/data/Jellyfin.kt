@@ -1001,13 +1001,21 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 // so the row is never one lonely poster
                 ?: runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&SortBy=PremiereDate,DateCreated&SortOrder=Descending&Limit=24$f") }.getOrDefault(emptyList())
         }
+        // what an admin's Leaving soon rules will take off the server, soonest first
+        val leaving = async {
+            runCatching {
+                val days = LeavingSoon.shared(this@Jellyfin)
+                if (days.isEmpty()) emptyList()
+                else itemsOf("/Items$u&Ids=${days.entries.sortedBy { it.value }.take(48).joinToString(",") { it.key }}$f").sortedBy { days[it.id] }
+            }.getOrDefault(emptyList())
+        }
         val libs = latest.awaitAll()
         val recent = libs.filter { it.key.startsWith("recent-") }
         // with several film libraries, say which one
         val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
             views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
         (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) +
-            named + libs.filter { it.key.startsWith("latest-") })
+            named + libs.filter { it.key.startsWith("latest-") } + HomeRow("leaving", "Leaving soon · watch them to keep them", leaving.await()))
             .filter { it.items.isNotEmpty() }
     }
 

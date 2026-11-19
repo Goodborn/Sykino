@@ -195,6 +195,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 }
             }
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
+            6 -> LeavingSoonPart(api, compact) { t, bad -> tell(t, bad) }
             5 -> androidx.compose.runtime.key(automationRound) {
                 AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
@@ -203,7 +204,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     }
     // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation; 3 was App features,
     // gone now every feature is on for everyone); Watching now first
-    var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 5)) }
+    var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 6)) }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
     val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
@@ -214,9 +215,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AdminPart("", "", JbIcons.spark, null),  // was App features: not in the rail
         AdminPart("Library Folders", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
         AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
+        AdminPart("Leaving soon", "Films nobody watches make room, after a warning on everyone's Home", JbIcons.trash, null),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4), "New films" to listOf(5))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"

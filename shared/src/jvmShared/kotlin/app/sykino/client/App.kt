@@ -549,6 +549,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Later: not again until the next start (or until downloads pause)
     var diskLater by remember { mutableStateOf<Boolean?>(null) }
     var freeingUp by remember { mutableStateOf(false) }
+    // Leaving soon: titles whose time is up, waiting for the admin's say (Later: not again until the next start)
+    var leavingDue by remember { mutableStateOf<List<app.sykino.client.data.LeavingTitle>>(emptyList()) }
+    var leavingLater by remember { mutableStateOf<Boolean?>(null) }
     var awakeGone by remember { mutableStateOf(false) }
     var quickConnectChecked by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
@@ -569,6 +572,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 }
             // the films' drive: pauses downloads when it's nearly full, and the card below says so
             disk = runCatching { diskGuard.look(api) }.getOrNull()
+            // Leaving soon (when an admin switched it on): the list worked out again now and then; time up asks here
+            runCatching { app.sykino.client.data.LeavingSoon.look(api) }.getOrNull()?.let { if (leavingLater != true) leavingDue = it }
             // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off (once per server)
             if (!quickConnectChecked) quickConnectChecked = runCatching { api.switchQuickConnectOn() }.isSuccess
             // Keep server awake is gone: its Jellyfin key goes too
@@ -1073,6 +1078,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             detail = "${app.sykino.client.ui.Words.tr(why)} Your phone asks next: tap Allow.",
             onConfirm = { app.sykino.client.ui.NotifyAsk.why = null; platform.askNotifications() },
             onDismiss = { app.sykino.client.ui.NotifyAsk.later(platform.prefs("settings")) })
+    }
+    if (leavingDue.isNotEmpty() && !freeingUp && stack.last() is Screen.Home) app.sykino.client.ui.LeavingDue(api, leavingDue) { said ->
+        if (said == null) leavingLater = true
+        leavingDue = emptyList()
+        said?.let { notice = it }
     }
     if (freeingUp) app.sykino.client.ui.FreeUpSpace(api) { said ->
         freeingUp = false
