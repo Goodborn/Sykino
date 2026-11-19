@@ -1092,6 +1092,9 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                         hdrModes: Boolean = false,
                         // a downloaded film plays the copy on this device: Clarity has nothing to change
                         clarityNote: String? = null,
+                        // admins with Bazarr: fix the subtitles' timing, or translate them ([subLanguage]: theirs, two letters)
+                        subTools: SubtitleTools? = null, subLanguage: String? = null,
+                        onFixTiming: (() -> Unit)? = null, onTranslate: (() -> Unit)? = null,
                         startTab: Int = 0) {
     // the sound has a switch or so only, so it sits with the player's own settings, not in a tab of its own
     val tabs = listOf("Subtitles", "Picture", "Player")
@@ -1142,6 +1145,21 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                                 settings.subBackground) { settings.subBackground = it }
                             if (onSubDelay != null) PanelLine("Timing", subDelayNote ?: "Lines too early or too late? Nudge them for this film") {
                                 SubTiming(subDelayMs, onSubDelay)
+                            }
+                            if (subTools?.available == true) {
+                                if (onFixTiming != null) PanelLine("Fix timing for me",
+                                    "Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two") {
+                                    PanelAction(if (subTools.busy != null) "Working…" else "Fix it", subTools.busy == null, onFixTiming)
+                                }
+                                val to = subTools.wanted
+                                if (onTranslate != null && to != null && subLanguage != to) PanelLine("Translate",
+                                    "No ${app.sykino.client.data.SubtitleHelp.name(to)} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film") {
+                                    PanelAction("Into ${app.sykino.client.data.SubtitleHelp.name(to)}", subTools.busy == null, onTranslate)
+                                }
+                                (subTools.busy ?: subTools.note)?.let {
+                                    Text(it, fontSize = menuSp(10.5f), lineHeight = menuSp(14f),
+                                        color = if (subTools.busy != null) Jb.focus else Jb.textDim, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                                }
                             }
                         }
                         "Picture" -> {
@@ -1247,6 +1265,25 @@ internal fun PanelLine(title: String, hint: String, choices: @Composable () -> U
         Text(title, fontSize = menuSp(12.5f), fontWeight = FontWeight.SemiBold, color = Jb.text)
         Text(hint, fontSize = menuSp(10.5f), lineHeight = menuSp(14f), color = Jb.textFaint, modifier = Modifier.padding(top = 1.dp, bottom = 5.dp))
         choices()
+    }
+}
+
+/** One thing to do, as a wide pill; faint while it can't be pressed. */
+@Composable
+internal fun PanelAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused = source.collectIsFocusedAsState().value && LocalIsTv.current
+    val hovered by source.collectIsHoveredAsState()
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+            .background(if (!enabled) Color.White.copy(alpha = 0.04f) else if (focused || hovered) Jb.focus else Color.White.copy(alpha = 0.10f))
+            .focusRing(focused, RoundedCornerShape(9.dp), color = Color(0xFF7A6A4E))
+            .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick)
+            .padding(vertical = menuDp(6.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = menuSp(11.5f), fontWeight = FontWeight.Medium, maxLines = 1,
+            color = if (!enabled) Jb.textFaint else if (focused || hovered) Color(0xFF0D0D0D) else Jb.text)
     }
 }
 

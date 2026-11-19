@@ -325,6 +325,18 @@ object ShowTracks {
  * Where a picked stream sits among the player's own tracks: sound tracks in file order; subtitles
  * inside the file first, then the separate subtitle files in the order they were added.
  */
+/** The other way round from [subtitleOrdinal]: the Jellyfin stream index of the player's [ordinal]-th subtitle track. */
+fun subtitleIndexAt(source: app.sykino.client.data.Source?, ordinal: Int): Int? {
+    val subs = source?.subtitles ?: return null
+    if (ordinal < 0) return null
+    val inFile = subs.filter { !it.isExternal }
+    val external = subs.filter { it.isExternal }
+    return inFile.getOrNull(ordinal)?.index ?: external.getOrNull(ordinal - inFile.size)?.index
+}
+
+/** The Jellyfin stream index of the player's [ordinal]-th sound track. */
+fun audioIndexAt(source: app.sykino.client.data.Source?, ordinal: Int): Int? = source?.audio?.getOrNull(ordinal)?.index
+
 fun audioOrdinal(source: app.sykino.client.data.Source?, index: Int) = source?.audio?.indexOfFirst { it.index == index }?.takeIf { it >= 0 }
 fun subtitleOrdinal(source: app.sykino.client.data.Source?, index: Int): Int? {
     val subs = source?.subtitles ?: return null

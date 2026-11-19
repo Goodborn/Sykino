@@ -261,6 +261,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     var offline by remember { mutableStateOf(false) }
     // the film whose starting sound and subtitles were already set (once per film)
     var appliedTracks by remember { mutableStateOf<String?>(null) }
+    // admins with Bazarr: subtitles' timing fixed, or translated, on the server
+    val subTools = remember { SubtitleTools(api, scope) }
     // where "Skip intro / credits" jumps to while its button shows (OK on the remote does it)
     var skipTo by remember { mutableStateOf<Long?>(null) }
     // "Smoother playback": this film converted by the server, offered only when it keeps stuttering
@@ -464,6 +466,26 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         android.util.Log.w("Sykino", "starting ${cur.title} again at ${pos / 1000}s: $why")
         stopReport()
         scope.launch { play(cur.copy(positionTicks = pos * 10_000), false, playingSource()) }
+    }
+    // the subtitles on now, as Jellyfin numbers them (null: none, or a conversion carrying its own)
+    fun subtitleNow(): Int? {
+        val inf = info?.takeIf { !it.converted } ?: return null
+        val n = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.indexOfFirst { it.isSelected }
+        return subtitleIndexAt(inf.source, n)
+    }
+    // Bazarr fixes the subtitles' timing (or translates them); once done, the film starts again at this moment with them
+    fun fixSubtitles(index: Int, translate: Boolean) {
+        val cur = current ?: return; val inf = info ?: return
+        val audioNow = audioIndexAt(inf.source, player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.indexOfFirst { it.isSelected })
+        fun again(sub: Int) {
+            // a watch party, or another film by now: it shows from the next start
+            if (current?.id != cur.id || inRoom) return
+            startTracks = StartTracks(cur.id, audioNow, sub)
+            appliedTracks = null
+            restartHere("subtitles ${if (translate) "translated" else "fixed"}")
+        }
+        if (translate) subTools.translate(cur.id, inf.mediaSourceId, index) { made -> again(made ?: index) }
+        else subTools.fix(cur.id, inf.mediaSourceId, index) { again(index) }
     }
     // something broke mid-film (a dropped connection, a decoder that didn't survive the TV's
     // screensaver): carry on quietly, unless it keeps happening
@@ -1220,7 +1242,12 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                 onSubDelay = if (textChoices.any { it.selected }) ({ subDelay = it }) else null,
                 // picture subtitles (PGS, VobSub) have no text to redraw at another time
                 subDelayNote = if (subDelay != 0L && timed?.isEmpty() == true) "These subtitles are pictures, so their timing can't be changed here"
-                    else if (offline) "Downloaded films keep their subtitles' own timing" else null)
+                    else if (offline) "Downloaded films keep their subtitles' own timing" else null,
+                subTools = subTools.takeIf { !offline && info?.converted == false },
+                subLanguage = subtitleNow()?.let { idx -> info?.source?.subtitles?.firstOrNull { it.index == idx }?.language }
+                    ?.let(app.sykino.client.data.SubtitleHelp::twoLetter),
+                onFixTiming = subtitleNow()?.let { idx -> { fixSubtitles(idx, translate = false) } },
+                onTranslate = subtitleNow()?.let { idx -> { fixSubtitles(idx, translate = true) } })
         } else if (shown == BRIGHT_MENU) {
             BrightnessPanel(if (brightness < 0f) currentBrightness(context) else brightness, { brightness = it; poke++ }, { menu = null })
         } else if (shown == SLEEP_MENU) {

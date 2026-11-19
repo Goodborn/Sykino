@@ -366,6 +366,29 @@ private fun PlayerBody(
         else { stopReport(); scope.launch { try { play(ep, fromStart = startMs == 0L) } finally { switching = false } } }
     }
 
+    // admins with Bazarr: subtitles' timing fixed, or translated, on the server
+    val subTools = remember { app.sykino.client.SubtitleTools(api, scope) }
+    // the subtitles on now, as Jellyfin numbers them (null: none, a conversion, or a file dropped on the player)
+    fun subtitleNow(): Int? {
+        val inf = info?.takeIf { !it.converted } ?: return null
+        val n = tracks.filter { it.type == "sub" }.indexOfFirst { it.selected }
+        return app.sykino.client.subtitleIndexAt(inf.source, n)
+    }
+    // Bazarr fixes the subtitles' timing (or translates them); once done, the film starts again at this moment with them
+    fun fixSubtitles(index: Int, translate: Boolean) {
+        val cur = current ?: return; val inf = info ?: return
+        val audioNow = app.sykino.client.audioIndexAt(inf.source, tracks.filter { it.type == "audio" }.indexOfFirst { it.selected })
+        fun again(sub: Int) {
+            if (current?.id != cur.id || inRoom) return
+            app.sykino.client.startTracks = app.sykino.client.StartTracks(cur.id, audioNow, sub)
+            subDelay = 0
+            stopReport()
+            scope.launch { play(cur, false, sourceId, at = position / 1000.0) }
+        }
+        if (translate) subTools.translate(cur.id, inf.mediaSourceId, index) { made -> again(made ?: index) }
+        else subTools.fix(cur.id, inf.mediaSourceId, index) { again(index) }
+    }
+
     // switches to the server's conversion, carrying on from the same moment
     fun smootherNow() {
         val cur = current ?: return
@@ -932,6 +955,11 @@ private fun PlayerBody(
               app.sykino.client.PlayerSettingsPanel(settings, volumeBoost = true, surround = false,
                 subDelayMs = subDelay, onSubDelay = if (tracks.any { it.type == "sub" }) ({ subDelay = it }) else null,
                 subDelayNote = "Lines too early or too late? Nudge them for this film (Z and X work too)",
+                subTools = subTools.takeIf { info?.converted == false },
+                subLanguage = subtitleNow()?.let { idx -> info?.source?.subtitles?.firstOrNull { it.index == idx }?.language }
+                    ?.let(app.sykino.client.data.SubtitleHelp::twoLetter),
+                onFixTiming = subtitleNow()?.let { idx -> { fixSubtitles(idx, translate = false) } },
+                onTranslate = subtitleNow()?.let { idx -> { fixSubtitles(idx, translate = true) } },
                 onDismiss = { menu = null; show() }, anchor = app.sykino.client.MenuAnchors[app.sykino.client.SETTINGS_MENU])
             }
             VIEW_MENU -> OptionMenu("View", ViewMode.entries.map { it.label + when (it) {
