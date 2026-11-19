@@ -156,6 +156,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var about by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
     var toPlaylist by remember { mutableStateOf(false) }
+    // the Download button's choices and questions, drawn over the whole page
+    val downloadPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var deleteProblem by remember { mutableStateOf<String?>(null) }
     // the film series this is part of, by the cast; looked for with the details, so the page is laid out once
@@ -374,7 +376,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         // download for offline viewing (phones, when the admin allows it)
                         if (target != null && !target.isFolderLike) DownloadButton(api, target, compact,
                             show = item.takeIf { isSeries }, season = season.takeIf { isSeries },
-                            franchise = includedIn.firstOrNull { it.films.size > 1 }.takeIf { !isSeries && !item.isEpisode })
+                            franchise = includedIn.firstOrNull { it.films.size > 1 }.takeIf { !isSeries && !item.isEpisode },
+                            popups = downloadPopups)
                         // director, writers and the rest, in a panel: its button sits by "Cast & Crew", here only with no cast
                         if ((factRows(item).isNotEmpty() || item.genres.isNotEmpty()) && cast.isEmpty())
                             JbButton(null, { about = true }, icon = JbIcons.info, round = true, iconSize = 22.dp, tint = Jb.accent, description = aboutTitle(item))
@@ -534,6 +537,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             ChoiceSheet("Subtitles", listOf("Off") + list.map { long(it) }, if (now == null) 0 else list.indexOf(now) + 1,
                 onPick = { subPick = if (it == 0) -1 else list[it - 1].index; trackMenu = null }, onDismiss = { trackMenu = null })
         }
+        downloadPopups.value?.invoke()
         Leaving(toPlaylist) { AddToPlaylistSheet(api, item, onDismiss = { toPlaylist = false }, onAdded = {}) }
         Leaving(identify) {
             EditSheet(api, item, onDone = { fresh ->
@@ -1107,7 +1111,10 @@ internal fun ExpandableText(text: String, lines: Int, fontSize: androidx.compose
 @Composable
 internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean,
                             // a show's page: also this season or the whole show; a film in a franchise: also all its films
-                            show: Item? = null, season: Item? = null, franchise: app.sykino.client.data.Franchise? = null) {
+                            show: Item? = null, season: Item? = null, franchise: app.sykino.client.data.Franchise? = null,
+                            // where its choices and questions are drawn: over the whole page, not inside the row of buttons
+                            // (a phone's row gives each thing in it a button's width, which squashed them)
+                            popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>? = null) {
     val downloads = app.sykino.client.LocalPlatform.current.downloads ?: return
     // null while asking the server
     var allowed by remember { mutableStateOf<Boolean?>(null) }
@@ -1163,38 +1170,50 @@ internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean,
     }, icon = if (s?.done == true) JbIcons.check else JbIcons.download, round = compact, description = label,
         tint = if (s?.done == true) Jb.accent else null)
 
-    Leaving(choosing) {
-        val options = buildList<Pair<String, () -> Unit>> {
-            if (s == null || s.failed) add((if (show != null) "Next episode · ${item.subtitle}" else "Just this film") to { one() })
-            else add((if (s.done) "Delete this download" else "Stop this download") to { confirm = true })
-            if (show != null && season != null) add("This season · ${season.name}" to {
-                scope.launch { all(api.episodes(show.id, season.id)) }
-            })
-            if (show != null) add("Whole show" to {
-                scope.launch { all(api.seasons(show.id).flatMap { api.episodes(show.id, it.id) }) }
-            })
-            if (franchise != null) add("All ${franchise.films.size} films of ${franchise.name}" to { all(franchise.films) })
-        }
-        ChoiceSheet("Download", options.map { it.first }, -1, onPick = { i -> choosing = false; options[i].second() }, onDismiss = { choosing = false })
-    }
-    // downloads are off for this profile: an admin can turn them on for themselves here; anyone else is told who can
-    Leaving(askAllow) {
-        if (api.session.isAdmin) ConfirmDialog("Downloads are off for your profile", "Turn on", onConfirm = {
-            askAllow = false
-            scope.launch {
-                val ok = runCatching { app.sykino.client.data.Admin(api).setDownloads(api.session.userId, true) }.isSuccess
-                allowed = ok && api.canDownload()
-                if (allowed == true) { if (many) choosing = true else one() } else problem = "Couldn't turn them on. Try again in Server admin → People."
+    val shown: @Composable () -> Unit = {
+        Leaving(choosing) {
+            val options = buildList<Pair<String, () -> Unit>> {
+                if (s == null || s.failed) add((if (show != null) "Next episode · ${item.subtitle}" else "Just this film") to { one() })
+                else add((if (s.done) "Delete this download" else "Stop this download") to { confirm = true })
+                if (show != null && season != null) add("This season · ${season.name}" to {
+                    scope.launch { all(api.episodes(show.id, season.id)) }
+                })
+                if (show != null) add("Whole show" to {
+                    scope.launch { all(api.seasons(show.id).flatMap { api.episodes(show.id, it.id) }) }
+                })
+                if (franchise != null) add("All ${franchise.films.size} films of ${franchise.name}" to { all(franchise.films) })
             }
-        }, onDismiss = { askAllow = false }, detail = "You're an admin, so you can turn them on for yourself. For others: Server admin → People.")
-        else ConfirmDialog("Downloads are off for your profile", "OK", onConfirm = { askAllow = false }, onDismiss = { askAllow = false },
-            detail = "An admin can turn them on for you in Server admin → People.")
+            ChoiceSheet("Download", options.map { it.first }, -1, onPick = { i -> choosing = false; options[i].second() }, onDismiss = { choosing = false })
+        }
+        // downloads are off for this profile: an admin can turn them on for themselves here; anyone else is told who can
+        Leaving(askAllow) {
+            if (api.session.isAdmin) ConfirmDialog("Downloads are off for your profile", "Turn on", onConfirm = {
+                askAllow = false
+                scope.launch {
+                    val ok = runCatching { app.sykino.client.data.Admin(api).setDownloads(api.session.userId, true) }.isSuccess
+                    allowed = ok && api.canDownload()
+                    if (allowed == true) { if (many) choosing = true else one() } else problem = "Couldn't turn them on. Try again in Server admin → People."
+                }
+            }, onDismiss = { askAllow = false }, detail = "You're an admin, so you can turn them on for yourself. For others: Server admin → People.")
+            else ConfirmDialog("Downloads are off for your profile", "OK", onConfirm = { askAllow = false }, onDismiss = { askAllow = false },
+                detail = "An admin can turn them on for you in Server admin → People.")
+        }
+        Leaving(problem) { RailDialog(it, "OK", onConfirm = { problem = null }, onDismiss = { problem = null }, showCancel = false) }
+        Leaving(confirm) {
+            ConfirmDialog(if (s?.done == true) "Delete the download?" else "Stop downloading?", "Delete",
+                onConfirm = { confirm = false; downloads.remove(item.id); state = null }, onDismiss = { confirm = false },
+                detail = "${item.title} stays on the server; only this device's copy goes.")
+        }
     }
-    Leaving(problem) { ConfirmDialog(it, "OK", onConfirm = { problem = null }, onDismiss = { problem = null }) }
-    Leaving(confirm) {
-        ConfirmDialog(if (s?.done == true) "Delete the download?" else "Stop downloading?", "Delete",
-            onConfirm = { confirm = false; downloads.remove(item.id); state = null }, onDismiss = { confirm = false },
-            detail = "${item.title} stays on the server; only this device's copy goes.")
+    if (popups == null) shown()
+    else {
+        // the page draws one unchanging piece that calls the latest of these (handing over a new one each time would
+        // draw the page again, and this button with it, over and over)
+        val latest = remember { arrayOf<@Composable () -> Unit>({}) }
+        latest[0] = shown
+        val stable = remember { @Composable { latest[0]() } }
+        androidx.compose.runtime.SideEffect { if (popups.value !== stable) popups.value = stable }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (popups.value === stable) popups.value = null } }
     }
 }
 
