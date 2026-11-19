@@ -1153,8 +1153,8 @@ fun PlayerSettingsPanel(settings: Settings, volumeBoost: Boolean, surround: Bool
                                 }
                                 val to = subTools.wanted
                                 if (onTranslate != null && to != null && subLanguage != to) PanelLine("Translate",
-                                    "No ${app.sykino.client.data.SubtitleHelp.name(to)} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film") {
-                                    PanelAction("Into ${app.sykino.client.data.SubtitleHelp.name(to)}", subTools.busy == null, onTranslate)
+                                    "No ${app.sykino.client.data.SubtitleHelp.name(to, app.sykino.client.ui.Words.language.code)} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film") {
+                                    PanelAction("Into ${app.sykino.client.data.SubtitleHelp.name(to, app.sykino.client.ui.Words.language.code)}", subTools.busy == null, onTranslate)
                                 }
                                 (subTools.busy ?: subTools.note)?.let {
                                     Text(it, fontSize = menuSp(10.5f), lineHeight = menuSp(14f),

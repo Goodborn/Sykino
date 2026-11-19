@@ -54,11 +54,11 @@ class SubtitleTools(private val api: Jellyfin, private val scope: CoroutineScope
         val h = help ?: return
         val to = wanted ?: return
         if (busy != null) return
-        busy = "Translating into ${SubtitleHelp.name(to)}…"; note = null
+        busy = "Translating into ${SubtitleHelp.name(to, app.sykino.client.ui.Words.language.code)}…"; note = null
         job = scope.launch {
             try {
                 val made = h.translate(itemId, sourceId, index, to)
-                note = if (made != null) "Done. ${SubtitleHelp.name(to)} subtitles are on." else "Done. They'll be in the subtitle list in a minute."
+                note = if (made != null) "Done. ${SubtitleHelp.name(to, app.sykino.client.ui.Words.language.code)} subtitles are on." else "Done. They'll be in the subtitle list in a minute."
                 onDone(made)
             }
             catch (e: SubtitleHelp.Trouble) { note = e.message }

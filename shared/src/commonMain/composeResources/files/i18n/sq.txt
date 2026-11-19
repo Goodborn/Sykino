@@ -1720,3 +1720,105 @@ Pick one to connect.	Zgjidh njërën për t'u lidhur.
 Online · pick to connect	Në linjë · zgjidh për t'u lidhur
 Connected · pick for profiles	I lidhur · zgjidh për profilet
 That's the computer where your films and shows are kept. Pick the one to watch from.	Ky është kompjuteri ku ruhen filmat dhe serialet. Zgjidh atë nga i cili do të shikosh.
+Keep shows up to date	Mbaji serialet të përditësuara
+Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room.	Serialet që ke shkarkuar mbajnë episodet e radhës në këtë telefon. Episodet që ke parë fshihen për të liruar vend.
+Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.	Ke shkarkuar një serial? Episodet e radhës shkarkohen vetë, dhe ato që ke parë fshihen për të liruar vend.
+Episodes ahead	Episode përpara
+Only on Wi-Fi	Vetëm me Wi-Fi
+Playlists	Listat
+New playlist	Listë e re
+No playlists yet. Make one here, or press Add to playlist on any film or episode.	Ende asnjë listë. Krijo një këtu, ose shtyp Shto në listë te çdo film ose episod.
+1 film or episode	1 film ose episod
+{} films and episodes	{} filma dhe episode
+shared with you	ndarë me ty
+Share	Ndaj
+Rename	Riemërto
+Delete playlist	Fshi listën
+Shared with you. You can change it too.	Ndarë me ty. Mund ta ndryshosh edhe ti.
+Shared with you.	Ndarë me ty.
+Nothing in it yet. Press Add to playlist on a film or an episode.	Ende bosh. Shtyp Shto në listë te një film ose episod.
+Move up	Lart
+Move down	Poshtë
+Remove from playlist	Hiq nga lista
+Rename playlist	Riemërto listën
+Delete "{}"?	Të fshihet "{}"?
+Only the playlist goes: the films and episodes stay on the server.	Ikën vetëm lista: filmat dhe episodet mbeten në server.
+Share "{}"	Ndaj "{}"
+They find it under Playlists. Can change: they may add, remove and move things too.	E gjejnë te Listat. Mund të ndryshojë: mund të shtojnë, heqin dhe zhvendosin gjëra.
+There's nobody else on this server to share it with.	Nuk ka njeri tjetër në këtë server me të cilin ta ndash.
+Not shared	Pa ndarë
+Can watch	Mund të shohë
+Can change	Mund të ndryshojë
+Add to playlist	Shto në listë
+Or a new one	Ose një të re
+New playlist's name	Emri i listës së re
+Make it	Krijoje
+Leaving soon	Largohen së shpejti
+Leaving soon · watch them to keep them	Largohen së shpejti · shikoji që të mbeten
+Films nobody watches make room, after a warning on everyone's Home	Filmat që nuk i sheh askush lirojnë vend, pas një paralajmërimi në Kreun e të gjithëve
+Titles nobody watches go on a list everyone sees on Home, then leave the server	Titujt që nuk i sheh askush shkojnë në një listë që e shohin të gjithë te Kreu, pastaj largohen nga serveri
+Off. Films nobody watches stay on the server	Fikur. Filmat që nuk i sheh askush mbeten në server
+Not watched for	Pa u parë prej
+By anyone at home. Anyone's favourites always stay	Nga askush në shtëpi. Të preferuarat e kujtdo mbeten gjithmonë
+{} months	{} muaj
+1 year	1 vit
+{} years	{} vjet
+Shows too	Edhe serialet
+A whole show nobody has watched an episode of	Një serial i tërë nga i cili askush nuk ka parë asnjë episod
+Only films	Vetëm filma
+Time on the list	Koha në listë
+Watching one takes it off the list	Po ta shikosh, del nga lista
+When the time is up	Kur mbaron koha
+Deleted for good by themselves, files too	Fshihen përgjithmonë vetë, bashkë me skedarët
+You're asked first, and pick which ones go	Pyetesh më parë dhe zgjedh cilat ikin
+Ask me	Më pyet
+Delete by itself	Fshi vetë
+On the list	Në listë
+On the list · {}	Në listë · {}
+Nothing is leaving	Asgjë nuk largohet
+Everything on the server has been watched lately, or is someone's favourite.	Gjithçka në server është parë së fundi, ose është e preferuar e dikujt.
+Its time is up	I mbaroi koha
+Leaves tomorrow	Largohet nesër
+Leaves in {} days	Largohet pas {} ditësh
+Keep	Mbaje
+{} stays	{} mbetet
+Couldn't save that	Nuk u ruajt dot
+Delete 1 for good?	Të fshihet 1 përgjithmonë?
+Delete {} for good?	Të fshihen {} përgjithmonë?
+Their files are deleted from the drive for everyone. They can be asked for again later.	Skedarët e tyre fshihen nga disku për të gjithë. Mund të kërkohen sërish më vonë.
+Their files are deleted from the drive for everyone. They can be asked for again later. The {} not ticked stay for good.	Skedarët e tyre fshihen nga disku për të gjithë. Mund të kërkohen sërish më vonë. Të {} pa shenjë mbeten përgjithmonë.
+Deleted {}	U fshinë {}
+They all stay	Mbeten të gjitha
+Keep them all	Mbaji të gjitha
+Leaving soon: time's up	Largohen së shpejti: mbaroi koha
+Nobody watched these while they were on the list. Tick the ones to delete; the others stay for good.	Askush nuk i pa këto sa ishin në listë. Shëno ato që do të fshihen; të tjerat mbeten përgjithmonë.
+Fix timing for me	Rregullo kohën për mua
+Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two	Bazarr dëgjon filmin dhe i rreshton titrat me të folurit. Zgjat një a dy minuta
+Working…	Po punon…
+Translate	Përkthe
+No {} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film	Nuk ka titra në {}? Bazarr ia dërgon këto përkthyesit të vet (Google Translate, nëse s'është ndryshuar aty) dhe e ruan kopjen pranë filmit
+Into {}	Në {}
+Listening to the film…	Po dëgjon filmin…
+Fixed. The subtitles now follow the speech.	U rregullua. Titrat tani ndjekin të folurit.
+That didn't work. Try again later.	Nuk funksionoi. Provo sërish më vonë.
+Translating into {}…	Po përkthehet në {}…
+Done. {} subtitles are on.	U bë. Titrat në {} janë ndezur.
+Done. They'll be in the subtitle list in a minute.	U bë. Pas një minute do të jenë në listën e titrave.
+Sonarr isn't linked, so Bazarr can't find this episode.	Sonarr nuk është lidhur, ndaj Bazarr nuk e gjen këtë episod.
+Bazarr doesn't know this show.	Bazarr nuk e njeh këtë serial.
+Bazarr doesn't know this episode yet.	Bazarr nuk e njeh ende këtë episod.
+Radarr isn't linked, so Bazarr can't find this film.	Radarr nuk është lidhur, ndaj Bazarr nuk e gjen këtë film.
+Bazarr can't tell which film this is.	Bazarr nuk e kupton se cili film është ky.
+Bazarr doesn't know this film.	Bazarr nuk e njeh këtë film.
+Bazarr doesn't know this film yet.	Bazarr nuk e njeh ende këtë film.
+Can't reach Bazarr.	Bazarr nuk arrihet.
+These subtitles are pictures (from a Blu-ray or DVD), so Bazarr can't read them.	Këto titra janë figura (nga një Blu-ray ose DVD), ndaj Bazarr nuk i lexon dot.
+Bazarr can't find the subtitle file. Its folders may not match Jellyfin's.	Bazarr nuk e gjen skedarin e titrave. Dosjet e tij mund të mos përputhen me ato të Jellyfin.
+The translation didn't work. Try again later.	Përkthimi nuk funksionoi. Provo sërish më vonë.
+Bazarr couldn't do it ({}).	Bazarr nuk e bëri dot ({}).
+Bazarr couldn't line them up with the speech.	Bazarr nuk i rreshtoi dot me të folurit.
+Bazarr is still at it. Try again in a few minutes.	Bazarr ende po punon. Provo sërish pas pak minutash.
+Can't find these subtitles on the server.	Këto titra nuk gjenden në server.
+These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	Këto titra janë brenda skedarit të filmit, ndaj zakonisht përputhen. Rregullohen vetëm skedarët e titrave të shtuar.
+Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr nuk e njeh ende këtë skedar titrash. Provo sërish pas pak minutash.
+Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr nuk i njeh ende këto titra. Provo sërish pas pak minutash.

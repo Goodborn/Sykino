@@ -1720,3 +1720,105 @@ Pick one to connect.	选择一个进行连接。
 Online · pick to connect	在线 · 选择以连接
 Connected · pick for profiles	已连接 · 选择以查看资料
 That's the computer where your films and shows are kept. Pick the one to watch from.	这是存放你电影和剧集的电脑。选择要观看的那台。
+Keep shows up to date	自动更新剧集
+Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room.	已下载的剧集会在这部手机上保留接下来的几集。看过的剧集会被删除以腾出空间。
+Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.	下载了一部剧？接下来的几集会自动下载，看过的会被删除以腾出空间。
+Episodes ahead	提前下载的集数
+Only on Wi-Fi	仅限 Wi-Fi
+Playlists	播放列表
+New playlist	新建播放列表
+No playlists yet. Make one here, or press Add to playlist on any film or episode.	还没有播放列表。在这里新建一个，或在任意电影或剧集上点“添加到播放列表”。
+1 film or episode	1 部电影或剧集
+{} films and episodes	{} 部电影和剧集
+shared with you	与你共享
+Share	共享
+Rename	重命名
+Delete playlist	删除播放列表
+Shared with you. You can change it too.	与你共享。你也可以修改它。
+Shared with you.	与你共享。
+Nothing in it yet. Press Add to playlist on a film or an episode.	还是空的。在电影或剧集上点“添加到播放列表”。
+Move up	上移
+Move down	下移
+Remove from playlist	从播放列表移除
+Rename playlist	重命名播放列表
+Delete "{}"?	删除“{}”？
+Only the playlist goes: the films and episodes stay on the server.	只删除播放列表：电影和剧集仍留在服务器上。
+Share "{}"	共享“{}”
+They find it under Playlists. Can change: they may add, remove and move things too.	他们会在“播放列表”里看到它。可修改：他们也能添加、移除和调整顺序。
+There's nobody else on this server to share it with.	这个服务器上没有其他人可以共享。
+Not shared	未共享
+Can watch	可观看
+Can change	可修改
+Add to playlist	添加到播放列表
+Or a new one	或新建一个
+New playlist's name	新播放列表的名称
+Make it	创建
+Leaving soon	即将移除
+Leaving soon · watch them to keep them	即将移除 · 看一看就能留下
+Films nobody watches make room, after a warning on everyone's Home	没人看的电影会在所有人的首页提醒后腾出空间
+Titles nobody watches go on a list everyone sees on Home, then leave the server	没人看的内容会进入所有人首页都能看到的列表，之后从服务器移除
+Off. Films nobody watches stay on the server	关闭。没人看的电影留在服务器上
+Not watched for	多久没人看
+By anyone at home. Anyone's favourites always stay	家里任何人都没看。任何人的收藏都会保留
+{} months	{} 个月
+1 year	1 年
+{} years	{} 年
+Shows too	也包括剧集
+A whole show nobody has watched an episode of	没人看过任何一集的整部剧
+Only films	仅电影
+Time on the list	在列表中的时间
+Watching one takes it off the list	看一下就会移出列表
+When the time is up	时间到了之后
+Deleted for good by themselves, files too	自动永久删除，包括文件
+You're asked first, and pick which ones go	会先问你，由你选择删除哪些
+Ask me	问我
+Delete by itself	自动删除
+On the list	列表中
+On the list · {}	列表中 · {}
+Nothing is leaving	没有要移除的
+Everything on the server has been watched lately, or is someone's favourite.	服务器上的内容最近都有人看过，或是某人的收藏。
+Its time is up	时间已到
+Leaves tomorrow	明天移除
+Leaves in {} days	{} 天后移除
+Keep	保留
+{} stays	{} 会保留
+Couldn't save that	无法保存
+Delete 1 for good?	永久删除 1 个？
+Delete {} for good?	永久删除 {} 个？
+Their files are deleted from the drive for everyone. They can be asked for again later.	它们的文件会从硬盘上删除，所有人都看不到。之后可以再次请求。
+Their files are deleted from the drive for everyone. They can be asked for again later. The {} not ticked stay for good.	它们的文件会从硬盘上删除，所有人都看不到。之后可以再次请求。未勾选的 {} 个将永久保留。
+Deleted {}	已删除 {} 个
+They all stay	全部保留
+Keep them all	全部保留
+Leaving soon: time's up	即将移除：时间已到
+Nobody watched these while they were on the list. Tick the ones to delete; the others stay for good.	它们在列表里期间没人看过。勾选要删除的，其余的会永久保留。
+Fix timing for me	帮我校准时间
+Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two	Bazarr 会听电影的对白，把字幕对齐。需要一两分钟
+Working…	处理中…
+Translate	翻译
+No {} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film	没有{}字幕？Bazarr 会把这些字幕发给它的翻译服务（除非在那里改过，否则是 Google 翻译），并把译文保存在电影旁边
+Into {}	译成{}
+Listening to the film…	正在听电影…
+Fixed. The subtitles now follow the speech.	已校准。字幕现在跟上对白了。
+That didn't work. Try again later.	没有成功。请稍后再试。
+Translating into {}…	正在译成{}…
+Done. {} subtitles are on.	完成。{}字幕已打开。
+Done. They'll be in the subtitle list in a minute.	完成。一分钟后会出现在字幕列表里。
+Sonarr isn't linked, so Bazarr can't find this episode.	Sonarr 未连接，所以 Bazarr 找不到这一集。
+Bazarr doesn't know this show.	Bazarr 不认识这部剧。
+Bazarr doesn't know this episode yet.	Bazarr 还不认识这一集。
+Radarr isn't linked, so Bazarr can't find this film.	Radarr 未连接，所以 Bazarr 找不到这部电影。
+Bazarr can't tell which film this is.	Bazarr 认不出这是哪部电影。
+Bazarr doesn't know this film.	Bazarr 不认识这部电影。
+Bazarr doesn't know this film yet.	Bazarr 还不认识这部电影。
+Can't reach Bazarr.	连不上 Bazarr。
+These subtitles are pictures (from a Blu-ray or DVD), so Bazarr can't read them.	这些字幕是图片（来自蓝光或 DVD），Bazarr 读不了。
+Bazarr can't find the subtitle file. Its folders may not match Jellyfin's.	Bazarr 找不到字幕文件。它的文件夹可能和 Jellyfin 的不一致。
+The translation didn't work. Try again later.	翻译没有成功。请稍后再试。
+Bazarr couldn't do it ({}).	Bazarr 没能完成（{}）。
+Bazarr couldn't line them up with the speech.	Bazarr 没能把它们和对白对齐。
+Bazarr is still at it. Try again in a few minutes.	Bazarr 还在处理。几分钟后再试。
+Can't find these subtitles on the server.	服务器上找不到这些字幕。
+These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	这些字幕在电影文件里，通常是对齐的。只有外加的字幕文件可以校准。
+Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr 还不认识这个字幕文件。几分钟后再试。
+Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr 还不认识这些字幕。几分钟后再试。

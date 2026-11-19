@@ -175,7 +175,9 @@ class SubtitleHelp private constructor(private val api: Jellyfin, private val ke
             return OLD[c] ?: THREE[c]
         }
 
-        /** A language's name in the app's own words ("de" -> "German"). */
-        fun name(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { code }
+        /** A language's name in the app's language [inLanguage] ("de" -> "German", or "Deutsch" in German). */
+        fun name(code: String, inLanguage: String = "en"): String =
+            java.util.Locale(code).getDisplayLanguage(java.util.Locale(inLanguage)).ifEmpty { code }
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale(inLanguage)) else it.toString() }
     }
 }

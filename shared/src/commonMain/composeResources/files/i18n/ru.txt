@@ -1720,3 +1720,105 @@ Pick one to connect.	Выберите, чтобы подключиться.
 Online · pick to connect	В сети · выберите, чтобы подключиться
 Connected · pick for profiles	Подключено · выберите, чтобы открыть профили
 That's the computer where your films and shows are kept. Pick the one to watch from.	Это компьютер, где хранятся фильмы и сериалы. Выберите тот, с которого будете смотреть.
+Keep shows up to date	Держать сериалы в актуальном виде
+Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room.	Скачанные сериалы держат следующие серии на этом телефоне. Просмотренные серии удаляются, чтобы освободить место.
+Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.	Скачали сериал? Следующие серии скачаются сами, а просмотренные удалятся, чтобы освободить место.
+Episodes ahead	Серий вперёд
+Only on Wi-Fi	Только по Wi-Fi
+Playlists	Плейлисты
+New playlist	Новый плейлист
+No playlists yet. Make one here, or press Add to playlist on any film or episode.	Плейлистов пока нет. Создайте здесь или нажмите «Добавить в плейлист» у любого фильма или серии.
+1 film or episode	1 фильм или серия
+{} films and episodes	Фильмов и серий: {}
+shared with you	доступен вам
+Share	Поделиться
+Rename	Переименовать
+Delete playlist	Удалить плейлист
+Shared with you. You can change it too.	Доступен вам. Вы тоже можете его менять.
+Shared with you.	Доступен вам.
+Nothing in it yet. Press Add to playlist on a film or an episode.	Пока пусто. Нажмите «Добавить в плейлист» у фильма или серии.
+Move up	Выше
+Move down	Ниже
+Remove from playlist	Убрать из плейлиста
+Rename playlist	Переименовать плейлист
+Delete "{}"?	Удалить «{}»?
+Only the playlist goes: the films and episodes stay on the server.	Удаляется только плейлист: фильмы и серии остаются на сервере.
+Share "{}"	Поделиться «{}»
+They find it under Playlists. Can change: they may add, remove and move things too.	Они найдут его в разделе «Плейлисты». «Может менять»: они тоже смогут добавлять, убирать и переставлять.
+There's nobody else on this server to share it with.	На этом сервере больше никого нет, с кем можно поделиться.
+Not shared	Не доступен
+Can watch	Может смотреть
+Can change	Может менять
+Add to playlist	Добавить в плейлист
+Or a new one	Или новый
+New playlist's name	Название нового плейлиста
+Make it	Создать
+Leaving soon	Скоро уйдут
+Leaving soon · watch them to keep them	Скоро уйдут · посмотрите, чтобы оставить
+Films nobody watches make room, after a warning on everyone's Home	Фильмы, которые никто не смотрит, освобождают место после предупреждения на главной у всех
+Titles nobody watches go on a list everyone sees on Home, then leave the server	То, что никто не смотрит, попадает в список, который все видят на главной, а потом уходит с сервера
+Off. Films nobody watches stay on the server	Выключено. Фильмы, которые никто не смотрит, остаются на сервере
+Not watched for	Не смотрели
+By anyone at home. Anyone's favourites always stay	Никем дома. Чьё-либо избранное остаётся всегда
+{} months	{} мес.
+1 year	1 год
+{} years	{} года
+Shows too	И сериалы
+A whole show nobody has watched an episode of	Целый сериал, из которого никто не смотрел ни одной серии
+Only films	Только фильмы
+Time on the list	Время в списке
+Watching one takes it off the list	Если посмотреть, он уходит из списка
+When the time is up	Когда время выйдет
+Deleted for good by themselves, files too	Удаляются навсегда сами, вместе с файлами
+You're asked first, and pick which ones go	Сначала спросят вас, и вы выберете, что удалить
+Ask me	Спросить меня
+Delete by itself	Удалять самому
+On the list	В списке
+On the list · {}	В списке · {}
+Nothing is leaving	Ничего не уходит
+Everything on the server has been watched lately, or is someone's favourite.	Всё на сервере недавно смотрели, или это чьё-то избранное.
+Its time is up	Время вышло
+Leaves tomorrow	Уйдёт завтра
+Leaves in {} days	Уйдёт через {} дн.
+Keep	Оставить
+{} stays	«{}» остаётся
+Couldn't save that	Не удалось сохранить
+Delete 1 for good?	Удалить 1 навсегда?
+Delete {} for good?	Удалить навсегда: {}?
+Their files are deleted from the drive for everyone. They can be asked for again later.	Их файлы удаляются с диска для всех. Позже их можно запросить снова.
+Their files are deleted from the drive for everyone. They can be asked for again later. The {} not ticked stay for good.	Их файлы удаляются с диска для всех. Позже их можно запросить снова. Неотмеченные ({}) остаются навсегда.
+Deleted {}	Удалено: {}
+They all stay	Все остаются
+Keep them all	Оставить все
+Leaving soon: time's up	Скоро уйдут: время вышло
+Nobody watched these while they were on the list. Tick the ones to delete; the others stay for good.	Никто не посмотрел их, пока они были в списке. Отметьте, что удалить; остальное останется навсегда.
+Fix timing for me	Исправить синхронизацию
+Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two	Bazarr слушает фильм и подгоняет субтитры под речь. Займёт минуту-другую
+Working…	Работаю…
+Translate	Перевести
+No {} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film	Нет субтитров ({})? Bazarr отправит эти своему переводчику (Google Translate, если там не изменено) и сохранит копию рядом с фильмом
+Into {}	На {}
+Listening to the film…	Слушаю фильм…
+Fixed. The subtitles now follow the speech.	Готово. Теперь субтитры идут вместе с речью.
+That didn't work. Try again later.	Не получилось. Попробуйте позже.
+Translating into {}…	Перевожу: {}…
+Done. {} subtitles are on.	Готово. Включены субтитры: {}.
+Done. They'll be in the subtitle list in a minute.	Готово. Через минуту они появятся в списке субтитров.
+Sonarr isn't linked, so Bazarr can't find this episode.	Sonarr не подключён, поэтому Bazarr не может найти эту серию.
+Bazarr doesn't know this show.	Bazarr не знает этот сериал.
+Bazarr doesn't know this episode yet.	Bazarr пока не знает эту серию.
+Radarr isn't linked, so Bazarr can't find this film.	Radarr не подключён, поэтому Bazarr не может найти этот фильм.
+Bazarr can't tell which film this is.	Bazarr не может понять, что это за фильм.
+Bazarr doesn't know this film.	Bazarr не знает этот фильм.
+Bazarr doesn't know this film yet.	Bazarr пока не знает этот фильм.
+Can't reach Bazarr.	Нет связи с Bazarr.
+These subtitles are pictures (from a Blu-ray or DVD), so Bazarr can't read them.	Эти субтитры — картинки (с Blu-ray или DVD), поэтому Bazarr не может их прочитать.
+Bazarr can't find the subtitle file. Its folders may not match Jellyfin's.	Bazarr не находит файл субтитров. Возможно, его папки не совпадают с папками Jellyfin.
+The translation didn't work. Try again later.	Перевод не удался. Попробуйте позже.
+Bazarr couldn't do it ({}).	Bazarr не смог это сделать ({}).
+Bazarr couldn't line them up with the speech.	Bazarr не смог подогнать их под речь.
+Bazarr is still at it. Try again in a few minutes.	Bazarr ещё работает. Попробуйте через несколько минут.
+Can't find these subtitles on the server.	Эти субтитры не найдены на сервере.
+These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	Эти субтитры внутри файла фильма, поэтому обычно совпадают. Исправить можно только добавленные файлы субтитров.
+Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr пока не знает этот файл субтитров. Попробуйте через несколько минут.
+Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr пока не знает эти субтитры. Попробуйте через несколько минут.

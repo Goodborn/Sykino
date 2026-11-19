@@ -1720,3 +1720,105 @@ Pick one to connect.	जुड़ने के लिए किसी को च
 Online · pick to connect	ऑनलाइन · जुड़ने के लिए चुनें
 Connected · pick for profiles	जुड़ा है · प्रोफ़ाइल के लिए चुनें
 That's the computer where your films and shows are kept. Pick the one to watch from.	यह वह कंप्यूटर है जहाँ आपकी फ़िल्में और शो रखे हैं। जिससे देखना है उसे चुनें।
+Keep shows up to date	शो अपडेट रखें
+Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room.	डाउनलोड किए गए शो के अगले एपिसोड इस फ़ोन पर रहते हैं। देखे गए एपिसोड जगह बनाने के लिए हटा दिए जाते हैं।
+Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.	कोई शो डाउनलोड किया? उसके अगले एपिसोड अपने आप डाउनलोड होंगे, और देखे गए एपिसोड जगह बनाने के लिए हटा दिए जाएँगे।
+Episodes ahead	आगे के एपिसोड
+Only on Wi-Fi	सिर्फ़ Wi-Fi पर
+Playlists	प्लेलिस्ट
+New playlist	नई प्लेलिस्ट
+No playlists yet. Make one here, or press Add to playlist on any film or episode.	अभी कोई प्लेलिस्ट नहीं। यहाँ एक बनाएँ, या किसी भी फ़िल्म या एपिसोड पर प्लेलिस्ट में जोड़ें दबाएँ।
+1 film or episode	1 फ़िल्म या एपिसोड
+{} films and episodes	{} फ़िल्में और एपिसोड
+shared with you	आपके साथ शेयर की गई
+Share	शेयर करें
+Rename	नाम बदलें
+Delete playlist	प्लेलिस्ट हटाएँ
+Shared with you. You can change it too.	आपके साथ शेयर की गई। आप इसे बदल भी सकते हैं।
+Shared with you.	आपके साथ शेयर की गई।
+Nothing in it yet. Press Add to playlist on a film or an episode.	अभी इसमें कुछ नहीं है। किसी फ़िल्म या एपिसोड पर प्लेलिस्ट में जोड़ें दबाएँ।
+Move up	ऊपर ले जाएँ
+Move down	नीचे ले जाएँ
+Remove from playlist	प्लेलिस्ट से हटाएँ
+Rename playlist	प्लेलिस्ट का नाम बदलें
+Delete "{}"?	"{}" हटाएँ?
+Only the playlist goes: the films and episodes stay on the server.	सिर्फ़ प्लेलिस्ट हटेगी: फ़िल्में और एपिसोड सर्वर पर रहेंगे।
+Share "{}"	"{}" शेयर करें
+They find it under Playlists. Can change: they may add, remove and move things too.	उन्हें यह प्लेलिस्ट में मिलेगी। बदल सकते हैं: वे चीज़ें जोड़, हटा और आगे-पीछे भी कर सकते हैं।
+There's nobody else on this server to share it with.	इस सर्वर पर शेयर करने के लिए कोई और नहीं है।
+Not shared	शेयर नहीं
+Can watch	देख सकते हैं
+Can change	बदल सकते हैं
+Add to playlist	प्लेलिस्ट में जोड़ें
+Or a new one	या एक नई
+New playlist's name	नई प्लेलिस्ट का नाम
+Make it	बनाएँ
+Leaving soon	जल्द हटेंगी
+Leaving soon · watch them to keep them	जल्द हटेंगी · रखने के लिए इन्हें देखें
+Films nobody watches make room, after a warning on everyone's Home	जिन फ़िल्मों को कोई नहीं देखता, वे सबके होम पर चेतावनी के बाद जगह खाली करती हैं
+Titles nobody watches go on a list everyone sees on Home, then leave the server	जिन्हें कोई नहीं देखता, वे एक सूची में जाते हैं जो सबको होम पर दिखती है, फिर सर्वर से हट जाते हैं
+Off. Films nobody watches stay on the server	बंद। जिन फ़िल्मों को कोई नहीं देखता, वे सर्वर पर रहती हैं
+Not watched for	इतने समय से नहीं देखी
+By anyone at home. Anyone's favourites always stay	घर में किसी ने भी नहीं। किसी की भी पसंदीदा हमेशा रहती हैं
+{} months	{} महीने
+1 year	1 साल
+{} years	{} साल
+Shows too	शो भी
+A whole show nobody has watched an episode of	पूरा शो, जिसका कोई एपिसोड किसी ने नहीं देखा
+Only films	सिर्फ़ फ़िल्में
+Time on the list	सूची में समय
+Watching one takes it off the list	किसी को देखने पर वह सूची से हट जाता है
+When the time is up	समय पूरा होने पर
+Deleted for good by themselves, files too	अपने आप हमेशा के लिए हट जाते हैं, फ़ाइलें भी
+You're asked first, and pick which ones go	पहले आपसे पूछा जाएगा, और आप चुनेंगे कि कौन से हटें
+Ask me	मुझसे पूछें
+Delete by itself	अपने आप हटाएँ
+On the list	सूची में
+On the list · {}	सूची में · {}
+Nothing is leaving	कुछ नहीं हट रहा
+Everything on the server has been watched lately, or is someone's favourite.	सर्वर पर सब कुछ हाल में देखा गया है, या किसी का पसंदीदा है।
+Its time is up	इसका समय पूरा हो गया
+Leaves tomorrow	कल हटेगी
+Leaves in {} days	{} दिन में हटेगी
+Keep	रखें
+{} stays	{} रहेगी
+Couldn't save that	यह सेव नहीं हो सका
+Delete 1 for good?	1 को हमेशा के लिए हटाएँ?
+Delete {} for good?	{} को हमेशा के लिए हटाएँ?
+Their files are deleted from the drive for everyone. They can be asked for again later.	इनकी फ़ाइलें सबके लिए ड्राइव से हटा दी जाती हैं। बाद में इन्हें फिर से माँगा जा सकता है।
+Their files are deleted from the drive for everyone. They can be asked for again later. The {} not ticked stay for good.	इनकी फ़ाइलें सबके लिए ड्राइव से हटा दी जाती हैं। बाद में इन्हें फिर से माँगा जा सकता है। बिना टिक वाले {} हमेशा के लिए रहेंगे।
+Deleted {}	{} हटाए गए
+They all stay	सब रहेंगे
+Keep them all	सब रखें
+Leaving soon: time's up	जल्द हटेंगी: समय पूरा
+Nobody watched these while they were on the list. Tick the ones to delete; the others stay for good.	सूची में रहते हुए इन्हें किसी ने नहीं देखा। जिन्हें हटाना है उन पर टिक करें; बाकी हमेशा के लिए रहेंगे।
+Fix timing for me	मेरे लिए टाइमिंग ठीक करें
+Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two	Bazarr फ़िल्म सुनकर सबटाइटल को बोलने के साथ मिलाता है। एक-दो मिनट लगते हैं
+Working…	काम चल रहा है…
+Translate	अनुवाद करें
+No {} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film	{} सबटाइटल नहीं हैं? Bazarr इन्हें अपने अनुवादक (Google Translate, जब तक वहाँ बदला न हो) को भेजता है और कॉपी फ़िल्म के पास रखता है
+Into {}	{} में
+Listening to the film…	फ़िल्म सुन रहे हैं…
+Fixed. The subtitles now follow the speech.	ठीक हो गया। सबटाइटल अब बोलने के साथ चलते हैं।
+That didn't work. Try again later.	यह नहीं हो पाया। बाद में फिर कोशिश करें।
+Translating into {}…	{} में अनुवाद हो रहा है…
+Done. {} subtitles are on.	हो गया। {} सबटाइटल चालू हैं।
+Done. They'll be in the subtitle list in a minute.	हो गया। एक मिनट में ये सबटाइटल सूची में होंगे।
+Sonarr isn't linked, so Bazarr can't find this episode.	Sonarr जुड़ा नहीं है, इसलिए Bazarr यह एपिसोड नहीं ढूँढ सकता।
+Bazarr doesn't know this show.	Bazarr इस शो को नहीं जानता।
+Bazarr doesn't know this episode yet.	Bazarr अभी इस एपिसोड को नहीं जानता।
+Radarr isn't linked, so Bazarr can't find this film.	Radarr जुड़ा नहीं है, इसलिए Bazarr यह फ़िल्म नहीं ढूँढ सकता।
+Bazarr can't tell which film this is.	Bazarr यह नहीं पहचान पा रहा कि यह कौन सी फ़िल्म है।
+Bazarr doesn't know this film.	Bazarr इस फ़िल्म को नहीं जानता।
+Bazarr doesn't know this film yet.	Bazarr अभी इस फ़िल्म को नहीं जानता।
+Can't reach Bazarr.	Bazarr तक नहीं पहुँच पा रहे।
+These subtitles are pictures (from a Blu-ray or DVD), so Bazarr can't read them.	ये सबटाइटल तस्वीरें हैं (Blu-ray या DVD से), इसलिए Bazarr इन्हें पढ़ नहीं सकता।
+Bazarr can't find the subtitle file. Its folders may not match Jellyfin's.	Bazarr सबटाइटल फ़ाइल नहीं ढूँढ पा रहा। हो सकता है उसके फ़ोल्डर Jellyfin से मेल न खाते हों।
+The translation didn't work. Try again later.	अनुवाद नहीं हो पाया। बाद में फिर कोशिश करें।
+Bazarr couldn't do it ({}).	Bazarr यह नहीं कर सका ({})।
+Bazarr couldn't line them up with the speech.	Bazarr इन्हें बोलने के साथ नहीं मिला सका।
+Bazarr is still at it. Try again in a few minutes.	Bazarr अभी लगा हुआ है। कुछ मिनट में फिर कोशिश करें।
+Can't find these subtitles on the server.	ये सबटाइटल सर्वर पर नहीं मिले।
+These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	ये सबटाइटल फ़िल्म की फ़ाइल के अंदर हैं, इसलिए आमतौर पर मेल खाते हैं। सिर्फ़ जोड़ी गई सबटाइटल फ़ाइलें ठीक की जा सकती हैं।
+Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr अभी इस सबटाइटल फ़ाइल को नहीं जानता। कुछ मिनट में फिर कोशिश करें।
+Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr अभी इन सबटाइटल को नहीं जानता। कुछ मिनट में फिर कोशिश करें।

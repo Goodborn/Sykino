@@ -1720,3 +1720,105 @@ Pick one to connect.	Wähle einen zum Verbinden.
 Online · pick to connect	Online · Auswählen zum Verbinden
 Connected · pick for profiles	Verbunden · Auswählen für Profile
 That's the computer where your films and shows are kept. Pick the one to watch from.	Das ist der Computer, auf dem deine Filme und Serien liegen. Wähle den, von dem du schauen willst.
+Keep shows up to date	Serien aktuell halten
+Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room.	Heruntergeladene Serien behalten ihre nächsten Folgen auf diesem Handy. Gesehene Folgen werden gelöscht, um Platz zu schaffen.
+Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.	Eine Serie heruntergeladen? Ihre nächsten Folgen laden sich von selbst herunter, und gesehene werden gelöscht, um Platz zu schaffen.
+Episodes ahead	Folgen im Voraus
+Only on Wi-Fi	Nur im WLAN
+Playlists	Playlists
+New playlist	Neue Playlist
+No playlists yet. Make one here, or press Add to playlist on any film or episode.	Noch keine Playlists. Erstelle hier eine, oder drücke bei einem Film oder einer Folge auf Zur Playlist hinzufügen.
+1 film or episode	1 Film oder Folge
+{} films and episodes	{} Filme und Folgen
+shared with you	mit dir geteilt
+Share	Teilen
+Rename	Umbenennen
+Delete playlist	Playlist löschen
+Shared with you. You can change it too.	Mit dir geteilt. Du kannst sie auch ändern.
+Shared with you.	Mit dir geteilt.
+Nothing in it yet. Press Add to playlist on a film or an episode.	Noch leer. Drücke bei einem Film oder einer Folge auf Zur Playlist hinzufügen.
+Move up	Nach oben
+Move down	Nach unten
+Remove from playlist	Aus der Playlist entfernen
+Rename playlist	Playlist umbenennen
+Delete "{}"?	„{}“ löschen?
+Only the playlist goes: the films and episodes stay on the server.	Nur die Playlist verschwindet: Die Filme und Folgen bleiben auf dem Server.
+Share "{}"	„{}“ teilen
+They find it under Playlists. Can change: they may add, remove and move things too.	Sie finden sie unter Playlists. Darf ändern: Sie können auch hinzufügen, entfernen und verschieben.
+There's nobody else on this server to share it with.	Auf diesem Server ist niemand sonst, mit dem du sie teilen kannst.
+Not shared	Nicht geteilt
+Can watch	Darf ansehen
+Can change	Darf ändern
+Add to playlist	Zur Playlist hinzufügen
+Or a new one	Oder eine neue
+New playlist's name	Name der neuen Playlist
+Make it	Erstellen
+Leaving soon	Bald weg
+Leaving soon · watch them to keep them	Bald weg · ansehen, damit sie bleiben
+Films nobody watches make room, after a warning on everyone's Home	Filme, die niemand ansieht, machen Platz, nach einer Warnung auf allen Startseiten
+Titles nobody watches go on a list everyone sees on Home, then leave the server	Titel, die niemand ansieht, kommen auf eine Liste, die alle auf der Startseite sehen, und verlassen dann den Server
+Off. Films nobody watches stay on the server	Aus. Filme, die niemand ansieht, bleiben auf dem Server
+Not watched for	Nicht angesehen seit
+By anyone at home. Anyone's favourites always stay	Von niemandem zu Hause. Favoriten von irgendwem bleiben immer
+{} months	{} Monate
+1 year	1 Jahr
+{} years	{} Jahre
+Shows too	Auch Serien
+A whole show nobody has watched an episode of	Eine ganze Serie, von der niemand eine Folge angesehen hat
+Only films	Nur Filme
+Time on the list	Zeit auf der Liste
+Watching one takes it off the list	Wer einen ansieht, nimmt ihn von der Liste
+When the time is up	Wenn die Zeit um ist
+Deleted for good by themselves, files too	Von selbst endgültig gelöscht, samt Dateien
+You're asked first, and pick which ones go	Du wirst zuerst gefragt und wählst aus, welche gehen
+Ask me	Mich fragen
+Delete by itself	Von selbst löschen
+On the list	Auf der Liste
+On the list · {}	Auf der Liste · {}
+Nothing is leaving	Nichts geht
+Everything on the server has been watched lately, or is someone's favourite.	Alles auf dem Server wurde in letzter Zeit angesehen oder ist jemandes Favorit.
+Its time is up	Die Zeit ist um
+Leaves tomorrow	Geht morgen
+Leaves in {} days	Geht in {} Tagen
+Keep	Behalten
+{} stays	{} bleibt
+Couldn't save that	Das ließ sich nicht speichern
+Delete 1 for good?	1 endgültig löschen?
+Delete {} for good?	{} endgültig löschen?
+Their files are deleted from the drive for everyone. They can be asked for again later.	Ihre Dateien werden für alle von der Festplatte gelöscht. Sie können später wieder angefragt werden.
+Their files are deleted from the drive for everyone. They can be asked for again later. The {} not ticked stay for good.	Ihre Dateien werden für alle von der Festplatte gelöscht. Sie können später wieder angefragt werden. Die {} nicht angehakten bleiben für immer.
+Deleted {}	{} gelöscht
+They all stay	Sie bleiben alle
+Keep them all	Alle behalten
+Leaving soon: time's up	Bald weg: Die Zeit ist um
+Nobody watched these while they were on the list. Tick the ones to delete; the others stay for good.	Niemand hat diese angesehen, solange sie auf der Liste waren. Hake die an, die gelöscht werden sollen; die anderen bleiben für immer.
+Fix timing for me	Timing für mich korrigieren
+Bazarr listens to the film and lines the subtitles up with the speech. Takes a minute or two	Bazarr hört sich den Film an und richtet die Untertitel nach der Sprache aus. Dauert ein, zwei Minuten
+Working…	Läuft…
+Translate	Übersetzen
+No {} subtitles? Bazarr sends these to its translator (Google Translate unless changed there) and keeps the copy next to the film	Keine Untertitel auf {}? Bazarr schickt diese an seinen Übersetzer (Google Translate, sofern dort nicht geändert) und legt die Kopie neben den Film
+Into {}	Auf {}
+Listening to the film…	Hört sich den Film an…
+Fixed. The subtitles now follow the speech.	Korrigiert. Die Untertitel folgen jetzt der Sprache.
+That didn't work. Try again later.	Das hat nicht geklappt. Versuche es später noch einmal.
+Translating into {}…	Wird auf {} übersetzt…
+Done. {} subtitles are on.	Fertig. Untertitel auf {} sind an.
+Done. They'll be in the subtitle list in a minute.	Fertig. In einer Minute sind sie in der Untertitelliste.
+Sonarr isn't linked, so Bazarr can't find this episode.	Sonarr ist nicht verbunden, deshalb findet Bazarr diese Folge nicht.
+Bazarr doesn't know this show.	Bazarr kennt diese Serie nicht.
+Bazarr doesn't know this episode yet.	Bazarr kennt diese Folge noch nicht.
+Radarr isn't linked, so Bazarr can't find this film.	Radarr ist nicht verbunden, deshalb findet Bazarr diesen Film nicht.
+Bazarr can't tell which film this is.	Bazarr erkennt nicht, welcher Film das ist.
+Bazarr doesn't know this film.	Bazarr kennt diesen Film nicht.
+Bazarr doesn't know this film yet.	Bazarr kennt diesen Film noch nicht.
+Can't reach Bazarr.	Bazarr ist nicht erreichbar.
+These subtitles are pictures (from a Blu-ray or DVD), so Bazarr can't read them.	Diese Untertitel sind Bilder (von einer Blu-ray oder DVD), deshalb kann Bazarr sie nicht lesen.
+Bazarr can't find the subtitle file. Its folders may not match Jellyfin's.	Bazarr findet die Untertiteldatei nicht. Seine Ordner passen vielleicht nicht zu denen von Jellyfin.
+The translation didn't work. Try again later.	Die Übersetzung hat nicht geklappt. Versuche es später noch einmal.
+Bazarr couldn't do it ({}).	Bazarr konnte das nicht ({}).
+Bazarr couldn't line them up with the speech.	Bazarr konnte sie nicht nach der Sprache ausrichten.
+Bazarr is still at it. Try again in a few minutes.	Bazarr ist noch dran. Versuche es in ein paar Minuten noch einmal.
+Can't find these subtitles on the server.	Diese Untertitel sind auf dem Server nicht zu finden.
+These subtitles are inside the film's file, so they usually match it. Only added subtitle files can be fixed.	Diese Untertitel stecken in der Filmdatei und passen deshalb meist. Nur hinzugefügte Untertiteldateien lassen sich korrigieren.
+Bazarr doesn't know this subtitle file yet. Try again in a few minutes.	Bazarr kennt diese Untertiteldatei noch nicht. Versuche es in ein paar Minuten noch einmal.
+Bazarr doesn't know these subtitles yet. Try again in a few minutes.	Bazarr kennt diese Untertitel noch nicht. Versuche es in ein paar Minuten noch einmal.
