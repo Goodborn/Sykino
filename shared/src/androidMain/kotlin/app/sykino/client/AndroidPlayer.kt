@@ -526,7 +526,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
                     sleepAt = 0   // a timer longer than the film doesn't carry over into the next one
                     val finished = current
                     scope.launch {
-                        val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
+                        val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextInLine(it) }
                         when {
                             // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
                             next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }

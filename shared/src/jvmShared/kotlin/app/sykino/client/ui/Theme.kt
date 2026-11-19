@@ -109,6 +109,7 @@ val LocalOpenAdmin = compositionLocalOf<() -> Unit> { {} }
 /** Back to the Home page from any page deeper than one step; null when Back already goes there. */
 val LocalGoHome = compositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenDownloads = compositionLocalOf<() -> Unit> { {} }
+val LocalOpenPlaylists = compositionLocalOf<() -> Unit> { {} }
 
 /** Show names under posters (Settings). */
 val LocalShowTitles = compositionLocalOf { false }

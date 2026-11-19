@@ -283,6 +283,8 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     MenuLine("View profile", JbIcons.user, Modifier) { onClose(); openProfile() }
     // phones and PCs: let a TV in as this profile
     if (!platform.isTv) MenuLine("Sign in a TV", JbIcons.tv, Modifier) { onClose(); app.sykino.client.data.TvAsks.signingIn = true }
+    val openPlaylists = LocalOpenPlaylists.current
+    MenuLine("Playlists", JbIcons.list, Modifier) { onClose(); openPlaylists() }
     if (platform.downloads != null) {
         val openDownloads = LocalOpenDownloads.current
         MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }

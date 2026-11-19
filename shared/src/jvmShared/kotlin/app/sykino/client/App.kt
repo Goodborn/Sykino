@@ -111,6 +111,8 @@ internal sealed interface Screen {
     data object Settings : Screen
     data object Admin : Screen
     data object Downloads : Screen
+    data object Playlists : Screen
+    data class PlaylistOpen(val playlist: app.sykino.client.data.Playlist) : Screen
     data object ServerHelp : Screen
     data object GetJellyfin : Screen
     /** Jellyfin set up from the app: put on this PC (no [server]), or a fresh one found on the network. */
@@ -725,6 +727,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
+        app.sykino.client.ui.LocalOpenPlaylists provides { go(Screen.Playlists) },
         app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
     // The pages stack up (Home, a film, the player) and every page under the top one stays built, only no longer
@@ -986,6 +989,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
+            Screen.Playlists -> app.sykino.client.ui.PlaylistsScreen(api, onOpen = { go(Screen.PlaylistOpen(it)) }, onBack = ::back)
+            is Screen.PlaylistOpen -> app.sykino.client.ui.PlaylistScreen(api, s.playlist, onPlay = { list, from ->
+                // the rest of the playlist follows, in its order
+                app.sykino.client.data.PlayQueue.start(list.dropWhile { it.id != from.id })
+                go(Screen.Player(from, fromStart = from.played))
+            }, onBack = ::back)
             Screen.Settings -> SettingsScreen(api, settings, onBack = ::back)
             Screen.Cast -> shownCast?.let { c ->
                 app.sykino.client.ui.CastRemote(api, c, settings.skipSeconds * 1000L, onBack = ::back,
@@ -994,6 +1003,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             is Screen.Player -> platform.Player(api, settings, s.item, s.fromStart, s.sourceId, onClose = {
                 // leaving the player leaves the room too
                 if (syncPlay.room != null) scope.launch { syncPlay.leave() }
+                app.sykino.client.data.PlayQueue.clear()
                 back()
             })
         }

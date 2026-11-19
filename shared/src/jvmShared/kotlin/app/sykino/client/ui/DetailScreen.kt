@@ -155,6 +155,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     var trackMenu by remember { mutableStateOf<String?>(null) }
     var about by remember { mutableStateOf(false) }
     var identify by remember { mutableStateOf(false) }
+    var toPlaylist by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteProblem by remember { mutableStateOf<String?>(null) }
     // the film series this is part of, by the cast; looked for with the details, so the page is laid out once
@@ -386,6 +387,9 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
+                        // a film or an episode into a running order of one's own (or one shared with them)
+                        if (!item.isFolderLike) JbButton(null, { toPlaylist = true }, icon = JbIcons.list, round = true, iconSize = 22.dp,
+                            description = "Add to playlist")
                         // the admin can say which film this really is (wrong film picked for a dub or an odd file name, own poster, title and story)
                         if (isTv && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
@@ -528,6 +532,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
             ChoiceSheet("Subtitles", listOf("Off") + list.map { long(it) }, if (now == null) 0 else list.indexOf(now) + 1,
                 onPick = { subPick = if (it == 0) -1 else list[it - 1].index; trackMenu = null }, onDismiss = { trackMenu = null })
         }
+        Leaving(toPlaylist) { AddToPlaylistSheet(api, item, onDismiss = { toPlaylist = false }, onAdded = {}) }
         Leaving(identify) {
             EditSheet(api, item, onDone = { fresh ->
                 identify = false; item = fresh

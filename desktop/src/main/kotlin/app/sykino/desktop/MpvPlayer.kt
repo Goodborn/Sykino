@@ -548,7 +548,7 @@ private fun PlayerBody(
                 sleepAt = 0
                 val finished = current
                 launch {
-                    val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextEpisode(it) }
+                    val next = finished?.takeIf { it.isEpisode && !sleepAfterEpisode && settings.autoplay }?.let { api.nextInLine(it) }
                     when {
                         // a watch party: the host's app moves everyone on; a guest waits for it (then leaves)
                         next != null && inRoom -> if (!room!!.moveOn(next.id, 0)) { room.waitingForHost(); delay(30_000); onClose() }

@@ -1204,6 +1204,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** The film after [film] in its collection, in release order, however the film was started. */
     suspend fun nextFilm(film: Item): Item? {
+        // a playlist playing: its next one, whatever it is
+        PlayQueue.after(film.id)?.let { return it }
         if (film.type != "Movie") return null
         val films = cachedFranchises()?.firstOrNull { f -> f.films.any { it.id == film.id } }?.films ?: return null
         return films.getOrNull(films.indexOfFirst { it.id == film.id } + 1)
@@ -1437,6 +1439,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .firstOrNull { it.id != item.id && it.name == item.name && (item.year == null || it.year == item.year) }
         } else null
     }
+
+    /** After [item] ends: the playlist's next one when a playlist is playing, else the show's next episode. */
+    suspend fun nextInLine(item: Item): Item? = PlayQueue.after(item.id) ?: if (PlayQueue.items.any { it.id == item.id }) null else nextEpisode(item)
 
     suspend fun nextEpisode(item: Item): Item? {
         val seriesId = item.seriesId ?: return null
