@@ -186,9 +186,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     fun home() { while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex) }
     TestNav.go = ::go; TestNav.back = ::back; TestNav.section = ::section
 
+    // downloaded shows keep their next episodes (when switched on in Downloads)
+    fun keepDownloads() { platform.downloads?.let { d -> scope.launch { runCatching {
+        app.sykino.client.data.DownloadKeeper.run(api, d, settings, platform.unmetered) } } } }
     // The server got a new address? Find it again by its id; then look for app updates.
     DisposableEffect(Unit) {
-        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { runCatching { api.learnHomeAddress() }; api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api) } }
+        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { runCatching { api.learnHomeAddress() }; api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api); keepDownloads() } }
         onDispose { platform.onForeground = null }
     }
     LaunchedEffect(Unit) {
@@ -196,7 +199,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         if (session.serverUrl.isNotEmpty()) launch { api.learnTailscale(); runCatching { api.shareKids() } }
         if (session.signedIn) api.refreshAdmin()
         // watch progress from downloaded films, made while offline
-        if (session.signedIn) platform.downloads?.sync(api)
+        if (session.signedIn) { platform.downloads?.sync(api); keepDownloads() }
     }
 
     // Watch together (Jellyfin SyncPlay)

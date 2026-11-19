@@ -42,6 +42,7 @@ import app.sykino.client.data.Download
 import app.sykino.client.data.Item
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Films kept on this phone: watch them anywhere, even with no connection. */
 @Composable
@@ -59,6 +60,8 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
         }
     }
     var removing by remember { mutableStateOf<Download?>(null) }
+    val settings = LocalSettings.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // whether the admin allows downloads for this profile (null: still asking, or offline)
     val api = LocalApi.current
     var allowed by remember { mutableStateOf<Boolean?>(null) }
@@ -72,15 +75,20 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
             Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            if (list.isEmpty()) Text(
-                if (allowed == false) "Downloads aren't available for your profile at the moment."
-                else "Nothing downloaded yet. Tap Download on a film to watch it without a connection.",
-                color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(24.dp).widthIn(max = 520.dp))
             LazyColumn(
                 Modifier.widthIn(max = 760.dp).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // downloads that keep themselves current (off unless switched on)
+                if (allowed != false) settings?.let { st -> item(key = "keep", contentType = "keep") { KeepShowsCard(st) {
+                    api?.let { a -> downloads?.let { d -> scope.launch { runCatching {
+                        app.sykino.client.data.DownloadKeeper.run(a, d, st, platform.unmetered) } } } }
+                } } }
+                if (list.isEmpty()) item(key = "empty", contentType = "empty") { Text(
+                    if (allowed == false) "Downloads aren't available for your profile at the moment."
+                    else "Nothing downloaded yet. Tap Download on a film to watch it without a connection.",
+                    color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp).widthIn(max = 520.dp)) }
                 // turned off after these were downloaded: they still play, there just can't be new ones
                 if (allowed == false && list.isNotEmpty()) item {
                     Text("New downloads aren't available for your profile at the moment. The ones below still play.",
@@ -121,5 +129,33 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
         ConfirmDialog(if (d.done) "Delete the download?" else "Stop downloading?", "Delete",
             onConfirm = { downloads?.remove(d.item.id); list = downloads?.all().orEmpty(); removing = null },
             onDismiss = { removing = null }, detail = "${d.item.title} stays on the server; only this phone's copy goes.")
+    }
+}
+
+/**
+ * Keep shows up to date: each show with an episode on this phone keeps its next few episodes here, and the
+ * ones watched are deleted to give the space back. [onChanged]: run it now (just switched on, or more episodes).
+ */
+@Composable
+private fun KeepShowsCard(settings: app.sykino.client.data.Settings, onChanged: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        ToggleRow("Keep shows up to date", settings.keepShows) { settings.keepShows = it; if (it) onChanged() }
+        Text(if (settings.keepShows) "Shows you've downloaded keep their next episodes on this phone. Episodes you've watched are deleted to make room."
+            else "Downloaded a show? Its next episodes download by themselves, and the ones you've watched are deleted to make room.",
+            fontSize = 12.sp, color = Jb.textDim, modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+        if (settings.keepShows) {
+            Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Episodes ahead", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                for (n in listOf(2, 3, 5)) {
+                    val on = settings.keepCount == n
+                    Spacer(Modifier.width(6.dp))
+                    Text("$n", fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (on) Jb.bg else Jb.text,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Jb.accent else Jb.surface)
+                            .clickable { settings.keepCount = n; onChanged() }.padding(horizontal = 14.dp, vertical = 6.dp))
+                }
+            }
+            ToggleRow("Only on Wi-Fi", settings.keepWifiOnly) { settings.keepWifiOnly = it; if (!it) onChanged() }
+        }
     }
 }

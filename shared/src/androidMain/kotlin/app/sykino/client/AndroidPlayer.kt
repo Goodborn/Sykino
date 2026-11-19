@@ -363,7 +363,11 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             d.rememberPosition(it.id, pos, dur > 0 && pos >= dur * 0.92)
             reportScope.launch { d.sync(api) }
         }
-        reportScope.launch { api.report(Jellyfin.Report.Stop, it, inf, pos, false); api.stopConversion(inf) }
+        reportScope.launch {
+            api.report(Jellyfin.Report.Stop, it, inf, pos, false); api.stopConversion(inf)
+            // an episode just watched may make room for the next one (downloads that keep themselves current)
+            if (it.isEpisode) platform.downloads?.let { d -> runCatching { app.sykino.client.data.DownloadKeeper.run(api, d, settings, platform.unmetered) } }
+        }
     }
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null) {

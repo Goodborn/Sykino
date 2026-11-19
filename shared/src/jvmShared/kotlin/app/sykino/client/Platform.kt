@@ -75,6 +75,8 @@ interface Platform {
 
     /** Films kept for offline viewing (phones only). */
     val downloads: app.sykino.client.data.Downloads? get() = null
+    /** On Wi-Fi or another connection that isn't metered (no mobile data to spend). */
+    val unmetered: Boolean get() = true
 
     /** Phones: the "ready" alerts were switched on or off, so the background check starts or stops (and Android is asked to allow notifications). */
     fun readyAlertsChanged(on: Boolean) {}

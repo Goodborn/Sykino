@@ -198,6 +198,24 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         get() = _hideSpoilers.value
         set(v) { _hideSpoilers.value = v; prefs.putBoolean("hideSpoilers", v) }
 
+    /** Phones: downloaded shows keep their next episodes on the phone, and watched ones go (off unless switched on). */
+    private val _keepShows = mutableStateOf(prefs.getBoolean("keepShows", false))
+    var keepShows: Boolean
+        get() = _keepShows.value
+        set(v) { _keepShows.value = v; prefs.putBoolean("keepShows", v) }
+
+    /** How many episodes ahead [keepShows] keeps on the phone. */
+    private val _keepCount = mutableStateOf(prefs.getInt("keepCount", 3).coerceIn(1, 10))
+    var keepCount: Int
+        get() = _keepCount.value
+        set(v) { _keepCount.value = v.coerceIn(1, 10); prefs.putInt("keepCount", _keepCount.value) }
+
+    /** [keepShows] downloads only on Wi-Fi (or another connection that isn't metered). */
+    private val _keepWifiOnly = mutableStateOf(prefs.getBoolean("keepWifiOnly", true))
+    var keepWifiOnly: Boolean
+        get() = _keepWifiOnly.value
+        set(v) { _keepWifiOnly.value = v; prefs.putBoolean("keepWifiOnly", v) }
+
     /** Watch party: show others which film it's on (in the party's name). */
     var roomShare: Boolean
         get() = _roomShare.value
