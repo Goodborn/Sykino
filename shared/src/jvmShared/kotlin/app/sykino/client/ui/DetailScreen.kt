@@ -399,29 +399,21 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         if (isTv && api.session.isAdmin && !item.isEpisode) JbButton(null, { identify = true }, icon = JbIcons.edit, round = true,
                             iconSize = 22.dp, description = "Edit")
                     }
-                    // a phone: Play, then the round buttons spread evenly over the rest of the line (one line keeps more of
-                    // the backdrop in view). When they'd get less than 34 dp each (a sound choice, an admin's extra
-                    // buttons) Play runs the whole width and the buttons spread evenly on a line under it
+                    // a phone: Play always runs the whole width, the round buttons spread evenly on a line under it
                     if (compact) Layout(buttons, Modifier.padding(top = 6.dp).fillMaxWidth().enterFirst(playFocus.requester)) { ms, c ->
                         val w = c.maxWidth
-                        val gap = 6.dp.roundToPx()
                         val n = ms.size - 1
-                        // Play's own width, asked without measuring it (it's measured once, for the line it gets)
-                        val playW = ms.first().maxIntrinsicWidth(c.maxHeight).coerceAtMost(w)
-                        val slot = if (n == 0) 0 else (w - playW - gap) / n
-                        val oneLine = n == 0 || slot >= 34.dp.roundToPx()
-                        val first = if (oneLine) ms.first().measure(c.copy(minWidth = 0, maxWidth = playW, minHeight = 0))
-                            else ms.first().measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0))
-                        val each = if (oneLine) slot else if (n == 0) 0 else w / n
+                        val first = ms.first().measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0))
+                        val each = if (n == 0) 0 else w / n
                         val rest = ms.drop(1).map { it.measure(c.copy(minWidth = 0, maxWidth = each.coerceIn(0, 52.dp.roundToPx()), minHeight = 0)) }
-                        val lineH = maxOf(46.dp.roundToPx(), rest.maxOfOrNull { it.height } ?: 0, first.height)
-                        if (oneLine) layout(w, lineH) {
-                            first.place(0, (lineH - first.height) / 2)
-                            rest.forEachIndexed { i, b -> b.place(first.width + gap + i * slot + (slot - b.width) / 2, (lineH - b.height) / 2) }
-                        } else layout(w, first.height + 10.dp.roundToPx() + lineH) {
-                            first.place(0, 0)
+                        if (n == 0) layout(w, first.height) { first.place(0, 0) }
+                        else {
+                            val lineH = maxOf(46.dp.roundToPx(), rest.maxOf { it.height })
                             val y = first.height + 10.dp.roundToPx()
-                            rest.forEachIndexed { i, b -> b.place(i * each + (each - b.width) / 2, y + (lineH - b.height) / 2) }
+                            layout(w, y + lineH) {
+                                first.place(0, 0)
+                                rest.forEachIndexed { i, b -> b.place(i * each + (each - b.width) / 2, y + (lineH - b.height) / 2) }
+                            }
                         }
                     }
                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
