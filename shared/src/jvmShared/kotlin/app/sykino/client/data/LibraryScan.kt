@@ -54,6 +54,16 @@ object LibraryChanged {
 }
 
 /**
+ * Watched or not, as just set on this device (a tick on a film, an episode, several picked at once), by id: every page
+ * shows it at once, before its own list is loaded again. A page that loads afresh from the server forgets its ids here.
+ */
+object PlayedMarks {
+    val marks = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun of(id: String, fallback: Boolean): Boolean = marks[id] ?: fallback
+    fun forget(ids: Collection<String>) { ids.forEach { marks.remove(it) } }
+}
+
+/**
  * How far in something is, or whether it's watched, changed: a film just stopped in this device's player, or
  * something was watched on another device. The pages that stay built under the player (Home's Continue watching, the
  * film's own page with its Resume) show it without having to be opened again.

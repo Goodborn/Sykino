@@ -114,6 +114,8 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
 ) {
     var roomFor by remember { mutableStateOf<Item?>(null) }
     val scope = rememberCoroutineScope()
+    // several episodes picked at once (a hold starts it), to mark watched or not together
+    val picking = rememberPicking(start.id)
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
     // the page as it last showed, or as fetched ahead (the mouse on its tile, a finger on it): it then opens whole
     val before = remember(key) {
@@ -490,7 +492,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                             contentPadding = PaddingValues(horizontal = g),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW, isNew = newEpisodes.isNew(ep)) {
+                            itemsIndexed(eps, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { i, ep -> Box(Modifier.rowEdges(i, eps.size).firstOf(i, firstEp)) { EpisodeTile(api, ep, tileW, isNew = newEpisodes.isNew(ep), picking = picking) {
                                 newEpisodes.opened(ep)
                                 // something is playing on a TV: the episode goes there too (the picker asks from where)
                                 if (!isTv && app.sykino.client.cast.Casting.session?.active == true) scope.launch {
@@ -563,6 +565,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 image = api.backdrop(item, 800),
             )
         }
+        PickBar(picking, episodes.orEmpty(), api, maxWidth < 600.dp)
         Leaving(deleteProblem) { ConfirmDialog("Couldn't delete it: $it", "OK", onConfirm = { deleteProblem = null }, onDismiss = { deleteProblem = null }) }
         Leaving(roomFor) { film ->
             val settings = LocalSettings.current
@@ -655,7 +658,7 @@ private fun Unspoiled(item: Item, story: @Composable () -> Unit) {
  * rating and a short story (two lines). A tap plays it; episodes have no page of their own.
  */
 @Composable
-private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = false, onClick: () -> Unit) {
+private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = false, picking: Picking? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsHighlightedAsState()
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(400), label = "s")
@@ -664,12 +667,10 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = fal
     val isTv = LocalIsTv.current
     // watched or not, as the corner button (or holding OK on a TV) last set it: for an episode seen elsewhere that the
     // server doesn't know about, so its picture and story show
-    var seen by remember(ep.id, ep.played) { mutableStateOf(ep.played) }
-    fun toggleSeen() {
-        val now = !seen
-        seen = now
-        scope.launch { if (!api.setPlayed(ep, now)) seen = !now }
-    }
+    // (shared with every page through PlayedMarks, so a film's own page and an actor's page say the same at once)
+    val seen = app.sykino.client.data.PlayedMarks.of(ep.id, ep.played)
+    fun toggleSeen() { scope.launch { api.setPlayed(ep, !seen) } }
+    val picked = picking != null && ep.id in picking
     // hide spoilers: an episode not started yet shows only a blur of its picture (a tiny one, stretched,
     // so it's soft on every device, even where blur isn't drawn) and none of its story
     val veiled = LocalSettings.current?.hideSpoilers == true && !seen && ep.progress <= 0.01f
@@ -681,16 +682,18 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = fal
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape).background(Jb.surface)
             .focusRing(focused, shape, 3.dp)
-            .then(if (fresh && !focused) Modifier.border(2.dp, Jb.accent, shape) else Modifier)
-            .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
-                // holding OK on a TV (or a long press) marks it watched, or not watched again
-                onLongClick = { HeldOk.use(); toggleSeen() }),
+            .then(if (fresh && !focused && !picked) Modifier.border(2.dp, Jb.accent, shape) else Modifier)
+            .pickedEdge(picked, shape)
+            .hoverable(source).combinedClickable(interactionSource = source, indication = null,
+                onClick = { if (picking?.on == true) picking.toggle(ep.id) else onClick() },
+                // holding OK on a TV (a long press, a long click) starts picking episodes, to mark several watched at once
+                onLongClick = { HeldOk.use(); if (picking != null) picking.hold(ep.id) else toggleSeen() }),
     ) {
         api.wideImage(ep, if (veiled) 40 else with(density) { width.roundToPx() })?.let {
             // hidden: a tiny picture, softened once into a smooth smudge; no blur to draw on every frame
             if (veiled) VeiledImage(it, Modifier.fillMaxSize()) else RowImage(it, Modifier.fillMaxSize())
         }
-        if (fresh) Text("NEW", color = Jb.onAccent, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, maxLines = 1,
+        if (fresh && picking?.on != true) Text("NEW", color = Jb.onAccent, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, maxLines = 1,
             modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(6.dp)).background(Jb.accent)
                 .padding(horizontal = 8.dp, vertical = 4.dp))
         // the words sit on a dark fade at the foot
@@ -713,7 +716,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = fal
             ) {
                 androidx.compose.foundation.Image(JbIcons.eyeOff, null, Modifier.size(16.dp),
                     colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White))
-                Text(if (isTv) "Seen it? Hold OK" else "Seen it?", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (isTv) "Hold OK to pick" else "Seen it?", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             else Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                 androidx.compose.foundation.Image(JbIcons.eyeOff, "Hidden till you watch it",
@@ -736,6 +739,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = fal
                 Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
             ) { Box(Modifier.fillMaxHeight().fillMaxWidth(ep.progress).background(Jb.accent)) }
         }
+        if (picking?.on == true) PickMark(picked)
     }
 }
 

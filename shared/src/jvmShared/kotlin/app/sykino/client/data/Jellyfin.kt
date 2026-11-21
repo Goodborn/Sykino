@@ -1107,12 +1107,20 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
     } catch (_: Exception) { null }
 
-    suspend fun setPlayed(item: Item, played: Boolean): Boolean = try {
-        session.rememberEarlyStop(item.id, null)
-        if (played) post("/UserPlayedItems/${item.id}?userId=${session.userId}", JSONObject())
-        else delete("/UserPlayedItems/${item.id}?userId=${session.userId}")
-        true
-    } catch (_: Exception) { false }
+    /** Watched or not; every page shows it at once ([PlayedMarks]), and goes back if the server says no. */
+    suspend fun setPlayed(item: Item, played: Boolean): Boolean {
+        val was = PlayedMarks.marks[item.id]
+        PlayedMarks.marks[item.id] = played
+        return try {
+            session.rememberEarlyStop(item.id, null)
+            if (played) post("/UserPlayedItems/${item.id}?userId=${session.userId}", JSONObject())
+            else delete("/UserPlayedItems/${item.id}?userId=${session.userId}")
+            true
+        } catch (_: Exception) {
+            if (was == null) PlayedMarks.marks.remove(item.id) else PlayedMarks.marks[item.id] = was
+            false
+        }
+    }
 
     /** Marks anything by its id (a person, say) a favourite or not. */
     suspend fun setFavoriteId(id: String, favorite: Boolean): Boolean = try {

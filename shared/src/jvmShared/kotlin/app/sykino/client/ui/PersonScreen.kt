@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -140,6 +141,15 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
         following = list?.any { it.isThem(person.id, tmdbId) || (person.id.isBlank() && it.name.equals(person.name, true)) } ?: false
         if (seerr != null) tmdbId?.let { id -> star = runCatching { seerr.star(id) }.getOrNull() }
     }
+    // something watched here or elsewhere, or films came or went: their films load again (the page stays built under
+    // a film's page, so it shows the change on the way back)
+    val watched = app.sykino.client.data.WatchChanged.version
+    val library = app.sykino.client.data.LibraryChanged.version
+    val firstLook = remember(person.id) { intArrayOf(watched, library) }
+    LaunchedEffect(person.id, watched, library) {
+        if (person.id.isBlank() || (firstLook[0] == watched && firstLook[1] == library)) return@LaunchedEffect
+        runCatching { api.filmography(person.id) }.getOrNull()?.let { f -> films = f; app.sykino.client.data.PlayedMarks.forget(f.map { it.id }) }
+    }
 
     fun follow() {
         val now = following ?: return
@@ -168,6 +178,8 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                         onOpen: (Item) -> Unit, onWanted: (Findable) -> Unit, onBack: () -> Unit,
                         today: java.time.LocalDate = java.time.LocalDate.now()) {
     var shelf by remember(person.id) { mutableStateOf(Shelf.Here) }
+    // several picked at once (a hold starts it), to mark watched or not together
+    val picking = rememberPicking(person.id)
     var kind by remember(person.id) { mutableStateOf(Kind.Both) }
     var order by remember(person.id) { mutableStateOf(Order.Newest) }
 
@@ -270,9 +282,10 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                     modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
             }
             itemsIndexed(shown, key = { _, w -> w.key }, contentType = { _, _ -> "work" }) { i, w ->
-                Box(if (i == 0) Modifier.focusRequester(firstWork) else Modifier) { WorkCard(api, w, phone) { open(w) } }
+                Box(if (i == 0) Modifier.focusRequester(firstWork) else Modifier) { WorkCard(api, w, phone, picking) { open(w) } }
             }
         }
+        PickBar(picking, films.orEmpty(), api, phone)
     }
 }
 
@@ -346,7 +359,7 @@ private fun roles(person: Person, star: Star?): List<String> {
 @Composable
 private fun Actions(person: Person, following: Boolean?, films: List<Item>?, onFollow: () -> Unit,
                     onOpen: (Item) -> Unit, start: StartFocus) {
-    val pick = films?.filter { !it.played }?.ifEmpty { films }?.takeIf { it.isNotEmpty() }
+    val pick = films?.filter { !app.sykino.client.data.PlayedMarks.of(it.id, it.played) }?.ifEmpty { films }?.takeIf { it.isNotEmpty() }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         JbButton(if (following == true) "Following" else "Follow", onFollow,
             icon = if (following == true) JbIcons.check else JbIcons.plus, primary = following != true, light = following == true,
@@ -407,7 +420,7 @@ private fun Ticket(api: Jellyfin, w: Work, label: String, line: String, phone: B
     val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 240, it) } } ?: w.find?.poster
     val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 780, it) } } ?: w.find?.backdrop
     val status = when {
-        w.here -> if (w.item?.played == true) "Watched" else "On your server"
+        w.here -> if (w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true) "Watched" else "On your server"
         w.find?.wanted == Wanted.Asked -> "Asked for"
         w.find?.wanted == Wanted.Coming -> "On its way"
         w.find?.wanted == Wanted.Here || w.find?.wanted == Wanted.Some -> "On your server"
@@ -453,7 +466,7 @@ private fun Ticket(api: Jellyfin, w: Work, label: String, line: String, phone: B
 private fun ShelfBar(films: List<Item>?, shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
                      phone: Boolean, onShelf: (Shelf) -> Unit, onKind: (Kind) -> Unit, onOrder: (Order) -> Unit, down: FocusRequester?) {
     val toFirst = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
-    val seen = films?.count { it.played } ?: 0
+    val seen = films?.count { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } ?: 0
     val switch: @Composable (Modifier) -> Unit = { m ->
         Row(m.clip(RoundedCornerShape(50)).background(glassFill).border(1.dp, glassEdge, RoundedCornerShape(50)).padding(4.dp)) {
             Segment("On your server", hereCount, shelf == Shelf.Here, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.Here) }
@@ -535,15 +548,22 @@ private fun SeenRing(seen: Int, of: Int) {
 }
 
 /** A poster with its name, then year and rating on one quiet line; a tick when watched, a tag when it isn't on the server. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun WorkCard(api: Jellyfin, w: Work, phone: Boolean, onClick: () -> Unit) {
+private fun WorkCard(api: Jellyfin, w: Work, phone: Boolean, picking: Picking, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = remember { mutableStateOf(false) }
     val density = LocalDensity.current
+    val id = w.item?.id
+    val picked = id != null && id in picking
+    val played = w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true
     w.item?.let { GetReady(api, it, source) }
-    Column(Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+    Column(Modifier.hoverable(source).combinedClickable(interactionSource = source, indication = null,
+        // a hold starts picking (only what's on the server can be marked); then a tap picks or unpicks
+        onLongClick = id?.let { { HeldOk.use(); picking.hold(it) } },
+        onClick = { if (picking.on) { if (id != null) picking.toggle(id) } else onClick() })) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(12.dp), lit = lit)
-            .background(Color.White.copy(alpha = 0.05f))) {
+            .pickedEdge(picked, RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f))) {
             val picture = w.item?.let { gridPoster(api, it, with(density) { maxWidth.roundToPx() }) } ?: w.find?.poster
             if (picture != null) RowImage(picture, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             else Text(w.title, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
@@ -558,10 +578,11 @@ private fun WorkCard(api: Jellyfin, w: Work, phone: Boolean, onClick: () -> Unit
                 Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50))
                         .background(Color(0xD90A0A0C)).padding(horizontal = 7.dp, vertical = 2.dp))
-            } else if (w.item?.played == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape)
+            } else if (played) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape)
                 .background(Jb.accent), contentAlignment = Alignment.Center) {
                 Image(JbIcons.check, "Watched", Modifier.size(13.dp), colorFilter = ColorFilter.tint(Jb.onAccent))
             }
+            if (picking.on && id != null) PickMark(picked)
         }
         androidx.compose.foundation.text.BasicText(w.title, Modifier.padding(top = 8.dp),
             androidx.compose.material3.LocalTextStyle.current.merge(fontSize = if (phone) 12.5.sp else 13.5.sp, fontWeight = FontWeight.Medium), maxLines = 1,
