@@ -96,6 +96,7 @@ private data class Work(val item: Item?, val find: Findable?, val part: String?,
 
 private enum class Shelf { Here, All }
 private enum class Kind(val label: String) { Both("All"), Films("Films"), Shows("Shows") }
+private enum class SeenFilter(val label: String) { Any("All"), Yes("Seen"), No("Not seen") }
 private enum class Order(val label: String) { Newest("Newest"), Oldest("Oldest"), Best("Top rated"), Name("A to Z") }
 
 /** Jobs that make a film theirs as much as a part in it does. */
@@ -199,7 +200,8 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
         mine to rest
     }
     fun dateOf(w: Work) = w.date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-    val shown = remember(works, shelf, kind, order) {
+    // what the tab and the kind hold; the seen count and its filter go by this, so they follow the tab
+    val pool = remember(works, shelf, kind, order) {
         val (mine, rest) = works
         val all = if (shelf == Shelf.Here) mine else mine + rest.filter { dateOf(it)?.isAfter(today) != true }
         all.filter { when (kind) { Kind.Both -> true; Kind.Films -> !it.tv; Kind.Shows -> it.tv } }.let { l ->
@@ -211,6 +213,11 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
             }
         }
     }
+    // (read each time, not remembered: a film marked watched anywhere moves the count and the filter at once)
+    fun seen(w: Work) = w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true
+    var seenFilter by remember(person.id) { mutableStateOf(SeenFilter.Any) }
+    val seenCount = pool.count(::seen)
+    val shown = when (seenFilter) { SeenFilter.Any -> pool; SeenFilter.Yes -> pool.filter(::seen); SeenFilter.No -> pool.filterNot(::seen) }
     val coming = remember(works) { works.second.mapNotNull { w -> dateOf(w)?.takeIf { it.isAfter(today) }?.let { w to it } }.minByOrNull { it.second } }
     val latest = remember(works) {
         (works.first + works.second).mapNotNull { w -> dateOf(w)?.takeIf { !it.isAfter(today) && w.year != null }?.let { w to it } }.maxByOrNull { it.second }
@@ -270,14 +277,16 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }, contentType = "bar") {
-                ShelfBar(films, shelf, works.second.isNotEmpty(), works.first.size, works.first.size + works.second.size, kind, order,
+                ShelfBar(seenCount, pool.size, seenFilter, { seenFilter = it }, films != null, shelf, works.second.isNotEmpty(), works.first.size,
+                    works.first.size + works.second.count { dateOf(it)?.isAfter(today) != true }, kind, order,
                     hasBoth = (works.first + works.second).let { l -> l.any { it.tv } && l.any { !it.tv } }, phone = phone,
                     onShelf = { shelf = it }, onKind = { kind = it }, onOrder = { order = it }, down = firstWork.takeIf { shown.isNotEmpty() })
             }
             if (films == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
             } else if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(if (shelf == Shelf.Here) "Nothing of theirs on your server yet." else "Nothing to show here.",
+                Text(when { seenFilter == SeenFilter.Yes -> "None of these seen yet."; seenFilter == SeenFilter.No -> "You've seen them all."
+                    shelf == Shelf.Here -> "Nothing of theirs on your server yet."; else -> "Nothing to show here." },
                     color = Jb.textDim, fontSize = 14.sp, textAlign = if (phone) TextAlign.Center else null,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
             }
@@ -463,10 +472,9 @@ private fun Ticket(api: Jellyfin, w: Work, label: String, line: String, phone: B
  * and two lists to pick the kind and the order.
  */
 @Composable
-private fun ShelfBar(films: List<Item>?, shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
+private fun ShelfBar(seen: Int, of: Int, seenFilter: SeenFilter, onSeen: (SeenFilter) -> Unit, loaded: Boolean, shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
                      phone: Boolean, onShelf: (Shelf) -> Unit, onKind: (Kind) -> Unit, onOrder: (Order) -> Unit, down: FocusRequester?) {
     val toFirst = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
-    val seen = films?.count { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } ?: 0
     val switch: @Composable (Modifier) -> Unit = { m ->
         Row(m.clip(RoundedCornerShape(50)).background(glassFill).border(1.dp, glassEdge, RoundedCornerShape(50)).padding(4.dp)) {
             Segment("On your server", hereCount, shelf == Shelf.Here, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.Here) }
@@ -484,7 +492,14 @@ private fun ShelfBar(films: List<Item>?, shelf: Shelf, hasAll: Boolean, hereCoun
             if (open == "order") DropMenu(Order.entries.map { it.label }, order.ordinal, { onOrder(Order.entries[it]); open = null }, { open = null })
         }
     }
-    val ring: @Composable () -> Unit = { if (!films.isNullOrEmpty()) SeenRing(seen, films.size) }
+    val ring: @Composable () -> Unit = {
+        var open by remember { mutableStateOf(false) }
+        if (loaded && (of > 0 || seenFilter != SeenFilter.Any)) Box {
+            SeenRing(seen, of, seenFilter) { open = true }
+            if (open) DropMenu(listOf("All  ·  ${of}", "Seen  ·  $seen", "Not seen  ·  ${of - seen}"), seenFilter.ordinal,
+                { onSeen(SeenFilter.entries[it]); open = false }, { open = false })
+        }
+    }
     if (phone) Column(Modifier.padding(top = 10.dp).then(toFirst), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         switch(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -532,18 +547,41 @@ private fun Picker(icon: ImageVector, label: String, on: Boolean, onClick: () ->
     }
 }
 
-/** A small ring filled as far as they've watched: "3 of 8 seen". */
+/**
+ * How many of what's shown they've seen, as a ring that fills (and moves when the tab, the kind or a tick changes it);
+ * a tap opens All / Seen / Not seen to show only those.
+ */
 @Composable
-private fun SeenRing(seen: Int, of: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(20.dp)) {
-            val stroke = 2.5.dp.toPx()
-            val box = Size(size.width - stroke, size.height - stroke)
-            val at = Offset(stroke / 2, stroke / 2)
-            drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, at, box, style = Stroke(stroke))
-            if (seen > 0) drawArc(Jb.accent, -90f, 360f * seen / of, false, at, box, style = Stroke(stroke, cap = StrokeCap.Round))
+private fun SeenRing(seen: Int, of: Int, filter: SeenFilter, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val part by androidx.compose.animation.core.animateFloatAsState(if (of == 0) 0f else seen / of.toFloat(),
+        androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "seenRing")
+    val on = filter != SeenFilter.Any
+    Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(if (lit || hovered) Jb.focus.copy(alpha = 0.10f) else glassFill)
+        .border(1.dp, if (on) Jb.accent.copy(alpha = 0.5f) else glassEdge, RoundedCornerShape(50)).tvRing(lit, RoundedCornerShape(50))
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(24.dp)) {
+                val stroke = 3.dp.toPx()
+                val box = Size(size.width - stroke, size.height - stroke)
+                val at = Offset(stroke / 2, stroke / 2)
+                drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, at, box, style = Stroke(stroke))
+                if (part > 0f) drawArc(Jb.accent, -90f, 360f * part, false, at, box, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+            if (of > 0 && seen == of) Image(JbIcons.check, null, Modifier.size(11.dp), colorFilter = ColorFilter.tint(Jb.accent))
         }
-        Text(if (seen == of) "All seen" else "$seen/$of seen", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.animation.AnimatedContent(Triple(seen, of, filter), label = "seenWords") { (s, o, f) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.toString(), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1)
+                Text("/$o seen" + when (f) { SeenFilter.Any -> ""; SeenFilter.Yes -> " · seen only"; SeenFilter.No -> " · not seen only" },
+                    fontSize = 13.sp, color = Jb.textDim, maxLines = 1)
+            }
+        }
+        Image(JbIcons.chevron, null, Modifier.padding(start = 4.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
     }
 }
 
