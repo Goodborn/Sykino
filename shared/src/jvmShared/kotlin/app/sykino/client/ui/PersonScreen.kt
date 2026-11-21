@@ -124,14 +124,13 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
     var star by remember(person.id) { mutableStateOf<Star?>(null) }
     var tmdbId by remember(person.id) { mutableStateOf<Int?>(null) }
     var following by remember(person.id) { mutableStateOf<Boolean?>(null) }
-    var favourite by remember(person.id) { mutableStateOf(false) }
     var said by remember(person.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(person.id) {
         // no one on the server by that name: nothing to look up, nothing of theirs here
         if (person.id.isBlank()) films = emptyList()
         else {
-            facts = api.personFacts(person.id)?.also { favourite = it.favorite }
+            facts = api.personFacts(person.id)
             films = runCatching { api.filmography(person.id) }.getOrDefault(emptyList())
         }
         // everything else about them, from TMDB by way of Seerr
@@ -156,22 +155,16 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
             }
         }
     }
-    fun favour() {
-        if (person.id.isBlank()) return
-        val now = favourite
-        favourite = !now
-        scope.launch { if (runCatching { api.setFavoriteId(person.id, !now) }.getOrDefault(false) != true) favourite = now }
-    }
 
-    PersonPage(api, person, api.personImage(person, 400) ?: photo ?: star?.photo, facts, films, star, following, favourite, said,
-        ::follow, ::favour, onOpen, onWanted, onBack)
+    PersonPage(api, person, api.personImage(person, 400) ?: photo ?: star?.photo, facts, films, star, following, said,
+        ::follow, onOpen, onWanted, onBack)
 }
 
 /** The page itself, from what's known so far (tests paint it from made-up data). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Jellyfin.PersonFacts?, films: List<Item>?, star: Star?,
-                        following: Boolean?, favourite: Boolean, said: String?, onFollow: () -> Unit, onFavourite: () -> Unit,
+                        following: Boolean?, said: String?, onFollow: () -> Unit,
                         onOpen: (Item) -> Unit, onWanted: (Findable) -> Unit, onBack: () -> Unit,
                         today: java.time.LocalDate = java.time.LocalDate.now()) {
     var shelf by remember(person.id) { mutableStateOf(Shelf.Here) }
@@ -240,7 +233,7 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                         Spacer(Modifier.height(16.dp))
                         Identity(person, star, facts, centred = true)
                         Spacer(Modifier.height(18.dp))
-                        Actions(person, following, favourite, films, onFollow, onFavourite, onOpen, start)
+                        Actions(person, following, films, onFollow, onOpen, start)
                         said?.let { Text(it, fontSize = 12.5.sp, color = Jb.accent, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
                         Bio(facts, star, Modifier.padding(top = 18.dp))
                         highlights(Modifier.fillMaxWidth().padding(top = 18.dp), true)
@@ -251,7 +244,7 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                             Column(Modifier.weight(1f)) {
                                 Identity(person, star, facts, centred = false)
                                 Spacer(Modifier.height(18.dp))
-                                Actions(person, following, favourite, films, onFollow, onFavourite, onOpen, start)
+                                Actions(person, following, films, onFollow, onOpen, start)
                                 said?.let { Text(it, fontSize = 13.sp, color = Jb.accent, modifier = Modifier.padding(top = 10.dp)) }
                                 Bio(facts, star, Modifier.padding(top = 16.dp).widthIn(max = 760.dp), lines = 2)
                             }
@@ -349,17 +342,15 @@ private fun roles(person: Person, star: Star?): List<String> {
     return (listOfNotNull(known) + listOfNotNull("Actor".takeIf { acted }) + jobs).distinct().take(3)
 }
 
-/** Follow, a heart, and "pick one for me" (a random unwatched one of theirs on the server). */
+/** Follow and "pick one for me" (a random unwatched one of theirs on the server). */
 @Composable
-private fun Actions(person: Person, following: Boolean?, favourite: Boolean, films: List<Item>?, onFollow: () -> Unit, onFavourite: () -> Unit,
+private fun Actions(person: Person, following: Boolean?, films: List<Item>?, onFollow: () -> Unit,
                     onOpen: (Item) -> Unit, start: StartFocus) {
     val pick = films?.filter { !it.played }?.ifEmpty { films }?.takeIf { it.isNotEmpty() }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         JbButton(if (following == true) "Following" else "Follow", onFollow,
             icon = if (following == true) JbIcons.check else JbIcons.plus, primary = following != true, light = following == true,
             enabled = following != null, modifier = Modifier.startFocus(start))
-        if (person.id.isNotBlank()) JbButton(null, onFavourite, icon = if (favourite) JbIcons.heartFilled else JbIcons.heart, round = true,
-            light = true, tint = if (favourite) Jb.danger else null, description = if (favourite) "Remove from favourites" else "Add to favourites")
         if (pick != null) JbButton(null, { onOpen(pick.random()) }, icon = JbIcons.spark, round = true, light = true, description = "Pick one of theirs for me")
     }
 }

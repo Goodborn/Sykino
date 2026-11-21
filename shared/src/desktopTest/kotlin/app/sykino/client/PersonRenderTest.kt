@@ -57,7 +57,7 @@ class PersonRenderTest {
                     SykinoTheme {
                         CompositionLocalProvider(LocalSettings provides Settings(ScreensTestPrefs()), LocalIsTv provides dev.tv) {
                             PersonPage(api, Person("p1", "Derek de Lint", null, "Actor", null), photo, facts, films, star,
-                                following = dev.name == "phone", favourite = false, said = null, onFollow = {}, onFavourite = {},
+                                following = dev.name == "phone", said = null, onFollow = {},
                                 onOpen = {}, onWanted = {}, onBack = {}, today = today)
                         }
                     }
