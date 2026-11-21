@@ -630,7 +630,7 @@ fun BrowseScreen(
                     // the end of the list: the logo and name, and a way back up
                     if (!isSearch && !loading && lost == 0 && shown.isNotEmpty() && items.size >= total)
                         item(key = "end", span = { GridItemSpan(maxLineSpan) }) {
-                            PageEndFill({ grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset?.y }, { grid.layoutInfo.viewportEndOffset - grid.layoutInfo.afterContentPadding }) {
+                            PageEndFill({ grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset?.y }, { grid.layoutInfo.viewportEndOffset - grid.layoutInfo.afterContentPadding }, scrolled = grid.canScrollBackward) {
                                 scope.launch { grid.animateScrollToItem(0) } } }
                 }
             }
@@ -650,7 +650,7 @@ fun BrowseScreen(
                     item { header() }
                     items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { ListRow(api, it) { onOpen(it) } } }
                     if (loading) item { Loading() }
-                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item(key = "end") { PageEndFill({ list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset }, { list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding }) { scope.launch { list.animateScrollToItem(0) } } }
+                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item(key = "end") { PageEndFill({ list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset }, { list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding }, scrolled = list.canScrollBackward) { scope.launch { list.animateScrollToItem(0) } } }
                 }
             }
             Settings.Layout.Rows -> {
@@ -685,7 +685,7 @@ fun BrowseScreen(
                         }
                     }
                     if (loading) item { Loading() }
-                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item(key = "end") { PageEndFill({ memory.rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset }, { memory.rows.layoutInfo.viewportEndOffset - memory.rows.layoutInfo.afterContentPadding }) { scope.launch { memory.rows.animateScrollToItem(0) } } }
+                    if (!isSearch && !loading && shown.isNotEmpty() && items.size >= total) item(key = "end") { PageEndFill({ memory.rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "end" }?.offset }, { memory.rows.layoutInfo.viewportEndOffset - memory.rows.layoutInfo.afterContentPadding }, scrolled = memory.rows.canScrollBackward) { scope.launch { memory.rows.animateScrollToItem(0) } } }
                 }
             }
         }

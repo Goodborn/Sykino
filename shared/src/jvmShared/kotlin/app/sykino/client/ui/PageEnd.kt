@@ -26,9 +26,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The foot of a long page (Home, Movies, Series): Sykino's mark and name, and right under it a round button back to the top. */
+/**
+ * The foot of a long page (Home, Movies, Series): Sykino's mark and name, and right under it a round button back to the
+ * top, only when the page has been scrolled down (on a page that fits the screen, a series list or Franchises on a PC,
+ * there's no top to go back to).
+ */
 @Composable
-fun PageEnd(onTop: () -> Unit) {
+fun PageEnd(scrolled: Boolean = true, onTop: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LogoMark(34.dp)
@@ -37,6 +41,7 @@ fun PageEnd(onTop: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text("Your films, beautifully.", fontSize = 13.sp, color = Jb.textFaint)
+        if (!scrolled) return@Column
         Spacer(Modifier.height(18.dp))
         val source = remember { MutableInteractionSource() }
         val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
@@ -57,7 +62,7 @@ fun PageEnd(onTop: () -> Unit) {
  * list's visible part ends, both in px.
  */
 @Composable
-fun PageEndFill(top: () -> Int?, bottom: () -> Int, onTop: () -> Unit) {
+fun PageEndFill(top: () -> Int?, bottom: () -> Int, scrolled: Boolean = true, onTop: () -> Unit) {
     // read while measuring, never while building: scrolling moves [top] every frame, and read here it rebuilt the foot
     // on each of those frames; now a move only measures it again (and its height only changes on a short page)
     Box(Modifier.fillMaxWidth().layout { m, c ->
@@ -66,6 +71,6 @@ fun PageEndFill(top: () -> Int?, bottom: () -> Int, onTop: () -> Unit) {
         val p = m.measure(c.copy(minHeight = min))
         layout(p.width, p.height) { p.place(0, 0) }
     }, contentAlignment = Alignment.BottomCenter) {
-        PageEnd(onTop)
+        PageEnd(scrolled, onTop)
     }
 }

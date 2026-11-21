@@ -720,7 +720,7 @@ fun HomeScreen(
                 }
             }
             // the end of Home: the logo and name, and a way back up
-            if (!rows.isNullOrEmpty()) item(key = "end", contentType = "end") { PageEnd { scope.launch { state.listState.animateScrollToItem(0) } } }
+            if (!rows.isNullOrEmpty()) item(key = "end", contentType = "end") { PageEnd(state.listState.canScrollBackward) { scope.launch { state.listState.animateScrollToItem(0) } } }
         }
         }
         }
