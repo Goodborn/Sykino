@@ -235,6 +235,20 @@ class LinuxAutomationInstaller(
         if (waitFor(s, l.url, l.key, l.user, l.password) == null) "${s.label} didn't come back. Restarting the computer usually sorts it out." else null
     }
 
+    private fun mine(s: Service): Boolean = installed() && AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())[s] != null
+
+    override suspend fun canPower(s: Service, url: String): Boolean = withContext(Dispatchers.IO) { mine(s) || LocalContainers.containerFor(s, url) != null }
+
+    override suspend fun power(s: Service, url: String, on: Boolean, again: Boolean): String? = withContext(Dispatchers.IO) {
+        if (!mine(s)) return@withContext LocalContainers.power(s, url, on, again)
+        if (on) return@withContext restart(s)
+        val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
+        // qBittorrent lives inside the VPN's network: it stops first when the VPN does
+        val names = (if (s == Service.Vpn && keys[Service.QBittorrent] != null) listOf(Service.QBittorrent, s) else listOf(s))
+            .joinToString(" ") { AutomationStack.container(it, prefix) }
+        docker("docker stop $names >/dev/null\n", server.facts().dockerMine, object : SetupProgress { override fun step(s: SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} })
+    }
+
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
         val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
         val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))

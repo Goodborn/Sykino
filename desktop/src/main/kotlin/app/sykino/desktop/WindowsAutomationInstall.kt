@@ -337,6 +337,20 @@ class WindowsAutomationInstaller(
         null
     }
 
+    private fun mine(s: Service): Boolean = installed() && recorded()[s] != null
+
+    override suspend fun canPower(s: Service, url: String): Boolean = withContext(Dispatchers.IO) { mine(s) || LocalContainers.containerFor(s, url) != null }
+
+    override suspend fun power(s: Service, url: String, on: Boolean, again: Boolean): String? = withContext(Dispatchers.IO) {
+        if (!mine(s)) return@withContext LocalContainers.power(s, url, on, again)
+        if (on) return@withContext restart(s)
+        if (!dockerStarted()) return@withContext "Docker Desktop didn't start. Open it from the Start menu, then try again."
+        // qBittorrent lives inside the VPN's network: it stops first when the VPN does
+        val order = if (s == Service.Vpn && recorded()[Service.QBittorrent] != null) listOf(Service.QBittorrent, s) else listOf(s)
+        for (x in order) if (docker("stop", AutomationStack.container(x, prefix), seconds = 120) != 0) return@withContext "${x.label} couldn't be stopped."
+        null
+    }
+
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
         val setup = runCatching { JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
         val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))

@@ -37,6 +37,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -333,12 +335,11 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
-                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onLink = {
-                    scope.launch {
-                        val problems = runCatching { linkServices(keys, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
-                        if (problems.isEmpty()) tell("Connected to each other", false) else tell(problems.first(), true)
-                        refresh++
-                    }
+                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ }, onLink = {
+                    val problems = runCatching { linkServices(keys, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
+                    if (problems.isEmpty()) tell("Connected to each other", false) else tell(problems.first(), true)
+                    refresh++
+                    problems.isEmpty()
                 })
                 if (keys.installed) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
             }
@@ -1122,7 +1123,8 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
 }
 
 @Composable
-private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources: List<Indexer>?, onEdit: () -> Unit, onSources: () -> Unit, onLink: () -> Unit) {
+private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources: List<Indexer>?, onEdit: () -> Unit, onSources: () -> Unit,
+                      onChanged: () -> Unit, onLink: suspend () -> Boolean) {
     if (list == null) { Waiting(); return }
     // what Radarr and Sonarr can't do without, in plain steps
     val needs = buildList {
@@ -1138,16 +1140,26 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         }
     }
     keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
-    val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() }
+    // start, stop and restart: Sykino's own apps on this PC, and ones the person runs in Docker here themself
+    val installer = LocalPlatform.current.automationInstaller
     val scope = rememberActionScope()
-    var restarting by remember { mutableStateOf<Service?>(null) }
-    var restarted by remember { mutableStateOf<Pair<Service, String?>?>(null) }
+    var busy by remember { mutableStateOf<Service?>(null) }
+    var said by remember { mutableStateOf<Pair<Service, String?>?>(null) }
+    // stopped here on purpose: shown as Stopped, not as broken
+    val stopped = remember { mutableStateMapOf<Service, Boolean>() }
     // what's broken first, so it's the first thing seen; then the usual order
     val sorted = list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step }))
-    val restart: (Service) -> Unit = { service ->
-        if (restarting == null && installer != null) {
-            restarting = service
-            scope.launch { val err = installer.restart(service); restarted = service to err; restarting = null }
+    val power: (ServiceHealth, Boolean, Boolean) -> Unit = { h, on, again ->
+        val service = h.link.service
+        if (busy == null && installer != null) {
+            busy = service
+            scope.launch {
+                val err = installer.power(service, h.link.url, on, again)
+                said = service to (err ?: if (!on) "Stopped. Start it again here whenever you like." else "Started. It shows as working here within a minute.")
+                if (err == null) { if (on) stopped.remove(service) else stopped[service] = true }
+                busy = null
+                onChanged()
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1155,15 +1167,29 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             sorted.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { h -> GroupCard(Modifier.weight(1f)) { HealthEntry(h, sources, installer != null, restarting, restarted, restart, tile = true) } }
+                    row.forEach { h ->
+                        val can by produceState(false, h.link.url, installer) { value = installer?.let { runCatching { it.canPower(h.link.service, h.link.url) }.getOrDefault(false) } ?: false }
+                        GroupCard(Modifier.weight(1f)) {
+                            HealthEntry(h, sources, can, busy == h.link.service, stopped[h.link.service] == true && !h.ok,
+                                said?.takeIf { it.first == h.link.service }?.second) { on, again -> power(h, on, again) }
+                        }
+                    }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Link them together: turns while it works, then a tick for a moment
+    var linking by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
+    LaunchedEffect(linked) { if (linked) { delay(3000); linked = false } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassButton("Change connections", JbIcons.gear, onEdit)
-        if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
+        if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) {
+            JbButton(if (linking) "Linking…" else if (linked) "Linked" else "Link them together", {
+                if (!linking) { linking = true; linked = false; scope.launch { linked = runCatching { onLink() }.getOrDefault(false); linking = false } }
+            }, busy = linking, icon = if (linked) JbIcons.check else null, tint = if (linked) Color(0xFF8FD2B0) else null)
+        }
     }
 }
 
@@ -1181,13 +1207,13 @@ private fun serviceIcon(s: Service) = when (s) {
 
 /** One app's health: name, what it does, where it is, its version or problem, its own warnings, and Restart when broken. */
 @Composable
-private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canRestart: Boolean, restarting: Service?, restarted: Pair<Service, String?>?,
-                        onRestart: (Service) -> Unit, tile: Boolean) {
+private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canPower: Boolean, busy: Boolean, stopped: Boolean, said: String?,
+                        tile: Boolean = true, onPower: (on: Boolean, again: Boolean) -> Unit) {
     val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
     // answering, but with something of its own to look at: not plain "Working"
     val chip: @Composable () -> Unit = {
-        StatusChip(when { !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
-            when { !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
+        StatusChip(when { stopped -> "Stopped"; !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
+            when { stopped -> Jb.textFaint; !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
     }
     val state = h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}"
     val stateColor = if (h.ok || h.onlyOnServer) Jb.textFaint else bad
@@ -1214,14 +1240,15 @@ private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canRestart: B
             chip()
         }
         notes.forEach { (text, error) -> Text("• $text", fontSize = 12.5.sp, color = if (error) bad else Jb.textDim, lineHeight = 17.sp) }
-        if (!h.ok && !h.onlyOnServer) {
-            val said = restarted?.takeIf { it.first == h.link.service }
-            if (canRestart) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("Restart it", JbIcons.refresh, { onRestart(h.link.service) }, small = true)
-                if (restarting == h.link.service) Spinner(18.dp)
-            } else Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
-            said?.let { (_, err) -> Text(err ?: "Restarted. It shows as working here within a minute.", fontSize = 12.5.sp, color = if (err == null) Jb.textDim else bad, lineHeight = 17.sp) }
-        }
+        // working: restart or stop; not answering (stopped or stuck): start
+        if (canPower) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (h.ok) {
+                JbButton(null, { onPower(true, true) }, icon = JbIcons.refresh, round = true, iconSize = 16.dp, enabled = !busy, description = "Restart ${h.link.service.label}")
+                JbButton(null, { onPower(false, false) }, icon = JbIcons.stop, round = true, iconSize = 15.dp, enabled = !busy, description = "Stop ${h.link.service.label}")
+            } else JbButton(null, { onPower(true, true) }, icon = JbIcons.play, round = true, iconSize = 15.dp, enabled = !busy, description = "Start ${h.link.service.label}")
+            if (busy) Spinner(18.dp)
+        } else if (!h.ok && !h.onlyOnServer) Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+        said?.let { Text(it, fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp) }
     }
 }
 
@@ -1624,43 +1651,67 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     }
     fun get(s: Service) = links.firstOrNull { it.service == s } ?: ServiceLink(s, "")
     fun set(l: ServiceLink) { val i = links.indexOfFirst { it.service == l.service }; if (i >= 0) links[i] = l else links += l }
-    Overlay(onDismiss) {
+    Overlay(onDismiss, maxWidth = 900.dp) {
         Text("Connect your services", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(if (looking) "Looking next to your server…" else "Sykino fills in what it can. For the rest, tap \"Find it for me\", then \"Open its key page\", copy the key and paste it here. Leave out what you don't have.",
-            fontSize = 13.sp, color = Jb.textDim)
-        for (s in shown + program) {
-            val l = get(s)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Eyebrow("${s.label} · ${s.what}")
-                if (s == program) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Service.DOWNLOADERS.filter { it != Service.Sabnzbd }.forEach { d -> RailPill(d.label, d == program) {
-                        links.removeAll { it.service == program }; program = d
-                    } }
-                }
-                JbField(l.url, { set(l.copy(url = it.trim(), savedAs = null)) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
-                if (!looking) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (l.url.isBlank()) GlassButton(if (finding == s) "Looking…" else "Find it for me", null, {
-                        if (finding != null) return@GlassButton
-                        finding = s
-                        scope.launch {
-                            val f = findServices(api.session.serverUrl, alsoHere = platform.isPc).firstOrNull { it.service == s }
-                            if (f != null) set(get(s).copy(url = f.url, savedAs = null)) else notFound += s
-                            finding = null
+        Text(if (looking) "Looking next to your server…" else "Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.",
+            fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
+        // one tile per app, two side by side where there's room
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth >= 620.dp) 2 else 1
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                (shown + program).chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { s ->
+                            val l = get(s)
+                            val ready = l.url.isNotBlank() && (if (s.sign == Service.Sign.Key) l.key.isNotBlank() else l.password.isNotBlank())
+                            GroupCard(Modifier.weight(1f)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Jb.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                            Image(serviceIcon(s), null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(s.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text(s.what, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1)
+                                        }
+                                        if (ready) StatusChip("Ready", Color(0xFF8FD2B0))
+                                    }
+                                    if (s == program) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Service.DOWNLOADERS.filter { it != Service.Sabnzbd }.forEach { d -> RailPill(d.label, d == program) {
+                                            links.removeAll { it.service == program }; program = d
+                                        } }
+                                    }
+                                    JbField(l.url, { set(l.copy(url = it.trim(), savedAs = null)) }, "Address, like http://192.168.1.10:${s.port}", Modifier.fillMaxWidth())
+                                    if (!looking) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (l.url.isBlank()) GlassButton(if (finding == s) "Looking…" else "Find it", null, {
+                                            if (finding != null) return@GlassButton
+                                            finding = s
+                                            scope.launch {
+                                                val f = findServices(api.session.serverUrl, alsoHere = platform.isPc).firstOrNull { it.service == s }
+                                                if (f != null) set(get(s).copy(url = f.url, savedAs = null)) else notFound += s
+                                                finding = null
+                                            }
+                                        }, small = true)
+                                        if (l.url.isNotBlank() && !platform.isTv) openPage(s, l.url)?.let { page ->
+                                            GlassButton(if (keyPage(s, l.url) != null) "Open its key page" else "Open it", null, { platform.openUrl(page) }, small = true)
+                                        }
+                                        if (l.url.isBlank() && s in notFound) Text("Not found on this network. Is it running?", fontSize = 12.5.sp, color = Jb.textFaint)
+                                    }
+                                    if (s in filled) Text("Filled in for you", fontSize = 12.5.sp, color = Color(0xFF8FD2B0))
+                                    else if (l.url.isNotBlank() && (if (s.sign == Service.Sign.Key) l.key.isBlank() else l.password.isBlank())) keyHint(s)?.let {
+                                        Text("Find it in: $it", fontSize = 12.5.sp, color = Jb.textFaint)
+                                    }
+                                    if (s.sign == Service.Sign.Key) JbField(l.key, { set(l.copy(key = it.trim())) }, "API key", Modifier.fillMaxWidth())
+                                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (s != Service.Deluge) JbField(l.user, { set(l.copy(user = it)) }, "Name", Modifier.weight(1f))
+                                        JbField(l.password, { set(l.copy(password = it)) }, "Password", Modifier.weight(1f), password = true)
+                                    }
+                                }
+                            }
                         }
-                    }, small = true)
-                    if (l.url.isNotBlank() && !platform.isTv) openPage(s, l.url)?.let { page ->
-                        GlassButton(if (keyPage(s, l.url) != null) "Open its key page" else "Open it", null, { platform.openUrl(page) }, small = true)
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    if (l.url.isBlank() && s in notFound) Text("Not found on this network. Is it running?", fontSize = 12.5.sp, color = Jb.textFaint)
-                }
-                if (s in filled) Text("Filled in for you", fontSize = 12.5.sp, color = Color(0xFF8FD2B0))
-                else if (l.url.isNotBlank() && (if (s.sign == Service.Sign.Key) l.key.isBlank() else l.password.isBlank())) keyHint(s)?.let {
-                    Text("Find it in: $it", fontSize = 12.5.sp, color = Jb.textFaint)
-                }
-                if (s.sign == Service.Sign.Key) JbField(l.key, { set(l.copy(key = it.trim())) }, "API key", Modifier.fillMaxWidth())
-                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (s != Service.Deluge) JbField(l.user, { set(l.copy(user = it)) }, "Name", Modifier.weight(1f))
-                    JbField(l.password, { set(l.copy(password = it)) }, "Password", Modifier.weight(1f), password = true)
                 }
             }
         }
@@ -1685,11 +1736,11 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
 
 /** A scrolling panel over the page, closed by Back or a tap outside it. */
 @Composable
-private fun Overlay(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun Overlay(onDismiss: () -> Unit, maxWidth: androidx.compose.ui.unit.Dp = 560.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     BackHandler(onBack = onDismiss)
     val appear by rememberAppear()
     Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color.Black.copy(alpha = 0.6f * appear)).clickableQuiet(onDismiss), contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(20.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Jb.surface)
+        Column(Modifier.padding(20.dp).widthIn(max = maxWidth).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Jb.surface)
             .swallowsTaps().keepsFocus().verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }

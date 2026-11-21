@@ -125,6 +125,10 @@ interface AutomationInstaller {
 
     /** Starts [s] again (stopped or stuck), when Sykino put it on this PC. Null when it answers again, else what's wrong. */
     suspend fun restart(s: Service): String? = "Only the server's own computer can restart it."
+    /** Starts again or stops [s] (reached at [url]) on this PC: Sykino's own, or the Docker container that serves it here. Null when done, else why not. */
+    suspend fun power(s: Service, url: String, on: Boolean, again: Boolean = false): String? = "Only the server's own computer can do that."
+    /** Whether [s] (reached at [url]) runs on this PC in a way Sykino can start, stop and restart. */
+    suspend fun canPower(s: Service, url: String): Boolean = false
     /** The folders it was set up with (null: not set up here, or before Sykino kept them). */
     fun folders(): AutoFolders? = null
     /** Adds Usenet downloads (SABnzbd, with [provider]) next to the others: how to reach it, or the problem in words. */
