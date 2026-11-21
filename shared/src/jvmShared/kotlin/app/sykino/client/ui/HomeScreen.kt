@@ -552,10 +552,12 @@ fun HomeScreen(
             // the picture stays sharp past the Play button (the banner's measured foot) and only then fades, over a long
             // eased curve; across the full width at the poster's own shape, a touch taller (at most 10 %, a sliver off
             // each side) when that is what it takes to reach below Play
-            val fadeLen = if (tall) 110.dp else 230.dp
+            val fadeLen = if (tall) 75.dp else 230.dp
             val heroFoot = if (state.heroPx > 0) with(density) { state.heroPx.toDp() } else heroHeight + liftSpace
-            // just under the first row's title (Top new releases): the picture is clear all the way down to there
-            val sharpTo = heroFoot + rowGap + (if (compact) 26.dp else 30.dp) - below
+            // a wide screen: clear all the way down to just under the first row's title (Top new releases); an upright
+            // phone: to Play's middle, fully faded just above the first row's posters, so the strip under its title is soft
+            // too (the fade used to start below the poster's own shape, well into the first row's posters)
+            val sharpTo = if (tall) heroFoot - 30.dp else heroFoot + rowGap + (if (compact) 26.dp else 30.dp) - below
             // the fade begins at sharpTo and runs fadeLen; on a phone never shorter than the poster at its own shape
             val posterBox = if (tall) (sharpTo + fadeLen).coerceAtLeast(w * 1.5f) else (sharpTo + fadeLen).coerceAtLeast(w * 1.05f)
             // the colours of the banner's film behind the whole page, nothing of the picture itself: its few colours (the
@@ -585,8 +587,9 @@ fun HomeScreen(
                         if (tall) {
                             // long, eased fades at both ends (no visible line where the picture meets the colours): in from
                             // the screen's top edge to the bar's foot, and out over the poster's lower half
-                            val end = (posterBox.toPx() / size.height).coerceIn(0.2f, 1f)
-                            val outFrom = ((posterBox - fadeLen).toPx() / size.height).coerceIn(0.1f, end - 0.01f)
+                            // (the picture keeps its full shape; only the fade's place follows the page)
+                            val end = ((sharpTo + fadeLen).coerceAtMost(posterBox).toPx() / size.height).coerceIn(0.2f, 1f)
+                            val outFrom = (sharpTo.toPx() / size.height).coerceIn(0.1f, end - 0.01f)
                             // the fade in ends at the bar's foot: the picture is whole from just under the bar, the soft blend
                             // into the colours only above it
                             val inTo = (statusTop.coerceAtLeast(20.dp).toPx() / size.height).coerceIn(0.01f, outFrom * 0.8f)
