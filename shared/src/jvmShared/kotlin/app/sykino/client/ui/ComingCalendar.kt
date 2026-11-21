@@ -88,30 +88,30 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
             byDay.keys.filter { YearMonth.from(it) == month }.minOrNull()?.let { picked = it }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // the month, with its arrows and the way back to today
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + month.year,
-                fontSize = if (compact) 20.sp else 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (list == null) { Spinner(18.dp); Spacer(Modifier.width(10.dp)) }
             if (month != YearMonth.from(today)) { GlassButton("Today", null, { month = YearMonth.from(today); picked = today }, small = true); Spacer(Modifier.width(8.dp)) }
             MonthArrow("‹", "Month before") { go(-1) }
             Spacer(Modifier.width(6.dp))
             MonthArrow("›", "Next month") { go(1) }
         }
-        val shape = RoundedCornerShape(16.dp)
+        val shape = RoundedCornerShape(14.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(Jb.surface.copy(alpha = 0.6f)).border(1.dp, Jb.cardBorder, shape)
             .pointerInput(month) {
                 var moved = 0f
                 detectHorizontalDragGestures(onDragStart = { moved = 0f }, onDragEnd = {
                     if (moved < -80f) go(1) else if (moved > 80f) go(-1)
                 }) { _, d -> moved += d }
-            }.padding(if (compact) 6.dp else 10.dp)) {
+            }.padding(if (compact) 4.dp else 6.dp)) {
             // the days' names
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)) {
                 (0 until 7).forEach { i ->
                     val d = firstDay.plus(i.toLong())
-                    Text(d.getDisplayName(if (compact) TextStyle.NARROW else TextStyle.SHORT, Locale.ENGLISH), fontSize = 12.sp,
+                    Text(d.getDisplayName(if (compact) TextStyle.NARROW else TextStyle.SHORT, Locale.ENGLISH).uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp,
                         color = if (d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY) Jb.textFaint else Jb.textDim,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
@@ -119,7 +119,7 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val cellW = maxWidth / 7
                 // a phone's cells are small squares with dots; wider screens get room for posters
-                val cellH = if (compact) cellW.coerceIn(44.dp, 64.dp) else (cellW * 1.05f).coerceIn(72.dp, 150.dp)
+                val cellH = if (compact) cellW.coerceIn(38.dp, 48.dp) else (cellW * 0.68f).coerceIn(56.dp, 96.dp)
                 Column {
                     (0 until weeks).forEach { w ->
                         Row(Modifier.fillMaxWidth()) {
@@ -144,14 +144,14 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
         else if (items.isNotEmpty()) GroupCard {
             items.forEachIndexed { i, u ->
                 if (i > 0) RowLine()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp, 45.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
                         Image(if (u.service == Service.Radarr) JbIcons.film else JbIcons.tv, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
                         u.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(u.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(u.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val time = if (u.service == Service.Sonarr) DateTimeFormatter.ofPattern("HH:mm").format(u.date.atZone(ZoneId.systemDefault())) else null
                         listOfNotNull(u.detail, time).joinToString(" · ").ifBlank { null }?.let {
                             Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -180,10 +180,10 @@ private fun Key(color: Color, label: String) = Row(verticalAlignment = Alignment
 private fun MonthArrow(sign: String, description: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = if (lit) 0.16f else 0.07f))
+    Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = if (lit) 0.16f else 0.07f))
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
         .semanticsLabel(description), contentAlignment = Alignment.Center) {
-        Text(sign, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Jb.text)
+        Text(sign, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Jb.text)
     }
 }
 
@@ -195,29 +195,29 @@ private fun DayCell(day: LocalDate, items: List<Upcoming>, inMonth: Boolean, isT
                     modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit = source.collectIsHighlightedAsState().value || source.collectIsHoveredAsState().value
-    val shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
-    Box(modifier.padding(2.dp).clip(shape)
+    val shape = RoundedCornerShape(if (compact) 7.dp else 8.dp)
+    Box(modifier.padding(1.5.dp).clip(shape)
         .background(when { isPicked -> Jb.accent.copy(alpha = 0.18f); lit -> Color.White.copy(alpha = 0.08f); items.isNotEmpty() && inMonth -> Color.White.copy(alpha = 0.035f); else -> Color.Transparent })
         .border(if (isPicked || isToday) 1.dp else 0.dp, if (isPicked) Jb.accent else if (isToday) Jb.accent.copy(alpha = 0.5f) else Color.Transparent, shape)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
-        .padding(if (compact) 3.dp else 5.dp)) {
+        .padding(if (compact) 2.dp else 4.dp)) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start) {
-            Text(day.dayOfMonth.toString(), fontSize = if (compact) 13.sp else 13.5.sp,
+            Text(day.dayOfMonth.toString(), fontSize = if (compact) 12.sp else 12.5.sp, lineHeight = 14.sp,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                 color = when { isToday -> Jb.accent; !inMonth -> Jb.textFaint.copy(alpha = 0.5f); else -> Jb.text })
             if (items.isEmpty()) return@Column
             val faded = if (inMonth) 1f else 0.4f
             if (compact) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     items.take(3).forEach { u ->
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(
                             (if (u.has) here else if (u.service == Service.Radarr) filmTint else showTint).copy(alpha = faded)))
                     }
                 }
                 if (items.size > 3) Text("+${items.size - 3}", fontSize = 9.sp, color = Jb.textFaint)
             } else {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     // as many posters side by side as fit, the rest counted
                     val posterH = maxHeight

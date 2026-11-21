@@ -1142,42 +1142,83 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     val scope = rememberActionScope()
     var restarting by remember { mutableStateOf<Service?>(null) }
     var restarted by remember { mutableStateOf<Pair<Service, String?>?>(null) }
-    GroupCard {
-        // what's broken first, so it's the first thing seen; then the usual order
-        list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step })).forEachIndexed { i, h ->
-            if (i > 0) RowLine()
-            val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
-                        ServiceAddress(h.link)
-                        Text(h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}", fontSize = 12.sp, color = if (h.ok || h.onlyOnServer) Jb.textFaint else bad, maxLines = 2)
-                    }
-                    // answering, but with something of its own to look at: not plain "Working"
-                    StatusChip(when { !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
-                        when { !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
-                }
-                notes.forEach { (text, error) -> Text("• $text", fontSize = 12.5.sp, color = if (error) bad else Jb.textDim, lineHeight = 17.sp) }
-                if (!h.ok && !h.onlyOnServer) {
-                    val said = restarted?.takeIf { it.first == h.link.service }
-                    if (installer != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassButton("Restart it", JbIcons.refresh, {
-                            if (restarting != null) return@GlassButton
-                            restarting = h.link.service
-                            scope.launch { val err = installer.restart(h.link.service); restarted = h.link.service to err; restarting = null }
-                        }, small = true)
-                        if (restarting == h.link.service) Spinner(18.dp)
-                    } else Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
-                    said?.let { (_, err) -> Text(err ?: "Restarted. It shows as working here within a minute.", fontSize = 12.5.sp, color = if (err == null) Jb.textDim else bad, lineHeight = 17.sp) }
+    // a list (the default) or a grid of tiles, as the person last left it
+    val platform = LocalPlatform.current
+    val prefs = remember { platform.prefs("automation") }
+    var grid by remember { mutableStateOf(prefs.getBoolean("health-grid", false)) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        JbButton(null, { grid = !grid; prefs.putBoolean("health-grid", grid) }, icon = if (grid) JbIcons.list else JbIcons.grid, round = true, iconSize = 16.dp,
+            description = if (grid) "Show as a list" else "Show as a grid")
+    }
+    // what's broken first, so it's the first thing seen; then the usual order
+    val sorted = list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step }))
+    val restart: (Service) -> Unit = { service ->
+        if (restarting == null && installer != null) {
+            restarting = service
+            scope.launch { val err = installer.restart(service); restarted = service to err; restarting = null }
+        }
+    }
+    if (grid) BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / 250.dp).toInt().coerceIn(2, 4)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            sorted.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { h -> GroupCard(Modifier.weight(1f)) { HealthEntry(h, sources, installer != null, restarting, restarted, restart, tile = true) } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+        }
+    } else GroupCard {
+        sorted.forEachIndexed { i, h ->
+            if (i > 0) RowLine()
+            HealthEntry(h, sources, installer != null, restarting, restarted, restart, tile = false)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton("Change connections", JbIcons.gear, onEdit)
         if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
+    }
+}
+
+/** One app's health: name, what it does, where it is, its version or problem, its own warnings, and Restart when broken. */
+@Composable
+private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canRestart: Boolean, restarting: Service?, restarted: Pair<Service, String?>?,
+                        onRestart: (Service) -> Unit, tile: Boolean) {
+    val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
+    // answering, but with something of its own to look at: not plain "Working"
+    val chip: @Composable () -> Unit = {
+        StatusChip(when { !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
+            when { !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
+    }
+    val state = h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}"
+    val stateColor = if (h.ok || h.onlyOnServer) Jb.textFaint else bad
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (tile) 12.dp else 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (tile) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                chip()
+            }
+            Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+            Text(state, fontSize = 12.sp, color = stateColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ServiceAddress(h.link)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(h.link.service.does, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+                ServiceAddress(h.link)
+                Text(state, fontSize = 12.sp, color = stateColor, maxLines = 2)
+            }
+            chip()
+        }
+        notes.forEach { (text, error) -> Text("• $text", fontSize = 12.5.sp, color = if (error) bad else Jb.textDim, lineHeight = 17.sp) }
+        if (!h.ok && !h.onlyOnServer) {
+            val said = restarted?.takeIf { it.first == h.link.service }
+            if (canRestart) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton("Restart it", JbIcons.refresh, { onRestart(h.link.service) }, small = true)
+                if (restarting == h.link.service) Spinner(18.dp)
+            } else Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+            said?.let { (_, err) -> Text(err ?: "Restarted. It shows as working here within a minute.", fontSize = 12.5.sp, color = if (err == null) Jb.textDim else bad, lineHeight = 17.sp) }
+        }
     }
 }
 
