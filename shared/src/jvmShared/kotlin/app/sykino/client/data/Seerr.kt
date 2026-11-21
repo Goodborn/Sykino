@@ -118,6 +118,21 @@ data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, 
  */
 data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?, val declined: Boolean = false)
 
+/**
+ * A person as TMDB knows them: [born] and [died] as TMDB writes them (1974-11-11), [knownFor] its word for their work
+ * (Acting, Directing), [photo] a large portrait, and [works] everything they're in or made.
+ */
+data class Star(val tmdbId: Int, val name: String, val bio: String?, val born: String?, val died: String?, val birthplace: String?,
+                val knownFor: String?, val photo: String?, val works: List<Work>)
+
+/** One film or show of a person's: the [part] they play, their [jobs] behind the camera, [episodes] of a show they're in. */
+data class Work(val find: Findable, val part: String?, val jobs: List<String>, val episodes: Int, val acted: Boolean)
+
+/** TMDB's genres that aren't parts anyone plays: News, Reality, Talk. */
+private val NOT_A_PART = setOf(10763, 10764, 10767)
+/** Playing themselves (a documentary, an awards night). */
+private val SELF = Regex("(?i)^\\s*(self|himself|herself|themselves|themself)\\b.*")
+
 /** Whether each Seerr (by address) has a picture relay, once known. */
 private val relays = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
@@ -281,6 +296,37 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     suspend fun comingFilms(): List<Pair<Int, Int>> =
         obj("/api/v1/media?take=2000&skip=0&filter=processing").optJSONArray("results").objects()
             .filter { it.optString("mediaType") == "movie" }.map { it.optInt("id") to it.optInt("tmdbId") }.filter { it.second > 0 }
+
+    /** A person as TMDB knows them (born, biography) with everything they're in; null when Seerr can't say. */
+    suspend fun star(tmdbId: Int): Star? = runCatching {
+        val p = obj("/api/v1/person/$tmdbId")
+        val credits = runCatching { obj("/api/v1/person/$tmdbId/combined_credits") }.getOrNull()
+        val cast = credits?.optJSONArray("cast").objects()
+        val crew = credits?.optJSONArray("crew").objects()
+        val works = (cast + crew).groupBy { it.optString("mediaType") + it.optInt("id") }.mapNotNull { (_, all) ->
+            val f = Findable.of(all.first()) ?: return@mapNotNull null
+            // talk shows, the news, reality TV and award nights: not something they're in
+            if (f.genreIds.any { it in NOT_A_PART }) return@mapNotNull null
+            val part = all.firstNotNullOfOrNull { it.str("character")?.takeIf { c -> c.isNotBlank() } }
+            if (part != null && SELF.matches(part)) return@mapNotNull null
+            Work(f, part, all.mapNotNull { it.str("job") }.distinct(), all.maxOf { it.optInt("episodeCount") },
+                acted = all.any { it.has("character") })
+        }
+        val relay = relay(works.firstNotNullOfOrNull { it.find.poster } ?: p.str("profilePath")?.let { Findable.IMAGES + "w185" + it })
+        app.sykino.client.ui.Words.keep(p.optString("name"))
+        Star(tmdbId, p.optString("name"), p.str("biography"), p.str("birthday"), p.str("deathday"), p.str("placeOfBirth"),
+            p.str("knownForDepartment"),
+            p.str("profilePath")?.let { Findable.IMAGES + "h632" + it }?.let { relay?.invoke(it) ?: it },
+            works.map { w -> if (relay == null) w else w.copy(find = w.find.copy(poster = w.find.poster?.let(relay), backdrop = w.find.backdrop?.let(relay))) })
+    }.getOrNull()
+
+    /** The TMDB id of the person called [name] (the best known of that exact name); null when TMDB knows no one by it. */
+    suspend fun starId(name: String): Int? = runCatching {
+        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+        obj("/api/v1/search?query=${java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")}&page=1")
+            .optJSONArray("results").objects().filter { it.optString("mediaType") == "person" && plain(it.optString("name")) == plain(name) }
+            .maxByOrNull { it.optDouble("popularity", 0.0) }?.optInt("id")?.takeIf { it > 0 }
+    }.getOrNull()
 
     suspend fun more(tmdbId: Int, tv: Boolean): More? = runCatching {
         val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")

@@ -606,6 +606,18 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
                 go(Screen.Admin); return@launch
             }
+            // something just out with someone they follow, not on the server: its page, as it stands now, to ask for it
+            if (id.startsWith("@release:")) {
+                val parts = id.removePrefix("@release:").split(":", limit = 3)
+                val tmdb = parts.getOrNull(1)?.toIntOrNull()
+                if (parts.size == 3 && tmdb != null) {
+                    val tv = parts[0] == "tv"
+                    val find = runCatching { requests.seerr()?.details(tmdb, tv) }.getOrNull()
+                        ?: app.sykino.client.data.Findable(tmdb, tv, parts[2], null, "", null, null, app.sykino.client.data.Wanted.None, null)
+                    go(Screen.Wanted(find))
+                    return@launch
+                }
+            }
             // a request approved but not on the server yet: its request's page (where it stands, its download)
             if (id.startsWith("@wanted:")) {
                 val parts = id.removePrefix("@wanted:").split(":", limit = 3)
@@ -1005,7 +1017,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onPerson = { p, photo -> go(Screen.People(p, photo)) })
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
-            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo)
+            is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo,
+                onWanted = { go(Screen.Wanted(it)) })
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
@@ -1150,7 +1163,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         fun watchEpisode(n: app.sykino.client.data.EpisodeCheck.News) {
             episodes.remove(n)
             app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, n.stamp)
-            go(Screen.Details(n.first))
+            // just out and not on the server: its page to ask for it
+            if (n.release != null) app.sykino.client.ui.Arrivals.open = n.release else go(Screen.Details(n.first))
         }
         androidx.compose.animation.AnimatedVisibility(episode != null && episodePile == null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(episode) }.apply { episode?.let { value = it } }.value

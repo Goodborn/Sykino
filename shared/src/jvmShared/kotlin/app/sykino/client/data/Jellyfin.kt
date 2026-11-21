@@ -1094,12 +1094,30 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     /** Films and shows on this server that a person appears in. */
     suspend fun filmography(personId: String): List<Item> =
         itemsOf("/Items?userId=${session.userId}&PersonIds=$personId&Recursive=true&IncludeItemTypes=Movie,Series" +
-            "&SortBy=PremiereDate,SortName&SortOrder=Descending&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1")
+            "&SortBy=PremiereDate,SortName&SortOrder=Descending&Fields=$FIELDS,ProviderIds,Genres,PremiereDate&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1")
+
+    /** What the server knows of a person: born and died ("1974-11-11"), birthplace, biography, TMDB id, followed as a favourite. */
+    data class PersonFacts(val bio: String?, val born: String?, val died: String?, val birthplace: String?, val tmdbId: Int?, val favorite: Boolean)
+
+    suspend fun personFacts(personId: String): PersonFacts? = try {
+        getObj("/Items/$personId?userId=${session.userId}&Fields=Overview,ProviderIds,ProductionLocations,PremiereDate,EndDate").let { o ->
+            PersonFacts(o.str("Overview"), o.str("PremiereDate")?.take(10), o.str("EndDate")?.take(10),
+                o.optJSONArray("ProductionLocations").strings().firstOrNull(),
+                o.optJSONObject("ProviderIds")?.str("Tmdb")?.toIntOrNull(), o.optJSONObject("UserData")?.optBoolean("IsFavorite") == true)
+        }
+    } catch (_: Exception) { null }
 
     suspend fun setPlayed(item: Item, played: Boolean): Boolean = try {
         session.rememberEarlyStop(item.id, null)
         if (played) post("/UserPlayedItems/${item.id}?userId=${session.userId}", JSONObject())
         else delete("/UserPlayedItems/${item.id}?userId=${session.userId}")
+        true
+    } catch (_: Exception) { false }
+
+    /** Marks anything by its id (a person, say) a favourite or not. */
+    suspend fun setFavoriteId(id: String, favorite: Boolean): Boolean = try {
+        if (favorite) post("/UserFavoriteItems/$id?userId=${session.userId}", JSONObject())
+        else delete("/UserFavoriteItems/$id?userId=${session.userId}")
         true
     } catch (_: Exception) { false }
 

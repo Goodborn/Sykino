@@ -378,3 +378,45 @@ suspend fun Jellyfin.storyMatches(query: String, types: String, peopleOnly: Bool
         words.all { it in text }
     }
 }
+
+/** The people this person follows (a person's page, Follow), kept with their other preferences so every device knows. */
+const val FOLLOWING = "jb.following"
+
+/**
+ * Someone followed: their Jellyfin id (blank when the server knows no one by them yet), TMDB id (0 when unknown), name,
+ * and the day they were followed (only films and shows from then on are news).
+ */
+data class Followed(val jellyfinId: String, val tmdbId: Int, val name: String, val since: java.time.LocalDate) {
+    /** Kept without commas (the list's own separator): "id~tmdb~Name%20Here~2026-11-21". */
+    internal fun stored() = listOf(jellyfinId, tmdbId.toString(), java.net.URLEncoder.encode(name, "UTF-8"), since.toString()).joinToString("~")
+    fun isThem(jellyfinId: String?, tmdbId: Int?): Boolean =
+        (!jellyfinId.isNullOrBlank() && jellyfinId == this.jellyfinId) || (tmdbId != null && tmdbId > 0 && tmdbId == this.tmdbId)
+
+    companion object {
+        internal fun of(raw: String): Followed? = raw.split("~").takeIf { it.size == 4 }?.let { p ->
+            Followed(p[0], p[1].toIntOrNull() ?: 0, runCatching { java.net.URLDecoder.decode(p[2], "UTF-8") }.getOrDefault(p[2]),
+                runCatching { java.time.LocalDate.parse(p[3]) }.getOrDefault(java.time.LocalDate.now()))
+        }
+    }
+}
+
+/** Everyone this person follows; null when the server couldn't be asked. */
+suspend fun Jellyfin.following(): List<Followed>? = storedPrefs(session.userId)?.let { prefs ->
+    prefs.optJSONObject("CustomPrefs")?.optString(FOLLOWING)?.split(",")?.mapNotNull { Followed.of(it) }.orEmpty()
+}
+
+/**
+ * Follows (or stops following) [who]; an earlier entry for the same person (by either id) is replaced, which also fills
+ * in an id learned since. True when the server took it.
+ */
+suspend fun Jellyfin.setFollowing(who: Followed, follow: Boolean): Boolean = try { changingPrefs {
+    val prefs = prefsToChange(session.userId)
+    val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+    val list = custom.optString(FOLLOWING).split(",").mapNotNull { Followed.of(it) }
+    val old = list.firstOrNull { it.isThem(who.jellyfinId, who.tmdbId) }
+    val kept = list.filterNot { it.isThem(who.jellyfinId, who.tmdbId) } +
+        listOfNotNull(who.copy(since = old?.since ?: who.since).takeIf { follow })
+    custom.put(FOLLOWING, kept.takeLast(200).joinToString(",") { it.stored() })
+    savePrefs(session.userId, prefs.put("CustomPrefs", custom))
+    true
+} } catch (_: Exception) { false }

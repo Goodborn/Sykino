@@ -23,13 +23,15 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
                     /** A new film in a film series (named [within]), not an episode: [series] is then the film's name. */
                     val film: Boolean = false, val within: String? = null,
                     /** A new season that started airing and isn't on the server ([first] is then the show itself). */
-                    val newSeason: Int? = null) {
+                    val newSeason: Int? = null,
+                    /** Someone they follow is in it: "With Leonardo DiCaprio" (the line said), and for a new release, not on the server, what a tap opens. */
+                    val starring: String? = null, val release: String? = null) {
         /** "S2:E3 · Its name", or "3 new episodes"; a film: its series' name; a new season: "Season 2 is out". */
-        val line get() = if (newSeason != null) "Season $newSeason is out" else if (film) within.orEmpty()
+        val line get() = if (starring != null) starring else if (newSeason != null) "Season $newSeason is out" else if (film) within.orEmpty()
             else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
-        val stamp get() = if (newSeason != null) "season:$seriesId:$newSeason" else "ep:${first.id}"
+        val stamp get() = if (release != null) "star:$release" else if (newSeason != null) "season:$seriesId:$newSeason" else "ep:${first.id}"
         /** What a tap opens: the episode (or film), or, when the server renumbered it (a better copy came), the show found by name. */
-        val link get() = Inbox.Find.of(!film, series, first.id)
+        val link get() = release ?: Inbox.Find.of(if (first.type == "Series") true else !film, series, first.id)
     }
 
     private val markKey = "ep-mark:$serverId:$userId"
@@ -69,8 +71,90 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
      */
     suspend fun look(api: Jellyfin, seerr: SeerrClient? = null): List<News>? {
         val eps = episodes(api) ?: return null
-        return eps + (runCatching { films(api) }.getOrNull() ?: emptyList()) +
+        val inSeries = runCatching { films(api) }.getOrNull() ?: emptyList()
+        // a film both in a series they follow and with someone they follow is said once (as the series' news)
+        val starring = (runCatching { stars(api, seerr) }.getOrNull() ?: emptyList()).filter { n -> inSeries.none { it.first.id == n.first.id } }
+        return eps + inSeries + starring +
             (seerr?.let { runCatching { seasons(api, it) }.getOrNull() } ?: emptyList())
+    }
+
+    private val starMarkKey = "star-mark:$serverId:$userId"
+    private val starLookKey = "star-look:$serverId:$userId"
+    private val starToldKey = "star-told:$serverId:$userId"
+
+    /**
+     * Films and shows with someone they follow (a person's page, Follow): one that came onto the server since the last
+     * look (they're in its cast or made it, it isn't watched, and they didn't ask for it themselves: its request says
+     * it's ready), and, with [seerr], one that just came out by TMDB's word and isn't on the server ("With Zendaya",
+     * a tap opens its page to ask for it). Only what's new since they followed; releases looked at twice a day at most.
+     */
+    private suspend fun stars(api: Jellyfin, seerr: SeerrClient?): List<News> {
+        val follows = api.following().orEmpty()
+        if (follows.isEmpty()) return emptyList()
+        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+        val out = mutableListOf<News>()
+        val told = getList(prefs, starToldKey).toMutableList()
+        // on the server
+        val recent = api.getObj("/Items?userId=$userId&IncludeItemTypes=Movie,Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending" +
+            "&Limit=40&Fields=DateCreated,People,ProviderIds,${Jellyfin.FIELDS}&EnableImageTypes=Primary&ImageTypeLimit=1")
+            .optJSONArray("Items").objects()
+        fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
+        val newest = recent.maxOfOrNull(::at) ?: 0L
+        val mark = prefs.getString(starMarkKey, null)?.toLongOrNull()
+        if (mark == null) prefs.putString(starMarkKey, newest.toString())
+        else {
+            val askedTmdb = getList(prefs, filmsAskedTmdbKey).toSet()
+            val asked = getList(prefs, askedKey).toSet()
+            for (o in recent) {
+                if (at(o) <= mark || o.optString("Id") in told || o.optJSONObject("UserData")?.optBoolean("Played") == true) continue
+                val item = runCatching { Item.from(o) }.getOrNull() ?: continue
+                if (item.id in asked || item.tmdbId?.toString() in askedTmdb) continue
+                val day = java.time.Instant.ofEpochMilli(at(o)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                // the first ten in its cast, or who made it
+                val people = item.people.filter { it.type == "Director" || it.type == "Creator" } + item.people.filter { it.type == "Actor" }.take(10)
+                val who = follows.filter { f -> !day.isBefore(f.since) && people.any { p -> p.id == f.jellyfinId || plain(p.name) == plain(f.name) } }
+                if (who.isEmpty()) continue
+                told += item.id
+                out += News(item.id, item.name, item, 1, api.image(item.id, "Primary", 240, null), film = true,
+                    starring = "With " + app.sykino.client.ui.namesInWords(who.map { it.name }))
+            }
+            if (newest > mark) prefs.putString(starMarkKey, newest.toString())
+        }
+        // just out, not on the server
+        val now = System.currentTimeMillis()
+        if (seerr != null && now - (prefs.getString(starLookKey, null)?.toLongOrNull() ?: 0L) >= 12 * 60 * 60_000L) {
+            prefs.putString(starLookKey, now.toString())
+            val today = java.time.LocalDate.now()
+            val found = mutableMapOf<String, Pair<Findable, MutableList<String>>>()
+            for (f in follows.take(60)) {
+                val tmdb = f.tmdbId.takeIf { it > 0 } ?: continue
+                val star = seerr.star(tmdb) ?: continue
+                for (w in star.works) {
+                    val out0 = w.find.date?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() } ?: continue
+                    // out now, since they followed, within the last month (so a long-off device doesn't say old ones)
+                    if (out0.isAfter(today) || out0.isBefore(f.since) || out0.isBefore(today.minusDays(30))) continue
+                    if (!w.acted && w.jobs.none { it == "Director" || it == "Creator" }) continue
+                    if (w.find.wanted != Wanted.None) continue
+                    val key = (if (w.find.tv) "tv:" else "film:") + w.find.tmdbId
+                    if (key in told) continue
+                    found.getOrPut(key) { w.find to mutableListOf() }.second += star.name
+                }
+            }
+            for ((key, v) in found) {
+                val (find, names) = v
+                told += key
+                val link = "@release:${if (find.tv) "tv" else "movie"}:${find.tmdbId}:${find.title}"
+                val stand = Item(id = key, name = find.title, type = if (find.tv) "Series" else "Movie", seriesId = null, seriesName = null,
+                    overview = find.overview, year = find.year?.toIntOrNull(), officialRating = null, runTimeTicks = 0, positionTicks = 0, played = false,
+                    indexNumber = null, parentIndexNumber = null, childCount = null, imageTags = emptyMap(), backdropTags = emptyList(),
+                    parentBackdropItemId = null, parentBackdropTags = emptyList(), parentThumbItemId = null, parentThumbTag = null,
+                    parentLogoItemId = null, parentLogoTag = null)
+                out += News(key, find.title, stand, 1, find.poster, film = true,
+                    starring = "With " + app.sykino.client.ui.namesInWords(names.distinct()) + ", just out", release = link)
+            }
+        }
+        putList(prefs, starToldKey, told.distinct().takeLast(600))
+        return out
     }
 
     private val seasonLookKey = "season-look:$serverId:$userId"
