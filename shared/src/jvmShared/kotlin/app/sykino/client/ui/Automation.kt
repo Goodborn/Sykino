@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
@@ -528,8 +531,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (none || r.id in searches) {
                     // in the button's own room, so the buttons beside it stay where they are
-                    if (searches[r.id] == Search.Looking) Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) }
-                    else JbButton(null, { scope.launch {
+                    if (searches[r.id] == Search.Looking) Box(Modifier.size(CARD_ICON), contentAlignment = Alignment.Center) { Spinner(22.dp) }
+                    else CardIcon(JbIcons.refresh, "Look again", Jb.accent) { scope.launch {
                         searches[r.id] = Search.Looking
                         val found = runCatching { board.lookAgain(r.tmdbId) }.onFailure { tell("Couldn't look: ${it.message}", true) }.getOrNull()
                         searches[r.id] = when (found) { true -> Search.Found; false -> Search.None; null -> Search.Still }
@@ -539,18 +542,18 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                             null -> {}
                         }
                         if (found == true) changed()
-                    } }, icon = JbIcons.refresh, round = true, description = "Look again")
+                    } }
                 }
                 // on the server (or on its way to it): deleted for good, films and shows alike
                 val onServer = r.state != 3 && (r.wanted == app.sykino.client.data.Wanted.Here || r.wanted == app.sykino.client.data.Wanted.Some ||
                     r.wanted == app.sykino.client.data.Wanted.Coming || r.wanted == app.sykino.client.data.Wanted.Asked)
                 if (onServer && (!r.tv || r.jellyfinId != null))
-                    JbButton(null, { onDelete(r) }, icon = JbIcons.trash, round = true, description = "Delete from the server")
+                    CardIcon(JbIcons.trash, "Delete from the server", Jb.danger) { onDelete(r) }
                 // off the list only (whatever's on the server stays)
-                JbButton(null, { scope.launch {
+                CardIcon(JbIcons.close, "Remove from the list", Jb.text) { scope.launch {
                     runCatching { board.seerr?.forgetRequest(r.id) }.onSuccess { tell("${r.title} is off the list", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
                     changed()
-                } }, icon = JbIcons.close, round = true, description = "Remove from the list")
+                } }
             }
         }
     }
@@ -1673,5 +1676,24 @@ private fun Modifier.searchSweep(active: Boolean): Modifier {
         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Color.Transparent, 0.5f to Jb.gold.copy(alpha = 0.45f), 1f to Color.Transparent,
             startY = y - h * 0.18f, endY = y + h * 0.18f))
+    }
+}
+
+
+private val CARD_ICON = 40.dp
+
+/**
+ * A request card's button: its icon in its own colour ([tint]) on a soft circle of that colour, so it reads as a button
+ * at a glance; brighter under the mouse or the remote.
+ */
+@Composable
+private fun CardIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    Box(Modifier.size(CARD_ICON).clip(CircleShape).background(tint.copy(alpha = if (lit) 0.30f else 0.14f))
+        .border(1.dp, tint.copy(alpha = if (lit) 0.75f else 0.32f), CircleShape)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(icon, null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint))
     }
 }
