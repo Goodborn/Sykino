@@ -48,6 +48,10 @@ if [ "$mode" != container ]; then
   [ $JB_BETA = 1 ] && [ "$branch" != beta ] && { echo "Sykino Beta is published from the beta branch (this is $branch)"; exit 1; }
   [ $JB_BETA = 0 ] && [ "$branch" != main ] && { echo "Sykino is published from main (this is $branch): tools/publish.sh --beta, or tools/promote.sh"; exit 1; }
 fi
+# one release at a time on this PC (two sessions publishing at once both took the same version number, and a PC
+# can't update from a version to the same one): a second one waits here until the first has written its version.json
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/sykino-publish.lock"
+flock -n 9 || { echo "another release is being published; waiting for it to finish" >&2; flock 9; }
 sub=""; [ $JB_BETA = 1 ] && sub=beta/
 [ -n "$sub" ] && [ "$mode" != container ] && dest="$dest/beta"
 old="$dest/version.json"; [ "$mode" = lan ] && [ -f "$old" ] || old=""
