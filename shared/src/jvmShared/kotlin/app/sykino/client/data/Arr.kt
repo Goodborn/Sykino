@@ -370,10 +370,15 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
             ?.optString("remoteUrl")?.takeIf { it.startsWith("http") }
         return arr("$api/calendar?$q").objects().mapNotNull { o ->
             if (films) {
-                // the release that falls in these days (a film is listed for any of its three)
-                val (kind, date) = listOf("digitalRelease" to "At home", "physicalRelease" to "On disc", "inCinemas" to "In cinemas").mapNotNull { (k, label) ->
-                    o.optString(k).ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { label to it }
-                }.let { all -> all.firstOrNull { it.second >= start && it.second < end } ?: all.firstOrNull() } ?: return@mapNotNull null
+                // the release that falls in these days (Radarr lists a film for any of its three). The disc only counts
+                // for a film with no release at home: a film out at home in October showed again in December for its
+                // disc, as if it were coming, though it had long been on the server
+                fun at(k: String) = o.optString(k).ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                val home = at("digitalRelease")?.let { "At home" to it } ?: at("physicalRelease")?.let { "At home" to it }
+                val (kind, date) = listOfNotNull(home, at("inCinemas")?.let { "In cinemas" to it })
+                    .firstOrNull { it.second >= start && it.second < end } ?: return@mapNotNull null
+                // already on the server: nothing to wait for
+                if (o.optBoolean("hasFile") && date > Instant.now()) return@mapNotNull null
                 Upcoming(service, o.optString("title"), listOfNotNull(kind, o.optInt("year").takeIf { it > 0 }?.toString()).joinToString(" · "),
                     date, o.optBoolean("hasFile"), o.optInt("tmdbId").takeIf { it > 0 }, null, posterOf(o))
             } else {

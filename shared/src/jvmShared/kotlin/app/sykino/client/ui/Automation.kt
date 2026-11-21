@@ -3,6 +3,10 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -299,8 +303,12 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(health, busy = vpnOffBusy) { withoutVpn = true }
         when (tab) {
             Tab.Requests -> RequestsTab(board, waiting, recent, noCopy, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
-                ask = "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again." to {
-                    board.deleteFilm(api, r.tmdbId, r.jellyfinId)?.let { throw IllegalStateException(it) }
+                ask = (if (r.tv) "Delete ${r.title} from the server? The show, all its episodes and their downloads are deleted for everyone; it can be requested again."
+                    else "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.") to {
+                    val problem = if (r.tv) r.jellyfinId?.let { board.deleteShow(api, it, r.tmdbId) } else board.deleteFilm(api, r.tmdbId, r.jellyfinId)
+                    problem?.let { throw IllegalStateException(it) }
+                    // and off the list
+                    runCatching { board.seerr?.forgetRequest(r.id) }
                     tell("${r.title} is deleted", false)
                 }
             }, onQuality = { q ->
@@ -462,69 +470,113 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
         }
     }
     if (waiting.isEmpty()) NothingHere(JbIcons.check, "Nothing waiting", "When someone asks for a film or show, it waits here for your yes.")
-    else GroupCard {
-        waiting.forEachIndexed { i, r ->
-            if (i > 0) RowLine()
-            val options = places[r.tv].orEmpty()
-            // where a yes sends it: the owner's pick, else the folder Seerr gave it, else the first one
-            val place = picked[r.id]?.takeIf { it in options } ?: defaultPlace(r, options)
-            RequestRow(r, compact) {
-                GlassButton("No", JbIcons.close, { scope.launch {
-                    runCatching { board.seerr.decline(r.id) }.onSuccess { AskedFor.declined(r.tv, r.tmdbId); tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
-                    changed()
-                } }, small = true)
-                // greyed while it wouldn't fit with room to spare; pressed anyway, it says why
-                val short = room[r.id]?.takeIf { !it.fits }
-                GradientButton("Yes", { if (short == null) onYes(r, place) else tell("Not enough room for ${r.title}. ${short.words()}", true) },
-                    Modifier.alpha(if (short == null) 1f else 0.35f))
-            }
-            room[r.id]?.takeIf { !it.fits }?.let { short ->
-                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Not enough room yet. ${short.words()} Make some space, then check again.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), lineHeight = 17.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassButton("Free up space", JbIcons.trash, { app.sykino.client.data.HealthLight.freeUp = true }, small = true)
-                        GlassButton("Check space again", JbIcons.refresh, { if (!lookingAgain) { lookingAgain = true; spaceLooks++ } }, small = true)
-                        if (lookingAgain) Spinner(18.dp)
-                    }
-                }
-            }
-            if (place != null) PlacePicker(place, options) { picked[r.id] = it }
+    else RequestGrid(waiting, compact) { r ->
+        val options = places[r.tv].orEmpty()
+        // where a yes sends it: the owner's pick, else the folder Seerr gave it, else the first one
+        val place = picked[r.id]?.takeIf { it in options } ?: defaultPlace(r, options)
+        val short = room[r.id]?.takeIf { !it.fits }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GlassButton("No", null, { scope.launch {
+                runCatching { board.seerr.decline(r.id) }.onSuccess { AskedFor.declined(r.tv, r.tmdbId); tell("Said no to ${r.title}", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                changed()
+            } }, Modifier.weight(1f), small = true)
+            // greyed while it wouldn't fit with room to spare; pressed anyway, it says why
+            GradientButton("Yes", { if (short == null) onYes(r, place) else tell("Not enough room for ${r.title}. ${short.words()}", true) },
+                Modifier.weight(1f).alpha(if (short == null) 1f else 0.35f))
         }
+        if (short != null) {
+            Text("Not enough room. ${short.words()}", fontSize = 11.5.sp, color = Color(0xFFE6B36B), lineHeight = 15.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                JbButton(null, { app.sykino.client.data.HealthLight.freeUp = true }, icon = JbIcons.trash, round = true, description = "Free up space")
+                JbButton(null, { if (!lookingAgain) { lookingAgain = true; spaceLooks++ } }, icon = JbIcons.refresh, round = true, description = "Check space again")
+                if (lookingAgain) Spinner(18.dp)
+            }
+        }
+        if (place != null && options.size > 1) PlacePicker(place, options, inCard = true) { picked[r.id] = it }
     }
     if (recent.isNotEmpty()) {
-        // films already here and requests said no to can be cleared off the list (the films stay)
-        val done = recent.filter { it.state == 3 || it.wanted == app.sykino.client.data.Wanted.Here }
+        // ones finished with (here, done, said no, failed, gone from the server) can be cleared off the list (the films stay)
+        val done = recent.filter { it.state == 3 || it.state == 4 || it.state == 5 || it.wanted == app.sykino.client.data.Wanted.Here }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Eyebrow("Lately", Modifier.weight(1f))
-            if (done.isNotEmpty()) GlassButton("Clear list", JbIcons.close, { scope.launch {
+            if (done.isNotEmpty()) GlassButton("Clear finished", JbIcons.close, { scope.launch {
                 var failed = 0
                 done.forEach { r -> runCatching { board.seerr?.forgetRequest(r.id) }.onFailure { failed++ } }
                 if (failed == 0) tell("Cleared ${done.size} from the list", false) else tell("Couldn't clear $failed of them", true)
                 changed()
             } }, small = true)
         }
-        GroupCard {
-            recent.forEachIndexed { i, r ->
-                if (i > 0) RowLine()
-                RequestRow(r, compact) {
-                    // said yes to, but none of the sources had a copy: said so, with a way to look again
-                    val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
-                        (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
-                    val (text, color) = when {
-                        r.state == 3 -> "Said no" to Jb.textFaint
-                        r.state == 4 -> "Failed" to bad
-                        none -> "No copy found yet" to Color(0xFFE6B36B)
-                        else -> wantedLabel(r.tmdbId, r.tv, r.wanted) ?: ("On its way" to Color(0xFF8FB5E6))
+        RequestGrid(recent, compact, status = { r ->
+            // said yes to, but none of the sources had a copy: said so, with a way to look again
+            val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
+                (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
+            when {
+                r.state == 3 -> "Said no" to Jb.textFaint
+                r.state == 4 -> "Failed" to bad
+                none -> "No copy yet" to Color(0xFFE6B36B)
+                // got and then removed from the server (watched and cleared, say): Seerr has nothing on it any more
+                r.wanted == app.sykino.client.data.Wanted.None && r.state == 5 -> "Done" to Jb.textFaint
+                r.wanted == app.sykino.client.data.Wanted.None -> "Not on the server" to Jb.textFaint
+                else -> wantedLabel(r.tmdbId, r.tv, r.wanted) ?: ("On its way" to Color(0xFF8FB5E6))
+            }
+        }) { r ->
+            val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
+                (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (none) JbButton(null, { scope.launch {
+                    runCatching { board.lookAgain(r.tmdbId) }
+                        .onSuccess { tell("Looking for ${r.title} everywhere again. Radarr also keeps looking by itself as new copies turn up.", false) }
+                        .onFailure { tell("Couldn't: ${it.message}", true) }
+                } }, icon = JbIcons.refresh, round = true, description = "Look again")
+                // on the server (or on its way to it): deleted for good, films and shows alike
+                val onServer = r.state != 3 && (r.wanted == app.sykino.client.data.Wanted.Here || r.wanted == app.sykino.client.data.Wanted.Some ||
+                    r.wanted == app.sykino.client.data.Wanted.Coming || r.wanted == app.sykino.client.data.Wanted.Asked)
+                if (onServer && (!r.tv || r.jellyfinId != null))
+                    JbButton(null, { onDelete(r) }, icon = JbIcons.trash, round = true, description = "Delete from the server")
+                // off the list only (whatever's on the server stays)
+                JbButton(null, { scope.launch {
+                    runCatching { board.seerr?.forgetRequest(r.id) }.onSuccess { tell("${r.title} is off the list", false) }.onFailure { tell("Couldn't: ${it.message}", true) }
+                    changed()
+                } }, icon = JbIcons.close, round = true, description = "Remove from the list")
+            }
+        }
+    }
+}
+
+/**
+ * Requests as a grid of small posters: each with its name, what it is and who asked, its state on the poster, and its
+ * buttons under it ([actions]). As many across as fit (two on a narrow phone).
+ */
+@Composable
+private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, status: (@Composable (FilmRequest) -> Pair<String, Color>?)? = null,
+                        actions: @Composable ColumnScope.(FilmRequest) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 10.dp
+        val cols = ((maxWidth + gap) / ((if (compact) 150.dp else 168.dp) + gap)).toInt().coerceAtLeast(2)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            list.chunked(cols).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    line.forEach { r ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(panelFill).border(1.dp, hairline, RoundedCornerShape(14.dp))
+                            .padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                                r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                                status?.invoke(r)?.let { (text, color) ->
+                                    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(50))
+                                            .background(Color(0xE6101014)).padding(horizontal = 8.dp, vertical = 3.dp))
+                                }
+                            }
+                            Column {
+                                Text(r.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val what = if (r.tv) (if (r.seasons.isEmpty()) "Show" else "Show · S${r.seasons.joinToString(", S")}") else "Film"
+                                Text(listOfNotNull(what, r.who.ifBlank { null }, r.at?.let(::ago)).joinToString(" · "),
+                                    fontSize = 11.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            actions(r)
+                        }
                     }
-                    if (none) GlassButton("Look again", JbIcons.refresh, { scope.launch {
-                        runCatching { board.lookAgain(r.tmdbId) }
-                            .onSuccess { tell("Looking for ${r.title} everywhere again. Radarr also keeps looking by itself as new copies turn up.", false) }
-                            .onFailure { tell("Couldn't: ${it.message}", true) }
-                    } }, small = true)
-                    StatusChip(text, color)
-                    // a film said yes to, coming or here, can be deleted for good
-                    if (!r.tv && r.state != 3 && r.wanted != app.sykino.client.data.Wanted.None)
-                        JbButton(null, { onDelete(r) }, icon = JbIcons.trash, round = true, description = "Delete from the server")
+                    repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -611,13 +663,16 @@ private fun LowSpace(free: Long) = GroupCard {
 
 /** Under a waiting request: the folder its yes sends it to, and, when there are more, Change opens them right below. */
 @Composable
-private fun PlacePicker(place: Place, options: List<Place>, onPick: (Place) -> Unit) {
+private fun PlacePicker(place: Place, options: List<Place>, inCard: Boolean = false, onPick: (Place) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(start = 72.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    // (in a small card: the line itself opens the choices, no room for a button beside it)
+    Row(Modifier.fillMaxWidth().then(if (inCard) Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 4.dp)
+            else Modifier.padding(start = 72.dp, end = 14.dp, bottom = 10.dp)), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.Image(JbIcons.folder, null, Modifier.size(15.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Jb.textFaint))
-        Spacer(Modifier.width(8.dp))
-        Text("Goes to ${placeLabel(place, options)}", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (options.size > 1) {
+        Spacer(Modifier.width(if (inCard) 6.dp else 8.dp))
+        Text(if (inCard) placeLabel(place, options) else "Goes to ${placeLabel(place, options)}", fontSize = if (inCard) 11.5.sp else 12.5.sp,
+            color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (options.size > 1 && !inCard) {
             Spacer(Modifier.width(10.dp))
             GlassButton(if (open) "Close" else "Change", if (open) JbIcons.close else JbIcons.folder, { open = !open }, small = true)
         }
@@ -652,24 +707,6 @@ private fun PlaceOption(label: String, on: Boolean, onPick: () -> Unit) {
 internal fun placeLabel(p: Place, all: List<Place>): String {
     val library = if (all.map { it.library }.distinct().size > 1) " (${p.library})" else ""
     return p.folder + library + (p.free?.takeIf { it > 0 }?.let { " \u00b7 ${bytes(it)} free" } ?: "")
-}
-
-@Composable
-private fun RequestRow(r: FilmRequest, compact: Boolean, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(44.dp).height(66.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
-            r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxWidth().fillMaxHeight(), contentScale = ContentScale.Crop) }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val what = if (r.tv) (if (r.seasons.isEmpty()) "TV show" else "Show · season ${r.seasons.joinToString(", ")}") else "Film"
-            Text(listOfNotNull(what, r.who.ifBlank { null }?.let { "asked by $it" }, if (compact) null else r.at?.let(::ago)).joinToString(" · "),
-                fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
-    }
 }
 
 private fun ago(t: java.time.Instant): String {
