@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -61,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -223,129 +225,316 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
     val latest = remember(works) {
         (works.first + works.second).mapNotNull { w -> dateOf(w)?.takeIf { !it.isAfter(today) && w.year != null }?.let { w to it } }.maxByOrNull { it.second }
     }
+
     val open: (Work) -> Unit = { w -> w.item?.let(onOpen) ?: w.find?.let(onWanted) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
         val phone = maxWidth < 600.dp
-        val roomy = maxWidth >= 900.dp
-        val sideWidth = if (maxWidth >= 1150.dp) 420.dp else 340.dp
+        // wide enough for the profile card to stand on its own on the left, the films beside it
+        val side = maxWidth >= 900.dp
+        val sideWidth = if (maxWidth >= 1150.dp) 320.dp else 272.dp
+        val sideGap = if (maxWidth >= 1150.dp) 40.dp else 28.dp
+        val cell = if (maxWidth > 1500.dp) 150.dp else 128.dp
         val gutter = pageGutter(maxWidth, phone)
         val inset = WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(LayoutDirection.Ltr)
+        val tv = LocalIsTv.current
         val firstWork = remember { FocusRequester() }
-        val start = rememberStartFocus(LocalIsTv.current, person.id)
-        val highlights: @Composable (Modifier, Boolean) -> Unit = { m, stacked ->
-            Highlights(api, latest, coming, today, stacked, phone, m, open)
+        val start = rememberStartFocus(tv, person.id)
+        val seenOf = SeenState(seenCount, pool.size, seenFilter, shelf, films != null) { seenFilter = it }
+        val dossier: @Composable (Modifier, Boolean) -> Unit = { m, upright ->
+            Dossier(person, photo, star, facts, following, said, films, seenOf, onFollow, onOpen, start, upright, phone, tv, m)
         }
-
-        LazyVerticalGrid(
-            columns = if (phone) GridCells.Fixed(3) else GridCells.Adaptive(if (maxWidth > 1500.dp) 160.dp else 148.dp),
-            flingBehavior = rememberGlide(),
-            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 18.dp),
-            verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 26.dp),
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
-                Column {
-                    PageBack(onBack, inset = inset + gutter)
-                    if (phone) Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Avatar(photo, 104.dp, following == true)
-                        Spacer(Modifier.height(16.dp))
-                        Identity(person, star, facts, centred = true)
-                        Spacer(Modifier.height(18.dp))
-                        Actions(person, following, films, onFollow, onOpen, start)
-                        said?.let { Text(it, fontSize = 12.5.sp, color = Jb.accent, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
-                        Bio(facts, star, Modifier.padding(top = 18.dp))
-                        highlights(Modifier.fillMaxWidth().padding(top = 18.dp), false)
-                    } else Column {
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
-                            Avatar(photo, if (roomy) 168.dp else 144.dp, following == true)
-                            Spacer(Modifier.width(30.dp))
-                            Column(Modifier.weight(1f)) {
-                                Identity(person, star, facts, centred = false)
-                                Spacer(Modifier.height(18.dp))
-                                Actions(person, following, films, onFollow, onOpen, start)
-                                said?.let { Text(it, fontSize = 13.sp, color = Jb.accent, modifier = Modifier.padding(top = 10.dp)) }
-                                Bio(facts, star, Modifier.padding(top = 16.dp).widthIn(max = 900.dp), lines = 2)
-                            }
-                        }
-                        highlights(Modifier.fillMaxWidth().padding(top = 26.dp), false)
-                    }
+        val grid: @Composable (Modifier, PaddingValues, @Composable () -> Unit) -> Unit = { m, pad, head ->
+            LazyVerticalGrid(
+                columns = if (phone) GridCells.Fixed(3) else GridCells.Adaptive(cell),
+                flingBehavior = rememberGlide(),
+                contentPadding = pad,
+                horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp),
+                modifier = m,
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "head") { head() }
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "bar") {
+                    ShelfBar(shelf, works.second.isNotEmpty(), works.first.size,
+                        works.first.size + works.second.count { dateOf(it)?.isAfter(today) != true }, kind, order,
+                        hasBoth = (works.first + works.second).let { l -> l.any { it.tv } && l.any { !it.tv } }, phone = phone,
+                        onShelf = { shelf = it }, onKind = { kind = it }, onOrder = { order = it }, down = firstWork.takeIf { shown.isNotEmpty() })
+                }
+                if (films == null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
+                } else if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(when { seenFilter == SeenFilter.Yes -> "None of these seen yet."; seenFilter == SeenFilter.No -> "You've seen them all."
+                        shelf == Shelf.Here -> "Nothing of theirs on your server yet."; else -> "Nothing to show here." },
+                        color = Jb.textDim, fontSize = 14.sp, textAlign = if (phone) TextAlign.Center else null,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
+                }
+                itemsIndexed(shown, key = { _, w -> w.key }, contentType = { _, _ -> "work" }) { i, w ->
+                    Box(if (i == 0) Modifier.focusRequester(firstWork) else Modifier) { WorkCard(api, w, phone, picking) { open(w) } }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }, contentType = "bar") {
-                ShelfBar(seenCount, pool.size, seenFilter, { seenFilter = it }, films != null, shelf, works.second.isNotEmpty(), works.first.size,
-                    works.first.size + works.second.count { dateOf(it)?.isAfter(today) != true }, kind, order,
-                    hasBoth = (works.first + works.second).let { l -> l.any { it.tv } && l.any { !it.tv } }, phone = phone,
-                    onShelf = { shelf = it }, onKind = { kind = it }, onOrder = { order = it }, down = firstWork.takeIf { shown.isNotEmpty() })
+        }
+
+        if (side) Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.padding(start = gutter)) { PageBack(onBack, inset = inset + gutter) }
+            Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
+                // the profile card keeps its place while the films scroll beside it
+                Column(Modifier.padding(start = gutter).width(sideWidth).fillMaxHeight()
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 32.dp)) {
+                    dossier(Modifier.fillMaxWidth(), true)
+                }
+                Spacer(Modifier.width(sideGap))
+                grid(Modifier.weight(1f).fillMaxHeight(), PaddingValues(end = gutter, bottom = 48.dp)) {
+                    Strips(api, latest, coming, today, false, Modifier.fillMaxWidth().padding(bottom = 6.dp), open)
+                }
             }
-            if (films == null) item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LogoLoader(48.dp) }
-            } else if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(when { seenFilter == SeenFilter.Yes -> "None of these seen yet."; seenFilter == SeenFilter.No -> "You've seen them all."
-                    shelf == Shelf.Here -> "Nothing of theirs on your server yet."; else -> "Nothing to show here." },
-                    color = Jb.textDim, fontSize = 14.sp, textAlign = if (phone) TextAlign.Center else null,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
-            }
-            itemsIndexed(shown, key = { _, w -> w.key }, contentType = { _, _ -> "work" }) { i, w ->
-                Box(if (i == 0) Modifier.focusRequester(firstWork) else Modifier) { WorkCard(api, w, phone, picking) { open(w) } }
+        } else grid(Modifier.fillMaxSize().safeDrawingPadding(), PaddingValues(start = gutter, end = gutter, bottom = 48.dp)) {
+            Column {
+                PageBack(onBack, inset = inset + gutter)
+                dossier(Modifier.fillMaxWidth().padding(top = 14.dp), false)
+                Strips(api, latest, coming, today, phone, Modifier.fillMaxWidth().padding(top = if (phone) 14.dp else 18.dp), open)
             }
         }
         PickBar(picking, films.orEmpty(), api, phone)
     }
 }
 
-/** Their photo, softly rounded, with a thin champagne ring while they're followed. */
+/** How many of what's shown they've seen, and the filter it opens (All / Seen / Not seen). */
+private class SeenState(val seen: Int, val of: Int, val filter: SeenFilter, val shelf: Shelf, val loaded: Boolean, val onFilter: (SeenFilter) -> Unit)
+
+/**
+ * The profile card: their photo, what they do and their name, a few facts (born, from, working since), how many of
+ * theirs they've seen (a tap filters), Follow, and a few lines of biography. [upright]: photo on top, for the column
+ * beside the films; otherwise the photo sits on the left with the name beside it (phones, tablets).
+ */
 @Composable
-private fun Avatar(photo: String?, size: Dp, followed: Boolean) {
-    val shape = RoundedCornerShape(size * 0.3f)
-    Box(Modifier.size(size).border(if (followed) 2.dp else 1.dp, if (followed) Jb.accent else Color.White.copy(alpha = 0.12f), shape)
-        .padding(if (followed) 4.dp else 0.dp).clip(RoundedCornerShape(size * 0.3f - (if (followed) 4.dp else 0.dp))).background(Jb.surfaceHi)) {
-        if (photo != null) RowImage(photo, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
-        else Image(JbIcons.user, null, Modifier.align(Alignment.Center).size(size * 0.36f), colorFilter = ColorFilter.tint(Jb.textFaint))
+private fun Dossier(person: Person, photo: String?, star: Star?, facts: Jellyfin.PersonFacts?, following: Boolean?, said: String?,
+                    films: List<Item>?, seen: SeenState, onFollow: () -> Unit, onOpen: (Item) -> Unit, start: StartFocus,
+                    upright: Boolean, phone: Boolean, tv: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(if (phone) 20.dp else 24.dp)
+    val followed = following == true
+    val card = modifier.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF1A1A1F), Color(0xFF111114))))
+        .border(1.dp, if (followed) Jb.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f), shape)
+        .padding(if (phone) 12.dp else if (upright) 16.dp else 18.dp)
+    val roles = roles(person, star)
+    val name: @Composable (Boolean) -> Unit = { big ->
+        Column {
+            if (roles.isNotEmpty()) Text(roles.joinToString("  ·  ").uppercase(), fontSize = if (phone) 10.sp else 11.sp, letterSpacing = 1.5.sp,
+                fontWeight = FontWeight.Bold, color = Jb.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 3.dp))
+            Text(person.name, fontSize = if (big) 30.sp else if (phone) 21.sp else 26.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp, lineHeight = if (big) 34.sp else if (phone) 25.sp else 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    val buttons: @Composable (Modifier, Boolean) -> Unit = { m, stretch ->
+        val pick = films?.filter { !app.sykino.client.data.PlayedMarks.of(it.id, it.played) }?.ifEmpty { films }?.takeIf { it.isNotEmpty() }
+        Row(m, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            JbButton(if (followed) "Following" else "Follow", onFollow, icon = if (followed) JbIcons.check else JbIcons.plus,
+                primary = !followed, light = followed, enabled = following != null,
+                modifier = (if (stretch) Modifier.weight(1f) else Modifier.widthIn(min = 150.dp)).startFocus(start))
+            if (pick != null) JbButton(null, { onOpen(pick.random()) }, icon = JbIcons.spark, round = true, light = true, description = "Pick one of theirs for me")
+        }
+    }
+    val saidText: @Composable () -> Unit = { said?.let { Text(it, fontSize = 12.5.sp, color = Jb.accent, lineHeight = 17.sp) } }
+    val bio = (facts?.bio ?: star?.bio)?.trim()?.takeIf { it.isNotBlank() }
+    val bioText: @Composable (Int) -> Unit = { lines -> bio?.let { ExpandableText(it, lines = lines, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim) } }
+
+    if (upright) Column(card, verticalArrangement = Arrangement.spacedBy(if (tv) 11.dp else 14.dp)) {
+        // on a TV the screen is short: a small photo beside the name keeps Follow in sight
+        if (tv) Row(verticalAlignment = Alignment.CenterVertically) {
+            Portrait(photo, Modifier.width(84.dp).aspectRatio(0.8f), 14.dp)
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.weight(1f)) { name(false) }
+        } else {
+            Portrait(photo, Modifier.fillMaxWidth().aspectRatio(0.92f), 16.dp)
+            name(false)
+        }
+        FactsTable(star, facts, phone)
+        SeenMeter(seen, phone)
+        buttons(Modifier.fillMaxWidth(), true)
+        saidText()
+        bioText(if (tv) 2 else 4)
+    } else Column(card, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Portrait(photo, Modifier.width(if (phone) 104.dp else 176.dp).aspectRatio(0.78f), if (phone) 14.dp else 16.dp)
+            Spacer(Modifier.width(if (phone) 14.dp else 22.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 14.dp)) {
+                name(!phone)
+                FactsTable(star, facts, phone)
+                if (!phone) bioText(4)
+            }
+        }
+        if (phone) {
+            SeenMeter(seen, true)
+            buttons(Modifier.fillMaxWidth(), true)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SeenMeter(seen, false) }
+            Spacer(Modifier.width(16.dp))
+            buttons(Modifier, false)
+        }
+        saidText()
+        if (phone) bioText(3)
     }
 }
 
-/** What they do (small capitals), their name, and three small pills: age and birthday, where from, working since. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Identity(person: Person, star: Star?, facts: Jellyfin.PersonFacts?, centred: Boolean) {
-    val roles = roles(person, star)
-    Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
-        if (roles.isNotEmpty()) Text(roles.joinToString("  ·  ").uppercase(), fontSize = 11.5.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.SemiBold,
-            color = Jb.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
-        Text(person.name, fontSize = if (centred) 30.sp else 44.sp, fontWeight = FontWeight.Bold, letterSpacing = if (centred) (-0.6).sp else (-1.2).sp,
-            lineHeight = if (centred) 34.sp else 48.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (centred) TextAlign.Center else null)
-        val pills = facts(star, facts)
-        if (pills.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            pills.forEach { (icon, text) -> FactPill(icon, text) }
+private fun Portrait(photo: String?, modifier: Modifier, corner: Dp) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(Jb.surfaceHi)) {
+        if (photo != null) RowImage(photo, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+        else Image(JbIcons.user, null, Modifier.align(Alignment.Center).size(48.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
+    }
+}
+
+/** Born, from, working since: quiet names on the left, the answers on the right. */
+@Composable
+private fun FactsTable(star: Star?, facts: Jellyfin.PersonFacts?, phone: Boolean) {
+    val rows = facts(star, facts)
+    if (rows.isEmpty()) return
+    Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 7.dp)) {
+        rows.forEach { (what, value) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(what, fontSize = if (phone) 12.sp else 13.sp, color = Jb.textFaint, maxLines = 1)
+                Spacer(Modifier.width(12.dp))
+                Text(value, fontSize = if (phone) 12.sp else 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            }
         }
     }
 }
 
-@Composable
-private fun FactPill(icon: ImageVector, text: String) {
-    Row(Modifier.clip(RoundedCornerShape(50)).background(glassFill).border(1.dp, glassEdge, RoundedCornerShape(50))
-        .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(icon, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
-        Spacer(Modifier.width(7.dp))
-        Text(text, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
-    }
-}
-
-/** Age with birthday (or the years they lived), birthplace shortened to town and country, the year they started. */
-private fun facts(star: Star?, facts: Jellyfin.PersonFacts?): List<Pair<ImageVector, String>> {
+/** Born (age and birthday, or the years they lived), where from (town and country), working since (their first film). */
+private fun facts(star: Star?, facts: Jellyfin.PersonFacts?): List<Pair<String, String>> {
     fun day(iso: String?) = iso?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
     val b = day(facts?.born ?: star?.born); val d = day(facts?.died ?: star?.died)
     val place = (facts?.birthplace ?: star?.birthplace)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
         ?.let { p -> if (p.size > 2) listOf(p.first(), p.last()) else p }?.joinToString(", ")
     val first = star?.works?.mapNotNull { it.find.year?.toIntOrNull() }?.filter { it > 1880 }?.minOrNull()
     return buildList {
-        if (b != null && d == null) add(JbIcons.spark to "${java.time.Period.between(b, java.time.LocalDate.now()).years} · " + (app.sykino.client.data.formatDate(b.toString()) ?: b.year))
-        if (b != null && d != null) add(JbIcons.moon to "${b.year} – ${d.year} · aged ${java.time.Period.between(b, d).years}")
-        if (!place.isNullOrBlank()) add(JbIcons.pin to place)
-        if (first != null) add(JbIcons.film to "Since $first")
+        if (b != null && d == null) add("Born" to ((app.sykino.client.data.formatDate(b.toString()) ?: b.year.toString()) +
+            " · ${java.time.Period.between(b, java.time.LocalDate.now()).years}"))
+        if (b != null && d != null) add("Lived" to "${b.year} – ${d.year} · aged ${java.time.Period.between(b, d).years}")
+        if (!place.isNullOrBlank()) add("From" to place)
+        if (first != null) add("Working" to "since $first")
+    }
+}
+
+/** "3/8 seen" over a gold bar that fills; a tap opens All / Seen / Not seen to show only those. */
+@Composable
+private fun SeenMeter(s: SeenState, phone: Boolean) {
+    if (!s.loaded || (s.of == 0 && s.filter == SeenFilter.Any)) return
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    var open by remember { mutableStateOf(false) }
+    val part by androidx.compose.animation.core.animateFloatAsState(if (s.of == 0) 0f else s.seen / s.of.toFloat(),
+        androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "seen")
+    val shape = RoundedCornerShape(14.dp)
+    val all = s.of > 0 && s.seen == s.of
+    Box {
+        Row(Modifier.fillMaxWidth().clip(shape).background(if (lit || hovered) Jb.focus.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.035f))
+            .border(1.dp, if (s.filter != SeenFilter.Any) Jb.accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.05f), shape).tvRing(lit, shape)
+            .hoverable(source).clickable(interactionSource = source, indication = null) { open = true }
+            .padding(horizontal = 12.dp, vertical = if (phone) 9.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.animation.AnimatedContent(Triple(s.seen, s.of, s.filter), label = "seenWords",
+                transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
+                    (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 }) }) { (n, of, f) ->
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(n.toString(), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Jb.text, lineHeight = 21.sp, maxLines = 1)
+                        Text("/$of", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Jb.textDim, lineHeight = 19.sp, maxLines = 1)
+                    }
+                    Text(when (f) {
+                        SeenFilter.Any -> if (all) "ALL SEEN" else if (s.shelf == Shelf.Here) "SEEN HERE" else "SEEN OF ALL"
+                        SeenFilter.Yes -> "SEEN ONLY"; SeenFilter.No -> "NOT SEEN ONLY"
+                    }, fontSize = 9.5.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent.copy(alpha = 0.85f), maxLines = 1, lineHeight = 11.sp)
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+                if (part > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(part).clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFA63D), Jb.gold, Color(0xFFFFE7A8)))))
+            }
+            Image(JbIcons.chevron, null, Modifier.padding(start = 10.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
+        }
+        if (open) DropMenu(listOf("All  ·  ${s.of}", "Seen  ·  ${s.seen}", "Not seen  ·  ${s.of - s.seen}"), s.filter.ordinal,
+            { s.onFilter(SeenFilter.entries[it]); open = false }, { open = false })
+    }
+}
+
+/** Their newest film or show out and the next one coming, as two slim strips: side by side, or one above the other on a phone. */
+@Composable
+private fun Strips(api: Jellyfin, latest: Pair<Work, java.time.LocalDate>?, coming: Pair<Work, java.time.LocalDate>?, today: java.time.LocalDate,
+                   phone: Boolean, modifier: Modifier, onOpen: (Work) -> Unit) {
+    if (latest == null && coming == null) return
+    val cards = listOfNotNull(
+        latest?.let { (w, day) ->
+            val new = java.time.temporal.ChronoUnit.DAYS.between(day, today) < 60
+            Feature(w, "Latest release", if (new) "NEW" else day.year.toString(),
+                if (w.here) "ON SERVER" else if (new) "OUT NOW" else "RELEASED")
+        },
+        coming?.let { (w, day) -> countdown(today, day).let { (n, unit) -> Feature(w, "Coming next", n, unit.uppercase()) } },
+    )
+    if (phone) Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        cards.forEach { f -> Strip(api, f, phone, Modifier.fillMaxWidth()) { onOpen(f.work) } }
+    } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        cards.forEach { f -> Strip(api, f, phone, Modifier.weight(1f)) { onOpen(f.work) } }
+        if (cards.size == 1) Spacer(Modifier.weight(1f))
+    }
+}
+
+/** One highlighted film: what it is to them ([label]), and the big word on the right ([big] over [small]: "111" "DAYS", "NEW" "ON SERVER"). */
+private data class Feature(val work: Work, val label: String, val big: String, val small: String)
+
+/** A slim strip: the poster, a gold label, the name, the year and their part; the countdown (or NEW) big on the right. */
+@Composable
+private fun Strip(api: Jellyfin, f: Feature, phone: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val w = f.work
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val lit = hovered || focused
+    val shape = RoundedCornerShape(18.dp)
+    val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 200, it) } } ?: w.find?.poster
+    val part = w.part?.takeIf { it.isNotBlank() }?.let { "as $it" } ?: w.jobs.firstOrNull()
+    Row(modifier.clip(shape).background(Color(0xFF16161A))
+        .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Brush.linearGradient(listOf(Jb.focus, Jb.accent)) else SolidColor(Color.White.copy(alpha = 0.06f)), shape)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(if (phone) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(if (phone) 46.dp else 54.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Jb.surfaceHi)) {
+            poster?.let { RowImage(it, Modifier.fillMaxSize()) }
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(f.label.uppercase(), fontSize = 10.5.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = Jb.accent, maxLines = 1)
+            Text(w.title, fontSize = if (phone) 15.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(w.year?.toString(), part).joinToString(" · "), fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(Modifier.padding(start = 10.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(f.big, fontSize = if (f.big.length > 4) 20.sp else if (phone) 24.sp else 28.sp, fontWeight = FontWeight.ExtraBold, color = Jb.gold,
+                letterSpacing = (-0.5).sp, lineHeight = 30.sp, maxLines = 1)
+            Text(f.small, fontSize = 9.5.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold, color = Jb.textFaint, maxLines = 1)
+        }
+    }
+}
+
+/** On your server / Everything as one segmented switch (with counts), and two lists to pick the kind and the order. */
+@Composable
+private fun ShelfBar(shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
+                     phone: Boolean, onShelf: (Shelf) -> Unit, onKind: (Kind) -> Unit, onOrder: (Order) -> Unit, down: FocusRequester?) {
+    val toFirst = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
+    var open by remember { mutableStateOf<String?>(null) }
+    Row(Modifier.fillMaxWidth().padding(top = if (phone) 6.dp else 4.dp).then(toFirst), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row((if (phone) Modifier.weight(1f) else Modifier).clip(RoundedCornerShape(50)).background(glassFill).border(1.dp, glassEdge, RoundedCornerShape(50)).padding(4.dp)) {
+            Segment(if (phone) "Here" else "On your server", hereCount, shelf == Shelf.Here, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.Here) }
+            if (hasAll) Segment(if (phone) "All" else "Everything", allCount, shelf == Shelf.All, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.All) }
+        }
+        if (!phone) Spacer(Modifier.weight(1f))
+        if (hasBoth) Box {
+            Picker(JbIcons.filter, kind.label, kind != Kind.Both, compact = phone) { open = "kind" }
+            if (open == "kind") DropMenu(Kind.entries.map { it.label }, kind.ordinal, { onKind(Kind.entries[it]); open = null }, { open = null })
+        }
+        Box {
+            Picker(JbIcons.list, order.label, false, compact = phone) { open = "order" }
+            if (open == "order") DropMenu(Order.entries.map { it.label }, order.ordinal, { onOrder(Order.entries[it]); open = null }, { open = null })
+        }
     }
 }
 
@@ -361,50 +550,6 @@ private fun roles(person: Person, star: Star?): List<String> {
     return (listOfNotNull(known) + listOfNotNull("Actor".takeIf { acted }) + jobs).distinct().take(3)
 }
 
-/** Follow and "pick one for me" (a random unwatched one of theirs on the server). */
-@Composable
-private fun Actions(person: Person, following: Boolean?, films: List<Item>?, onFollow: () -> Unit,
-                    onOpen: (Item) -> Unit, start: StartFocus) {
-    val pick = films?.filter { !app.sykino.client.data.PlayedMarks.of(it.id, it.played) }?.ifEmpty { films }?.takeIf { it.isNotEmpty() }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        JbButton(if (following == true) "Following" else "Follow", onFollow,
-            icon = if (following == true) JbIcons.check else JbIcons.plus, primary = following != true, light = following == true,
-            enabled = following != null, modifier = Modifier.startFocus(start))
-        if (pick != null) JbButton(null, { onOpen(pick.random()) }, icon = JbIcons.spark, round = true, light = true, description = "Pick one of theirs for me")
-    }
-}
-
-/** A few lines of their biography, the rest a tap away. */
-@Composable
-private fun Bio(facts: Jellyfin.PersonFacts?, star: Star?, modifier: Modifier, lines: Int = 3) {
-    val bio = (facts?.bio ?: star?.bio)?.trim()?.takeIf { it.isNotBlank() } ?: return
-    Box(modifier) { ExpandableText(bio, lines = lines, fontSize = 14.sp, lineHeight = 21.sp, color = Jb.textDim) }
-}
-
-/** Their newest film or show out and the next one coming: two feature cards, side by side or one above the other. */
-@Composable
-private fun Highlights(api: Jellyfin, latest: Pair<Work, java.time.LocalDate>?, coming: Pair<Work, java.time.LocalDate>?, today: java.time.LocalDate,
-                       stacked: Boolean, phone: Boolean, modifier: Modifier, onOpen: (Work) -> Unit) {
-    if (latest == null && coming == null) return
-    val cards = listOfNotNull(
-        latest?.let { (w, day) ->
-            val new = java.time.temporal.ChronoUnit.DAYS.between(day, today) < 60
-            Feature(w, "Latest release", app.sykino.client.data.formatDate(day.toString()) ?: day.year.toString(),
-                if (new) "NEW" to "out now" else day.year.toString() to "released")
-        },
-        coming?.let { (w, day) -> Feature(w, "Coming next", app.sykino.client.data.formatDate(day.toString()) ?: day.year.toString(), countdown(today, day)) },
-    )
-    if (stacked) Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        cards.forEach { f -> FeatureCard(api, f, phone, Modifier.fillMaxWidth()) { onOpen(f.work) } }
-    } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        cards.forEach { f -> FeatureCard(api, f, phone, Modifier.weight(1f)) { onOpen(f.work) } }
-        if (cards.size == 1) Spacer(Modifier.weight(1f))
-    }
-}
-
-/** One highlighted film: what it is to them ([label]), its day, and the big corner ([corner]: "3" over "months", "NEW" over "out now"). */
-private data class Feature(val work: Work, val label: String, val day: String, val corner: Pair<String, String>)
-
 /** How long until [day]: the number and its word ("3" "months", "12" "days"); today is "Out" "today". */
 private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): Pair<String, String> {
     val days = java.time.temporal.ChronoUnit.DAYS.between(today, day)
@@ -416,146 +561,6 @@ private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): Pai
         days < 60 -> (days / 7).toString() to "weeks"
         months < 24 -> months.toString() to if (months == 1L) "month" else "months"
         else -> (months / 12).toString() to "years"
-    }
-}
-
-/**
- * A feature card. Wide screens: the poster, then the words on a calm solid panel (a gold label, the name, its day,
- * whether it's on the server), then the film's own picture on the right, fading in from the panel, with the countdown
- * (or NEW) on it; the words never lie on the picture. Phones: the picture on top with its badge, the words under it.
- * Under the mouse or the remote only the edge lights up.
- */
-@Composable
-private fun FeatureCard(api: Jellyfin, f: Feature, phone: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val w = f.work
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
-    val lit = hovered || focused
-    val shape = RoundedCornerShape(if (phone) 18.dp else 22.dp)
-    val panel = Color(0xFF16161A)
-    val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 300, it) } } ?: w.find?.poster
-    val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 1280, it) } } ?: w.find?.backdrop
-    val played = w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true
-    val status = when {
-        w.here -> if (played) "Watched" else "On your server"
-        w.find?.wanted == Wanted.Asked -> "Asked for"
-        w.find?.wanted == Wanted.Coming -> "On its way"
-        w.find?.wanted == Wanted.Here || w.find?.wanted == Wanted.Some -> "On your server"
-        else -> null
-    }
-    val base = Modifier.clip(shape).background(panel)
-        .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Brush.linearGradient(listOf(Jb.focus, Jb.accent)) else Jb.cardBorder, shape)
-        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
-    val label: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(Jb.gold))
-            Text(f.label.uppercase(), fontSize = if (phone) 10.sp else 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold, color = Jb.accent,
-                maxLines = 1, modifier = Modifier.padding(start = 7.dp))
-        }
-    }
-    val badge: @Composable (Modifier) -> Unit = { m ->
-        Column(m.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.6f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(f.corner.first, fontSize = if (f.corner.first.length > 3) (if (phone) 13.sp else 15.sp) else if (phone) 16.sp else 22.sp, fontWeight = FontWeight.ExtraBold,
-                color = if (f.corner.first == "NEW") Jb.gold else Color.White, lineHeight = if (phone) 20.sp else 24.sp, maxLines = 1)
-            Text(f.corner.second.uppercase(), fontSize = 8.5.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.72f), lineHeight = 10.sp, maxLines = 1)
-        }
-    }
-    val picture: @Composable (Modifier) -> Unit = { m ->
-        Box(m.background(Jb.surfaceHi)) {
-            (backdrop ?: poster)?.let { RowImage(it, Modifier.fillMaxSize().graphicsLayer { alpha = if (lit) 1f else 0.88f }) }
-        }
-    }
-    BoxWithConstraints(modifier) {
-    // a narrow card (a phone, a tablet's half) stacks the picture over the words; a wide one puts them side by side
-    val stacked = phone || maxWidth < 400.dp
-    if (stacked) Column(base.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (phone) 16f / 9f else 2.4f)) {
-            picture(Modifier.fillMaxSize())
-            badge(Modifier.align(Alignment.TopEnd).padding(8.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            label()
-            Text(w.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(f.day, status).joinToString(" · "), fontSize = 11.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    } else Box(base.fillMaxWidth().height(164.dp)) {
-        // the picture on the right, fading in from the panel, so the words beside it stay on calm colour
-        Box(Modifier.fillMaxHeight().fillMaxWidth(0.42f).align(Alignment.CenterEnd)) {
-            picture(Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to panel, 0.35f to panel.copy(alpha = 0.35f), 0.6f to Color.Transparent)))
-            badge(Modifier.align(Alignment.TopEnd).padding(12.dp))
-        }
-        Row(Modifier.fillMaxHeight().fillMaxWidth(0.6f).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (poster != null) Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) { RowImage(poster, Modifier.fillMaxSize()) }
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                label()
-                Text(w.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 26.sp, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(f.day, fontSize = 13.sp, color = Jb.textDim, maxLines = 1)
-                    if (status != null) Text(status, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, maxLines = 1,
-                        modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Jb.accent.copy(alpha = 0.10f))
-                            .border(1.dp, Jb.accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp))
-                }
-            }
-        }
-    }
-    }
-}
-
-/**
- * On your server / Everything as one segmented switch (with counts), a small ring for how many of those here are watched,
- * and two lists to pick the kind and the order.
- */
-@Composable
-private fun ShelfBar(seen: Int, of: Int, seenFilter: SeenFilter, onSeen: (SeenFilter) -> Unit, loaded: Boolean, shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
-                     phone: Boolean, onShelf: (Shelf) -> Unit, onKind: (Kind) -> Unit, onOrder: (Order) -> Unit, down: FocusRequester?) {
-    val toFirst = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
-    val switch: @Composable (Modifier) -> Unit = { m ->
-        Row(m.clip(RoundedCornerShape(50)).background(glassFill).border(1.dp, glassEdge, RoundedCornerShape(50)).padding(4.dp)) {
-            Segment("On your server", hereCount, shelf == Shelf.Here, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.Here) }
-            if (hasAll) Segment("Everything", allCount, shelf == Shelf.All, Modifier.weight(1f, fill = phone)) { onShelf(Shelf.All) }
-        }
-    }
-    val pickers: @Composable () -> Unit = {
-        var open by remember { mutableStateOf<String?>(null) }
-        if (hasBoth) Box {
-            Picker(JbIcons.filter, kind.label, kind != Kind.Both) { open = "kind" }
-            if (open == "kind") DropMenu(Kind.entries.map { it.label }, kind.ordinal, { onKind(Kind.entries[it]); open = null }, { open = null })
-        }
-        Box {
-            Picker(JbIcons.list, order.label, false) { open = "order" }
-            if (open == "order") DropMenu(Order.entries.map { it.label }, order.ordinal, { onOrder(Order.entries[it]); open = null }, { open = null })
-        }
-    }
-    val ring: @Composable () -> Unit = {
-        var open by remember { mutableStateOf(false) }
-        if (loaded && (of > 0 || seenFilter != SeenFilter.Any)) Box {
-            SeenRing(seen, of, seenFilter) { open = true }
-            if (open) DropMenu(listOf("All  ·  ${of}", "Seen  ·  $seen", "Not seen  ·  ${of - seen}"), seenFilter.ordinal,
-                { onSeen(SeenFilter.entries[it]); open = false }, { open = false })
-        }
-    }
-    if (phone) Column(Modifier.padding(top = 10.dp).then(toFirst), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        switch(Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            pickers()
-            Spacer(Modifier.weight(1f))
-            ring()
-        }
-    } else Row(Modifier.fillMaxWidth().padding(top = 8.dp).then(toFirst), horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        switch(Modifier)
-        Spacer(Modifier.width(6.dp))
-        ring()
-        Spacer(Modifier.weight(1f))
-        pickers()
     }
 }
 
@@ -574,7 +579,7 @@ private fun Segment(label: String, count: Int, on: Boolean, modifier: Modifier, 
 
 /** A pill that opens a list: an icon, what's picked, and a small arrow. */
 @Composable
-private fun Picker(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+private fun Picker(icon: ImageVector, label: String, on: Boolean, compact: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
@@ -582,63 +587,12 @@ private fun Picker(icon: ImageVector, label: String, on: Boolean, onClick: () ->
         .border(1.dp, if (on) Jb.accent.copy(alpha = 0.5f) else glassEdge, RoundedCornerShape(50)).tvRing(lit, RoundedCornerShape(50))
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
         .padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(icon, null, Modifier.size(15.dp), colorFilter = ColorFilter.tint(if (on) Jb.accent else Jb.textDim))
-        Spacer(Modifier.width(7.dp))
+        if (!compact) {
+            Image(icon, null, Modifier.size(15.dp), colorFilter = ColorFilter.tint(if (on) Jb.accent else Jb.textDim))
+            Spacer(Modifier.width(7.dp))
+        }
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Jb.text, maxLines = 1)
         Image(JbIcons.chevron, null, Modifier.padding(start = 4.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
-    }
-}
-
-/**
- * How many of what's shown they've seen, as a ring that fills (and moves when the tab, the kind or a tick changes it);
- * a tap opens All / Seen / Not seen to show only those.
- */
-@Composable
-private fun SeenRing(seen: Int, of: Int, filter: SeenFilter, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val lit by source.collectIsFocusedAsState()
-    val hovered by source.collectIsHoveredAsState()
-    val part by androidx.compose.animation.core.animateFloatAsState(if (of == 0) 0f else seen / of.toFloat(),
-        androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "seenRing")
-    val on = filter != SeenFilter.Any
-    val all = of > 0 && seen == of
-    val shape = RoundedCornerShape(50)
-    Row(Modifier.height(44.dp).clip(shape)
-        .background(Brush.horizontalGradient(listOf(Jb.accent.copy(alpha = if (lit || hovered) 0.20f else 0.11f), Color.White.copy(alpha = 0.03f))))
-        .border(1.dp, if (on || lit) Jb.accent.copy(alpha = 0.55f) else Jb.accent.copy(alpha = 0.18f), shape).tvRing(lit, shape)
-        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
-        .padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        // the ring: a champagne-to-gold arc with a soft glow under it, the share seen written inside
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(34.dp)) {
-                val stroke = 3.dp.toPx()
-                val inset = stroke / 2 + 2.dp.toPx()
-                val box = Size(size.width - inset * 2, size.height - inset * 2)
-                val at = Offset(inset, inset)
-                drawArc(Color.White.copy(alpha = 0.10f), 0f, 360f, false, at, box, style = Stroke(stroke))
-                if (part > 0f) {
-                    val sweep = Brush.sweepGradient(listOf(Color(0xFFFFE7A8), Jb.gold, Color(0xFFFFA63D), Color(0xFFFFE7A8)), center)
-                    drawArc(Jb.gold.copy(alpha = 0.22f), -90f, 360f * part, false, at, box, style = Stroke(stroke * 2.6f, cap = StrokeCap.Round))
-                    drawArc(sweep, -90f, 360f * part, false, at, box, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
-            }
-            if (all) Image(JbIcons.check, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.gold))
-            else Text("${if (of == 0) 0 else (seen * 100 / of)}%", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Jb.text, maxLines = 1)
-        }
-        Spacer(Modifier.width(10.dp))
-        androidx.compose.animation.AnimatedContent(Triple(seen, of, filter), label = "seenWords",
-            transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
-                (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 }) }) { (s, o, f) ->
-            Column(verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(s.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Jb.text, maxLines = 1, lineHeight = 16.sp)
-                    Text(" / $o", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Jb.textDim, maxLines = 1, lineHeight = 16.sp)
-                }
-                Text(when (f) { SeenFilter.Any -> if (all) "ALL SEEN" else "SEEN"; SeenFilter.Yes -> "SEEN ONLY"; SeenFilter.No -> "NOT SEEN ONLY" },
-                    fontSize = 9.5.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent.copy(alpha = 0.85f), maxLines = 1, lineHeight = 11.sp)
-            }
-        }
-        Image(JbIcons.chevron, null, Modifier.padding(start = 8.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
     }
 }
 
