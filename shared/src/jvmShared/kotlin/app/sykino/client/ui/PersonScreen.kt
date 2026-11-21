@@ -206,12 +206,9 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
                 onSurprise = here?.filter { !it.played }?.ifEmpty { here }?.takeIf { it.isNotEmpty() }?.let { l -> { onOpen(l.random()) } })
         }
         val gridTop: LazyGridScope.() -> Unit = {
-            item(span = { GridItemSpan(maxLineSpan) }, contentType = "numbers") {
-                Numbers(here, works.second.size + (here?.size ?: 0), star, coming?.first, coming?.second, compact,
-                    onComing = { coming?.first?.find?.let(onWanted) })
-            }
             item(span = { GridItemSpan(maxLineSpan) }, contentType = "shelves") {
-                Shelves(shelf, tabsAll, here?.size ?: 0, works.first.size + works.second.size, kind, order,
+                Shelves(here, coming?.first, coming?.second, { coming?.first?.find?.let(onWanted) },
+                    shelf, tabsAll, here?.size ?: 0, works.first.size + works.second.size, kind, order,
                     hasBoth = (works.first + works.second).let { l -> l.any { it.tv } && l.any { !it.tv } },
                     onShelf = { shelf = it }, onKind = { kind = it }, onOrder = { order = it }, down = firstWork.takeIf { shown.isNotEmpty() })
             }
@@ -355,52 +352,34 @@ private fun FactsCard(star: Star?, facts: Jellyfin.PersonFacts?) {
 }
 
 /**
- * A few numbers to look at: how many of theirs are on the server and how many of those watched (a bar), and their
- * next one coming out.
+ * Filmography: a quiet line of numbers under the heading (how many are on the server, how many of those watched, with
+ * a thin bar, and their next one coming out), then On your server / Everything and two lists to pick the kind and order.
  */
 @Composable
-private fun Numbers(here: List<Item>?, total: Int, star: Star?, next: Work?, nextDay: java.time.LocalDate?, compact: Boolean, onComing: () -> Unit) {
-    if (here == null) return
-    val seen = here.count { it.played }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tile("On your server", here.size.toString(), if (star != null && total > here.size) "of $total they're in" else if (here.size == 1) "film or show" else "films and shows") {
-            if (here.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.width(140.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(seen / here.size.toFloat()).clip(RoundedCornerShape(50)).background(Jb.accent))
-                }
-                Spacer(Modifier.height(5.dp))
-                Text(if (seen == here.size) "You've seen them all" else "You've seen $seen", fontSize = 12.sp, color = Jb.textDim)
-            }
-        }
-        if (next != null && nextDay != null) Tile("Coming next", next.title, app.sykino.client.data.formatDate(nextDay.toString()).orEmpty(), onClick = onComing)
-    }
-}
-
-@Composable
-private fun Tile(label: String, big: String, small: String, onClick: (() -> Unit)? = null, extra: @Composable () -> Unit = {}) {
-    val shape = RoundedCornerShape(18.dp)
-    val source = remember { MutableInteractionSource() }
-    val lit by source.collectIsFocusedAsState()
-    Column(Modifier.widthIn(min = 150.dp, max = 240.dp).clip(shape).background(Color(0xB3111114))
-        .border(1.dp, if (lit && LocalIsTv.current) Jb.focus else Color.White.copy(alpha = 0.08f), shape)
-        .then(if (onClick != null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick) else Modifier)
-        .padding(horizontal = 16.dp, vertical = 13.dp)) {
-        Text(label.uppercase(), fontSize = 11.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold, color = Jb.textFaint)
-        Spacer(Modifier.height(4.dp))
-        Text(big, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(small, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        extra()
-    }
-}
-
-/** On your server / Everything, then which kind and in what order. */
-@Composable
-private fun Shelves(shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
+private fun Shelves(here: List<Item>?, next: Work?, nextDay: java.time.LocalDate?, onNext: () -> Unit, shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int, kind: Kind, order: Order, hasBoth: Boolean,
                     onShelf: (Shelf) -> Unit, onKind: (Kind) -> Unit, onOrder: (Order) -> Unit, down: FocusRequester?) {
     val toFirst = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (shelf == Shelf.Here) "On your server" else "Everything they're in", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Filmography", fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+            if (here != null) Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                val seen = here.count { it.played }
+                Text(if (here.isEmpty()) "None on your server yet" else "${here.size} on your server", fontSize = 13.5.sp, color = Jb.textDim, maxLines = 1)
+                if (here.isNotEmpty()) {
+                    Dot()
+                    Box(Modifier.width(56.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(seen / here.size.toFloat()).background(Jb.accent))
+                    }
+                    Text(if (seen == here.size) "all seen" else "$seen seen", fontSize = 13.5.sp, color = Jb.textDim, maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp))
+                }
+                if (next != null && nextDay != null) {
+                    Dot()
+                    Text("Next: ${next.title}, ${app.sykino.client.data.formatDate(nextDay.toString()).orEmpty()}", fontSize = 13.5.sp,
+                        color = Jb.accent, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickableQuiet(onNext).padding(vertical = 2.dp))
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(toFirst), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (hasAll) {
@@ -471,3 +450,6 @@ private fun WorkCard(api: Jellyfin, w: Work, width: Dp, onClick: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun Dot() = Text("·", fontSize = 13.5.sp, color = Jb.textFaint, modifier = Modifier.padding(horizontal = 9.dp))
