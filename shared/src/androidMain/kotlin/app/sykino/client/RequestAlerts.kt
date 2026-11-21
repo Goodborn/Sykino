@@ -54,110 +54,61 @@ object RequestAlerts {
         val session = session(ctx)
         val check = AskCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
         val api = Jellyfin(session, p.deviceName)
-        // the films' drive: downloads pause when it's nearly full (also with Sykino closed), and once a day it says so
-        val drive = runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }.getOrNull()
-        drive?.let { disk ->
-            val prefs = p.prefs("ready")
-            val last = prefs.getString("disk-told", null)?.toLongOrNull() ?: 0L
-            if (disk.low && System.currentTimeMillis() - last > 24 * 60 * 60_000L) {
-                prefs.putString("disk-told", System.currentTimeMillis().toString())
-                diskNote(ctx, nm, disk)
-            }
-        }
+        // the films' drive: downloads pause when it's nearly full, also with Sykino closed (the app's own card says so
+        // once it's opened; no phone notification for it)
+        runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }
         // once a day, also with Sykino closed: Sonarr looks again for episodes that aired this week but never came in
         runCatching { api.automationKeys()?.let { app.sykino.client.data.Board(it).dailyLateSearch(p.prefs("ready"), session.serverId) } }
         val fresh = check.fresh(api) ?: return true
-        // still showing from before (not answered yet): joined with the new ones when there are two or more in all
-        val before = runCatching { nm.activeNotifications.filter { it.tag == TAG || it.tag == PILE } }.getOrDefault(emptyList())
-        if (fresh.isNotEmpty() && fresh.size + before.count { it.tag == TAG } + (if (before.any { it.tag == PILE }) 2 else 0) >= 2)
-            pile(ctx, nm, fresh, before, drive?.takeIf { d -> d.low }?.free)
-        else fresh.take(5).forEach { post(ctx, nm, it, drive?.takeIf { d -> d.low }?.free) }
+        if (fresh.isNotEmpty()) {
+            channel(nm)
+            val pictures = Simple.posters(fresh.map { it.poster })
+            fresh.take(8).forEachIndexed { i, r -> post(ctx, nm, r, pictures.getOrNull(i)) }
+            Simple.summary(ctx, nm, CHANNEL, TAG) { kinds -> t("${kinds.size} requests waiting") }
+        }
         check.told(fresh)
         return true
     }
 
-    /**
-     * Two or more requests waiting: one notification for them all, "3 new requests", who asked for what in a line, the
-     * posters side by side when it's opened out; a tap opens the Requests page, where each gets its own yes. Ones shown
-     * before ([before]) fold into it and go.
-     */
-    private suspend fun pile(ctx: Context, nm: NotificationManager, fresh: List<FilmRequest>, before: List<android.service.notification.StatusBarNotification>, lowSpace: Long?) {
-        channel(nm)
-        fun line(r: FilmRequest) = t("${r.who.ifBlank { t("Someone") }} asked for ${r.title.ifBlank { t(if (r.tv) "a show" else "a film") }}")
-        // what the earlier ones said: each single one's title, and the earlier pile's own lines
-        val earlier = before.flatMap { sb ->
-            val x = sb.notification.extras
-            if (sb.tag == PILE) x.getCharSequenceArray(LINES)?.map { it.toString() }.orEmpty()
-            else listOfNotNull(x.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        }
-        val lines = (fresh.map(::line) + earlier).distinct()
-        val names = fresh.map { it.title.ifBlank { t(if (it.tv) "A show" else "A film") } }
-        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            ?.putExtra(ReadyAlerts.OPEN_ITEM, app.sykino.client.ui.Arrivals.REQUESTS)
-            ?.let { PendingIntent.getActivity(ctx, 7112, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        val text = app.sykino.client.ui.namesInWords(names) + (if (lines.size > fresh.size) t(" and ${lines.size - fresh.size} from before") else "") +
-            (lowSpace?.let { " · " + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: "")
-        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle(t("${lines.size} requests waiting"))
-            .setContentText(text)
-            .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
-            .addExtras(android.os.Bundle().apply { putCharSequenceArray(LINES, lines.toTypedArray()) })
-        b.setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) } })
-        before.filter { it.tag == TAG }.forEach { nm.cancel(TAG, it.id) }
-        nm.notify(PILE, 0, b.build())
-    }
-
-    /** "Drive nearly full · 42 GB left"; a tap opens Sykino, where its card offers to free up space. */
-    private fun diskNote(ctx: Context, nm: NotificationManager, disk: app.sykino.client.data.DiskGuard.State) {
-        channel(nm)
-        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ?.let { PendingIntent.getActivity(ctx, 7111, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        nm.notify("disk", 1, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle(t("Drive nearly full · ${app.sykino.client.data.sizeWords(disk.free)} left"))
-            .setContentText(t(if (disk.paused) "New downloads are paused. Open Sykino to free up space." else "Open Sykino to free up space. Nothing is deleted by itself."))
-            .setContentIntent(open).setAutoCancel(true).build())
-    }
-
     private fun channel(nm: NotificationManager) = nm.createNotificationChannel(
         NotificationChannel(CHANNEL, t("Requests waiting"), NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = t("When someone asks for a film or show, or the films' drive fills up (admins)") })
+            .apply { description = t("When someone asks for a film or show (admins)") })
 
     private fun icon(ctx: Context) =
         ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
 
-    /** "Mia asked for Dune (2021)", Yes and No under it; a tap opens Sykino. */
-    private fun post(ctx: Context, nm: NotificationManager, r: FilmRequest, lowSpace: Long?) {
-        channel(nm)
+    /** "Mia asked for Dune", its poster, Yes and No under it; a tap opens the Requests page. */
+    private fun post(ctx: Context, nm: NotificationManager, r: FilmRequest, poster: android.graphics.Bitmap?) {
         fun answer(yes: Boolean) = PendingIntent.getBroadcast(ctx, r.id * 2 + (if (yes) 1 else 0),
             Intent(ctx, RequestAnswer::class.java).putExtra(ID, r.id).putExtra(YES, yes).putExtra(TITLE, r.title),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ?.let { PendingIntent.getActivity(ctx, r.id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val title = r.title.ifBlank { t(if (r.tv) "A show" else "A film") }
-        nm.notify(TAG, r.id, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
+        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT).setGroup(TAG)
             .setContentTitle(t("${r.who.ifBlank { t("Someone") }} asked for $title"))
-            .setContentText(t(if (r.tv) "A show · Yes gets it" else "A film · Yes gets it") +
-                (lowSpace?.let { " · " + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: ""))
-            .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
+            .setContentText(t(if (r.tv) "A show · Yes gets it" else "A film · Yes gets it"))
+            .setContentIntent(Simple.open(ctx, r.id, app.sykino.client.ui.Arrivals.REQUESTS)).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
             .addAction(Notification.Action.Builder(null, t("Yes"), answer(true)).build())
             .addAction(Notification.Action.Builder(null, t("No"), answer(false)).build())
-            .build())
+            .addExtras(android.os.Bundle().apply { putString("app.sykino.kind", "ask") })
+        poster?.let { b.setLargeIcon(it) }
+        nm.notify(TAG, idOf(r.id), b.build())
     }
+
+    /** Never 0: that's the group's heading. */
+    private fun idOf(requestId: Int) = if (requestId == 0) Int.MIN_VALUE else requestId
 
     /** After Yes or No: the notification says how it went, then goes by itself. */
     internal fun answered(ctx: Context, id: Int, title: String, yes: Boolean, problem: String?) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         channel(nm)
-        nm.notify(TAG, id, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
+        nm.notify(TAG, idOf(id), Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT).setGroup(TAG)
             .setContentTitle(title.ifBlank { t("The request") })
             .setContentText(problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (yes) "Yes · on its way" else "Said no"))
             .setOnlyAlertOnce(true).setTimeoutAfter(if (problem == null) 6_000 else 60_000).build())
     }
 
-    private const val TAG = "ask"
-    /** The one notification for several requests, and its extra with who asked for what (to fold more into it later). */
-    private const val PILE = "asks"
-    private const val LINES = "app.sykino.asks.lines"
+    /** The group (and tag) of the requests waiting; its heading shows while two or more are. */
+    private const val TAG = "asks"
 
     private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
 }

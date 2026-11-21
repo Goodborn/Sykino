@@ -48,6 +48,8 @@ object Arrivals {
     var open by mutableStateOf<String?>(null)
     /** [open] set to this: the admin's Requests page (a notification for several requests). */
     const val REQUESTS = "@requests"
+    /** [open] set to this: a request's own page, for one approved that isn't on the server yet. */
+    fun wanted(tv: Boolean, tmdbId: Int, title: String) = "@wanted:${if (tv) "tv" else "film"}:$tmdbId:$title"
 }
 
 /**

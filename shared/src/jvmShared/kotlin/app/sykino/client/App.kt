@@ -606,6 +606,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.automationTab = "Requests"
                 go(Screen.Admin); return@launch
             }
+            // a request approved but not on the server yet: its request's page (where it stands, its download)
+            if (id.startsWith("@wanted:")) {
+                val parts = id.removePrefix("@wanted:").split(":", limit = 3)
+                val tmdb = parts.getOrNull(1)?.toIntOrNull()
+                if (parts.size == 3 && tmdb != null) {
+                    go(Screen.Wanted(app.sykino.client.data.Findable(tmdb, parts[0] == "tv", parts[2], null, "", null, null,
+                        app.sykino.client.data.Wanted.Coming, null)))
+                    return@launch
+                }
+            }
             // from the bell or a notification, a request: its server id when the server still knows it, else by its name
             app.sykino.client.data.Inbox.Find.parse(id)?.let { t ->
                 val byId = t.id?.let { runCatching { api.item(it) }.getOrNull() }

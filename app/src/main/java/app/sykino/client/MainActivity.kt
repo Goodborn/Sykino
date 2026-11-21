@@ -73,6 +73,11 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) intent.getStringExtra("banner")?.let { System.setProperty("jb.test.banner", it) }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("noresume", false)) System.setProperty("jb.test.noresume", "1")
         if (BuildConfig.DEBUG && intent.getBooleanExtra("tour", false)) System.setProperty("jb.test.tour", "1")
+        // sample notifications of every kind (debug builds), posted a moment after the app is left
+        if (BuildConfig.DEBUG) intent.getStringExtra("notifytest")?.let { stage ->
+            val server = intent.getStringExtra("posters").orEmpty()
+            Thread { Thread.sleep(3000); kotlinx.coroutines.runBlocking { ReadyAlerts.samples(applicationContext, stage, server) } }.start()
+        }
         if (BuildConfig.DEBUG && (intent.hasExtra("room") || intent.getBooleanExtra("debug", false))) System.setProperty("jb.debug", "1")
         val test = intent.takeIf { BuildConfig.DEBUG }?.getStringExtra("server")?.let {
             TestRun(it, intent.getStringExtra("user").orEmpty(), intent.getStringExtra("pass").orEmpty(),

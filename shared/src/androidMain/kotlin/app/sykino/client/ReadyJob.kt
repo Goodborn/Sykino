@@ -193,9 +193,9 @@ object ReadyAlerts {
             app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
         nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a show or film series you watch has something new ready to watch") })
-        Simple.post(ctx, nm, EPISODES, "ep",
-            news.map { n -> Simple.Entry(n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link) },
-            many = { t(if (news.any { it.film }) "New for you" else "New episodes") })
+        Simple.post(ctx, nm, EPISODES, "episodes",
+            news.map { n -> Simple.Entry(n.stamp, n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link, n.poster, if (n.film) "film" else "episode") }
+        ) { kinds -> t(if ("film" in kinds) "New for you" else "New episodes") }
         ep.told(news)
     }
 
@@ -204,33 +204,66 @@ object ReadyAlerts {
     /** The open app shows its own card instead (SykinoApp); kept for the platform hook. */
     fun notifyNow(ctx: Context, list: List<FilmRequest>) {}
 
-    /** "Dune · Ready to watch", "Alien · Request approved"; several of a kind fold into one. */
-    private fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
+    /**
+     * "Dune · Ready to watch", "Alien · Request approved", each with its poster; a tap opens its page (one approved
+     * that isn't on the server yet: its request's page). Ready and approved ones are one group.
+     */
+    private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a film or show you asked for is approved or ready to watch") })
-        fun entry(r: FilmRequest, line: String) = Simple.Entry(r.title.ifBlank { t("Your request") }, t(line),
-            app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId))
-        if (ready.isNotEmpty()) Simple.post(ctx, nm, CHANNEL, "ready", ready.map { entry(it, "Ready to watch") }, many = { t("Ready to watch") })
-        if (approved.isNotEmpty()) Simple.post(ctx, nm, CHANNEL, "approved", approved.map { entry(it, "Request approved") }, many = { t("Requests approved") })
+        fun name(r: FilmRequest) = r.title.ifBlank { t("Your request") }
+        fun page(r: FilmRequest) = if (r.jellyfinId == null && r.tmdbId > 0) app.sykino.client.ui.Arrivals.wanted(r.tv, r.tmdbId, name(r))
+            else app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId)
+        Simple.post(ctx, nm, CHANNEL, "requests",
+            ready.map { Simple.Entry("ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "ready") } +
+                approved.map { Simple.Entry("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "approved") }
+        ) { kinds -> when {
+            kinds.all { it == "ready" } -> t("Ready to watch")
+            kinds.all { it == "approved" } -> t("Requests approved")
+            else -> t("Your requests")
+        } }
     }
 
     private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
+
+    /**
+     * Debug builds only (the "notifytest" launch extra): sample notifications of every kind, to see how they look.
+     * [stage] "1": one of each; "2": a second of each, so they group. [server]: where the sample posters come from.
+     */
+    suspend fun samples(ctx: Context, stage: String, server: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        fun pic(id: String) = "$server/Items/$id/Images/Primary?maxWidth=200"
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT))
+        val requests = { k: List<String> -> when { k.all { it == "ready" } -> "Ready to watch"; k.all { it == "approved" } -> "Requests approved"; else -> "Your requests" } }
+        if (stage == "all") { samples(ctx, "1", server); samples(ctx, "2", server); return }
+        if (stage == "1") {
+            Simple.post(ctx, nm, CHANNEL, "requests", listOf(Simple.Entry("ready:1", "Big Buck Bunny", "Ready to watch", null, pic("3fd07fff9796e0d0256ae49f3ec1fdc6"), "ready")), requests)
+            Simple.post(ctx, nm, EPISODES, "episodes", listOf(Simple.Entry("ep:1", "Charge", "S1:E2 · The Chase", null, pic("b186203619e4c1aec4642acf5e91b69a"), "episode"))) { "New episodes" }
+        } else {
+            Simple.post(ctx, nm, CHANNEL, "requests", listOf(Simple.Entry("approved:2", "Cosmos Laundromat", "Request approved", null, pic("9bf7911e7e61ccb5e0ac16cef8127d7f"), "approved")), requests)
+            Simple.post(ctx, nm, EPISODES, "episodes", listOf(Simple.Entry("ep:2", "Coffee Run", "3 new episodes", null, pic("cb59a41a739d9df808e21ee4a1ba50ae"), "episode"))) { "New episodes" }
+        }
+    }
 
     /** The intent extra with the Jellyfin id of the film a notification opens. */
     const val OPEN_ITEM = "openItem"
 }
 
 /**
- * Sykino's notifications on a phone, kept plain: the app's name and icon (Android's own), a title and one short line,
- * nothing else. One of a kind ([tag]) at a time: a second while the first is still there folds both into one
- * ("New episodes · MobLand, The Bear"), its lines listed when it's pulled open, instead of a pile of notifications.
+ * Sykino's notifications on a phone, kept plain: Sykino's logo (Android puts the app's name beside it), a title, one
+ * short line and a small poster. A tap opens that film's, show's or request's page. Two or more of a kind sit together
+ * as one group Android folds up ("Ready to watch · Dune and Alien"), each still opening its own page when pulled open.
  */
 internal object Simple {
     private const val ACCENT = 0xFFE8C27E.toInt()
-    private const val LINES = "app.sykino.lines"
+    private const val KIND = "app.sykino.kind"
 
-    /** One thing to tell: its name, a short line, and what a tap opens (null: just the app). */
-    data class Entry(val title: String, val line: String, val open: String?)
+    /**
+     * One thing to tell: [key] (the same one again replaces it), its name, a short line, what a tap opens (null: just
+     * the app), its poster, and its [kind] (for the group's heading).
+     */
+    data class Entry(val key: String, val title: String, val line: String, val open: String?, val poster: String?, val kind: String)
 
     fun icon(ctx: Context) =
         ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
@@ -239,25 +272,53 @@ internal object Simple {
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(ReadyAlerts.OPEN_ITEM, it) } }
         ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
 
-    fun post(ctx: Context, nm: NotificationManager, channel: String, tag: String, fresh: List<Entry>, many: () -> String) {
-        if (fresh.isEmpty()) return
-        // what the one still showing said (each line "Name · line"), so nothing told earlier is lost by folding
-        val before = runCatching { nm.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras?.getCharSequenceArray(LINES) }
-            .getOrNull()?.map { it.toString() }.orEmpty()
-        val lines = (fresh.map { "${it.title} · ${it.line}" } + before).distinct()
-        val names = (fresh.map { it.title } + before.map { it.substringBefore(" · ") }).distinct()
-        val b = Notification.Builder(ctx, channel).setSmallIcon(icon(ctx)).setColor(ACCENT).setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_RECOMMENDATION).setShowWhen(true)
-            .addExtras(android.os.Bundle().apply { putCharSequenceArray(LINES, lines.toTypedArray()) })
-        if (lines.size == 1) {
-            val e = fresh[0]
-            b.setContentTitle(e.title).setContentText(e.line).setContentIntent(open(ctx, tag.hashCode(), e.open))
-        } else {
-            b.setContentTitle(many()).setContentText(app.sykino.client.ui.namesInWords(names))
-                .setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) }; if (lines.size > 6) st.setSummaryText("+${lines.size - 6}") })
-                .setContentIntent(open(ctx, tag.hashCode(), null))
+    /** Small posters for the notifications, fetched side by side, never holding the look up for more than a few seconds. */
+    suspend fun posters(urls: List<String?>): List<android.graphics.Bitmap?> {
+        val out = arrayOfNulls<android.graphics.Bitmap>(urls.size)
+        kotlinx.coroutines.withTimeoutOrNull(3_500) {
+            kotlinx.coroutines.coroutineScope {
+                urls.forEachIndexed { i, u -> if (u != null) launch(Dispatchers.IO) { out[i] = runCatching {
+                    CLIENT.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) null else r.body.bytes() }
+                        ?.let { b -> android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }
+                }.getOrNull() } }
+            }
         }
-        nm.notify(tag, 0, b.build())
+        return out.toList()
+    }
+    private val CLIENT by lazy { okhttp3.OkHttpClient.Builder().callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /**
+     * Posts [fresh] into [group] (on [channel]), then the group's own heading once two or more are showing ([heading]:
+     * from the kinds showing, e.g. "Ready to watch", or "Requests approved" only when there are several).
+     */
+    suspend fun post(ctx: Context, nm: NotificationManager, channel: String, group: String, fresh: List<Entry>, heading: (List<String>) -> String) {
+        if (fresh.isEmpty()) return
+        val pictures = posters(fresh.map { it.poster })
+        fresh.forEachIndexed { i, e ->
+            val id = (group + e.key).hashCode().let { if (it == 0) 1 else it }
+            val b = Notification.Builder(ctx, channel).setSmallIcon(icon(ctx)).setColor(ACCENT).setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_RECOMMENDATION).setShowWhen(true).setGroup(group)
+                .setContentTitle(e.title).setContentText(e.line).setContentIntent(open(ctx, id, e.open))
+                .addExtras(android.os.Bundle().apply { putString(KIND, e.kind) })
+            pictures.getOrNull(i)?.let { b.setLargeIcon(it) }
+            nm.notify(group, id, b.build())
+        }
+        summary(ctx, nm, channel, group, heading)
+    }
+
+    /** The group's heading while two or more of it are showing; gone once one or none is left. */
+    fun summary(ctx: Context, nm: NotificationManager, channel: String, group: String, heading: (List<String>) -> String) {
+        val showing = runCatching { nm.activeNotifications.filter { it.tag == group && it.id != 0 && it.notification.group == group } }.getOrDefault(emptyList())
+        if (showing.size < 2) { nm.cancel(group, 0); return }
+        val names = showing.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
+        val kinds = showing.mapNotNull { it.notification.extras.getString(KIND) }
+        nm.notify(group, 0, Notification.Builder(ctx, channel).setSmallIcon(icon(ctx)).setColor(ACCENT).setAutoCancel(true)
+            .setGroup(group).setGroupSummary(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .setContentTitle(heading(kinds)).setContentText(app.sykino.client.ui.namesInWords(names))
+            .setStyle(Notification.InboxStyle().also { st -> showing.take(6).forEach { sb ->
+                val x = sb.notification.extras
+                st.addLine("${x.getCharSequence(Notification.EXTRA_TITLE)} · ${x.getCharSequence(Notification.EXTRA_TEXT)}") } })
+            .setContentIntent(open(ctx, group.hashCode(), if (group == "asks") app.sykino.client.ui.Arrivals.REQUESTS else null)).build())
     }
 }
 
