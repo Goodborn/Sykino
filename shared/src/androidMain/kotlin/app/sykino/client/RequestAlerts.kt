@@ -7,11 +7,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.job.JobInfo
 import android.app.job.JobParameters
-import android.app.job.JobScheduler
 import android.app.job.JobService
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import app.sykino.client.data.AskCheck
@@ -26,13 +23,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Tells an admin's phone that someone asked for a film or show, with Yes and No right on the notification. Android
- * looks about every 15 minutes in the background (no Google push), and the open app looks every minute itself
- * ([AndroidPlatform.tellAsks]). Phones only: a TV shows the app's own card while it's open.
+ * Tells an admin's phone that someone asked for a film or show, with Yes and No right on the notification, while
+ * Sykino is closed or out of sight; it looks with the phone's other looks ([ReadyAlerts]). While Sykino is open its own
+ * card says it. Phones only: a TV shows the app's own card while it's open.
  */
 object RequestAlerts {
-    private const val EVERY = 7110
-    private const val EVERY_MS = 15 * 60_000L
     private const val CHANNEL = "asks"
     private const val ACCENT = 0xFFE8C27E.toInt()
     internal const val ID = "requestId"
@@ -46,18 +41,12 @@ object RequestAlerts {
     /** A phone, signed in as an admin. */
     fun enabled(ctx: Context): Boolean = !platform(ctx).isTv && session(ctx).let { it.signedIn && it.isAdmin }
 
-    /** Starts or stops the look every 15 minutes to match who's signed in. Cheap to call. */
-    fun sync(ctx: Context) {
-        val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        if (!enabled(ctx)) { js.cancel(EVERY); return }
-        if (js.getPendingJob(EVERY) == null) js.schedule(
-            JobInfo.Builder(EVERY, ComponentName(ctx, RequestJob::class.java))
-                .setPeriodic(EVERY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
-    }
+    /** Its looks are part of the phone's one regular look ([ReadyAlerts]): this only makes sure that one is set going. */
+    fun sync(ctx: Context) { ReadyAlerts.sync(ctx) }
 
     /** One look: a notification for each new request. False when this phone can't tell them (not an admin, no permission). */
     internal suspend fun check(ctx: Context): Boolean {
-        if (!enabled(ctx)) return false
+        if (!enabled(ctx) || ReadyAlerts.shown) return false
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
         val p = platform(ctx)
@@ -103,22 +92,17 @@ object RequestAlerts {
         }
         val lines = (fresh.map(::line) + earlier).distinct()
         val names = fresh.map { it.title.ifBlank { t(if (it.tv) "A show" else "A film") } }
-        val posters = PosterStrip.posters(fresh.map { it.poster })
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             ?.putExtra(ReadyAlerts.OPEN_ITEM, app.sykino.client.ui.Arrivals.REQUESTS)
             ?.let { PendingIntent.getActivity(ctx, 7112, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val text = app.sykino.client.ui.namesInWords(names) + (if (lines.size > fresh.size) t(" and ${lines.size - fresh.size} from before") else "") +
             (lowSpace?.let { " · " + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: "")
         val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
-            .setContentTitle(t("${lines.size} requests waiting for your yes"))
+            .setContentTitle(t("${lines.size} requests waiting"))
             .setContentText(text)
             .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
-            .addAction(Notification.Action.Builder(null, t("See them"), open).build())
             .addExtras(android.os.Bundle().apply { putCharSequenceArray(LINES, lines.toTypedArray()) })
-        posters.firstOrNull()?.let { b.setLargeIcon(it) }
-        val strip = PosterStrip.strip(posters)
-        if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(text).bigLargeIcon(null as android.graphics.Bitmap?))
-        else b.setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) } })
+        b.setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) } })
         before.filter { it.tag == TAG }.forEach { nm.cancel(TAG, it.id) }
         nm.notify(PILE, 0, b.build())
     }
@@ -152,9 +136,8 @@ object RequestAlerts {
         val title = r.title.ifBlank { t(if (r.tv) "A show" else "A film") }
         nm.notify(TAG, r.id, Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT)
             .setContentTitle(t("${r.who.ifBlank { t("Someone") }} asked for $title"))
-            .setContentText(t(if (r.tv) "A show · Yes downloads it" else "A film · Yes downloads it") +
-                (lowSpace?.let { "\n" + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: ""))
-            .setStyle(Notification.BigTextStyle())
+            .setContentText(t(if (r.tv) "A show · Yes gets it" else "A film · Yes gets it") +
+                (lowSpace?.let { " · " + t("Only ${app.sykino.client.data.sizeWords(it)} left on the films' drive") } ?: ""))
             .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT)
             .addAction(Notification.Action.Builder(null, t("Yes"), answer(true)).build())
             .addAction(Notification.Action.Builder(null, t("No"), answer(false)).build())
@@ -202,14 +185,14 @@ class RequestAnswer : android.content.BroadcastReceiver() {
     }
 }
 
-/** Runs one look for [RequestAlerts]. */
+/** A job of older versions (Android may still hold one): now one look like the alarm's. */
 class RequestJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val ctx = applicationContext
         work = CoroutineScope(Dispatchers.IO).launch {
-            runCatching { RequestAlerts.check(ctx) }
+            runCatching { ReadyAlerts.checkAll(ctx) }
             runCatching { jobFinished(params, false) }
         }
         return true

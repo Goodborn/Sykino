@@ -555,6 +555,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     var awakeGone by remember { mutableStateOf(false) }
     var quickConnectChecked by remember { mutableStateOf(false) }
     val asks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId) }
+    // the phone's own list for when Sykino is closed: a request its card showed isn't told again later
+    val phoneAsks = remember(session.serverId, session.userId) { app.sykino.client.data.AskCheck(platform.prefs("ready"), session.serverId, session.userId, "phone") }
     val asking = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.FilmRequest>() }
     LaunchedEffect(asks, signedIn, session.isAdmin) {
         app.sykino.client.data.HealthLight.now = null
@@ -565,7 +567,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             while (stack.last() is Screen.Player) kotlinx.coroutines.delay(30_000)
             if (!runCatching { platform.tellAsks(api) }.getOrDefault(false))
                 runCatching { asks.fresh(api) }.getOrNull()?.let { fresh ->
-                    asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh)
+                    asking += fresh.filter { f -> asking.none { it.id == f.id } }; asks.told(fresh); phoneAsks.told(fresh)
                     // the first request waiting is when a phone that may not notify yet says why it would
                     if (fresh.isNotEmpty() && platform.notificationsBlocked)
                         app.sykino.client.ui.NotifyAsk.ask("When someone asks for a film, this phone tells you, with Yes and No right on the notification.")

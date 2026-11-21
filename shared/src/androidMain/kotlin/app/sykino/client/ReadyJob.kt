@@ -24,26 +24,28 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Tells a phone's owner that a film they asked for was approved or is ready to watch, even with Sykino closed and the
- * phone locked. It's low priority and kind to the battery: it comes while they're doing something else, not the
- * minute it happens. While something of theirs is on its way, an alarm Android lets through even when the phone
- * sleeps (Doze holds jobs back for hours) looks half an hour after they leave the app, then hourly, for at most half a
- * day, and stops as soon as nothing is on its way ([ReadyAlarm]). Away from the internet nothing wakes the phone: the
- * next look waits for the network (a job), and goes on from there. A job every few hours is the backstop ([ReadyJob]).
- * While the app is open it does the telling itself.
+ * Tells a phone's owner what came in while Sykino is closed, the phone is locked or another app is in front: a film or
+ * show they asked for approved or ready, new episodes of shows they watch, and (admins) someone asking for a film.
+ *
+ * Jellyfin can't push to a phone (Netflix's notices come over Google's push service, which costs a phone nothing), so
+ * the phone looks itself, as lightly as the polite apps that have to: once an hour (Settings' Look while closed: every
+ * 30 or 15 minutes for those who want it sooner), every 15 minutes only while something they asked for is on its way,
+ * nothing at night (23:00 to 08:00: the night's news comes in one notice in the morning), and with battery saver on
+ * it never wakes the phone for it (it looks the next time the phone is woken anyway). Each look is a few small
+ * questions to the server, done in seconds. Set again after a restart or an update ([ReadyBoot]); a job every couple
+ * of hours is only the backstop. (The looks used to run on that job alone once half a day had passed, or nothing was on its way,
+ * and Android holds such jobs back for hours on a phone left alone: notices came late, or all at once as the app was
+ * opened, which made them useless.) While Sykino is in front it says it with its own cards instead.
  */
 object ReadyAlerts {
     private const val EVERY = 7101
-    // every 2 hours, or every hour when picked in Settings: new episodes are told from here when the app is closed
-    // (Android may run it a little later)
-    private fun everyMs(ctx: Context) = platform(ctx).prefs("settings").getInt("checkHours", 2).coerceIn(1, 2) * 60 * 60_000L
-    private const val FIRST_MS = 30 * 60_000L
-    private const val LATER_MS = 60 * 60_000L
-    // how long after leaving the app the alarm keeps looking; the job every few hours does the rest
-    private const val FOR_MS = 12 * 60 * 60_000L
+    private const val BACKSTOP_MS = 2 * 60 * 60_000L
+    /** the first look after leaving the app */
+    private const val FIRST_MS = 10 * 60_000L
+    /** while something asked for is on its way */
+    private const val SOON_MS = 15 * 60_000L
     private const val CHANNEL = "ready"
     private const val ACCENT = 0xFFE8C27E.toInt()
 
@@ -52,36 +54,54 @@ object ReadyAlerts {
 
     private fun platform(ctx: Context) = AndroidPlatform(ctx.applicationContext, "", 0)
 
-    /**
-     * Someone is signed in (on a phone): ready notices are switched per title on its page, new episodes in Settings
-     * (the old Ready alerts setting is gone from Settings and no longer counts).
-     */
+    /** How often it looks while nothing's on its way: Settings' Look while closed (15, 30 or 60 minutes). */
+    private fun minutes(ctx: Context) = platform(ctx).prefs("settings").getInt("checkMinutes", 60).let { if (it in listOf(15, 30, 60)) it else 60 }
+
+    /** Night: no looks and no notices, from 23:00 until 08:00 on the phone's clock. */
+    private fun night(at: java.time.LocalDateTime = java.time.LocalDateTime.now()) = at.hour >= 23 || at.hour < 8
+
+    /** [inMs] from now, or, when that falls in the night, a few minutes after 08:00 (not all phones on the stroke of eight). */
+    private fun skipNight(inMs: Long): Long {
+        val at = java.time.LocalDateTime.now().plusNanos(inMs * 1_000_000)
+        if (!night(at)) return inMs
+        val morning = (if (at.hour >= 23) at.toLocalDate().plusDays(1) else at.toLocalDate()).atTime(8, (0..14).random())
+        return java.time.Duration.between(java.time.LocalDateTime.now(), morning).toMillis().coerceAtLeast(inMs)
+    }
+
+    /** Someone is signed in on a phone (a TV only says things while Sykino is open). */
     fun enabled(ctx: Context): Boolean {
         val p = platform(ctx)
-        // a TV only says it while Sykino is open
         if (p.isTv) return false
         return Session(p.prefs("session")).signedIn
     }
 
-    /** Starts or stops the repeating look to match the setting. Cheap to call; it keeps the timer it has. */
-    fun sync(ctx: Context) {
+    /**
+     * Sets the looks going (or stops them) to match who's signed in. Cheap to call; a look already set keeps its time.
+     * [force]: set again whatever was set (a restart or an update cleared Android's alarms).
+     */
+    fun sync(ctx: Context, force: Boolean = false) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        // (7102 and 7103 were the quick looks of older versions)
-        if (!enabled(ctx)) { js.cancel(EVERY); js.cancel(7102); js.cancel(7103); js.cancel(ONLINE); alarm(ctx, null); return }
-        // (a different interval, picked in Settings or from an older version, replaces the one there)
-        val every = everyMs(ctx)
-        if (js.getPendingJob(EVERY)?.intervalMillis != every) js.schedule(
+        // (7102 and 7103 were the quick looks of older versions; 7110 the admins' own job, now part of this look)
+        js.cancel(7102); js.cancel(7103); js.cancel(7110)
+        if (!enabled(ctx)) { js.cancel(EVERY); js.cancel(ONLINE); alarm(ctx, null); return }
+        if (js.getPendingJob(EVERY)?.intervalMillis != BACKSTOP_MS) js.schedule(
             JobInfo.Builder(EVERY, ComponentName(ctx, ReadyJob::class.java))
-                .setPeriodic(every).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
+                .setPeriodic(BACKSTOP_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
+        // (when the last one was set for is kept: Android can't be asked whether an alarm is still waiting, and one lost
+        // with the app stopped would leave the phone silent until Sykino was opened again)
+        val at = platform(ctx).prefs("ready").getString("alarm-at", null)?.toLongOrNull() ?: 0L
+        val now = System.currentTimeMillis()
+        if (force || at < now - 60_000L || (at > now + 70 * 60_000L && !night(java.time.LocalDateTime.now().plusMinutes(70)))) alarm(ctx, minutes(ctx) * 60_000L)
     }
 
-    /** The app was just left: look in half an hour, and on from there while something is still on its way. */
+    /** The app was just left: the first look soon, then on from there. */
     fun leftApp(ctx: Context) {
         if (!enabled(ctx)) return
-        platform(ctx).prefs("ready").putString("phone-left", System.currentTimeMillis().toString())
-        ctx.getSystemService(JobScheduler::class.java)?.cancel(ONLINE)
         alarm(ctx, FIRST_MS)
     }
+
+    private fun alarmIntent(ctx: Context, flags: Int) =
+        PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ReadyAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or flags)
 
     /**
      * The next look in [inMs] (null: none), by an alarm Android lets through while the phone sleeps (at most one every
@@ -89,23 +109,43 @@ object ReadyAlerts {
      */
     internal fun alarm(ctx: Context, inMs: Long?) {
         val am = ctx.getSystemService(android.app.AlarmManager::class.java) ?: return
-        val pi = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ReadyAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (inMs == null) { am.cancel(pi); return }
-        am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + inMs, pi)
+        val prefs = platform(ctx).prefs("ready")
+        if (inMs == null) { alarmIntent(ctx, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }; prefs.putString("alarm-at", null); return }
+        val wait = skipNight(inMs)
+        prefs.putString("alarm-at", (System.currentTimeMillis() + wait).toString())
+        // battery saver on (and not charging): it doesn't wake the phone, it goes off the next time the phone is woken
+        val power = ctx.getSystemService(android.os.PowerManager::class.java)
+        val charging = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } ?: false
+        val type = if (power?.isPowerSaveMode == true && !charging) android.app.AlarmManager.ELAPSED_REALTIME else android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP
+        am.setAndAllowWhileIdle(type, android.os.SystemClock.elapsedRealtime() + wait, alarmIntent(ctx, PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+
+    /** After a look: the next one, sooner while something asked for is on its way ([waiting]). */
+    internal fun next(ctx: Context, waiting: Boolean?) {
+        if (!enabled(ctx)) { alarm(ctx, null); return }
+        alarm(ctx, if (waiting == true) minOf(SOON_MS, minutes(ctx) * 60_000L) else minutes(ctx) * 60_000L)
     }
 
     /**
-     * After an alarm's look: the next one in an hour while something is on its way ([waiting]), none once nothing is or
-     * half a day has passed since they left the app. [waiting] null: the server couldn't be reached (no internet, away
-     * from home), so no alarm; the next look waits until the phone is online again.
+     * Whether Sykino is on screen right now. [shown] is set by the activity; this also catches the moment the app is
+     * being opened, before the activity says so (a look that ran then posted notices just as the app came up).
      */
-    internal fun next(ctx: Context, waiting: Boolean?) {
-        val left = platform(ctx).prefs("ready").getString("phone-left", null)?.toLongOrNull() ?: 0L
-        if (waiting == false || shown || !enabled(ctx) || System.currentTimeMillis() - left > FOR_MS) { alarm(ctx, null); return }
-        if (waiting == true) { alarm(ctx, LATER_MS); return }
-        alarm(ctx, null)
-        ctx.getSystemService(JobScheduler::class.java)?.schedule(JobInfo.Builder(ONLINE, ComponentName(ctx, ReadyJob::class.java))
-            .setMinimumLatency(FIRST_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+    private fun inFront(ctx: Context): Boolean = shown || runCatching {
+        val info = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(info)
+        info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }.getOrDefault(false)
+
+    /**
+     * One look at everything: new episodes, requests approved or ready, and (admins) requests waiting. True while
+     * something asked for is still on its way, false once nothing is, null when the server couldn't be reached.
+     */
+    internal suspend fun checkAll(ctx: Context): Boolean? {
+        if (inFront(ctx) || night()) return false
+        val waiting = runCatching { check(ctx) }.getOrNull()
+        runCatching { RequestAlerts.check(ctx) }
+        return waiting
     }
 
     /**
@@ -113,7 +153,7 @@ object ReadyAlerts {
      * way, false once nothing is, null when the server couldn't be reached.
      */
     internal suspend fun check(ctx: Context): Boolean? {
-        if (shown || !enabled(ctx)) return false
+        if (inFront(ctx) || !enabled(ctx)) return false
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         // without permission nothing is marked as told, so the app still says it when it is opened
         if (!nm.areNotificationsEnabled()) return false
@@ -126,6 +166,8 @@ object ReadyAlerts {
         if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session, requests) }
         val api = Jellyfin(session, p.deviceName)
         val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return null
+        // opened meanwhile: the app's cards say it
+        if (inFront(ctx)) return look.waiting
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
         // the bell keeps them for when the app is opened
@@ -140,41 +182,20 @@ object ReadyAlerts {
         return look.waiting
     }
 
-    /**
-     * New episodes of the shows they follow (see [app.sykino.client.data.EpisodeCheck]): "MobLand · S2:E3 · Its name",
-     * the show's poster, a tap opens the episode; several shows at once fold into one. Kept in the bell too.
-     */
+    /** New episodes of the shows they follow (see [app.sykino.client.data.EpisodeCheck]). Kept in the bell too. */
     private suspend fun episodes(ctx: Context, nm: NotificationManager, p: AndroidPlatform, session: Session, requests: Requests) {
         val api = Jellyfin(session, p.deviceName)
         val ep = app.sykino.client.data.EpisodeCheck(p.prefs("ready"), session.serverId, session.userId)
         val news = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
-        if (news.isEmpty()) return
+        if (news.isEmpty() || inFront(ctx)) return
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
         news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
             app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
         nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a show or film series you watch has something new ready to watch") })
-        val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
-        fun open(code: Int, item: String) = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.putExtra(OPEN_ITEM, item)
-            ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        fun base(code: Int, item: String) = Notification.Builder(ctx, EPISODES).setSmallIcon(icon).setColor(ACCENT)
-            .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
-        if (news.size == 1) {
-            val n = news[0]
-            nm.notify("ep", n.seriesId.hashCode(), base(n.seriesId.hashCode(), n.link)
-                .setContentTitle(n.series).setContentText(if (n.count == 1 && n.newSeason == null) n.line else t(n.line))
-                .apply { poster(n.poster)?.let { setLargeIcon(it) } }.build())
-        } else {
-            val posters = PosterStrip.posters(news.map { it.poster })
-            val names = app.sykino.client.ui.namesInWords(news.map { it.series })
-            val b = base(7105, news[0].link).setContentTitle(t(if (news.any { it.film }) "New for you" else "New episodes")).setContentText(names)
-            posters.firstOrNull()?.let { b.setLargeIcon(it) }
-            val strip = PosterStrip.strip(posters)
-            if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(names).bigLargeIcon(null as android.graphics.Bitmap?))
-            else b.setStyle(Notification.InboxStyle().also { st -> news.take(6).forEach { st.addLine(app.sykino.client.data.EpisodeCheck.sentence(it)) } })
-            nm.notify("ep", 0, b.build())
-        }
+        Simple.post(ctx, nm, EPISODES, "ep",
+            news.map { n -> Simple.Entry(n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link) },
+            many = { t(if (news.any { it.film }) "New for you" else "New episodes") })
         ep.told(news)
     }
 
@@ -183,46 +204,14 @@ object ReadyAlerts {
     /** The open app shows its own card instead (SykinoApp); kept for the platform hook. */
     fun notifyNow(ctx: Context, list: List<FilmRequest>) {}
 
-    /**
-     * One quiet card per film: its name, one short line ("Ready to watch", "Approved · downloading") and its
-     * poster; a tap opens its page. Several ready at once fold into one.
-     */
-    private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
+    /** "Dune · Ready to watch", "Alien · Request approved"; several of a kind fold into one. */
+    private fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a film or show you asked for is approved or ready to watch") })
-        val icon = ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
-        fun open(code: Int, item: String?) = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(OPEN_ITEM, it) } }
-            ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        fun base(code: Int, item: String?) = Notification.Builder(ctx, CHANNEL).setSmallIcon(icon).setColor(ACCENT)
-            .setContentIntent(open(code, item)).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION)
-        suspend fun note(r: FilmRequest, line: String) = nm.notify(r.id, base(r.id, app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId))
-            .setContentTitle(r.title.ifBlank { t("Your request") }).setContentText(t(line))
-            .apply { poster(r.poster)?.let { setLargeIcon(it) } }.build())
-        // two or more of a kind: one notification with their posters side by side, not one each
-        suspend fun pile(list: List<FilmRequest>, id: Int, title: String, line: String) {
-            val posters = PosterStrip.posters(list.map { it.poster })
-            val names = app.sykino.client.ui.namesInWords(list.map { it.title.ifBlank { t("Your request") } })
-            val b = base(id, null).setContentTitle(t(title)).setContentText(names)
-            posters.firstOrNull()?.let { b.setLargeIcon(it) }
-            val strip = PosterStrip.strip(posters)
-            if (strip != null) b.setStyle(Notification.BigPictureStyle().bigPicture(strip).setSummaryText(t(line)).bigLargeIcon(null as android.graphics.Bitmap?))
-            else b.setStyle(Notification.InboxStyle().also { s -> list.take(6).forEach { s.addLine(it.title) } })
-            nm.notify(id, b.build())
-        }
-        if (ready.size == 1) note(ready[0], "Ready to watch")
-        else if (ready.size >= 2) pile(ready, 0, "${ready.size} of your requests are ready to watch", "In your library now")
-        if (approved.size == 1) note(approved[0], "Approved \u00b7 downloading")
-        else if (approved.size >= 2) pile(approved, -1, "${approved.size} of your requests were approved", "Downloading · you'll hear when they're ready")
-    }
-
-    /** The poster as a small picture for the notification, or null when it can't be had quickly. */
-    private suspend fun poster(url: String?): android.graphics.Bitmap? = if (url == null) null else withContext(Dispatchers.IO) {
-        runCatching {
-            okhttp3.OkHttpClient.Builder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
-                .newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r -> r.body.bytes() }
-                .let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-        }.getOrNull()
+        fun entry(r: FilmRequest, line: String) = Simple.Entry(r.title.ifBlank { t("Your request") }, t(line),
+            app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId))
+        if (ready.isNotEmpty()) Simple.post(ctx, nm, CHANNEL, "ready", ready.map { entry(it, "Ready to watch") }, many = { t("Ready to watch") })
+        if (approved.isNotEmpty()) Simple.post(ctx, nm, CHANNEL, "approved", approved.map { entry(it, "Request approved") }, many = { t("Requests approved") })
     }
 
     private fun t(en: String) = app.sykino.client.ui.Words.tr(en)
@@ -232,8 +221,50 @@ object ReadyAlerts {
 }
 
 /**
- * One look for [ReadyAlerts] when its alarm goes off, then the next alarm. Android gives a woken app about ten seconds
- * (with the network) here; a look that takes longer, or finds no server, is left to a job once the phone is online.
+ * Sykino's notifications on a phone, kept plain: the app's name and icon (Android's own), a title and one short line,
+ * nothing else. One of a kind ([tag]) at a time: a second while the first is still there folds both into one
+ * ("New episodes · MobLand, The Bear"), its lines listed when it's pulled open, instead of a pile of notifications.
+ */
+internal object Simple {
+    private const val ACCENT = 0xFFE8C27E.toInt()
+    private const val LINES = "app.sykino.lines"
+
+    /** One thing to tell: its name, a short line, and what a tap opens (null: just the app). */
+    data class Entry(val title: String, val line: String, val open: String?)
+
+    fun icon(ctx: Context) =
+        ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
+
+    fun open(ctx: Context, code: Int, item: String?): PendingIntent? = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(ReadyAlerts.OPEN_ITEM, it) } }
+        ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+
+    fun post(ctx: Context, nm: NotificationManager, channel: String, tag: String, fresh: List<Entry>, many: () -> String) {
+        if (fresh.isEmpty()) return
+        // what the one still showing said (each line "Name · line"), so nothing told earlier is lost by folding
+        val before = runCatching { nm.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras?.getCharSequenceArray(LINES) }
+            .getOrNull()?.map { it.toString() }.orEmpty()
+        val lines = (fresh.map { "${it.title} · ${it.line}" } + before).distinct()
+        val names = (fresh.map { it.title } + before.map { it.substringBefore(" · ") }).distinct()
+        val b = Notification.Builder(ctx, channel).setSmallIcon(icon(ctx)).setColor(ACCENT).setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_RECOMMENDATION).setShowWhen(true)
+            .addExtras(android.os.Bundle().apply { putCharSequenceArray(LINES, lines.toTypedArray()) })
+        if (lines.size == 1) {
+            val e = fresh[0]
+            b.setContentTitle(e.title).setContentText(e.line).setContentIntent(open(ctx, tag.hashCode(), e.open))
+        } else {
+            b.setContentTitle(many()).setContentText(app.sykino.client.ui.namesInWords(names))
+                .setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach { st.addLine(it) }; if (lines.size > 6) st.setSummaryText("+${lines.size - 6}") })
+                .setContentIntent(open(ctx, tag.hashCode(), null))
+        }
+        nm.notify(tag, 0, b.build())
+    }
+}
+
+/**
+ * One look when [ReadyAlerts]' alarm goes off, then the next alarm. Android gives a woken app about ten seconds (with
+ * the network) here; a look that takes longer is finished by a job that runs straight away (an expedited one, which
+ * Android lets run even while the phone sleeps).
  */
 class ReadyAlarm : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -242,25 +273,45 @@ class ReadyAlarm : android.content.BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             // (nothing here may bring the app down in the background: a look that fails is simply left for the next one)
             try {
-                val waiting = kotlinx.coroutines.withTimeoutOrNull(9_000) { runCatching { ReadyAlerts.check(ctx) }.getOrNull() }
-                runCatching { ReadyAlerts.next(ctx, waiting) }
+                val done = kotlinx.coroutines.withTimeoutOrNull(9_000) { listOf(ReadyAlerts.checkAll(ctx)) }
+                if (done == null) runCatching { finishLater(ctx) }
+                runCatching { ReadyAlerts.next(ctx, done?.get(0)) }
             } finally { runCatching { pending.finish() } }
         }
     }
+
+    /** The look ran out of the alarm's few seconds (a slow link, a sleepy Wi-Fi): a job does it again, with more time. */
+    private fun finishLater(ctx: Context) {
+        val b = JobInfo.Builder(ONLINE, ComponentName(ctx, ReadyJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setExpedited(true)
+        ctx.getSystemService(JobScheduler::class.java)?.schedule(b.build())
+    }
 }
 
-/** The job that looks once the phone is online again, after an alarm's look couldn't reach the server. */
+/** After a restart or an update (both clear Android's alarms): the looks set going again. */
+class ReadyBoot : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            intent.action != "android.intent.action.QUICKBOOT_POWERON") return
+        val ctx = context.applicationContext
+        val pending = goAsync()
+        Thread({ try { runCatching { ReadyAlerts.sync(ctx, force = true) } } finally { runCatching { pending.finish() } } }, "alerts").start()
+    }
+}
+
+/** The job that finishes a look the alarm's few seconds couldn't. */
 private const val ONLINE = 7104
 
-/** Runs one look for [ReadyAlerts]. */
+/** Runs one look for [ReadyAlerts] (the backstop every couple of hours, or a look the alarm couldn't finish). */
 class ReadyJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val ctx = applicationContext
         work = CoroutineScope(Dispatchers.IO).launch {
-            val waiting = runCatching { ReadyAlerts.check(ctx) }.getOrNull()
-            if (params.jobId == ONLINE) runCatching { ReadyAlerts.next(ctx, waiting) }
+            runCatching { ReadyAlerts.checkAll(ctx) }
+            // (an alarm is always set while someone's signed in: one lost, after a force stop say, is set again here)
+            runCatching { ReadyAlerts.sync(ctx) }
             runCatching { jobFinished(params, false) }
         }
         return true

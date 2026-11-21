@@ -104,7 +104,8 @@ class AndroidPlatform(
         // Android 13 and later ask once before an app may show notifications: Sykino says why first
         if (on && ReadyAlerts.enabled(context) && notificationsBlocked)
             app.sykino.client.ui.NotifyAsk.ask("When a film you asked for is ready, this phone tells you.")
-        ReadyAlerts.sync(context)
+        // (set again now: how often it looks may have just changed)
+        ReadyAlerts.sync(context, force = true)
     }
 
     override fun paintable(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)
@@ -117,13 +118,12 @@ class AndroidPlatform(
 
     override fun notifyReady(films: List<app.sykino.client.data.FilmRequest>) = ReadyAlerts.notifyNow(context, films)
 
-    // (off the thread that draws: it reads the saved sign-in and talks to Android's job and notification services)
+    // While Sykino is open its own card tells of requests (a phone notification popping up as the app opened only got
+    // in the way); this makes sure the phone's look with Sykino closed is set going.
+    // (off the thread that draws: it reads the saved sign-in and talks to Android's alarm and job services)
     override suspend fun tellAsks(api: Jellyfin): Boolean = withContext(Dispatchers.Default) {
         RequestAlerts.sync(context)
-        if (!RequestAlerts.enabled(context)) return@withContext false
-        // not allowed yet: the app's own card tells of requests, and Sykino asks (with why) once one waits
-        if (notificationsBlocked) return@withContext false
-        RequestAlerts.check(context)
+        false
     }
 
     override fun announceSignIn(ask: app.sykino.client.data.TvAsk): AutoCloseable? = announceTvSignIn(context.applicationContext, ask)

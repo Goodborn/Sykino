@@ -67,6 +67,14 @@
 
         <service android:name=".ReadyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".ReadyAlarm" android:exported="false" />
+        <!-- a restart or an update clears Android's alarms: the phone's regular look is set going again -->
+        <receiver android:name=".ReadyBoot" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <service android:name=".RequestJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".RequestAnswer" android:exported="false" />
 
