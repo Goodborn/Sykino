@@ -50,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -189,6 +191,10 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
         works.second.mapNotNull { w -> dateOf(w)?.takeIf { it.isAfter(today) }?.let { w to it } }.minByOrNull { it.second }
     }
     val smallPhoto = api.personImage(person, 400) ?: photo ?: star?.photo
+    // their newest one out (here or not), for the spotlight beside the next one coming
+    val latest = remember(works) {
+        (works.first + works.second).mapNotNull { w -> dateOf(w)?.takeIf { !it.isAfter(today) && w.year != null }?.let { w to it } }.maxByOrNull { it.second }
+    }
     val tabsAll = works.second.isNotEmpty()
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
@@ -207,7 +213,10 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
         }
         val gridTop: LazyGridScope.() -> Unit = {
             item(span = { GridItemSpan(maxLineSpan) }, contentType = "shelves") {
-                Shelves(here, coming?.first, coming?.second, { coming?.first?.find?.let(onWanted) },
+                Spotlights(api, latest, coming, compact, today) { w -> w.item?.let(onOpen) ?: w.find?.let(onWanted) }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, contentType = "shelves2") {
+                Shelves(here, null, null, {},
                     shelf, tabsAll, here?.size ?: 0, works.first.size + works.second.size, kind, order,
                     hasBoth = (works.first + works.second).let { l -> l.any { it.tv } && l.any { !it.tv } },
                     onShelf = { shelf = it }, onKind = { kind = it }, onOrder = { order = it }, down = firstWork.takeIf { shown.isNotEmpty() })
@@ -453,3 +462,92 @@ private fun WorkCard(api: Jellyfin, w: Work, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun Dot() = Text("·", fontSize = 13.5.sp, color = Jb.textFaint, modifier = Modifier.padding(horizontal = 9.dp))
+
+/**
+ * Their newest film or show out and the next one coming, side by side as wide pictures (a phone: one beside the other,
+ * scrolled): what's new with them at a glance, each opening its page.
+ */
+@Composable
+private fun Spotlights(api: Jellyfin, latest: Pair<Work, java.time.LocalDate>?, coming: Pair<Work, java.time.LocalDate>?, compact: Boolean,
+                       today: java.time.LocalDate, onOpen: (Work) -> Unit) {
+    if (latest == null && coming == null) return
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val both = latest != null && coming != null
+        val w = if (compact) minOf(maxWidth * 0.86f, 360.dp) else if (both) (maxWidth - 16.dp) / 2 else minOf(maxWidth, 560.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            latest?.let { (work, day) ->
+                val words = when {
+                    java.time.temporal.ChronoUnit.DAYS.between(day, today) < 60 -> "Out now · " + (app.sykino.client.data.formatDate(day.toString()) ?: "")
+                    else -> "Out since " + day.year
+                }
+                Spotlight(api, "LATEST", work, words, w, compact) { onOpen(work) }
+            }
+            coming?.let { (work, day) ->
+                Spotlight(api, "COMING NEXT", work, (app.sykino.client.data.formatDate(day.toString()) ?: "") + " · " + countdown(today, day), w, compact) { onOpen(work) }
+            }
+        }
+    }
+}
+
+/** "in 5 days", "in 3 weeks", "in 4 months", "in 2 years". */
+private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, day)
+    val months = java.time.temporal.ChronoUnit.MONTHS.between(today, day)
+    return when {
+        days <= 0 -> "out today"
+        days == 1L -> "tomorrow"
+        days < 14 -> "in $days days"
+        days < 60 -> "in ${days / 7} weeks"
+        months < 24 -> "in $months months"
+        else -> "in ${months / 12} years"
+    }
+}
+
+/** One wide picture: the film's backdrop, its poster standing on it, what it is and when, and whether it's here. */
+@Composable
+private fun Spotlight(api: Jellyfin, label: String, w: Work, line: String, width: Dp, compact: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val lit = hovered || focused
+    val zoom by androidx.compose.animation.core.animateFloatAsState(if (lit) 1.05f else 1f, androidx.compose.animation.core.tween(400), label = "spotZoom")
+    val shape = RoundedCornerShape(22.dp)
+    val height = if (compact) 190.dp else 220.dp
+    val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 1280, it) } } ?: w.find?.backdrop
+    val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 300, it) } } ?: w.find?.poster
+    Box(Modifier.width(width).height(height).clip(shape).background(Jb.surfaceHi)
+        .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Jb.focus.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f), shape)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
+        (backdrop ?: poster)?.let {
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }) { RowImage(it, Modifier.fillMaxSize()) }
+        }
+        // painted once per card: dark from the left and the foot, so the words read on any picture
+        Box(Modifier.fillMaxSize().paintOnce().background(Brush.horizontalGradient(
+            0f to Color.Black.copy(alpha = 0.82f), 0.55f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+        Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (poster != null) Box(Modifier.height(height - 32.dp).aspectRatio(2f / 3f)
+                .graphicsLayer { shadowElevation = 18f; this.shape = RoundedCornerShape(12.dp); clip = true }
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))) {
+                RowImage(poster, Modifier.fillMaxSize())
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold, color = Jb.accent)
+                Text(w.title, fontSize = if (compact) 18.sp else 21.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 22.sp else 25.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
+                Text(line, fontSize = 13.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                w.part?.let { Text("as $it", fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                val (chip, color) = when {
+                    w.here -> (if (w.item?.played == true) "Watched" else "On your server") to Jb.accent
+                    w.find?.wanted == Wanted.Asked -> "Asked for" to Jb.accent
+                    w.find?.wanted == Wanted.Coming -> "On its way" to Jb.accent
+                    w.find?.wanted == Wanted.Here || w.find?.wanted == Wanted.Some -> "On your server" to Jb.accent
+                    else -> "Not on your server" to Color.White.copy(alpha = 0.75f)
+                }
+                Text(chip, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1,
+                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+    }
+}
