@@ -228,6 +228,8 @@ private fun PlayerBody(
     var stutterOffered by remember { mutableStateOf(System.getenv("JB_TEST_STUTTER") != null && System.getenv("JB_TEST_SERVER") != null) }
     var isPlaying by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(true) }
+    // when the film was last started or moved (running dry just after that is normal, see rememberRunsDry)
+    var jumpedAt by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     var stalledSince by remember { mutableLongStateOf(0L) }
     var badNetwork by remember { mutableStateOf(false) }
     // until the file is open: where it will start and how long it is, so the seek bar starts at the resume point
@@ -303,7 +305,7 @@ private fun PlayerBody(
         if (current?.id != item.id) smoother = false   // a new film starts as the original again
         engine.log("asked to play ${item.name}")
         error = null; networkLost = false; reconnecting = false; ended = false
-        nextFilm = null; nextDismissed = false; buffering = true; started = false; subDelay = 0
+        nextFilm = null; nextDismissed = false; buffering = true; started = false; subDelay = 0; jumpedAt = System.currentTimeMillis()
         position = at?.let { (it * 1000).toLong() } ?: if (fromStart) 0L else item.positionTicks / 10_000
         duration = item.runTimeTicks / 10_000
         // downloaded: the copy on this computer, even online (progress is kept for the server)
@@ -352,6 +354,7 @@ private fun PlayerBody(
     }
 
     fun seekTo(ms: Long) {
+        jumpedAt = System.currentTimeMillis()
         if (inRoom) room!!.requestSeek(ms) else engine.command("seek", "%.3f".format(Locale.ROOT, ms / 1000.0), "absolute")
     }
 
@@ -517,7 +520,7 @@ private fun PlayerBody(
             override val isBuffering get() = engine.flag("paused-for-cache") || engine.flag("seeking") || engine.get("time-pos") == null
             override fun play() = engine.set("pause", "no")
             override fun pause() = engine.set("pause", "yes")
-            override fun seekTo(ms: Long) = engine.command("seek", "%.3f".format(Locale.ROOT, ms / 1000.0), "absolute")
+            override fun seekTo(ms: Long) = run { jumpedAt = System.currentTimeMillis() }.let { engine.command("seek", "%.3f".format(Locale.ROOT, ms / 1000.0), "absolute") }
         }).start(scope)
         onDispose { job.cancel() }
     }
@@ -953,6 +956,16 @@ private fun PlayerBody(
                 app.sykino.client.PlayerButton(JbIcons.close, "Not now", { stutterDismissed = true }, label = "Not now", size = 40.dp, iconSize = 14.dp)
                 app.sykino.client.PlayerWhiteButton("Convert", { stutterDismissed = true; smootherNow() })
             }
+        }
+
+        // the film keeps running dry while it plays: a small hint at a lower Clarity (Not now: not again this run)
+        val runsDry = app.sykino.client.rememberRunsDry(current?.id to settings.clarity, stalled = buffering && !engine.flag("pause"),
+            started = started) { jumpedAt }
+        val lowerTo = app.sykino.client.SlowHint.lower(settings.clarity, info?.source?.height ?: 0)
+        AnimatedVisibility(runsDry && lowerTo != null && !app.sykino.client.SlowHint.dismissed && !offline && !inRoom && error == null && !ended &&
+                !(stutterOffered && !stutterDismissed), enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (controls) 110.dp else 20.dp)) {
+            app.sykino.client.SlowConnectionHint(lowerTo ?: settings.clarity, { lowerTo?.let { settings.clarity = it } })
         }
 
         val next = nextFilm

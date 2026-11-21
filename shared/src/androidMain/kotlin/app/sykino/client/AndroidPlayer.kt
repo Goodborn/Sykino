@@ -1201,6 +1201,17 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             }
         }
 
+        // the film keeps running dry while it plays: a small hint at a lower Clarity (Not now: not again this run)
+        val runsDry = rememberRunsDry(current?.id to settings.clarity, stalled = buffering && isPlaying.not() && player.playWhenReady,
+            started = started) { jumpedAt }
+        val lowerTo = SlowHint.lower(settings.clarity, info?.source?.height ?: 0)
+        AnimatedVisibility(runsDry && lowerTo != null && !SlowHint.dismissed && !offline && !inRoom && error == null && !ended &&
+                !(stutterOffered && !stutterDismissed), enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(end = 20.dp, bottom = if (controls) 110.dp else 20.dp)) {
+            SlowConnectionHint(lowerTo ?: settings.clarity, { lowerTo?.let { settings.clarity = it } })
+        }
+
         // the next film: from the credits (or the last 90 s) on, and after the film ends
         val next = nextFilm
         // from the credits (or the last 90 s) on; only the moment it's reached redraws anything

@@ -366,3 +366,60 @@ fun paceRate(current: Float, rates: List<Float>, fps: Double): Float? {
     }
     return null
 }
+
+/**
+ * The small "Slow connection? Try 720p" hint: shown once a film keeps running dry while it plays, so someone who doesn't
+ * know about Clarity finds it. "Not now" puts it away until Sykino is started again (for every film, not just this one).
+ */
+object SlowHint {
+    var dismissed by androidx.compose.runtime.mutableStateOf(false)
+
+    /**
+     * The next Clarity below what plays now, for a file [height] lines tall (0: unknown): Full on a 1080p file steps to
+     * 720p, on a 4K one to 1080p. Null when it's already as low as it goes.
+     */
+    fun lower(now: app.sykino.client.data.Settings.Clarity, height: Int): app.sykino.client.data.Settings.Clarity? {
+        val playing = when {
+            now == app.sykino.client.data.Settings.Clarity.Full -> if (height > 0) height else 2160
+            height > 0 -> minOf(now.lines, height)
+            else -> now.lines
+        }
+        return app.sykino.client.data.Settings.Clarity.entries.filter { it.lines in 1 until playing }.maxByOrNull { it.lines }
+    }
+}
+
+/**
+ * True once playing ran dry 3 times within 3 minutes, each lasting more than a moment and not just after the start or a
+ * jump ([jumpedAt], when the film was last started or moved): the connection can't keep up with this film's size.
+ * Counted afresh for each [key] (the film, and its Clarity).
+ */
+@Composable
+fun rememberRunsDry(key: Any?, stalled: Boolean, started: Boolean, jumpedAt: () -> Long): Boolean {
+    val times = remember(key) { ArrayList<Long>() }
+    var dry by remember(key) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(key, stalled, started) {
+        if (!stalled || !started || dry) return@LaunchedEffect
+        val at = System.currentTimeMillis()
+        if (at - jumpedAt() < 5000) return@LaunchedEffect
+        // a blip that's gone within a second and a half doesn't count
+        kotlinx.coroutines.delay(1500)
+        times.add(at); times.removeAll { at - it > 180_000 }
+        if (times.size >= 3) dry = true
+    }
+    return dry
+}
+
+/** The hint itself, in the players' glass: Not now, and the lower quality to switch to. */
+@Composable
+fun SlowConnectionHint(to: app.sykino.client.data.Settings.Clarity, onLower: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(
+        modifier.widthIn(max = 440.dp).clip(RoundedCornerShape(18.dp)).background(playerGlass)
+            .border(1.dp, playerEdge, RoundedCornerShape(18.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Slow connection? A lower quality plays without the waits.", fontSize = 13.sp, color = Jb.text,
+            modifier = Modifier.weight(1f, fill = false))
+        PlayerButton(app.sykino.client.ui.JbIcons.close, "Not now", { SlowHint.dismissed = true }, label = "Not now", size = 40.dp, iconSize = 14.dp)
+        PlayerWhiteButton("Play at ${to.label}", onLower)
+    }
+}
