@@ -103,15 +103,22 @@ private val sparkles = listOf(
 
 /** A four-pointed star with pinched sides. */
 private fun DrawScope.sparkle(c: Offset, s: Float, color: Color, alpha: Float) {
-    val q = 0.18f * s
-    drawPath(Path().apply {
-        moveTo(c.x, c.y - s)
-        quadraticTo(c.x + q, c.y - q, c.x + s, c.y)
-        quadraticTo(c.x + q, c.y + q, c.x, c.y + s)
-        quadraticTo(c.x - q, c.y + q, c.x - s, c.y)
-        quadraticTo(c.x - q, c.y - q, c.x, c.y - s)
+    if (s <= 0f || alpha <= 0f) return
+    // one outline made once, moved and sized to each star: a new path on every frame was worked out afresh by the
+    // graphics chip each time (dozens of them a frame in the start screen's sky)
+    translate(c.x, c.y) { scale(s, s, pivot = Offset.Zero) { drawPath(sparkleShape, color, alpha = alpha) } }
+}
+
+private val sparkleShape by lazy {
+    val q = 0.18f
+    Path().apply {
+        moveTo(0f, -1f)
+        quadraticTo(q, -q, 1f, 0f)
+        quadraticTo(q, q, 0f, 1f)
+        quadraticTo(-q, q, -1f, 0f)
+        quadraticTo(-q, -q, 0f, -1f)
         close()
-    }, color, alpha = alpha)
+    }
 }
 
 /**
@@ -243,6 +250,14 @@ private fun DrawScope.cutOut(cut: Float, lift: Float) {
 private fun DrawScope.cutEdge(cut: Float, tile: Float, fade: Float = 1f) {
     if (cut <= 0f || fade <= 0f) return
     val k = size.minDimension / 100f
+    // bright while it's being cut, settling to a faint line as the tile fills in
+    val bright = (1f - tile).coerceIn(0f, 1f)
+    val stroke = Stroke(width = 1.4f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    // the whole edge (the start screen, every frame): one outline on the 100-unit square, kept and sized here
+    if (cut >= 1f) {
+        scale(k, k, pivot = Offset.Zero) { drawPath(tileEdge, beamHot, alpha = (0.10f + 0.6f * bright) * fade, style = Stroke(width = 1.4f)) }
+        return
+    }
     val edge = Path().apply {
         addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f * k, 0.5f * k, 99.5f * k, 99.5f * k,
             androidx.compose.ui.geometry.CornerRadius(22.5f * k)))
@@ -251,14 +266,27 @@ private fun DrawScope.cutEdge(cut: Float, tile: Float, fade: Float = 1f) {
     val length = measure.length
     val traced = Path()
     measure.getSegment(0f, length * cut, traced, true)
-    // bright while it's being cut, settling to a faint line as the tile fills in
-    val bright = (1f - tile).coerceIn(0f, 1f)
-    val stroke = Stroke(width = 1.4f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round)
     drawPath(traced, beamHot, alpha = (0.10f + 0.6f * bright) * fade, style = stroke)
-    if (cut < 1f) {
+    run {
         val head = measure.getPosition(length * cut)
         drawCircle(Brush.radialGradient(listOf(Color.White, beamHot.copy(alpha = 0f)), center = head, radius = 6f * k), 6f * k, head)
     }
+}
+
+private val tileEdge by lazy {
+    Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 99.5f, 99.5f, androidx.compose.ui.geometry.CornerRadius(22.5f))) }
+}
+
+/**
+ * The start screen's far-off clouds and the wash of light round the logo, each a soft blend painted once into a
+ * small picture and stretched where it goes: drawn as blends on every frame, these big, see-through circles were
+ * most of what a TV's or phone's graphics chip had to do for the whole screen.
+ */
+private val cloudPuff = Baked(96) {
+    drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0.35f), Color.Transparent)), size.minDimension / 2)
+}
+private val roomWash = Baked(96) {
+    drawCircle(Brush.radialGradient(listOf(beamGold.copy(alpha = 0.10f), lensMid.copy(alpha = 0.16f), Color.Transparent)), size.minDimension / 2)
 }
 
 // when the flare on the lens opens into the beam, on the opening's clock
@@ -378,7 +406,7 @@ private fun Modifier.nameClose(letters: () -> List<androidx.compose.ui.geometry.
  * from the lens at [from] towards the top-right, [grow] wide (0..1) and [strength] bright, with dust
  * drifting in it ([drift], seconds).
  */
-private fun DrawScope.throwLight(from: Offset, grow: Float, strength: Float, drift: Float) {
+private fun DrawScope.throwLight(from: Offset, grow: Float, strength: Float, drift: Float, motes: Int = 16) {
     if (strength <= 0.005f || grow <= 0f) return
     val far = kotlin.math.hypot(size.width, size.height)
     fun dir(deg: Float): Offset {
@@ -395,7 +423,7 @@ private fun DrawScope.throwLight(from: Offset, grow: Float, strength: Float, dri
         drawPath(Path().apply { moveTo(from.x, from.y); lineTo(hi.x, hi.y); lineTo(lo.x, lo.y); close() }, light, alpha = a * strength)
     }
     val unit = 1.dp.toPx()
-    for (i in 0 until 16) {
+    for (i in 0 until motes) {
         val seed = i * 0.618034f
         val along = (seed * 7.3f + drift * (0.03f + 0.02f * (i % 3))) % 1f
         val off = ((seed * 3.7f) % 1f * 2f - 1f) * BEAM_HALF * 0.85f * grow
@@ -483,10 +511,12 @@ object Intro {
  * moment; the tile fills with colour under the line, the night sky lights up outwards from it, the name's
  * letters draw together with a gold glint passing over them, the tagline rises and a glint flashes on
  * the lens. It ends with a short fade.
- * [quick] (Beautify off): a shorter version of it, lighter to draw.
+ * The same opening on every device (PC, phone, TV, Beautify on or off): what's costly to draw is painted once and
+ * stretched, so a phone's or TV's graphics chip keeps up with it. [light] (a device learnt to draw slowly): fewer
+ * stars and specks of dust, nothing else left out.
  */
 @Composable
-fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: () -> Unit) {
+fun Splash(light: Boolean = false, holdMs: Long = 0, caption: String? = null, onDone: () -> Unit) {
     // the thread of light drawing the mark, and its fading once the mark has filled in
     val line = remember { Animatable(0f) }
     val lineOut = remember { Animatable(0f) }
@@ -525,40 +555,22 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         val began = System.currentTimeMillis()
         // let the app's first, heavy frames pass (the window settling, the first page being built behind),
         // so the whole opening plays smoothly: it starts once a quarter second has passed without a slow
-        // frame (1.5 s at most)
+        // frame (1.5 s at most). Slow is a real hitch (45 ms): a TV that steadily shows every other frame
+        // (33 ms) is calm, and waited the whole 1.5 s before
         kotlinx.coroutines.withTimeoutOrNull(1500) {
             var last = androidx.compose.runtime.withFrameNanos { it }
             var calmSince = last
             while (last - calmSince < 250_000_000L) {
                 val now = androidx.compose.runtime.withFrameNanos { it }
-                if (now - last > 30_000_000L) calmSince = now
+                if (now - last > 45_000_000L) calmSince = now
                 last = now
             }
         }
         warming = false
         Intro.playing = true
         app.sykino.client.TourProbe.mark("intro steps")
-        // Beautify off (TVs, slower phones): the same line, drawn a little quicker; the mark fills in and
-        // the beam opens without a flare or flicker, the stars come up once (fewer, not twinkling), then
-        // the name and tagline. No light across the screen, no glints
-        if (quick) {
-            shine.snapTo(1f)
-            listOf(
-                launch { line.animateTo(1f, tween(800, 0, steady)) },
-                launch { tile.animateTo(1f, tween(450, 720, FastOutSlowInEasing)) },
-                launch { glass.animateTo(1f, tween(400, 720, FastOutSlowInEasing)) },
-                launch { lift.animateTo(1f, tween(500, 760, calm)) },
-                launch { lineOut.animateTo(1f, tween(450, 850, LinearEasing)) },
-                launch { beam.animateTo(1f, tween(550, 820, calm)) },
-                launch { sky.animateTo(1f, tween(550, 850)) },
-                launch { night.animateTo(1f, tween(700, 800, LinearEasing)) },
-                launch { glow.animateTo(1f, tween(700, 850, calm)) },
-                launch { name.animateTo(1f, tween(550, 950, LinearEasing)) },
-                launch { tagline.animateTo(1f, tween(600, 1250, LinearEasing)) },
-            ).joinAll()
-            delay(150)
         // every step is placed on the animation clock (start, length), so the timing holds on any device
-        } else listOf(
+        listOf(
             // about two and a half seconds: the thread draws the whole mark, slow to start and to end…
             launch { line.animateTo(1f, tween(1020, 80, steady)) },
             // …and as it closes a flare goes off on the lens, the mark filling in under the line
@@ -597,29 +609,30 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
         // the app is drawn underneath from now (its pictures' first drawing took a long frame), while all
         // that moves here is the stars, then the fade
         Intro.covering = false
-        delay(if (quick) 120L else 200L)
+        delay(200L)
         app.sykino.client.TourProbe.mark("intro fade")
         // a soft, unhurried fade into the app
-        leave.animateTo(1f, tween(if (quick) 300 else 380, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+        leave.animateTo(1f, tween(380, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
         onDone()
       } catch (e: kotlinx.coroutines.CancellationException) { throw e
       } catch (e: Throwable) { Intro.playing = false; Intro.covering = false; onDone() }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Intro.playing = false; Intro.covering = false } }
-    // seconds since the opening began, for the dust drifting in the light (not with Beautify off)
+    // seconds since the opening began, for the dust drifting in the light
     val drift = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    if (!quick) LaunchedEffect(warming) {
+    LaunchedEffect(warming) {
         if (warming) return@LaunchedEffect
         val t0 = androidx.compose.runtime.withFrameNanos { it }
         while (true) androidx.compose.runtime.withFrameNanos { drift.floatValue = (it - t0) / 1e9f }
     }
-    // the stars twinkle (held still with Beautify off, so the sky is drawn once)
-    val twinkle by endless(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), still = 0.25f, label = "twinkle")
-    val shimmer by endless(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), still = 0.25f, label = "shimmer")
+    // the stars twinkle (with Beautify off too: the opening is the same everywhere)
     val time = rememberInfiniteTransition(label = "night")
-    // with Beautify off it fades out by dimming each thing it draws (painting the whole sky
-    // off-screen on every frame of the fade is too much for a slow graphics chip)
-    val lightFade = quick
+    val twinkle by time.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "twinkle")
+    val shimmer by time.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "shimmer")
+    // a phone or TV fades out by dimming each thing it draws: painting the whole screen off-screen on every frame of
+    // the fade is too much for its graphics chip. A PC keeps the layer (there the dimming doesn't reach the parts
+    // drawn in layers of their own)
+    val lightFade = !app.sykino.client.LocalPlatform.current.isPc
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             alpha = (if (readyToLeave) 0.999f else 1f) * (1f - leave.value)
@@ -629,8 +642,8 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             // where the tile sits on this screen
             val tileAt = stage?.let { st -> piece?.takeIf { it.isAttached }?.let { st.localBoundingBoxOf(it) } }
             val c = tileAt?.center ?: Offset(size.width / 2, size.height * 0.42f)
-            // soft coloured clouds far off in the night, drifting slowly (not with Beautify off: too much to draw)
-            if (!quick && night.value > 0f) {
+            // soft coloured clouds far off in the night, drifting slowly (one soft puff, tinted and stretched)
+            if (night.value > 0f) {
                 val turn = (shimmer * 2f * kotlin.math.PI).toFloat()
                 listOf(
                     Triple(Offset(0.18f, 0.22f), Color(0xFF3B2F7A), 0.55f),
@@ -641,14 +654,15 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                     val sway = Offset(kotlin.math.sin(turn + i * 1.7f) * 0.025f, kotlin.math.cos(turn + i) * 0.02f)
                     val cc = Offset((at.x + sway.x) * size.width, (at.y + sway.y) * size.height)
                     val rr = size.minDimension * big
-                    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.20f * night.value), tint.copy(alpha = 0.07f * night.value), Color.Transparent),
-                        center = cc, radius = rr), radius = rr, center = cc)
+                    drawImage(cloudPuff.image, dstOffset = androidx.compose.ui.unit.IntOffset((cc.x - rr).toInt(), (cc.y - rr).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize((2 * rr).toInt(), (2 * rr).toInt()), alpha = 0.20f * night.value,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint, androidx.compose.ui.graphics.BlendMode.Modulate),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
                 }
             }
             // a faint wash of light across the room once the logo is lit
             val r = size.minDimension * 0.6f
-            drawCircle(Brush.radialGradient(listOf(beamGold.copy(alpha = 0.10f * glow.value), lensMid.copy(alpha = 0.16f * glow.value), Color.Transparent),
-                center = c, radius = r), radius = r, center = c)
+            drawBaked(roomWash, c - Offset(r, r), androidx.compose.ui.geometry.Size(2 * r, 2 * r), alpha = glow.value)
             // the sky: each star lights up as the wave of light spreading from the logo reaches it, then twinkles
             if (night.value > 0f) {
                 val reach = kotlin.math.hypot(size.width, size.height) * 0.75f
@@ -656,7 +670,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
                 val unit = 1.dp.toPx()
                 // the same density of stars on every screen; fewer when the device is slow
                 val area = (size.width / density) * (size.height / density)
-                val count = (area / (if (quick) 4500f else 3000f)).toInt().coerceIn(70, if (quick) 160 else 420)
+                val count = (area / (if (light) 4000f else 3000f)).toInt().coerceIn(70, if (light) 240 else 420)
                 val keepOut = tileAt?.inflate(6.dp.toPx())
                 for (k in 0 until count) {
                     val s = stars[k]
@@ -678,7 +692,7 @@ fun Splash(quick: Boolean, holdMs: Long = 0, caption: String? = null, onDone: ()
             }
             // the projector's light, carried on from the tile's beam right across the screen
             if (tileAt != null) throwLight(tileAt.topLeft + Offset(tileAt.width * lensAt.x / 100f, tileAt.height * lensAt.y / 100f),
-                beam.value, flash.value, drift.floatValue)
+                beam.value, flash.value, drift.floatValue, motes = if (light) 10 else 16)
         },
         contentAlignment = Alignment.Center,
     ) {

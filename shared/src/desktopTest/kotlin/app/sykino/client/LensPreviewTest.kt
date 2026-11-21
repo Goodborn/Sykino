@@ -46,7 +46,7 @@ class LensPreviewTest {
                 var done = false
                 val splash = ImageComposeScene(1080, 2340, Density(2.75f)) {
                     CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
-                        SykinoTheme { if (!done) Splash(quick = false, holdMs = 4000) { done = true } }
+                        SykinoTheme { if (!done) Splash(holdMs = 4000) { done = true } }
                     }
                 }
                 var t = 0L

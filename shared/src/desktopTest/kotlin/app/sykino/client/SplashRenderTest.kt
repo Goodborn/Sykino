@@ -25,7 +25,7 @@ class SplashRenderTest {
         var done = false
         val scene = ImageComposeScene(w, h, Density(density)) {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
-                SykinoTheme { if (!done) Splash(quick = false) { done = true } }
+                SykinoTheme { if (!done) Splash { done = true } }
             }
         }
         var t = 0L

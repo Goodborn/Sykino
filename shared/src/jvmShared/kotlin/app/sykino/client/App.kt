@@ -1240,10 +1240,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         kotlinx.coroutines.delay(if (firstRun) 12_000L else 8_000L)
         if (splash) { app.sykino.client.ui.Intro.playing = false; app.sykino.client.ui.Intro.covering = false; splash = false }
     }
-    // the lighter opening on a device that draws slowly too (as learnt last time), not only with Beautify off: the full
-    // one's hundreds of stars and drifting dust stuttered on a weak TV. Fixed at the start, so it never switches midway
-    val quickIntro = remember { perf || app.sykino.client.ui.DrawSpeed.slow }
-    if (splash) Splash(quick = quickIntro, holdMs = if (firstRun) 5000 else 0,
+    // the same opening on every device, Beautify on or off; a device that drew slowly last time only gets fewer stars
+    // in it. Fixed at the start, so it never switches midway
+    val lightIntro = remember { app.sykino.client.ui.DrawSpeed.slow }
+    if (splash) Splash(light = lightIntro, holdMs = if (firstRun) 5000 else 0,
         caption = if (firstRun) "Looking for your Jellyfin server…" else null) { splash = false; if (TourProbe.on) TourProbe.report("intro", 3000) }
     }
 }

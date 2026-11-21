@@ -191,9 +191,8 @@ private class PosterHoverNode(var source: InteractionSource, var shape: Shape, v
  * steps directly, on every frame, cost a TV's graphics chip more than the rest of the screen together (the poster
  * shade alone was half of each frame); stretching a small picture is the cheapest thing it does.
  */
-class Baked(private val paint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+class Baked(private val n: Int = 64, private val paint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
     val image: androidx.compose.ui.graphics.ImageBitmap by lazy {
-        val n = 64
         val bmp = androidx.compose.ui.graphics.ImageBitmap(n, n)
         androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f),
             androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(n.toFloat(), n.toFloat()), paint)
