@@ -385,85 +385,106 @@ private fun Bio(facts: Jellyfin.PersonFacts?, star: Star?, modifier: Modifier, l
     Box(modifier) { ExpandableText(bio, lines = lines, fontSize = 14.sp, lineHeight = 21.sp, color = Jb.textDim) }
 }
 
-/** Their newest film or show out and the next one coming: two small cards, side by side or one above the other. */
+/** Their newest film or show out and the next one coming: two feature cards, side by side or one above the other. */
 @Composable
 private fun Highlights(api: Jellyfin, latest: Pair<Work, java.time.LocalDate>?, coming: Pair<Work, java.time.LocalDate>?, today: java.time.LocalDate,
                        stacked: Boolean, phone: Boolean, modifier: Modifier, onOpen: (Work) -> Unit) {
     if (latest == null && coming == null) return
     val cards = listOfNotNull(
-        latest?.let { (w, day) -> Triple(w, "Latest", if (java.time.temporal.ChronoUnit.DAYS.between(day, today) < 60) "Out now" else day.year.toString()) },
-        coming?.let { (w, day) -> Triple(w, "Coming " + countdown(today, day), app.sykino.client.data.formatDate(day.toString()) ?: day.year.toString()) },
+        latest?.let { (w, day) ->
+            val new = java.time.temporal.ChronoUnit.DAYS.between(day, today) < 60
+            Feature(w, "Latest release", app.sykino.client.data.formatDate(day.toString()) ?: day.year.toString(),
+                if (new) "NEW" to "out now" else day.year.toString() to "released")
+        },
+        coming?.let { (w, day) -> Feature(w, "Coming next", app.sykino.client.data.formatDate(day.toString()) ?: day.year.toString(), countdown(today, day)) },
     )
-    if (stacked) Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        cards.forEach { (w, label, line) -> Ticket(api, w, label, line, phone, Modifier.fillMaxWidth()) { onOpen(w) } }
-    } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        cards.forEach { (w, label, line) -> Ticket(api, w, label, line, phone, Modifier.weight(1f)) { onOpen(w) } }
+    if (stacked) Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cards.forEach { f -> FeatureCard(api, f, phone, Modifier.fillMaxWidth()) { onOpen(f.work) } }
+    } else Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        cards.forEach { f -> FeatureCard(api, f, phone, Modifier.weight(1f)) { onOpen(f.work) } }
         if (cards.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
-/** "in 5 days", "in 3 weeks", "in 4 months", "in 2 years". */
-private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): String {
+/** One highlighted film: what it is to them ([label]), its day, and the big corner ([corner]: "3" over "months", "NEW" over "out now"). */
+private data class Feature(val work: Work, val label: String, val day: String, val corner: Pair<String, String>)
+
+/** How long until [day]: the number and its word ("3" "months", "12" "days"); today is "Out" "today". */
+private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): Pair<String, String> {
     val days = java.time.temporal.ChronoUnit.DAYS.between(today, day)
     val months = java.time.temporal.ChronoUnit.MONTHS.between(today, day)
     return when {
-        days <= 0 -> "today"
-        days == 1L -> "tomorrow"
-        days < 14 -> "in $days days"
-        days < 60 -> "in ${days / 7} weeks"
-        months < 24 -> "in $months months"
-        else -> "in ${months / 12} years"
+        days <= 0 -> "Out" to "today"
+        days == 1L -> "1" to "day"
+        days < 14 -> days.toString() to "days"
+        days < 60 -> (days / 7).toString() to "weeks"
+        months < 24 -> months.toString() to if (months == 1L) "month" else "months"
+        else -> (months / 12).toString() to "years"
     }
 }
 
 /**
- * A small card for one film: its poster, a champagne label (Latest, Coming in 4 months), its name, and one quiet line
- * (out now or its day, and whether it's on the server), over a faint wash of its own picture.
+ * A feature card: the film's own picture across it, its poster standing on the left, a gold label (Latest release,
+ * Coming next), its name large, its day and whether it's on the server, and in the corner a glass badge with the
+ * countdown or NEW. A thin gold edge and a slow zoom of the picture under the mouse or the remote.
  */
 @Composable
-private fun Ticket(api: Jellyfin, w: Work, label: String, line: String, phone: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun FeatureCard(api: Jellyfin, f: Feature, phone: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val w = f.work
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
     val lit = hovered || focused
-    val shape = RoundedCornerShape(18.dp)
-    val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 240, it) } } ?: w.find?.poster
-    val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 780, it) } } ?: w.find?.backdrop
+    val zoom by androidx.compose.animation.core.animateFloatAsState(if (lit) 1.06f else 1f, androidx.compose.animation.core.tween(600), label = "featureZoom")
+    val shape = RoundedCornerShape(22.dp)
+    val height = if (phone) 156.dp else 158.dp
+    val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 300, it) } } ?: w.find?.poster
+    val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 1280, it) } } ?: w.find?.backdrop
+    val played = w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true
     val status = when {
-        w.here -> if (w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true) "Watched" else "On your server"
+        w.here -> if (played) "Watched" else "On your server"
         w.find?.wanted == Wanted.Asked -> "Asked for"
         w.find?.wanted == Wanted.Coming -> "On its way"
         w.find?.wanted == Wanted.Here || w.find?.wanted == Wanted.Some -> "On your server"
         else -> null
     }
-    Box(modifier.height(if (phone) 80.dp else 104.dp).clip(shape).background(Jb.surface)
-        .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Jb.focus.copy(alpha = 0.6f) else glassEdge, shape)
+    Box(modifier.height(height).clip(shape).background(Jb.surfaceHi)
+        .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Brush.linearGradient(listOf(Jb.focus, Jb.accent)) else Jb.cardBorder, shape)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        // the film's own picture, faint, on the right: colour without noise
-        backdrop?.let {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterEnd).graphicsLayer { alpha = if (lit) 0.42f else 0.26f }) {
-                RowImage(it, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Jb.surface, 0.7f to Jb.surface.copy(alpha = 0.2f), 1f to Color.Transparent)))
-            }
+        (backdrop ?: poster)?.let {
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }) { RowImage(it, Modifier.fillMaxSize()) }
         }
-        Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Jb.surfaceHi)) {
-                poster?.let { RowImage(it, Modifier.fillMaxSize()) }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(label.uppercase(), fontSize = 10.5.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold, color = Jb.accent, maxLines = 1)
-                Text(w.title, fontSize = if (phone) 15.sp else 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // dark from the left (under the words) and a little at the foot; the right keeps the picture's colour
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.9f), 0.5f to Color.Black.copy(alpha = 0.55f),
+            1f to Color.Black.copy(alpha = 0.05f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
+        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (poster != null) Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f)
+                .graphicsLayer { shadowElevation = 24f; this.shape = RoundedCornerShape(12.dp); clip = true }
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))) { RowImage(poster, Modifier.fillMaxSize()) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(line, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
-                    if (status != null) {
-                        Box(Modifier.padding(horizontal = 8.dp).size(3.dp).clip(CircleShape).background(Jb.textFaint))
-                        Text(status, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Jb.gold))
+                    Text(f.label.uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = Jb.accent, maxLines = 1,
+                        modifier = Modifier.padding(start = 7.dp))
                 }
+                Text(w.title, fontSize = if (phone) 20.sp else 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp,
+                    lineHeight = if (phone) 23.sp else 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
+                Text(f.day, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+                if (status != null) Text(status, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, Jb.accent.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
             }
-            Image(JbIcons.chevron, null, Modifier.padding(start = 6.dp).size(16.dp).graphicsLayer { alpha = if (lit) 1f else 0.5f },
-                colorFilter = ColorFilter.tint(Jb.textDim))
+            // the corner badge: the countdown, or NEW
+            Column(Modifier.align(Alignment.Top).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(f.corner.first, fontSize = if (f.corner.first.length > 3) 17.sp else 24.sp, fontWeight = FontWeight.ExtraBold,
+                    color = if (f.corner.first == "NEW") Jb.gold else Color.White, lineHeight = 26.sp, maxLines = 1)
+                Text(f.corner.second.uppercase(), fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.7f), lineHeight = 11.sp, maxLines = 1)
+            }
         }
     }
 }
