@@ -29,6 +29,13 @@ object DeviceClass {
     val high get() = tier == Tier.High
 
     /**
+     * Truly short of memory: Android's own low-memory devices, 1–1.5 GB TV sticks, an app limit of 128 MB or less, a
+     * PC under 4 GB. Only these give up picture sharpness; a 2 GB TV box (the usual Google TV) keeps full pictures.
+     */
+    @Volatile var tight = false
+        private set
+
+    /**
      * What the device reports: [ramBytes] its memory, [heapBytes] what this app may use, [lowRam] Android's own word that
      * it's a low-memory device. [pc]: a computer, which runs the desktop and other apps beside Sykino, so it needs more
      * memory to count as roomy than a phone or TV does.
@@ -38,6 +45,7 @@ object DeviceClass {
         heapMb = heapBytes.coerceAtLeast(0) / (1L shl 20)
         this.cores = cores.coerceAtLeast(1)
         val gb = ramMb / 1024.0
+        tight = lowRam || (ramMb in 1 until (if (pc) 3900L else 1600L)) || (!pc && heapMb in 1..128)
         tier = when {
             lowRam || this.cores <= 2 -> Tier.Low
             ramMb == 0L -> Tier.Mid
@@ -50,13 +58,14 @@ object DeviceClass {
     }
 
     /** How many pages under the top one stay built (besides the first), for an instant Back; each holds its rows. */
-    val pagesKeptUnder: Int get() = if (low) 1 else 3
+    val pagesKeptUnder: Int get() = when { tight -> 1; low -> 2; else -> 3 }
 
     /**
-     * The widest picture asked of the server. A low-memory device decodes a full-width backdrop at 1280 at most (3.7 MB
-     * in memory, not 8 at 1920, nor 33 at 4K): shown dimmed behind a page, the difference can't be seen from a sofa.
+     * The widest picture asked of the server. A device truly short of memory ([tight]) decodes a full-width backdrop at
+     * 1280 at most (3.7 MB in memory, not 8 at 1920, nor 33 at 4K): shown dimmed behind a page, the difference can't be
+     * seen from a sofa, and it no longer pushes the posters out of memory.
      */
-    val pictureMaxWidth: Int get() = if (low) 1280 else Int.MAX_VALUE
+    val pictureMaxWidth: Int get() = if (tight) 1280 else Int.MAX_VALUE
 
     /** How many films Home's genre rows are picked from: a random sample, read and sorted each time Home loads. */
     val genreSample: Int get() = if (low) 600 else 1500
@@ -77,6 +86,6 @@ object DeviceClass {
     val mpvBehind: String get() = when { low -> "40MiB"; high -> "150MiB"; else -> "100MiB" }
 
     /** For the log and a problem report. */
-    override fun toString() = "$tier (${if (ramMb > 0) "%.1f GB".format(java.util.Locale.ROOT, ramMb / 1024.0) else "? GB"} memory, " +
+    override fun toString() = "$tier${if (tight) ", tight" else ""} (${if (ramMb > 0) "%.1f GB".format(java.util.Locale.ROOT, ramMb / 1024.0) else "? GB"} memory, " +
         "${if (heapMb > 0) "$heapMb MB" else "?"} for the app, $cores cores)"
 }

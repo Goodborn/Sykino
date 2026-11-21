@@ -52,7 +52,8 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
     // a new key: everyone starts on the poster card, whatever the old look was
     private val _passthrough = mutableStateOf(prefs.getBoolean("passthrough", true))
     // animations start off on a TV (most are slow), on elsewhere, until changed in Settings
-    private val _performance = mutableStateOf(prefs.getBoolean("performance", tv))
+    // Beautify starts off on a TV, and on a phone truly short of memory (see DeviceClass); anyone can switch it on
+    private val _performance = mutableStateOf(prefs.getBoolean("performance", tv || DeviceClass.tight))
     private val _showTitles = mutableStateOf(prefs.getBoolean("showTitles", false))
     private val _layout = mutableStateOf(runCatching { Layout.valueOf(prefs.getString("layout", "Grid")!!) }.getOrDefault(Layout.Grid))
 
@@ -325,7 +326,7 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
      */
     fun resetToDefaults() {
         hideSpoilers = true
-        performance = tv
+        performance = tv || DeviceClass.tight
         readyAlerts = true
         episodeAlerts = true
         partyChat = true

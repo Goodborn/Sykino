@@ -55,6 +55,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // what this phone or TV has to work with, before anything is sized by it (see DeviceClass)
+        runCatching {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            app.sykino.client.data.DeviceClass.learn(mem.totalMem, am.memoryClass.toLong() shl 20, Runtime.getRuntime().availableProcessors(), am.isLowRamDevice)
+            android.util.Log.i("Sykino", "device: ${app.sykino.client.data.DeviceClass}")
+        }
         val platform = AndroidPlatform(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), canUpdate = BuildConfig.UPDATES).also { platform = it }
         val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
         val settings = Settings(platform.prefs("settings"), tv = platform.isTv)
@@ -70,13 +77,6 @@ class MainActivity : ComponentActivity() {
         val test = intent.takeIf { BuildConfig.DEBUG }?.getStringExtra("server")?.let {
             TestRun(it, intent.getStringExtra("user").orEmpty(), intent.getStringExtra("pass").orEmpty(),
                 intent.getBooleanExtra("play", false), intent.getStringExtra("open"), room = intent.getStringExtra("room"))
-        }
-        // what this phone or TV has to work with, before anything is sized by it (see DeviceClass)
-        runCatching {
-            val am = getSystemService(android.app.ActivityManager::class.java)
-            val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-            app.sykino.client.data.DeviceClass.learn(mem.totalMem, am.memoryClass.toLong() shl 20, Runtime.getRuntime().availableProcessors(), am.isLowRamDevice)
-            android.util.Log.i("Sykino", "device: ${app.sykino.client.data.DeviceClass}")
         }
         // posters and backdrops: more at once from the server (see Pictures); kept where Android keeps them
         app.sykino.client.data.Pictures.install(null)

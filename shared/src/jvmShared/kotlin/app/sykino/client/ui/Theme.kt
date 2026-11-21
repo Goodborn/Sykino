@@ -263,7 +263,7 @@ private class JbIndicationNode(private val source: androidx.compose.foundation.i
     override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.draw() {
         drawContent()
         when {
-            focused -> drawRect(Jb.focus.copy(alpha = if (pressed) 0.24f else 0.16f))
+            focused -> drawRect(Jb.focus.copy(alpha = if (pressed) 0.26f else 0.19f))
             pressed -> drawRect(Color.White.copy(alpha = 0.10f))
             hovered -> drawRect(Color.White.copy(alpha = 0.05f))
         }

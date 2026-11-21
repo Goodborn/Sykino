@@ -286,7 +286,11 @@ private fun PlayerBody(
         // a downloaded film remembers where it was left, and tells the server when it can
         if (offline) platform.downloads?.let { d ->
             d.rememberPosition(it.id, pos, duration > 0 && pos >= duration * 0.92)
-            reportScope.launch { d.sync(api) }
+            // (and, an episode watched, the shows kept up to date make room and fetch the next, as online)
+            reportScope.launch {
+                d.sync(api)
+                if (it.isEpisode) runCatching { app.sykino.client.data.DownloadKeeper.run(api, d, settings, platform.unmetered) }
+            }
             return
         }
         reportScope.launch {
@@ -979,7 +983,8 @@ private fun PlayerBody(
               app.sykino.client.PlayerSettingsPanel(settings, volumeBoost = true, surround = false,
                 subDelayMs = subDelay, onSubDelay = if (tracks.any { it.type == "sub" }) ({ subDelay = it }) else null,
                 subDelayNote = "Lines too early or too late? Nudge them for this film (Z and X work too)",
-                subTools = subTools.takeIf { info?.converted == false },
+                // (not for a downloaded copy: the fixed or translated subtitles are on the server, not in it)
+                subTools = subTools.takeIf { !offline && info?.converted == false },
                 subLanguage = subtitleNow()?.let { idx -> info?.source?.subtitles?.firstOrNull { it.index == idx }?.language }
                     ?.let(app.sykino.client.data.SubtitleHelp::twoLetter),
                 onFixTiming = subtitleNow()?.let { idx -> { fixSubtitles(idx, translate = false) } },
