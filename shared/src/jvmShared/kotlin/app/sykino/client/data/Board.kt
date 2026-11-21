@@ -213,7 +213,8 @@ class Board(val keys: AutomationKeys) {
     suspend fun noCopyYet(): Set<Int> = radarr?.let { runCatching { it.noCopyYet() }.getOrNull() }.orEmpty()
 
     /** Radarr looks for film [tmdbId] everywhere again now. */
-    suspend fun lookAgain(tmdbId: Int) { radarr?.lookAgain(tmdbId) ?: error("Radarr isn't connected") }
+    /** Radarr looks everywhere for film [tmdbId] and says how it went (see [ArrClient.lookAgain]). */
+    suspend fun lookAgain(tmdbId: Int): Boolean? = (radarr ?: error("Radarr isn't connected")).lookAgain(tmdbId)
 
     /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */
     suspend fun places(api: Jellyfin, tv: Boolean): List<Place> =

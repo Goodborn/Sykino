@@ -494,6 +494,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
         }
         if (place != null && options.size > 1) PlacePicker(place, options, inCard = true) { picked[r.id] = it }
     }
+    // Look again on a film no source had a copy of: how each search went (Radarr's own answer, waited for)
+    val searches = remember { androidx.compose.runtime.mutableStateMapOf<Int, Search>() }
     if (recent.isNotEmpty()) {
         // ones finished with (here, done, said no, failed, gone from the server) can be cleared off the list (the films stay)
         val done = recent.filter { it.state == 3 || it.state == 4 || it.state == 5 || it.wanted == app.sykino.client.data.Wanted.Here }
@@ -506,7 +508,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 changed()
             } }, small = true)
         }
-        RequestGrid(recent, compact, status = { r ->
+        RequestGrid(recent, compact, scanning = { searches[it.id] == Search.Looking }, status = { r ->
+            searches[r.id]?.let { return@RequestGrid it.label }
             // said yes to, but none of the sources had a copy: said so, with a way to look again
             val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
                 (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
@@ -523,11 +526,20 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
                 (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (none) JbButton(null, { scope.launch {
-                    runCatching { board.lookAgain(r.tmdbId) }
-                        .onSuccess { tell("Looking for ${r.title} everywhere again. Radarr also keeps looking by itself as new copies turn up.", false) }
-                        .onFailure { tell("Couldn't: ${it.message}", true) }
-                } }, icon = JbIcons.refresh, round = true, description = "Look again")
+                if (none || r.id in searches) {
+                    if (searches[r.id] == Search.Looking) Spinner(22.dp)
+                    else JbButton(null, { scope.launch {
+                        searches[r.id] = Search.Looking
+                        val found = runCatching { board.lookAgain(r.tmdbId) }.onFailure { tell("Couldn't look: ${it.message}", true) }.getOrNull()
+                        searches[r.id] = when (found) { true -> Search.Found; false -> Search.None; null -> Search.Still }
+                        when (found) {
+                            true -> tell("Found ${r.title} · downloading", false)
+                            false -> tell("No copy of ${r.title} yet", false)
+                            null -> {}
+                        }
+                        if (found == true) changed()
+                    } }, icon = JbIcons.refresh, round = true, description = "Look again")
+                }
                 // on the server (or on its way to it): deleted for good, films and shows alike
                 val onServer = r.state != 3 && (r.wanted == app.sykino.client.data.Wanted.Here || r.wanted == app.sykino.client.data.Wanted.Some ||
                     r.wanted == app.sykino.client.data.Wanted.Coming || r.wanted == app.sykino.client.data.Wanted.Asked)
@@ -548,8 +560,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
  * buttons under it ([actions]). As many across as fit (two on a narrow phone).
  */
 @Composable
-private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, status: (@Composable (FilmRequest) -> Pair<String, Color>?)? = null,
-                        actions: @Composable ColumnScope.(FilmRequest) -> Unit) {
+private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, scanning: (FilmRequest) -> Boolean = { false },
+                        status: (@Composable (FilmRequest) -> Pair<String, Color>?)? = null, actions: @Composable ColumnScope.(FilmRequest) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 10.dp
         val cols = ((maxWidth + gap) / ((if (compact) 150.dp else 168.dp) + gap)).toInt().coerceAtLeast(2)
@@ -559,7 +571,8 @@ private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, status: (@Com
                     line.forEach { r ->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(panelFill).border(1.dp, hairline, RoundedCornerShape(14.dp))
                             .padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))
+                                .searchSweep(scanning(r))) {
                                 r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                                 status?.invoke(r)?.let { (text, color) ->
                                     Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false,
@@ -855,7 +868,7 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
     @Composable fun MissingRow(m: Missing) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             // the film's poster (the show's for an episode); the plain sign while there's none
-            Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface).searchSweep(key(m) in looking), contentAlignment = Alignment.Center) {
                 Image(if (m.service == Service.Radarr) JbIcons.film else JbIcons.tv, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
                 m.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
             }
@@ -864,7 +877,7 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
             Column(Modifier.weight(1f)) {
                 Text(m.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 m.detail?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1) }
-                if (k in looking) Text("Looking everywhere…", fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1)
+                if (k in looking) Text("Looking everywhere\u2026", fontSize = 12.5.sp, color = Jb.accent, maxLines = 1)
             }
             GlassButton("Ignore", null, { scope.launch {
                 ignored = ignored + key(m)
@@ -879,12 +892,11 @@ private fun MissingTab(board: Board, list: List<Missing>?, tell: (String, Boolea
                 looking = looking + k
                 runCatching { board.getIt(m) }
                     .onSuccess { onItsWay ->
-                        if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("${m.title} is on its way", false) }
+                        if (onItsWay) { fetched = fetched + k; notFound = notFound - k; tell("Found ${m.title} · on its way", false) }
                         else {
                             notFound = notFound + k
                             if (m.tmdbId != null) waitingOpen = true
-                            tell(if (m.tmdbId != null) "None of your sources has a copy of ${m.title} right now. Radarr keeps looking by itself; Requests shows it as No copy found yet."
-                                else "No copy of ${m.title} ${m.detail.orEmpty()} found right now. It waits under Waiting for a copy.", false)
+                            tell("No copy of ${m.title} yet", false)
                         }
                     }
                     .onFailure { tell("Couldn't: ${it.message}", true) }
@@ -1631,5 +1643,34 @@ private fun KillSwitchNotice(health: List<ServiceHealth>?, busy: Boolean, onIgno
             if (here) GlassButton(if (busy) "Turning the VPN off…" else "Download without the VPN", null, { if (!busy) onIgnore() }, small = true)
             else Text("To download without it, turn the VPN off in Sykino on the server's computer.", fontSize = 12.5.sp, color = Jb.textFaint)
         }
+    }
+}
+
+
+/** How a Look again went, as the request's card shows it on its poster. */
+private enum class Search(val label: Pair<String, Color>) {
+    Looking("Looking\u2026" to Color(0xFFE8C27E)),
+    Found("Found \u00b7 downloading" to Color(0xFF8FD2B0)),
+    None("No copy yet" to Color(0xFFE6B36B)),
+    Still("Still looking" to Color(0xFF8FB5E6)),
+}
+
+/**
+ * While [active]: a soft band of light sweeps down over a poster, again and again, and the poster dims a little under
+ * it, so it's plain at a glance that this one is being looked for.
+ */
+@Composable
+private fun Modifier.searchSweep(active: Boolean): Modifier {
+    if (!active) return this
+    val at by endlessWhile(true, -0.3f, 1.3f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "sweep")
+    return drawWithContent {
+        drawContent()
+        drawRect(Color.Black.copy(alpha = 0.35f))
+        val h = size.height
+        val y = at * h
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Color.Transparent, 0.5f to Jb.gold.copy(alpha = 0.45f), 1f to Color.Transparent,
+            startY = y - h * 0.18f, endY = y + h * 0.18f))
     }
 }

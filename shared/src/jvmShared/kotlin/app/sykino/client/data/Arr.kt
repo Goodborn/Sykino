@@ -480,9 +480,23 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     }
 
     /** Radarr: looks for film [tmdbId] everywhere again now (in the background; the queue shows what it finds). */
-    suspend fun lookAgain(tmdbId: Int) {
-        val id = filmId(tmdbId) ?: return
-        ok("POST", "$api/command", JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(listOf(id))))
+    /**
+     * Radarr looks everywhere for film [tmdbId] now, and this waits for it to finish (at most [seconds]): true when it
+     * found a copy and is downloading it, false when none of the sources has one yet, null when it's still looking.
+     */
+    suspend fun lookAgain(tmdbId: Int, seconds: Int = 90): Boolean? {
+        val id = filmId(tmdbId) ?: return false
+        val c = JSONObject(ok("POST", "$api/command", JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray(listOf(id))))).optInt("id")
+        repeat(seconds / 2) {
+            kotlinx.coroutines.delay(2000)
+            val s = runCatching { obj("$api/command/$c").optString("status") }.getOrDefault("")
+            if (s in setOf("completed", "failed", "aborted", "cancelled", "orphaned")) {
+                // (a grab shows in the queue a moment after the search ends)
+                repeat(3) { if (id in runCatching { queuedIds() }.getOrDefault(emptySet())) return true; kotlinx.coroutines.delay(1500) }
+                return false
+            }
+        }
+        return if (id in runCatching { queuedIds() }.getOrDefault(emptySet())) true else null
     }
 
     /**
