@@ -670,7 +670,11 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
      */
     data class Flare(val linked: Boolean, val tagged: Int, val total: Int, val problem: String?)
 
-    suspend fun flare(): Flare {
+    /**
+     * [test]: Prowlarr also sends a page through it (a FlareSolverr on a modest computer can take a minute to answer);
+     * without it, only whether it's connected, at once.
+     */
+    suspend fun flare(test: Boolean = true): Flare {
         val tag = flareTag()
         val proxy = arr("$api/indexerproxy").objects().firstOrNull { it.optString("implementation") == "FlareSolverr" }
         val sources = arr("$api/indexer").objects()
@@ -679,13 +683,46 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         val tagged = if (tag == null) 0 else sources.count { tag in it.tags() }
         val problem = when {
             proxy == null -> FLARE_MISSING
-            !linked -> null
+            !linked || !test -> null
             else -> try {
                 val r = patient.send("POST", "$api/indexerproxy/test", proxy)
-                if (r.code in 200..299) null else reason(r.text) ?: "Prowlarr couldn't reach it."
-            } catch (e: ServiceException) { if (e.status == -1) "It's taking long to answer." else e.message }
+                if (r.code in 200..299) null
+                // it got there but took too long: running, only slow (its browser needs more time on this computer)
+                else if ("timed out" in r.text.lowercase() || "timeout" in r.text.lowercase()) FLARE_SLOW
+                else reason(r.text) ?: "Prowlarr couldn't reach it."
+            } catch (e: ServiceException) { if (e.status == -1) FLARE_SLOW else e.message }
         }
         return Flare(linked, tagged, sources.size, problem)
+    }
+
+    /**
+     * Whether Prowlarr has a FlareSolverr, asked quickly (no test): the address it reaches it at ("" when it has one
+     * without an address), or null when it has none.
+     */
+    suspend fun flareHost(): String? = arr("$api/indexerproxy").objects().firstOrNull { it.optString("implementation") == "FlareSolverr" }
+        ?.let { p -> p.optJSONArray("fields").objects().firstOrNull { it.optString("name") == "host" }?.optString("value").orEmpty() }
+
+    /**
+     * A FlareSolverr already running beside Prowlarr, found and connected without a terminal: Prowlarr itself tries the
+     * usual places ([hosts] first, then Docker's own name for it, the computer Docker runs on, and Prowlarr's own
+     * computer), keeps the first it reaches, and every source then goes through it. The address kept, or null when
+     * none of them answered.
+     */
+    suspend fun connectFlare(hosts: List<String>): String? {
+        val prowlarrHost = runCatching { java.net.URI(link.url).host }.getOrNull()
+        val tries = (hosts + listOf("http://flaresolverr:8191/", "http://FlareSolverr:8191/", "http://host.docker.internal:8191/",
+            "http://172.17.0.1:8191/") + listOfNotNull(prowlarrHost?.let { "http://$it:8191/" }) + "http://127.0.0.1:8191/").distinct()
+        val schema = arr("$api/indexerproxy/schema").objects().firstOrNull { it.optString("implementation") == "FlareSolverr" } ?: return null
+        val tag = flareTagMade()
+        fun filled(host: String) = JSONObject(schema.toString()).also { o ->
+            o.put("name", "FlareSolverr")
+            for (f in o.optJSONArray("fields").objects()) when (f.optString("name")) { "host" -> f.put("value", host); "requestTimeout" -> f.put("value", 60) }
+            o.put("tags", JSONArray().put(tag))
+        }
+        val host = tries.firstOrNull { h -> runCatching { patient.send("POST", "$api/indexerproxy/test", filled(h)).code in 200..299 }.getOrDefault(false) } ?: return null
+        ok("POST", "$api/indexerproxy?forceSave=true", filled(host))
+        setFlare(true)
+        return host
     }
 
     /** Sources no longer go through FlareSolverr ([on] false), or all of them do again. */
@@ -737,6 +774,8 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         /** The first message in a Servarr error reply ([{"errorMessage": …}] or {"message": …}). */
         /** What [flare] says when Prowlarr has no FlareSolverr at all. */
         const val FLARE_MISSING = "Prowlarr doesn't have it."
+        /** What [flare] says when FlareSolverr answered Prowlarr's test, but too late. */
+        const val FLARE_SLOW = "slow"
         /** The Prowlarr tag that sends a source through FlareSolverr when its site checks for a person. */
         const val FLARE_TAG = "flaresolverr"
         /** The Prowlarr tag on sources Sykino paused because their site stopped answering. */

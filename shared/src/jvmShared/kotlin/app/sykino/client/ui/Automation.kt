@@ -986,6 +986,9 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     val api = LocalApi.current
     val installer = LocalPlatform.current.automationInstaller?.takeIf { keys.installed && it.installed() && it.addsFlareSolverr }
     var on by remember { mutableStateOf(keys[Service.FlareSolverr] != null) }
+    // what Prowlarr says at once, before its slower test: null still asking, "" it has none, else the address it uses
+    var host by remember { mutableStateOf<String?>(null) }
+    var finding by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableStateOf(0) }
@@ -999,8 +1002,13 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     val scope = rememberActionScope()
     LaunchedEffect(on, off, looked) {
         flare = null
-        if (off || prowlarr == null) return@LaunchedEffect
-        val f = runCatching { prowlarr.flare() }.getOrElse { app.sykino.client.data.ArrClient.Flare(false, 0, 0, it.message ?: "Prowlarr didn't answer.") }
+        if (prowlarr == null) { host = ""; return@LaunchedEffect }
+        // quickly first: whether Prowlarr has one at all, so it never says "Not set up" while its test is still going
+        runCatching { prowlarr.flareHost() }.onSuccess { h -> host = h ?: ""; if (h != null) on = true }
+        if (off) return@LaunchedEffect
+        // the slow test (a page sent through it) only on Check again: run each time the card opened, the tests queued
+        // up behind each other on a modest computer and the card kept saying it wasn't set up
+        val f = runCatching { prowlarr.flare(test = looked > 0) }.getOrElse { app.sykino.client.data.ArrClient.Flare(false, 0, 0, it.message ?: "Prowlarr didn't answer.") }
         // one the owner set up themselves (often only reachable inside Docker, so never in Sykino's own list) counts
         // as set up once Prowlarr has it: it said "Not set up" beside a FlareSolverr that was working
         if (!on && f.problem != app.sykino.client.data.ArrClient.FLARE_MISSING) on = true
@@ -1023,7 +1031,7 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
     LaunchedEffect(tries) {
         if (on || installer == null || api == null) return@LaunchedEffect
         // never a second one beside one Prowlarr already has
-        if (prowlarr != null && runCatching { prowlarr.flare().problem != app.sykino.client.data.ArrClient.FLARE_MISSING }.getOrDefault(true)) return@LaunchedEffect
+        if (prowlarr != null && runCatching { prowlarr.flare(test = false).problem != app.sykino.client.data.ArrClient.FLARE_MISSING }.getOrDefault(true)) return@LaunchedEffect
         adding = true
         val quiet = object : app.sykino.client.data.SetupProgress { override fun step(s: app.sykino.client.data.SetupStep) {}; override fun fraction(f: Float?) {}; override fun log(line: String) {} }
         problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, null).addFlareSolverr(quiet) }.getOrElse { it.message ?: "it stopped" }
@@ -1037,11 +1045,13 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("FlareSolverr", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 when {
-                    adding || switching -> Spinner(18.dp)
+                    adding || switching || finding -> Spinner(18.dp)
                     on && off -> StatusChip("Off", Jb.textDim)
-                    on && flare == null -> Spinner(18.dp)
-                    on && flare?.problem == null && flare?.linked == true -> StatusChip("Working", Color(0xFF8FD2B0))
+                    on && flare == null -> StatusChip("Checking\u2026", Color(0xFF8FB5E6))
+                    on && flare?.problem == null && flare?.linked == true -> StatusChip(if (looked > 0) "Working" else "Connected", Color(0xFF8FD2B0))
+                    on && flare?.problem == app.sykino.client.data.ArrClient.FLARE_SLOW -> StatusChip("Slow", Color(0xFFE6B36B))
                     on -> StatusChip("Not working", bad)
+                    host == null -> StatusChip("Checking\u2026", Color(0xFF8FB5E6))
                     else -> StatusChip("Not set up", Color(0xFFE8C27E))
                 }
             }
@@ -1053,7 +1063,13 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
                 val f = flare
                 when {
                     off -> Text("Off: sources that show a site check find nothing until it's on again.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
-                    f == null -> Text("Asking Prowlarr…", fontSize = 12.5.sp, color = Jb.textFaint)
+                    f == null -> Text(if (looked > 0) "Prowlarr is sending a page through it" + (host?.ifBlank { null }?.let { " at $it" } ?: "") +
+                        ". This can take up to a minute\u2026" else "Asking Prowlarr\u2026", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                    f.problem == app.sykino.client.data.ArrClient.FLARE_SLOW -> {
+                        Text("It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; " +
+                            "if sites keep failing, give its Docker container more memory or CPU.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), lineHeight = 18.sp)
+                        GlassButton("Check again", JbIcons.refresh, { looked++ }, small = true)
+                    }
                     f.problem != null -> {
                         Text(f.problem, fontSize = 13.sp, color = bad, lineHeight = 18.sp)
                         GlassButton("Check again", JbIcons.refresh, { looked++ }, small = true)
@@ -1062,8 +1078,13 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
                         Text("Prowlarr has it but doesn't use it for any source.", fontSize = 13.sp, color = bad, lineHeight = 18.sp)
                         GlassButton("Fix it", JbIcons.refresh, { switch(true) }, small = true)
                     }
-                    else -> Text("Prowlarr reached it just now. ${f.tagged} of ${f.total} sources go through it when a site checks for a person.",
-                        fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                    else -> {
+                        Text((if (looked > 0) "Prowlarr got a page through it just now" else "Prowlarr has it") +
+                            (host?.ifBlank { null }?.let { " at $it" } ?: "") +
+                            ". ${f.tagged} of ${f.total} sources go through it when a site checks for a person.",
+                            fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+                        GlassButton(if (looked > 0) "Check again" else "Test it", JbIcons.refresh, { looked++ }, small = true)
+                    }
                 }
                 problem?.let { Text(it, fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
             }
@@ -1072,11 +1093,24 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
                 problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
                 if (installer != null) GlassButton("Try again", JbIcons.refresh, { tries++ }, small = true)
                 else Text("Open Sykino on the server's computer: it adds it there by itself.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
-            } else if (!on && !adding) {
-                problem?.let { Text("It couldn't be set up by itself: $it", fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
-                Text("To do it by hand on the server's computer: 1. Run this in a terminal. 2. In Prowlarr, open Settings → Indexers, " +
-                    "add FlareSolverr with the host http://127.0.0.1:8191/ and the tag flaresolverr. 3. Give each source the tag flaresolverr.",
-                    fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            } else if (!on && !adding && host != null) {
+                problem?.let { Text(it, fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
+                // already running in Docker (Portainer, Docker Desktop, a compose file…): Prowlarr finds it and Sykino connects it
+                Text("Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.",
+                    fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 18.sp)
+                if (prowlarr != null) GradientButton(if (finding) "Looking\u2026" else "Find and connect it", {
+                    if (finding) return@GradientButton
+                    finding = true; problem = null
+                    scope.launch {
+                        val found = runCatching { prowlarr.connectFlare(listOfNotNull(keys[Service.FlareSolverr]?.url)) }
+                        found.onSuccess { h -> if (h != null) { on = true; host = h; looked++ }
+                            else problem = "Prowlarr couldn't find a FlareSolverr. Check it's running (in Docker: the container's status is Running, port 8191), then try again." }
+                            .onFailure { problem = "Couldn't: ${it.message}" }
+                        finding = false
+                    }
+                }, busy = finding)
+                Text("Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, " +
+                    "then press Find and connect it.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
                 Text(FLARE_RUN, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = Jb.text, lineHeight = 17.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassButton("Copy", null, { clipboard.setText(androidx.compose.ui.text.AnnotatedString(FLARE_RUN)) }, small = true)
