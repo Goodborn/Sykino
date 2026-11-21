@@ -83,8 +83,11 @@ class AndroidDownloads(private val context: Context, private val prefs: Prefs) :
         val json = api.itemJson(item.id) ?: return@withContext "Can't reach the server."
         val dir = dir ?: return@withContext "This phone's storage isn't available right now."
         val src = app.sykino.client.data.Source.from(json.optJSONArray("MediaSources")?.optJSONObject(0) ?: JSONObject())
-        if (src.size > 0 && src.size > dir.usableSpace - 500_000_000L) return@withContext "Not enough free space for this film."
-        val file = File(dir, "${item.id}.${src.container.ifEmpty { "mkv" }}")
+        // what the downloads still waiting or under way will take counts too (a whole show is asked for at once)
+        val coming = entries().mapNotNull(::state).filter { !it.done && !it.failed }.sumOf { (it.bytes * (1f - it.progress)).toLong() }
+        if (src.size > 0 && src.size + coming > dir.usableSpace - 500_000_000L) return@withContext "Not enough free space for this film."
+        // Jellyfin names some kinds by all their names ("mov,mp4,m4a,…"): the first one makes the file's name
+        val file = File(dir, "${item.id}.${src.container.substringBefore(',').ifEmpty { "mkv" }}")
         val request = DownloadManager.Request(Uri.parse("${api.session.serverUrl}/Items/${item.id}/Download"))
             .addRequestHeader("Authorization", api.authHeader())
             .setTitle(item.title)

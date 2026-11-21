@@ -298,6 +298,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val answers = if (method == "GET") kotlinx.coroutines.currentCoroutineContext()[Answers] else null
         val key = url.removePrefix(session.serverUrl)
         if (answers?.reuse == true) return answers.saved[key] ?: throw ApiException(0, "not kept")
+        // another server or profile now: what was kept was the last one's answers ("/Users/Public" of the server just
+        // left, for 15 s, showed its profiles on the new server's sign-in)
+        val owner = session.serverUrl + "|" + session.token
+        if (owner != keptFor) { keptFor = owner; early.clear(); brief.clear() }
         // anything changed on the server: what was fetched ahead may be out of date
         if (method != "GET") { early.clear(); brief.clear() }
         else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
@@ -313,6 +317,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
+    @Volatile private var keptFor = ""
     private val briefAsking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<String>>()
     private val briefScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
@@ -1272,10 +1277,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val films = async { count("IncludeItemTypes=Movie&IsPlayed=true") }
         val eps = async { count("IncludeItemTypes=Episode&IsPlayed=true") }
         val favs = async { count("IncludeItemTypes=Movie,Series&IsFavorite=true") }
-        // every watched film: hours and the favourite genre
+        // every watched film: hours and the favourite genre (only what's counted: a big watched list with every film's
+        // story and pictures came to megabytes on a phone, for a few numbers)
         val watchedRaw = async {
             try {
-                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie&IsPlayed=true&Fields=Genres,$FIELDS&EnableImageTypes=Primary&ImageTypeLimit=1")
+                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie&IsPlayed=true&Fields=Genres&EnableImages=false")
                     .optJSONArray("Items").objects()
             } catch (_: Exception) { emptyList() }
         }
@@ -1322,9 +1328,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** Up to 10 genre rows (8+ films each), each film in one row only, short rows dropped. */
     suspend fun genreRows(): List<HomeRow> {
-        // a random 1500 at most: the rows are a shuffled pick anyway, and a big library (10 000+ films) no longer
+        // a random 1500 at most (600 on a low-memory device, see DeviceClass): the rows are a shuffled pick anyway, and a big library (10 000+ films) no longer
         // sends thousands of films with their stories each time Home loads (nor only its first ones by name)
-        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=1500" +
+        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=${DeviceClass.genreSample}" +
             "&Fields=Genres,ProductionYear,OfficialRating,Overview&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
         return withContext(Dispatchers.Default) { genreRowsOf(movies) }
     }

@@ -64,6 +64,14 @@ fun main(args: Array<String>) {
     }
 
     softHeap()
+    // what this PC has to work with, before anything is sized by it (see DeviceClass)
+    runCatching {
+        val os = java.lang.management.ManagementFactory.getOperatingSystemMXBean()
+        val ram = (os as? com.sun.management.OperatingSystemMXBean)?.totalMemorySize ?: 0L
+        app.sykino.client.data.DeviceClass.learn(ram, Runtime.getRuntime().maxMemory().takeIf { it != Long.MAX_VALUE } ?: 0L,
+            Runtime.getRuntime().availableProcessors(), pc = true)
+        PlayerLog.write("device: ${app.sykino.client.data.DeviceClass}")
+    }
     // posters and backdrops: more at once from the server, and kept in Sykino's own cache folder (see Pictures)
     app.sykino.client.data.Pictures.install(java.io.File(Os.cache, "pictures"), pictureMemoryBytes())
 

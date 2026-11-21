@@ -68,9 +68,10 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
     }
     // each month's list once (kept while the page is open); again every few minutes for the one shown
     val loaded = remember { mutableStateMapOf<YearMonth, List<Upcoming>>() }
+    val pageTop = LocalPageTop.current
     LaunchedEffect(month) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             runCatching { board.upcoming(gridStart, weeks * 7L - 1) }.getOrNull()?.let { loaded[month] = it }
             delay(5 * 60_000)
         }

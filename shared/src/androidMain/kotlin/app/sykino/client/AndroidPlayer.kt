@@ -174,9 +174,11 @@ private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean, d
         // downloaded films play from the phone's own storage; everything else goes through the signed-in client
         .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, StartTimeFix.Factory(http))))
         // starts once 1 s is in (not 2.5), carries on 2 s after running dry (not 5), and fetches up to 2 minutes
-        // ahead (not 50 s) to ride out Wi-Fi and Tailscale dips; the memory cap stays, so a 4K film can't fill it
+        // ahead (not 50 s) to ride out Wi-Fi and Tailscale dips; the memory it may take follows what the app may use
+        // on this device (see DeviceClass), so a 4K film can't run a small TV stick out of memory
         .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 120_000, 1_000, 2_000)
+            .setBufferDurationsMs(minOf(30_000, app.sykino.client.data.DeviceClass.playerAheadMs), app.sykino.client.data.DeviceClass.playerAheadMs, 1_000, 2_000)
+            .setTargetBufferBytes(app.sykino.client.data.DeviceClass.playerBufferBytes)
             .setBackBuffer(15_000, true)
             .build())
         .setHandleAudioBecomingNoisy(true)

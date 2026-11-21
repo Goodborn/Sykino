@@ -448,9 +448,9 @@ fun HomeScreen(
         state.bannerPool = pool
         state.bannerAt = pool.indexOfFirst { it.id == state.featured?.id }.coerceAtLeast(0)
         while (true) {
-            // nothing while Sykino is out of sight (a phone in a pocket, a PC minimised for hours) or a film plays:
-            // it kept fetching the next film's picture every 15 s for no one
-            app.sykino.client.AppVisibility.awaitQuiet()
+            // nothing while Sykino is out of sight (a phone in a pocket, a PC minimised for hours), a film plays or a
+            // page is over Home: it kept fetching the next film's picture every 15 s for no one
+            app.sykino.client.AppVisibility.awaitShown(onTop)
             // the next film's picture and logo are fetched while this one is on show, so it fades straight
             // into the next instead of dipping dark while the new picture is still on its way
             val at = (state.bannerAt + 1) % pool.size

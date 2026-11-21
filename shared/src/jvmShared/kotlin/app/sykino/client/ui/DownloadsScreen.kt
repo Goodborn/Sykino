@@ -51,8 +51,11 @@ fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
     val downloads = platform.downloads
     platform.BackHandler(true, onBack)
     var list by remember { mutableStateOf(downloads?.all().orEmpty()) }
-    // progress moves on by itself (asked of Android's download manager off the main thread, so the list never stutters)
-    LaunchedEffect(Unit) {
+    // progress moves on by itself (asked of Android's download manager off the main thread, so the list never stutters);
+    // not while another page covers this one
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(onTop) {
+        if (!onTop) return@LaunchedEffect
         while (true) {
             delay(1000)
             app.sykino.client.AppVisibility.awaitQuiet()

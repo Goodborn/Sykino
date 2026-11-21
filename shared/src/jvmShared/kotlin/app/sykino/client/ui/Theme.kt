@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.CompositionLocalProvider
@@ -212,8 +213,60 @@ fun SykinoTheme(content: @Composable () -> Unit) {
         LocalIsTv provides isTv,
         LocalContentColor provides Jb.text,
         LocalTextStyle provides TextStyle(fontFamily = Jb.font, color = Jb.text, fontSize = 15.sp),
+        androidx.compose.foundation.LocalIndication provides JbIndication,
     ) {
         if (isTv) RemoteArrows(content) else content()
+    }
+}
+
+/**
+ * How anything tappable that draws no look of its own shows the remote, mouse or finger on it: a champagne tint while
+ * the remote (or a keyboard) is on it, a faint light under the mouse, a little more while pressed. Compose's own was a
+ * black veil, which on Sykino's near-black pages couldn't be seen, so on a TV the remote's place in a list of rows
+ * (playlists, downloads, servers…) was invisible.
+ */
+private object JbIndication : androidx.compose.foundation.IndicationNodeFactory {
+    override fun create(interactionSource: androidx.compose.foundation.interaction.InteractionSource): androidx.compose.ui.node.DelegatableNode =
+        JbIndicationNode(interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 0x5c1a
+}
+
+private class JbIndicationNode(private val source: androidx.compose.foundation.interaction.InteractionSource) :
+    Modifier.Node(), androidx.compose.ui.node.DrawModifierNode {
+    private var pressed = false
+    private var focused = false
+    private var hovered = false
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            val presses = HashSet<androidx.compose.foundation.interaction.PressInteraction.Press>()
+            val focuses = HashSet<androidx.compose.foundation.interaction.FocusInteraction.Focus>()
+            val hovers = HashSet<androidx.compose.foundation.interaction.HoverInteraction.Enter>()
+            source.interactions.collect { i ->
+                when (i) {
+                    is androidx.compose.foundation.interaction.PressInteraction.Press -> presses += i
+                    is androidx.compose.foundation.interaction.PressInteraction.Release -> presses -= i.press
+                    is androidx.compose.foundation.interaction.PressInteraction.Cancel -> presses -= i.press
+                    is androidx.compose.foundation.interaction.FocusInteraction.Focus -> focuses += i
+                    is androidx.compose.foundation.interaction.FocusInteraction.Unfocus -> focuses -= i.focus
+                    is androidx.compose.foundation.interaction.HoverInteraction.Enter -> hovers += i
+                    is androidx.compose.foundation.interaction.HoverInteraction.Exit -> hovers -= i.enter
+                    else -> return@collect
+                }
+                val p = presses.isNotEmpty(); val f = focuses.isNotEmpty(); val h = hovers.isNotEmpty()
+                if (p != pressed || f != focused || h != hovered) { pressed = p; focused = f; hovered = h; invalidateDraw() }
+            }
+        }
+    }
+
+    override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.draw() {
+        drawContent()
+        when {
+            focused -> drawRect(Jb.focus.copy(alpha = if (pressed) 0.24f else 0.16f))
+            pressed -> drawRect(Color.White.copy(alpha = 0.10f))
+            hovered -> drawRect(Color.White.copy(alpha = 0.05f))
+        }
     }
 }
 

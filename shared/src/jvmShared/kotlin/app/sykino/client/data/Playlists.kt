@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,16 +25,18 @@ data class PlaylistShare(val userId: String, val canEdit: Boolean)
 suspend fun Jellyfin.playlists(): List<Playlist> {
     val o = getObj("/Items?userId=${session.userId}&IncludeItemTypes=Playlist&Recursive=true&SortBy=SortName" +
         "&Fields=${Jellyfin.FIELDS}&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1")
-    return o.optJSONArray("Items").objects().mapNotNull { j ->
-        val item = runCatching { Item.from(j) }.getOrNull() ?: return@mapNotNull null
-        // who made it and who may change it
+    // who made each and who may change it, asked for all of them together (one after another, thirty playlists
+    // took thirty round trips before the page showed anything; a few at a time, so a big list doesn't flood the server)
+    val gate = kotlinx.coroutines.sync.Semaphore(6)
+    return kotlinx.coroutines.coroutineScope { o.optJSONArray("Items").objects().map { j -> async { gate.withPermit {
+        val item = runCatching { Item.from(j) }.getOrNull() ?: return@withPermit null
         val info = runCatching { getObj("/Playlists/${item.id}") }.getOrNull()
         // the one who made it isn't among those it's shared with
         val share = info?.optJSONArray("Shares").objects().firstOrNull { it.optString("UserId").replace("-", "").equals(session.userId.replace("-", ""), true) }
         val mine = share == null
         val canEdit = mine || share?.optBoolean("CanEdit") == true
         Playlist(item.id, item.name, item.childCount ?: 0, mine, canEdit, item)
-    }
+    } } }.awaitAll().filterNotNull() }
 }
 
 /** What's in playlist [id], in its order. */

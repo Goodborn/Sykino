@@ -101,9 +101,10 @@ fun PinnedServers(
     var busy by remember { mutableStateOf(false) }
 
     // keep the online lines fresh while the screen is open
+    val pageTop = LocalPageTop.current
     LaunchedEffect(pins) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             coroutineScope { pins.forEach { p -> launch { status[p.address] = api.status(p.address) != null } } }
             delay(8000)
         }

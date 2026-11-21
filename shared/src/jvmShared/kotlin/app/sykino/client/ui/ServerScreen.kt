@@ -276,9 +276,10 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
     var problem by remember { mutableStateOf<String?>(null) }
     // live online state of each saved server, like the pins
     val up = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val pageTop = LocalPageTop.current
     LaunchedEffect(list) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             kotlinx.coroutines.coroutineScope { list.forEach { s -> launch { up[s.address] = api.status(s.address) != null } } }
             delay(8000)
         }

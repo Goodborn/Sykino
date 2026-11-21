@@ -68,10 +68,12 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     init {
         val base = mapOf(
             "hwdec" to "auto-safe", "terminal" to "no", "keep-open" to "yes", "idle" to "yes",
-            "input-default-bindings" to "no", "osc" to "no", "cache" to "yes", "demuxer-max-bytes" to "300MiB",
-            // what was already watched is kept for a jump back (10 s even of a big 4K copy), not mpv's
-            // usual 150 MB: 50 MB less memory taken for the whole film, which a 4 GB PC feels
-            "demuxer-max-back-bytes" to "100MiB",
+            "input-default-bindings" to "no", "osc" to "no", "cache" to "yes",
+            // the film ahead and behind kept in memory, by how much this PC has (see DeviceClass): 300 MB ahead and
+            // 100 behind (a jump back of 10 s even in a big 4K copy) on most, less on a 4 GB PC, more on a roomy
+            // one to ride out a slow network
+            "demuxer-max-bytes" to app.sykino.client.data.DeviceClass.mpvAhead,
+            "demuxer-max-back-bytes" to app.sykino.client.data.DeviceClass.mpvBehind,
             "sub-auto" to "no", "network-timeout" to "20",
         )
         val video = if (wid != null) mapOf(

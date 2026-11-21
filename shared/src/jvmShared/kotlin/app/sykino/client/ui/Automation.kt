@@ -249,9 +249,10 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
 
     // requests and health in the background (the rail's number, the warnings); the open tab more often
+    val pageTop = LocalPageTop.current
     LaunchedEffect(board, refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             board.seerr?.let { s ->
                 runCatching { s.named(s.requests("pending"), known) }
                     .onSuccess { waiting = it; seerrProblem = null }
@@ -272,7 +273,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
     LaunchedEffect(board, tab, refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             when (tab) {
                 Tab.Downloads -> downloads = board.downloads()
                 Tab.Missing -> missing = board.missing(api)

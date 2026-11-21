@@ -107,9 +107,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var libraries by remember { mutableStateOf<List<Admin.Library>?>(null) }
     LaunchedEffect(refresh) { libraries = runCatching { admin.libraries() }.getOrNull() }
 
+    val pageTop = LocalPageTop.current
     LaunchedEffect(refresh) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             runCatching {
                 watching = admin.connected(); people = admin.people(); devices = admin.devices(); failed = false
             }.onFailure { failed = true }

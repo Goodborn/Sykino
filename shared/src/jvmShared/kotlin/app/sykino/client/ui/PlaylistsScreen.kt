@@ -90,7 +90,9 @@ fun PlaylistsScreen(api: Jellyfin, onOpen: (Playlist) -> Unit, onBack: () -> Uni
     LocalPlatform.current.BackHandler(true, onBack)
     var lists by remember { mutableStateOf<List<Playlist>?>(null) }
     var round by remember { mutableStateOf(0) }
-    LaunchedEffect(round, LocalPageOnTop.current) { lists = runCatching { api.playlists() }.getOrDefault(emptyList()) }
+    // again each time it's back on top (a playlist opened from here may have changed), not as it goes under
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(round, onTop) { if (onTop) lists = runCatching { api.playlists() }.getOrDefault(lists ?: emptyList()) }
     var naming by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val start = rememberStartFocus()
@@ -137,7 +139,8 @@ fun PlaylistScreen(api: Jellyfin, playlist: Playlist, onPlay: (List<Item>, Item)
     var entries by remember { mutableStateOf<List<PlaylistEntry>?>(null) }
     var name by remember { mutableStateOf(playlist.name) }
     var round by remember { mutableStateOf(0) }
-    LaunchedEffect(round, LocalPageOnTop.current) { entries = runCatching { api.playlistEntries(playlist.id) }.getOrDefault(emptyList()) }
+    val onTop = LocalPageOnTop.current
+    LaunchedEffect(round, onTop) { if (onTop) entries = runCatching { api.playlistEntries(playlist.id) }.getOrDefault(entries ?: emptyList()) }
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -155,8 +158,10 @@ fun PlaylistScreen(api: Jellyfin, playlist: Playlist, onPlay: (List<Item>, Item)
 
     Column(Modifier.fillMaxSize().jbPage().safeDrawingPadding()) {
         PageTop(name, onBack)
-        Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 6.dp).fillMaxWidth().widthIn(max = 760.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 24.dp).padding(bottom = 6.dp).fillMaxWidth().widthIn(max = 760.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             val list = entries.orEmpty()
             JbButton("Play", { list.firstOrNull()?.let { onPlay(list.map { it.item }, it.item) } }, Modifier.startFocus(start),
                 icon = JbIcons.play, primary = true, enabled = list.isNotEmpty())
@@ -253,7 +258,9 @@ private fun ShareSheet(api: Jellyfin, playlist: Playlist, onDismiss: () -> Unit)
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Jb.cardFill).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(who, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // wraps onto a second line on a narrow phone instead of cutting the last choice off
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Not shared", "Can watch", "Can change").forEachIndexed { i, label ->
                             JbButton(label, {
                                 if (i == pick) return@JbButton

@@ -35,6 +35,11 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
     /** Bytes so far and in all, while downloading. */
     private val progress = ConcurrentHashMap<String, Pair<Long, Long>>()
     private val failed = ConcurrentHashMap.newKeySet<String>()
+    /**
+     * Two files come down at a time; the rest of a whole show or franchise waits its turn. All at once, twenty episodes
+     * shared the connection (each crawling, none done for hours) and kept twenty server streams open.
+     */
+    private val turns = kotlinx.coroutines.sync.Semaphore(2)
     @Volatile private var api: Jellyfin? = null
 
     private data class Entry(val id: String, val file: String, val json: String, val poster: String?, val total: Long, val done: Boolean)
@@ -79,7 +84,9 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
         val json = api.itemJson(item.id) ?: return@withContext "Can't reach the server."
         val src = app.sykino.client.data.Source.from(json.optJSONArray("MediaSources")?.optJSONObject(0) ?: JSONObject())
         val dir = dir
-        if (src.size > 0 && src.size > dir.usableSpace - 2_000_000_000L) return@withContext "Not enough free space on this computer for it."
+        // what the downloads still waiting or under way will take counts too (a whole show is asked for at once)
+        val coming = entries().filter { !it.done }.sumOf { (it.total - File(it.file + ".part").length()).coerceAtLeast(0) }
+        if (src.size > 0 && src.size + coming > dir.usableSpace - 2_000_000_000L) return@withContext "Not enough free space on this computer for it."
         val file = File(dir, "${item.id}.${src.container.substringBefore(',').ifEmpty { "mkv" }}")
         val poster = runCatching {
             val url = api.poster(item, 300) ?: return@runCatching null
@@ -92,24 +99,28 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
     }
 
     /** Fetches the rest of [id]'s file, from where the part already here ends. */
-    private fun resume(id: String) {
+    @Synchronized private fun resume(id: String) {
         val api = api ?: return
         val e = entries().firstOrNull { it.id == id } ?: return
         if (e.done || running[id]?.isActive == true) return
         failed.remove(id)
-        running[id] = scope.launch {
+        // kept before it starts, so a run that ends at once can't leave itself behind in the list
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+          turns.acquire()
+          try {
             val part = File(e.file + ".part")
             var tries = 0
             while (isActive) {
                 try {
                     val have = part.length()
+                    var total = e.total
                     val req = Request.Builder().url("${api.session.serverUrl}/Items/$id/Download").header("Authorization", api.authHeader())
                         .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
                     api.http.newBuilder().readTimeout(java.time.Duration.ofMinutes(2)).build().newCall(req).execute().use { r ->
                         if (!r.isSuccessful && r.code != 206) throw java.io.IOException("HTTP ${r.code}")
                         // the server sent it all again (no part asked for, or it can't send parts): from the start
                         val from = if (r.code == 206) have else 0L
-                        val total = r.body.contentLength().let { if (it > 0) it + from else e.total }
+                        total = r.body.contentLength().let { if (it > 0) it + from else e.total }
                         if (total > 0 && total != e.total) update(id) { it.copy(total = total) }
                         RandomAccessFile(part, "rw").use { out ->
                             out.setLength(from); out.seek(from)
@@ -125,6 +136,10 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
                         }
                     }
                     if (!isActive) break
+                    // the server stopped sending before the end (a dropped connection can look like a finished file):
+                    // carry on from there, rather than keeping a cut-off film as done
+                    val size = part.length()
+                    if (size == 0L || (total > 0 && size < total)) throw java.io.IOException("cut off at $size of $total")
                     val file = File(e.file)
                     if (!part.renameTo(file)) { part.copyTo(file, overwrite = true); part.delete() }
                     update(id) { it.copy(done = true) }
@@ -136,9 +151,15 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
                     delay(5_000L * tries)
                 }
             }
+          } finally {
+            turns.release()
             progress.remove(id)
-            running.remove(id)
+            // only this run's own entry: deleted and started again meanwhile, the new run stays
+            coroutineContext[Job]?.let { me -> running.remove(id, me) }
+          }
         }
+        running[id] = job
+        job.start()
     }
 
     override fun remove(itemId: String) {

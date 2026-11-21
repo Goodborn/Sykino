@@ -173,4 +173,18 @@ object AppVisibility {
     suspend fun awaitQuiet() {
         if (!visible || playing) androidx.compose.runtime.snapshotFlow { visible && !playing }.first { it }
     }
+
+    /**
+     * [awaitQuiet], and [page] (a page's [app.sykino.client.ui.LocalPageTop]) on top as well: a page under another stays
+     * built for an instant Back (see SykinoApp), and its repeating lookups (who's watching, the server lists, the
+     * requests) asked the server every few seconds for a page nobody could see. Returns at once when all is shown, and
+     * as soon as the page is back on top, so it's fresh when it shows.
+     */
+    suspend fun awaitShown(page: androidx.compose.runtime.State<Boolean>) {
+        while (true) {
+            awaitQuiet()
+            if (page.value) return
+            androidx.compose.runtime.snapshotFlow { page.value }.first { it }
+        }
+    }
 }

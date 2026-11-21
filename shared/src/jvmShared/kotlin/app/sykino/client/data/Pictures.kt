@@ -45,8 +45,9 @@ object Pictures {
 
     /**
      * A picture's width rounded up to one of a few steps, so the same poster is asked for at the same size
-     * whatever the window's width: the server makes each size once and keeps it, and so does the device.
+     * whatever the window's width: the server makes each size once and keeps it, and so does the device. A
+     * low-memory device asks for no wider than [DeviceClass.pictureMaxWidth].
      */
-    fun step(width: Int): Int = STEPS.firstOrNull { it >= width } ?: width
+    fun step(width: Int): Int = minOf(width, DeviceClass.pictureMaxWidth).let { w -> STEPS.firstOrNull { it >= w } ?: w }
     private val STEPS = intArrayOf(80, 120, 160, 240, 320, 400, 480, 600, 720, 800, 960, 1120, 1280, 1600, 1920, 2560, 3840)
 }

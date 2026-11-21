@@ -721,9 +721,10 @@ internal fun rememberWaitingRequests(): Int {
     val requests = LocalRequests.current
     if (!api.session.isAdmin || requests == null) return 0
     var waiting by remember { mutableStateOf(0) }
+    val pageTop = LocalPageTop.current
     LaunchedEffect(requests) {
         while (true) {
-            app.sykino.client.AppVisibility.awaitQuiet()
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
             val seerr = requests.seerr()
             waiting = if (seerr == null || !requests.approves) 0 else runCatching { seerr.requests("pending").size }.getOrDefault(waiting)
             delay(60_000)

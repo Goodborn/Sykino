@@ -71,6 +71,13 @@ class MainActivity : ComponentActivity() {
             TestRun(it, intent.getStringExtra("user").orEmpty(), intent.getStringExtra("pass").orEmpty(),
                 intent.getBooleanExtra("play", false), intent.getStringExtra("open"), room = intent.getStringExtra("room"))
         }
+        // what this phone or TV has to work with, before anything is sized by it (see DeviceClass)
+        runCatching {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            app.sykino.client.data.DeviceClass.learn(mem.totalMem, am.memoryClass.toLong() shl 20, Runtime.getRuntime().availableProcessors(), am.isLowRamDevice)
+            android.util.Log.i("Sykino", "device: ${app.sykino.client.data.DeviceClass}")
+        }
         // posters and backdrops: more at once from the server (see Pictures); kept where Android keeps them
         app.sykino.client.data.Pictures.install(null)
         setContent {
@@ -123,7 +130,9 @@ class MainActivity : ComponentActivity() {
 
     private fun watchDrawSpeed() {
         val prefs = getSharedPreferences("device", MODE_PRIVATE)
-        app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", false))
+        // the first start on a low-memory device begins with the lighter drawing (such a device nearly always has a weak
+        // graphics chip too); its own frames then say whether it can take the full one
+        app.sykino.client.ui.DrawSpeed.start(prefs.getBoolean("slowDrawing", app.sykino.client.data.DeviceClass.low))
         android.util.Log.i("Sykino", "drawing at start: " + if (app.sykino.client.ui.DrawSpeed.slow) "lighter (slow device)" else "full")
         val thread = android.os.HandlerThread("frames").apply { start() }.also { frames = it }
         val listener = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
