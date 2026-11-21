@@ -527,7 +527,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (none || r.id in searches) {
-                    if (searches[r.id] == Search.Looking) Spinner(22.dp)
+                    // in the button's own room, so the buttons beside it stay where they are
+                    if (searches[r.id] == Search.Looking) Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { Spinner(22.dp) }
                     else JbButton(null, { scope.launch {
                         searches[r.id] = Search.Looking
                         val found = runCatching { board.lookAgain(r.tmdbId) }.onFailure { tell("Couldn't look: ${it.message}", true) }.getOrNull()
