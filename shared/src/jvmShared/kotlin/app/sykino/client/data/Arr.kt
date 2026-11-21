@@ -25,7 +25,9 @@ data class QueueEntry(
 /** Coming out soon: a film's release ([service] Radarr) or an episode's air date (Sonarr). */
 data class Upcoming(val service: Service, val title: String, val detail: String?, val date: Instant, val has: Boolean, val tmdbId: Int?, val tvdbId: Int?,
                     /** The film's poster, or the show's for an episode (TMDB/TVDB, as Radarr and Sonarr have it). */
-                    val poster: String? = null)
+                    val poster: String? = null,
+                    /** A wide picture of it (the film's or show's backdrop), for the calendar's days; null when there's none. */
+                    val wide: String? = null)
 
 /** Wanted but not here yet. [id] is the film's (Radarr) or the episode's (Sonarr), for "Search now". */
 /**
@@ -368,6 +370,9 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         val end = from.plusDays(days + 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
         fun posterOf(o: JSONObject?) = o?.optJSONArray("images").objects().firstOrNull { it.optString("coverType") == "poster" }
             ?.optString("remoteUrl")?.takeIf { it.startsWith("http") }
+        // the backdrop, small: TMDB's in a calendar-sized copy instead of the full-size original
+        fun wideOf(o: JSONObject?) = o?.optJSONArray("images").objects().firstOrNull { it.optString("coverType") == "fanart" }
+            ?.optString("remoteUrl")?.takeIf { it.startsWith("http") }?.replace("image.tmdb.org/t/p/original/", "image.tmdb.org/t/p/w300/")
         return arr("$api/calendar?$q").objects().mapNotNull { o ->
             if (films) {
                 // the release that falls in these days (Radarr lists a film for any of its three). The disc only counts
@@ -380,12 +385,12 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
                 // already on the server: nothing to wait for
                 if (o.optBoolean("hasFile") && date > Instant.now()) return@mapNotNull null
                 Upcoming(service, o.optString("title"), listOfNotNull(kind, o.optInt("year").takeIf { it > 0 }?.toString()).joinToString(" · "),
-                    date, o.optBoolean("hasFile"), o.optInt("tmdbId").takeIf { it > 0 }, null, posterOf(o))
+                    date, o.optBoolean("hasFile"), o.optInt("tmdbId").takeIf { it > 0 }, null, posterOf(o), wideOf(o))
             } else {
                 val date = o.optString("airDateUtc").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@mapNotNull null
                 val s = o.optJSONObject("series")
                 Upcoming(service, s?.optString("title") ?: o.optString("title"), episodeLabel(o), date, o.optBoolean("hasFile"),
-                    null, s?.optInt("tvdbId")?.takeIf { it > 0 }, posterOf(s))
+                    null, s?.optInt("tvdbId")?.takeIf { it > 0 }, posterOf(s), wideOf(s))
             }
         }.sortedBy { it.date }
     }

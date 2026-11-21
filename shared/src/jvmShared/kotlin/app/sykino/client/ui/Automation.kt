@@ -1142,14 +1142,6 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     val scope = rememberActionScope()
     var restarting by remember { mutableStateOf<Service?>(null) }
     var restarted by remember { mutableStateOf<Pair<Service, String?>?>(null) }
-    // a list (the default) or a grid of tiles, as the person last left it
-    val platform = LocalPlatform.current
-    val prefs = remember { platform.prefs("automation") }
-    var grid by remember { mutableStateOf(prefs.getBoolean("health-grid", false)) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        JbButton(null, { grid = !grid; prefs.putBoolean("health-grid", grid) }, icon = if (grid) JbIcons.list else JbIcons.grid, round = true, iconSize = 16.dp,
-            description = if (grid) "Show as a list" else "Show as a grid")
-    }
     // what's broken first, so it's the first thing seen; then the usual order
     val sorted = list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step }))
     val restart: (Service) -> Unit = { service ->
@@ -1158,7 +1150,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
             scope.launch { val err = installer.restart(service); restarted = service to err; restarting = null }
         }
     }
-    if (grid) BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = (maxWidth / 250.dp).toInt().coerceIn(2, 4)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             sorted.chunked(columns).forEach { row ->
@@ -1168,16 +1160,23 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
                 }
             }
         }
-    } else GroupCard {
-        sorted.forEachIndexed { i, h ->
-            if (i > 0) RowLine()
-            HealthEntry(h, sources, installer != null, restarting, restarted, restart, tile = false)
-        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton("Change connections", JbIcons.gear, onEdit)
         if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) GlassButton("Link them together", null, onLink)
     }
+}
+
+/** Each app's sign on its Health tile: what it's for. */
+private fun serviceIcon(s: Service) = when (s) {
+    Service.Seerr -> JbIcons.heart
+    Service.Radarr -> JbIcons.film
+    Service.Sonarr -> JbIcons.tv
+    Service.Prowlarr -> JbIcons.search
+    Service.Bazarr -> JbIcons.subtitles
+    Service.Vpn -> JbIcons.shield
+    Service.FlareSolverr -> JbIcons.lock
+    else -> JbIcons.download
 }
 
 /** One app's health: name, what it does, where it is, its version or problem, its own warnings, and Restart when broken. */
@@ -1195,6 +1194,10 @@ private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canRestart: B
     Column(Modifier.fillMaxWidth().padding(horizontal = if (tile) 12.dp else 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tile) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Jb.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Image(serviceIcon(h.link.service), null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Jb.accent))
+                }
+                Spacer(Modifier.width(9.dp))
                 Text(h.link.service.label, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 chip()
             }

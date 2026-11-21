@@ -119,7 +119,7 @@ internal fun ComingCalendar(board: Board, compact: Boolean) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val cellW = maxWidth / 7
                 // a phone's cells are small squares with dots; wider screens get room for posters
-                val cellH = if (compact) cellW.coerceIn(38.dp, 48.dp) else (cellW * 0.68f).coerceIn(56.dp, 96.dp)
+                val cellH = if (compact) cellW.coerceIn(38.dp, 48.dp) else (cellW * 0.62f).coerceIn(64.dp, 124.dp)
                 Column {
                     (0 until weeks).forEach { w ->
                         Row(Modifier.fillMaxWidth()) {
@@ -189,7 +189,7 @@ private fun MonthArrow(sign: String, description: String, onClick: () -> Unit) {
 
 private fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription = label }
 
-/** One day: its number, and what comes out (posters on wider screens, coloured dots on a phone). */
+/** One day: its number, and what comes out (a wide picture on wider screens, coloured dots on a phone). */
 @Composable
 private fun DayCell(day: LocalDate, items: List<Upcoming>, inMonth: Boolean, isToday: Boolean, isPicked: Boolean, compact: Boolean,
                     modifier: Modifier, onClick: () -> Unit) {
@@ -218,33 +218,31 @@ private fun DayCell(day: LocalDate, items: List<Upcoming>, inMonth: Boolean, isT
                 if (items.size > 3) Text("+${items.size - 3}", fontSize = 9.sp, color = Jb.textFaint)
             } else {
                 Spacer(Modifier.height(3.dp))
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    // as many posters side by side as fit, the rest counted
-                    val posterH = maxHeight
-                    val posterW = posterH * (2f / 3f)
-                    val fit = ((maxWidth + 3.dp) / (posterW + 3.dp)).toInt().coerceAtLeast(1)
-                    val shown = items.take(if (items.size > fit) (fit - 1).coerceAtLeast(1) else fit)
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        shown.forEach { u -> MiniPoster(u, posterW, posterH, faded) }
-                        if (items.size > shown.size) Box(Modifier.size(posterW, posterH).clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-                            Text("+${items.size - shown.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim)
-                        }
-                    }
-                }
+                WideTile(items, faded, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
 }
 
+/** A day's picture on wider screens: the first one's backdrop across the day, its name on it, the rest counted. */
 @Composable
-private fun MiniPoster(u: Upcoming, w: Dp, h: Dp, alpha: Float) {
+private fun WideTile(items: List<Upcoming>, alpha: Float, modifier: Modifier) {
+    val u = items.first()
     val tint = if (u.has) here else if (u.service == Service.Radarr) filmTint else showTint
-    Box(Modifier.size(w, h).clip(RoundedCornerShape(4.dp)).background(Jb.surfaceHi)
-        .border(1.5.dp, tint.copy(alpha = 0.85f * alpha), RoundedCornerShape(4.dp))) {
-        if (u.poster != null) RowImage(u.poster, Modifier.fillMaxSize().then(if (alpha < 1f) Modifier.graphicsAlpha(alpha) else Modifier))
-        else Text(u.title, fontSize = 8.sp, lineHeight = 9.sp, color = Jb.textDim, maxLines = 4, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(2.dp))
+    val shape = RoundedCornerShape(5.dp)
+    Box(modifier.clip(shape).background(Jb.surfaceHi).border(1.dp, tint.copy(alpha = 0.8f * alpha), shape)
+        .then(if (alpha < 1f) Modifier.graphicsAlpha(alpha) else Modifier)) {
+        (u.wide ?: u.poster)?.let { RowImage(it, Modifier.fillMaxSize(), alignment = if (u.wide != null) Alignment.Center else Alignment.TopCenter) }
+        // the name on a soft shade along the bottom
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+            .padding(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 3.dp)) {
+            Text(u.title, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (items.size > 1) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f))
+            .padding(horizontal = 4.dp, vertical = 1.dp)) {
+            Text("+${items.size - 1}", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
     }
 }
 
