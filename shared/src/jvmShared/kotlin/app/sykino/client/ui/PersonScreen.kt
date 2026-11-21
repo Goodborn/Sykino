@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -557,31 +558,46 @@ private fun SeenRing(seen: Int, of: Int, filter: SeenFilter, onClick: () -> Unit
     val lit by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
     val part by androidx.compose.animation.core.animateFloatAsState(if (of == 0) 0f else seen / of.toFloat(),
-        androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "seenRing")
+        androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "seenRing")
     val on = filter != SeenFilter.Any
-    Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(if (lit || hovered) Jb.focus.copy(alpha = 0.10f) else glassFill)
-        .border(1.dp, if (on) Jb.accent.copy(alpha = 0.5f) else glassEdge, RoundedCornerShape(50)).tvRing(lit, RoundedCornerShape(50))
+    val all = of > 0 && seen == of
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.height(44.dp).clip(shape)
+        .background(Brush.horizontalGradient(listOf(Jb.accent.copy(alpha = if (lit || hovered) 0.20f else 0.11f), Color.White.copy(alpha = 0.03f))))
+        .border(1.dp, if (on || lit) Jb.accent.copy(alpha = 0.55f) else Jb.accent.copy(alpha = 0.18f), shape).tvRing(lit, shape)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
-        .padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(24.dp)) {
+        .padding(start = 5.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the ring: a champagne-to-gold arc with a soft glow under it, the share seen written inside
+        Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(34.dp)) {
                 val stroke = 3.dp.toPx()
-                val box = Size(size.width - stroke, size.height - stroke)
-                val at = Offset(stroke / 2, stroke / 2)
-                drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, at, box, style = Stroke(stroke))
-                if (part > 0f) drawArc(Jb.accent, -90f, 360f * part, false, at, box, style = Stroke(stroke, cap = StrokeCap.Round))
+                val inset = stroke / 2 + 2.dp.toPx()
+                val box = Size(size.width - inset * 2, size.height - inset * 2)
+                val at = Offset(inset, inset)
+                drawArc(Color.White.copy(alpha = 0.10f), 0f, 360f, false, at, box, style = Stroke(stroke))
+                if (part > 0f) {
+                    val sweep = Brush.sweepGradient(listOf(Color(0xFFFFE7A8), Jb.gold, Color(0xFFFFA63D), Color(0xFFFFE7A8)), center)
+                    drawArc(Jb.gold.copy(alpha = 0.22f), -90f, 360f * part, false, at, box, style = Stroke(stroke * 2.6f, cap = StrokeCap.Round))
+                    drawArc(sweep, -90f, 360f * part, false, at, box, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
             }
-            if (of > 0 && seen == of) Image(JbIcons.check, null, Modifier.size(11.dp), colorFilter = ColorFilter.tint(Jb.accent))
+            if (all) Image(JbIcons.check, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.gold))
+            else Text("${if (of == 0) 0 else (seen * 100 / of)}%", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Jb.text, maxLines = 1)
         }
-        Spacer(Modifier.width(8.dp))
-        androidx.compose.animation.AnimatedContent(Triple(seen, of, filter), label = "seenWords") { (s, o, f) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s.toString(), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1)
-                Text("/$o seen" + when (f) { SeenFilter.Any -> ""; SeenFilter.Yes -> " · seen only"; SeenFilter.No -> " · not seen only" },
-                    fontSize = 13.sp, color = Jb.textDim, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        androidx.compose.animation.AnimatedContent(Triple(seen, of, filter), label = "seenWords",
+            transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
+                (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 }) }) { (s, o, f) ->
+            Column(verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(s.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Jb.text, maxLines = 1, lineHeight = 16.sp)
+                    Text(" / $o", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Jb.textDim, maxLines = 1, lineHeight = 16.sp)
+                }
+                Text(when (f) { SeenFilter.Any -> if (all) "ALL SEEN" else "SEEN"; SeenFilter.Yes -> "SEEN ONLY"; SeenFilter.No -> "NOT SEEN ONLY" },
+                    fontSize = 9.5.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent.copy(alpha = 0.85f), maxLines = 1, lineHeight = 11.sp)
             }
         }
-        Image(JbIcons.chevron, null, Modifier.padding(start = 4.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
+        Image(JbIcons.chevron, null, Modifier.padding(start = 8.dp).size(14.dp).graphicsLayer { rotationZ = 90f }, colorFilter = ColorFilter.tint(Jb.textFaint))
     }
 }
 
