@@ -58,6 +58,8 @@ class UpdateState {
     var installed by mutableStateOf(false)
     /** Just restarted into a new version: its name and what's new, shown until "Got it". */
     var justUpdated by mutableStateOf<Pair<String, String>?>(null)
+    /** When "Updated to …" came on screen (0: not yet): a click elsewhere only closes it once it's been seen a moment. */
+    var updatedShownAt = 0L
     /** Keeps the notes for after the restart; set by the app. */
     var remember: (Updater.Update) -> Unit = {}
 }
@@ -186,6 +188,7 @@ internal fun WhatsNew(notes: String, maxHeight: androidx.compose.ui.unit.Dp, lin
 @Composable
 fun UpdatedCard(state: UpdateState, modifier: Modifier = Modifier) {
     val (version, notes) = state.justUpdated ?: return
+    androidx.compose.runtime.LaunchedEffect(version) { state.updatedShownAt = System.currentTimeMillis() }
     val main = remember { FocusRequester() }
     // clicks on the card itself do nothing (and don't reach what's behind it); elsewhere they close it (SykinoApp)
     Column(

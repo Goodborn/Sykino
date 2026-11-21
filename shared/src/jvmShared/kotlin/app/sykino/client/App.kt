@@ -812,13 +812,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             // not drawn while the start animation hides it all (it was painted underneath on every frame)
             .drawWithContent { if (!(splash && app.sykino.client.ui.Intro.covering)) drawContent() }
             // "Updated to …" goes away at a click anywhere in the app, as well as at Got it; the click
-            // still does what it would (it's only watched on its way down, never taken)
+            // still does what it would (it's only watched on its way down, never taken). Only once it has been on screen
+            // a few seconds: a PC's first click (to bring the window forward, or during the opening) closed it unseen
+
             .pointerInput(updates.justUpdated != null) {
                 if (updates.justUpdated == null) return@pointerInput
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) updates.justUpdated = null
+                        val seen = updates.updatedShownAt > 0 && System.currentTimeMillis() - updates.updatedShownAt > 3000
+                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press && seen) updates.justUpdated = null
                     }
                 }
             }
