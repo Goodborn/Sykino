@@ -256,7 +256,7 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                         Actions(person, following, films, onFollow, onOpen, start)
                         said?.let { Text(it, fontSize = 12.5.sp, color = Jb.accent, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
                         Bio(facts, star, Modifier.padding(top = 18.dp))
-                        highlights(Modifier.fillMaxWidth().padding(top = 18.dp), true)
+                        highlights(Modifier.fillMaxWidth().padding(top = 18.dp), false)
                     } else Column {
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
                             Avatar(photo, if (roomy) 168.dp else 144.dp, following == true)
@@ -266,14 +266,10 @@ internal fun PersonPage(api: Jellyfin, person: Person, photo: String?, facts: Je
                                 Spacer(Modifier.height(18.dp))
                                 Actions(person, following, films, onFollow, onOpen, start)
                                 said?.let { Text(it, fontSize = 13.sp, color = Jb.accent, modifier = Modifier.padding(top = 10.dp)) }
-                                Bio(facts, star, Modifier.padding(top = 16.dp).widthIn(max = 760.dp), lines = 2)
-                            }
-                            if (roomy && (latest != null || coming != null)) {
-                                Spacer(Modifier.width(32.dp))
-                                highlights(Modifier.width(sideWidth), true)
+                                Bio(facts, star, Modifier.padding(top = 16.dp).widthIn(max = 900.dp), lines = 2)
                             }
                         }
-                        if (!roomy) highlights(Modifier.fillMaxWidth().padding(top = 22.dp), false)
+                        highlights(Modifier.fillMaxWidth().padding(top = 26.dp), false)
                     }
                 }
             }
@@ -424,9 +420,10 @@ private fun countdown(today: java.time.LocalDate, day: java.time.LocalDate): Pai
 }
 
 /**
- * A feature card: the film's own picture across it, its poster standing on the left, a gold label (Latest release,
- * Coming next), its name large, its day and whether it's on the server, and in the corner a glass badge with the
- * countdown or NEW. A thin gold edge and a slow zoom of the picture under the mouse or the remote.
+ * A feature card. Wide screens: the poster, then the words on a calm solid panel (a gold label, the name, its day,
+ * whether it's on the server), then the film's own picture on the right, fading in from the panel, with the countdown
+ * (or NEW) on it; the words never lie on the picture. Phones: the picture on top with its badge, the words under it.
+ * Under the mouse or the remote only the edge lights up.
  */
 @Composable
 private fun FeatureCard(api: Jellyfin, f: Feature, phone: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -435,9 +432,8 @@ private fun FeatureCard(api: Jellyfin, f: Feature, phone: Boolean, modifier: Mod
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
     val lit = hovered || focused
-    val zoom by androidx.compose.animation.core.animateFloatAsState(if (lit) 1.06f else 1f, androidx.compose.animation.core.tween(600), label = "featureZoom")
-    val shape = RoundedCornerShape(22.dp)
-    val height = if (phone) 156.dp else 158.dp
+    val shape = RoundedCornerShape(if (phone) 18.dp else 22.dp)
+    val panel = Color(0xFF16161A)
     val poster = w.item?.let { i -> i.imageTags["Primary"]?.let { api.image(i.id, "Primary", 300, it) } } ?: w.find?.poster
     val backdrop = w.item?.let { i -> i.backdropTags.firstOrNull()?.let { api.image(i.id, "Backdrop", 1280, it) } } ?: w.find?.backdrop
     val played = w.item?.let { app.sykino.client.data.PlayedMarks.of(it.id, it.played) } == true
@@ -448,44 +444,68 @@ private fun FeatureCard(api: Jellyfin, f: Feature, phone: Boolean, modifier: Mod
         w.find?.wanted == Wanted.Here || w.find?.wanted == Wanted.Some -> "On your server"
         else -> null
     }
-    Box(modifier.height(height).clip(shape).background(Jb.surfaceHi)
+    val base = Modifier.clip(shape).background(panel)
         .border(if (lit && LocalIsTv.current) 2.dp else 1.dp, if (lit) Brush.linearGradient(listOf(Jb.focus, Jb.accent)) else Jb.cardBorder, shape)
-        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)) {
-        (backdrop ?: poster)?.let {
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }) { RowImage(it, Modifier.fillMaxSize()) }
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+    val label: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Jb.gold))
+            Text(f.label.uppercase(), fontSize = if (phone) 10.sp else 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold, color = Jb.accent,
+                maxLines = 1, modifier = Modifier.padding(start = 7.dp))
         }
-        // dark from the left (under the words) and a little at the foot; the right keeps the picture's colour
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.9f), 0.5f to Color.Black.copy(alpha = 0.55f),
-            1f to Color.Black.copy(alpha = 0.05f))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
-        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (poster != null) Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f)
-                .graphicsLayer { shadowElevation = 24f; this.shape = RoundedCornerShape(12.dp); clip = true }
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))) { RowImage(poster, Modifier.fillMaxSize()) }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    }
+    val badge: @Composable (Modifier) -> Unit = { m ->
+        Column(m.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.6f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(f.corner.first, fontSize = if (f.corner.first.length > 3) (if (phone) 13.sp else 15.sp) else if (phone) 16.sp else 22.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (f.corner.first == "NEW") Jb.gold else Color.White, lineHeight = if (phone) 20.sp else 24.sp, maxLines = 1)
+            Text(f.corner.second.uppercase(), fontSize = 8.5.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.72f), lineHeight = 10.sp, maxLines = 1)
+        }
+    }
+    val picture: @Composable (Modifier) -> Unit = { m ->
+        Box(m.background(Jb.surfaceHi)) {
+            (backdrop ?: poster)?.let { RowImage(it, Modifier.fillMaxSize().graphicsLayer { alpha = if (lit) 1f else 0.88f }) }
+        }
+    }
+    BoxWithConstraints(modifier) {
+    // a narrow card (a phone, a tablet's half) stacks the picture over the words; a wide one puts them side by side
+    val stacked = phone || maxWidth < 400.dp
+    if (stacked) Column(base.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (phone) 16f / 9f else 2.4f)) {
+            picture(Modifier.fillMaxSize())
+            badge(Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            label()
+            Text(w.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(f.day, status).joinToString(" · "), fontSize = 11.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else Box(base.fillMaxWidth().height(164.dp)) {
+        // the picture on the right, fading in from the panel, so the words beside it stay on calm colour
+        Box(Modifier.fillMaxHeight().fillMaxWidth(0.42f).align(Alignment.CenterEnd)) {
+            picture(Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to panel, 0.35f to panel.copy(alpha = 0.35f), 0.6f to Color.Transparent)))
+            badge(Modifier.align(Alignment.TopEnd).padding(12.dp))
+        }
+        Row(Modifier.fillMaxHeight().fillMaxWidth(0.6f).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (poster != null) Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) { RowImage(poster, Modifier.fillMaxSize()) }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                label()
+                Text(w.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 26.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Jb.gold))
-                    Text(f.label.uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = Jb.accent, maxLines = 1,
-                        modifier = Modifier.padding(start = 7.dp))
+                    Text(f.day, fontSize = 13.sp, color = Jb.textDim, maxLines = 1)
+                    if (status != null) Text(status, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Jb.accent.copy(alpha = 0.10f))
+                            .border(1.dp, Jb.accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp))
                 }
-                Text(w.title, fontSize = if (phone) 20.sp else 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp,
-                    lineHeight = if (phone) 23.sp else 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
-                Text(f.day, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
-                if (status != null) Text(status, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))
-                        .border(1.dp, Jb.accent.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
-            }
-            // the corner badge: the countdown, or NEW
-            Column(Modifier.align(Alignment.Top).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.5f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(f.corner.first, fontSize = if (f.corner.first.length > 3) 17.sp else 24.sp, fontWeight = FontWeight.ExtraBold,
-                    color = if (f.corner.first == "NEW") Jb.gold else Color.White, lineHeight = 26.sp, maxLines = 1)
-                Text(f.corner.second.uppercase(), fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.7f), lineHeight = 11.sp, maxLines = 1)
             }
         }
+    }
     }
 }
 
