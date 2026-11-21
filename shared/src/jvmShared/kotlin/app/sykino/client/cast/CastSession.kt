@@ -83,7 +83,9 @@ class CastSession internal constructor(
 
     private val scope = castScope(Dispatchers.Main)
     private var receiver: Receiver? = null
-    private var media: CastMedia? = null
+    private var media: CastMedia? by mutableStateOf(null)
+    /** The subtitles on now are pictures (DVD or Blu-ray) the server draws into the film: their size and box can't change. */
+    val pictureSubs: Boolean get() = media?.burnt == true
     /** What the TV was given (tests). */
     internal val playingMedia get() = media
     private var watch: Job? = null

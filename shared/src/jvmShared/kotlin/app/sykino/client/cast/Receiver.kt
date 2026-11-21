@@ -57,6 +57,8 @@ data class CastMedia(
     val subtitle: String?,
     val imageUrl: String?,
     val durationMs: Long,
+    /** A wide picture of the film or show, behind the poster while Sykino's player on the TV gets it ready. */
+    val backdropUrl: String? = null,
     /** Subtitles the TV can switch on and off by itself (Chromecast); others burn them into the picture. */
     val textTracks: List<TextTrack> = emptyList(),
     val activeText: Int? = null,

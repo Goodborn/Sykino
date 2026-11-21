@@ -200,7 +200,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         state.value = RemoteState(durationMs = media.durationMs, volume = 1f)
         val meta = JSONObject().put("metadataType", 0).put("title", media.title)
             .apply { media.subtitle?.let { put("subtitle", it) } }
-            .apply { media.imageUrl?.let { put("images", JSONArray().put(JSONObject().put("url", it))) } }
+            // the poster first (Google's player shows that one), then the wide picture Sykino's player shows behind it
+            .apply { media.imageUrl?.let { put("images", JSONArray().put(JSONObject().put("url", it)).apply { media.backdropUrl?.let { b -> put(JSONObject().put("url", b)) } }) } }
         val m = JSONObject()
             .put("contentId", media.url).put("contentUrl", media.url)
             .put("contentType", media.contentType)

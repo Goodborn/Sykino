@@ -167,11 +167,13 @@ object CastPlan {
         }
         val image = (item.imageTags["Primary"]?.let { "$base/Items/${item.id}/Images/Primary?maxWidth=600&tag=$it" })
             ?: item.seriesId?.let { "$base/Items/$it/Images/Primary?maxWidth=600" }
+        val backdrop = (item.backdropTags.firstOrNull()?.let { "$base/Items/${item.id}/Images/Backdrop/0?maxWidth=1280&tag=$it" })
+            ?: item.parentBackdropItemId?.let { id -> item.parentBackdropTags.firstOrNull()?.let { "$base/Items/$id/Images/Backdrop/0?maxWidth=1280&tag=$it" } }
         val stats = runCatching { stats(sourceObj, audio, transcodeUrl, base) }.getOrNull()
         return CastMedia(
             stats = stats,
             url = url, contentType = type, title = item.title, subtitle = if (item.isEpisode) item.subtitle else item.year?.toString(),
-            imageUrl = image, durationMs = item.runTimeTicks / 10_000,
+            imageUrl = image, backdropUrl = backdrop, durationMs = item.runTimeTicks / 10_000,
             textTracks = tracks, activeText = if (sideText) subtitleIndex else null,
             offsetMs = offset, seekable = seekable,
             mediaSourceId = msid, playSessionId = session, converted = transcodeUrl != null, burnt = burn, rung = effective,

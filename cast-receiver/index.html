@@ -18,17 +18,42 @@
   #subs span { display: inline; line-height: 1.32; font-weight: 500; white-space: pre-wrap;
     text-shadow: 0 0 .12em #000, 0 0 .12em #000, 0 .06em .18em rgba(0,0,0,.9); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   #subs.box span { background: rgba(0,0,0,.62); padding: .06em .32em; border-radius: .14em; text-shadow: none; }
-  /* while it loads, and while paused: the poster and the title */
-  #cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5vh;
-    background: radial-gradient(ellipse at 30% 40%, #1d1912 0%, #000 70%); transition: opacity .5s; }
-  #cover.gone { opacity: 0; pointer-events: none; }
-  #poster { height: 52vh; aspect-ratio: 2/3; border-radius: 1.4vh; background: #15130f center/cover; box-shadow: 0 3vh 8vh rgba(0,0,0,.7); }
+  /* while it loads: the film's wide picture drifting slowly behind, its poster with a light passing over it, the title,
+     and a fine gold line that runs until the film starts; then all of it fades away into the film */
+  video { opacity: 0; transition: opacity 1.4s ease; }
+  video.on { opacity: 1; }
+  #cover { position: absolute; inset: 0; overflow: hidden; background: #000; transition: opacity 1.3s ease, transform 1.6s cubic-bezier(.2,.7,.2,1); }
+  #cover.gone { opacity: 0; transform: scale(1.04); pointer-events: none; }
+  #back { position: absolute; inset: -4%; background: #0d0b08 center/cover; opacity: 0; transition: opacity 1.6s ease;
+    filter: blur(.6vh) brightness(.42) saturate(1.1); animation: drift 38s ease-in-out infinite alternate; }
+  #back.on { opacity: 1; }
+  @keyframes drift { from { transform: scale(1.04) translate(-1%, -.6%); } to { transform: scale(1.16) translate(1.2%, .8%); } }
+  #shade { position: absolute; inset: 0; background:
+    radial-gradient(ellipse at 32% 48%, rgba(0,0,0,0) 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.85) 100%),
+    linear-gradient(90deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,.15) 45%, rgba(0,0,0,.6) 100%); }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6vh; }
+  #poster { position: relative; height: 54vh; aspect-ratio: 2/3; border-radius: 1.4vh; overflow: hidden; background: #15130f center/cover;
+    box-shadow: 0 4vh 10vh rgba(0,0,0,.75), 0 0 0 .12vh rgba(217,184,116,.28); animation: rise 1.2s cubic-bezier(.2,.7,.2,1) both, float 6s ease-in-out 1.2s infinite alternate; }
+  #poster::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255,240,210,.22) 50%, transparent 60%);
+    animation: sheen 3.6s ease-in-out 1s infinite; }
   #poster:not([style]) { display: none; }
-  #words { max-width: 46vw; }
-  #title { font-size: 5.4vh; font-weight: 600; line-height: 1.15; }
-  #state { margin-top: 2vh; font-size: 2.6vh; color: #d9b874; display: flex; align-items: center; gap: 1.4vh; }
-  #spin { width: 2.4vh; height: 2.4vh; border: .35vh solid rgba(217,184,116,.3); border-top-color: #d9b874; border-radius: 50%; animation: s 1s linear infinite; }
-  @keyframes s { to { transform: rotate(360deg); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(3vh) scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes float { from { transform: translateY(0); } to { transform: translateY(-1.2vh); } }
+  @keyframes sheen { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
+  #words { max-width: 44vw; animation: rise 1.2s cubic-bezier(.2,.7,.2,1) .15s both; }
+  #title { font-size: 5.6vh; font-weight: 600; line-height: 1.12; letter-spacing: -.01em; text-shadow: 0 .4vh 2vh rgba(0,0,0,.6); }
+  #sub { margin-top: 1vh; font-size: 2.4vh; color: rgba(242,237,228,.62); }
+  #line { position: relative; margin-top: 4vh; width: 30vw; max-width: 100%; height: .3vh; border-radius: .3vh; background: rgba(255,255,255,.12); overflow: hidden; }
+  #line::before { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; border-radius: .3vh;
+    background: linear-gradient(90deg, transparent, #d9b874, #f6e2b0, #d9b874, transparent); box-shadow: 0 0 1.4vh rgba(217,184,116,.8);
+    animation: run 1.9s cubic-bezier(.45,0,.55,1) infinite; }
+  #line.still::before { animation: none; left: 0; width: 100%; opacity: .5; }
+  @keyframes run { from { left: -35%; } to { left: 100%; } }
+  #state { margin-top: 1.8vh; font-size: 2.3vh; color: #d9b874; letter-spacing: .02em; min-height: 3vh; transition: opacity .45s; }
+  #state.swap { opacity: 0; }
+  #steps { display: flex; gap: 1vh; margin-top: 1.4vh; }
+  #steps i { width: 1vh; height: 1vh; border-radius: 50%; background: rgba(255,255,255,.18); transition: background .6s, box-shadow .6s; }
+  #steps i.done { background: #d9b874; box-shadow: 0 0 1vh rgba(217,184,116,.7); }
   #mark { position: absolute; right: 4vh; bottom: 3.4vh; font-size: 2.4vh; letter-spacing: .04em; opacity: .55; }
   #mark b { color: #d9b874; font-weight: 600; }
   /* where the film is: shown a few seconds after a jump or while paused */
@@ -43,7 +68,9 @@
 <video id="v" crossorigin="anonymous"></video>
 <div id="subs"></div>
 <div id="bar"><span id="now">0:00</span><div id="track"><div id="done"></div></div><span id="all">0:00</span></div>
-<div id="cover"><div id="poster"></div><div id="words"><div id="title">Sykino</div><div id="state"><div id="spin"></div><span id="what">Getting ready…</span></div></div>
+<div id="cover"><div id="back"></div><div id="shade"></div>
+  <div id="stage"><div id="poster"></div><div id="words"><div id="title">Sykino</div><div id="sub"></div>
+    <div id="line"></div><div id="state">Getting ready…</div><div id="steps"><i></i><i></i><i></i></div></div></div>
   <div id="mark">sy<b>kino</b></div></div>
 <script>
 "use strict";
@@ -156,12 +183,35 @@ setInterval(() => {
   $("now").textContent = clock(v.currentTime); $("all").textContent = clock(v.duration);
   $("done").style.width = (v.duration ? 100 * v.currentTime / v.duration : 0) + "%";
 }, 500);
+// the words under the gold line change softly; the three dots fill as the film gets closer (reaching it, getting it
+// ready, starting); a conversion that takes longer says so, so a wait never looks stuck
+let step = 0, slow = 0;
+function say(what) {
+  const el = $("state");
+  if (el.textContent === what) return;
+  el.classList.add("swap");
+  setTimeout(() => { el.textContent = what; el.classList.remove("swap"); }, 450);
+}
+function stage(n, what) {
+  step = Math.max(step, n);
+  document.querySelectorAll("#steps i").forEach((d, i) => d.classList.toggle("done", i < step));
+  if (what) say(what);
+}
 function cover(on, what) {
   $("cover").classList.toggle("gone", !on);
-  if (what) { $("what").textContent = what; }
-  $("spin").style.display = what && /…$/.test(what) ? "" : "none";
+  v.classList.toggle("on", !on);
+  clearTimeout(slow);
+  if (!on) return;
+  const running = !!what && /…$/.test(what);
+  $("line").classList.toggle("still", !running);
+  if (what) say(what);
+  if (running) slow = setTimeout(() => { if (!$("cover").classList.contains("gone")) say("Your server is preparing the film for this TV…"); }, 9000);
 }
-v.addEventListener("playing", () => { cover(false); $("bar").classList.remove("on"); });
+function loading() { step = 0; stage(1, "Reaching your server…"); cover(true, "Reaching your server…"); }
+v.addEventListener("loadstart", () => { if (v.currentTime < 1) stage(1); });
+v.addEventListener("loadedmetadata", () => stage(2, "Getting the film ready…"));
+v.addEventListener("canplay", () => stage(3, "Starting…"));
+v.addEventListener("playing", () => { stage(3); cover(false); $("bar").classList.remove("on"); });
 v.addEventListener("waiting", () => { if (v.currentTime < 1) cover(true, "Loading…"); });
 v.addEventListener("pause", () => showBar(true));
 v.addEventListener("seeked", () => showBar(false));
@@ -169,8 +219,13 @@ v.addEventListener("seeked", () => showBar(false));
 function setFilm(media) {
   const m = (media && media.metadata) || {};
   $("title").textContent = m.title || "Sykino";
-  const img = m.images && m.images[0] && m.images[0].url;
+  $("sub").textContent = m.subtitle || "";
+  const imgs = m.images || [];
+  const img = imgs[0] && imgs[0].url, wide = imgs[1] && imgs[1].url;
   if (img) $("poster").style.backgroundImage = `url("${img}")`; else $("poster").removeAttribute("style");
+  // the wide picture shows once it has arrived (no half-drawn image)
+  $("back").classList.remove("on");
+  if (wide) { const pic = new Image(); pic.onload = () => { $("back").style.backgroundImage = `url("${wide}")`; $("back").classList.add("on"); }; pic.src = wide; }
 }
 
 // --- what the TV is showing, for the phone's statistics ---------------------------------------
@@ -229,14 +284,14 @@ function fromPhone(m) {
 
 if (location.search.includes("test")) {
   // checks in a browser: window.sykino.load({...}) / .message({...}) stand in for the phone
-  window.sykino = { load(media, custom) { setFilm(media); fromLoad(custom); v.src = media.contentId; v.play(); }, message: fromPhone, style, stats, get cues() { return cues; } };
+  window.sykino = { load(media, custom) { setFilm(media); loading(); fromLoad(custom); v.src = media.contentId; v.play(); }, message: fromPhone, style, stats, get cues() { return cues; } };
 } else {
   const context = cast.framework.CastReceiverContext.getInstance();
   const player = context.getPlayerManager();
   player.setMediaElement(v);
   player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, req => {
     setFilm(req.media);
-    cover(true, "Loading…");
+    loading();
     fromLoad(req.media && req.media.customData || req.customData);
     return req;
   });

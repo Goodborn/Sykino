@@ -525,11 +525,18 @@ private fun CastLookSheet(s: CastSession, onDismiss: () -> Unit) {
     LaunchedEffect(settings.subPercent, settings.subLift, settings.subBackground, settings.hush, s.subDelayMs) { s.applyLook() }
     val full = s.sykinoPlayer
     RemoteSheet("Subtitles and sound", onDismiss) {
-        app.sykino.client.PanelLine("Text size", "How big subtitles are on the TV") {
-            app.sykino.client.PanelSlider(settings.subPercent, app.sykino.client.data.SUB_MIN, app.sykino.client.data.SUB_MAX,
-                app.sykino.client.data.SUB_STEP, 100, "${settings.subPercent} %", "Smaller subtitles", "Bigger subtitles") { settings.subPercent = it }
+        // picture subtitles (from a DVD or Blu-ray) are drawn into the film by the server: size and box can't reach them
+        val pictures = s.pictureSubs
+        Column(Modifier.then(if (pictures) Modifier.alpha(0.4f) else Modifier)) {
+            app.sykino.client.PanelLine("Text size", "How big subtitles are on the TV") {
+                app.sykino.client.PanelSlider(settings.subPercent, app.sykino.client.data.SUB_MIN, app.sykino.client.data.SUB_MAX,
+                    app.sykino.client.data.SUB_STEP, 100, "${settings.subPercent} %", "Smaller subtitles", "Bigger subtitles") { if (!pictures) settings.subPercent = it }
+            }
+            app.sykino.client.PanelSwitch("Dark box behind text", "Easier to read on bright scenes", settings.subBackground) { if (!pictures) settings.subBackground = it }
         }
-        app.sykino.client.PanelSwitch("Dark box behind text", "Easier to read on bright scenes", settings.subBackground) { settings.subBackground = it }
+        if (pictures) Text("These subtitles come from the disc as pictures, so the server draws them into the film and their size and box " +
+            "can't change. Text subtitles (SRT) can: Bazarr can download them for this film.", fontSize = 12.sp, lineHeight = 16.sp,
+            color = Color(0xFFE6B36B), modifier = Modifier.padding(4.dp, 2.dp, 4.dp, 8.dp))
         if (full) {
             app.sykino.client.PanelLine("Position", "How high up the screen they sit") {
                 val lift = settings.subLift
