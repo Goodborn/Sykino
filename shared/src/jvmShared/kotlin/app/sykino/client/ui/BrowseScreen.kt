@@ -788,7 +788,7 @@ internal fun List<String>.mainGenresOnly() = filter { g -> mainGenres.any { it.e
 
 /** A list that drops down right under the chip that was pressed. */
 @Composable
-private fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, marked: Set<Int> = emptySet()) {
+internal fun DropMenu(options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, marked: Set<Int> = emptySet()) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     val position = remember(gap) { object : androidx.compose.ui.window.PopupPositionProvider {
         override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,

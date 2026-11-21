@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -189,7 +188,6 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
     val coming = remember(works) {
         works.second.mapNotNull { w -> dateOf(w)?.takeIf { it.isAfter(today) }?.let { w to it } }.minByOrNull { it.second }
     }
-    val bigPhoto = star?.photo ?: api.personImage(person, 900) ?: photo
     val smallPhoto = api.personImage(person, 400) ?: photo ?: star?.photo
     val tabsAll = works.second.isNotEmpty()
 
@@ -230,9 +228,6 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
             }
         }
 
-        // the portrait, large and quiet behind the page, fading into it
-        Hero(bigPhoto, compact)
-
         if (!compact) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.width(side).fillMaxHeight().verticalScroll(rememberScrollState())
                 .padding(start = gutter, end = 8.dp, bottom = 32.dp)) {
@@ -259,8 +254,7 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
             item(span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
                 Column {
                     PageBack(onBack, inset = inset + gutter)
-                    // room for the portrait above the name
-                    Spacer(Modifier.height(170.dp))
+                    Spacer(Modifier.height(12.dp))
                     header(false)
                 }
             }
@@ -271,31 +265,6 @@ fun PersonScreen(api: Jellyfin, person: Person, showTitles: Boolean, onOpen: (It
 
 /** Jobs that make a film theirs as much as a part in it does. */
 private val MAKERS = setOf("Director", "Creator", "Screenplay", "Writer", "Producer", "Executive Producer")
-
-/** The portrait across the top right (a phone: the top), blending into the dark page on its left and foot. */
-@Composable
-private fun Hero(photo: String?, compact: Boolean) {
-    if (photo == null) return
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = if (compact) maxWidth else maxWidth * 0.62f
-        val h = if (compact) 460.dp else maxHeight * 0.92f
-        Box(Modifier.align(Alignment.TopEnd).width(w).height(h).paintOnce()) {
-            RowImage(photo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-            // painted once: the left and foot melt into the page, the whole a little dimmed so words stand on it
-            Box(Modifier.fillMaxSize().drawWithCache {
-                val dim = Jb.bg.copy(alpha = if (compact) 0.25f else 0.38f)
-                val left = Brush.horizontalGradient(0f to Jb.bg, 0.35f to Jb.bg.copy(alpha = 0.55f), 0.7f to Color.Transparent)
-                val foot = Brush.verticalGradient(0f to Color.Transparent, 0.5f to Jb.bg.copy(alpha = 0.25f), 0.85f to Jb.bg.copy(alpha = 0.9f), 1f to Jb.bg)
-                val top = Brush.verticalGradient(0f to Jb.bg.copy(alpha = 0.5f), 0.18f to Color.Transparent)
-                onDrawBehind {
-                    drawRect(dim)
-                    if (!compact) drawRect(left)
-                    drawRect(foot); drawRect(top)
-                }
-            })
-        }
-    }
-}
 
 /** Who they are: photo, name, what they do, Follow, then born/birthplace and the biography, each in its own card. */
 @Composable
@@ -386,15 +355,13 @@ private fun FactsCard(star: Star?, facts: Jellyfin.PersonFacts?) {
 }
 
 /**
- * A few numbers to look at: how many of theirs are on the server and how many of those watched (a bar), their best
- * rated one here, what they're in most (a genre), and their next one coming out.
+ * A few numbers to look at: how many of theirs are on the server and how many of those watched (a bar), and their
+ * next one coming out.
  */
 @Composable
 private fun Numbers(here: List<Item>?, total: Int, star: Star?, next: Work?, nextDay: java.time.LocalDate?, compact: Boolean, onComing: () -> Unit) {
     if (here == null) return
     val seen = here.count { it.played }
-    val best = here.filter { (it.communityRating ?: 0.0) > 0 }.maxByOrNull { it.communityRating!! }
-    val genre = here.flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Tile("On your server", here.size.toString(), if (star != null && total > here.size) "of $total they're in" else if (here.size == 1) "film or show" else "films and shows") {
             if (here.isNotEmpty()) {
@@ -406,8 +373,6 @@ private fun Numbers(here: List<Item>?, total: Int, star: Star?, next: Work?, nex
                 Text(if (seen == here.size) "You've seen them all" else "You've seen $seen", fontSize = 12.sp, color = Jb.textDim)
             }
         }
-        if (best != null) Tile("Best rated here", "★ " + "%.1f".format(java.util.Locale.ROOT, best.communityRating), best.name)
-        if (genre != null) Tile("Mostly in", genre, "on your server")
         if (next != null && nextDay != null) Tile("Coming next", next.title, app.sykino.client.data.formatDate(nextDay.toString()).orEmpty(), onClick = onComing)
     }
 }
@@ -443,8 +408,16 @@ private fun Shelves(shelf: Shelf, hasAll: Boolean, hereCount: Int, allCount: Int
                 RailPill("Everything", shelf == Shelf.All, hint = allCount.toString()) { onShelf(Shelf.All) }
                 Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.12f)))
             }
-            if (hasBoth) RailPill(kind.label, kind != Kind.Both, icon = JbIcons.filter) { onKind(Kind.entries[(kind.ordinal + 1) % Kind.entries.size]) }
-            RailPill(order.label, false, icon = JbIcons.list) { onOrder(Order.entries[(order.ordinal + 1) % Order.entries.size]) }
+            // each opens a list to pick from, right under it
+            var open by remember { mutableStateOf<String?>(null) }
+            if (hasBoth) Box {
+                RailPill(kind.label + " ▾", kind != Kind.Both, icon = JbIcons.filter) { open = "kind" }
+                if (open == "kind") DropMenu(Kind.entries.map { it.label }, kind.ordinal, { onKind(Kind.entries[it]); open = null }, { open = null })
+            }
+            Box {
+                RailPill(order.label + " ▾", false, icon = JbIcons.list) { open = "order" }
+                if (open == "order") DropMenu(Order.entries.map { it.label }, order.ordinal, { onOrder(Order.entries[it]); open = null }, { open = null })
+            }
         }
     }
 }
