@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -135,6 +136,9 @@ class CastSession internal constructor(
     private suspend fun startSomewhere(startMs: Long, fromWay: Int, fromRung: Int) {
         // the server's address as the TV opens it: only Chromecast and DLNA need it (the app on a TV has its own)
         var base: String? = null
+        // what the connection carries, measured while the TV is reached and its player opens (it used to wait its own
+        // few seconds after that); only when a way that streams from the server is left to try
+        val speed = if (target.ways.drop(fromWay).any { it is Way.Cast || it is Way.Upnp }) scope.async(Dispatchers.IO) { CastPlan.speed(api) } else null
         for ((wi, w) in target.ways.withIndex()) {
             if (wi < fromWay) continue
             // loading again on the same Chromecast (other tracks, an easier format): its connection stays, as closing
@@ -181,7 +185,7 @@ class CastSession internal constructor(
             }
             val caps = TvMemory.caps(tvId).takeIf { r is Chromecast }
             // what the connection carries: the best tries stay under it (a film that stalls gets the next, worse, try)
-            val cap = if (r is AppRemote) null else CastPlan.capFor(CastPlan.speed(api)).also { c ->
+            val cap = if (r is AppRemote) null else CastPlan.capFor(speed?.await() ?: CastPlan.speed(api)).also { c ->
                 log("connection: ${c?.let { "keeping the best tries under %.0f Mbps".format(it / 1e6) } ?: "fast enough for the file itself"}")
             }
             while (++rung < CastPlan.TRIES) {
