@@ -528,7 +528,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
         }) { r ->
             val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
                 (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // centred under the poster, however many there are
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 if (none || r.id in searches) {
                     // in the button's own room, so the buttons beside it stay where they are
                     if (searches[r.id] == Search.Looking) Box(Modifier.size(CARD_ICON), contentAlignment = Alignment.Center) { Spinner(22.dp) }
@@ -1683,15 +1684,14 @@ private fun Modifier.searchSweep(active: Boolean): Modifier {
 private val CARD_ICON = 40.dp
 
 /**
- * A request card's button: its icon in its own colour ([tint]) on a soft circle of that colour, so it reads as a button
- * at a glance; brighter under the mouse or the remote.
+ * A request card's button: its icon in its own colour ([tint]) on a solid dark circle (no see-through tint or thin
+ * ring, which looked rough at this size), a shade lighter under the mouse or the remote.
  */
 @Composable
 private fun CardIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val lit by source.collectIsHighlightedAsState()
-    Box(Modifier.size(CARD_ICON).clip(CircleShape).background(tint.copy(alpha = if (lit) 0.30f else 0.14f))
-        .border(1.dp, tint.copy(alpha = if (lit) 0.75f else 0.32f), CircleShape)
+    Box(Modifier.size(CARD_ICON).clip(CircleShape).background(if (lit) Color(0xFF2E2E35) else Jb.surfaceHi)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(icon, null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint))
