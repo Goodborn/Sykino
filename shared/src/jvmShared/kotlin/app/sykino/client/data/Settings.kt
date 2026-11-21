@@ -26,7 +26,6 @@ fun subRoom(usual: Float, lift: Int): Float = if (lift >= 0) (usual + lift / 100
 
 /** Per-device app settings. */
 class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
-    companion object { val CHECK_MINUTES = listOf(60, 30, 15) }
 
     // a fresh phone or PC (nothing saved yet: every earlier version saves Home's order on its first start) starts
     // with the chosen look: film names on, upright posters, quality as badges, Top new releases right under
@@ -179,11 +178,6 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
     /** A message (a notification on phones) when a film this person asked for is ready to watch. */
     /** New episodes of shows they're caught up on, and new films in series they watch: told, or not. */
     /** A phone with Sykino closed looks for new episodes every this many hours (1 or 2). */
-    /** How often a phone looks for news while Sykino is closed, in minutes: 60 (the least battery), 30 or 15. */
-    private val _checkMinutes = mutableStateOf(prefs.getInt("checkMinutes", 60).let { if (it in CHECK_MINUTES) it else 60 })
-    var checkMinutes: Int
-        get() = _checkMinutes.value
-        set(v) { val m = if (v in CHECK_MINUTES) v else 60; _checkMinutes.value = m; prefs.putInt("checkMinutes", m) }
 
     private val _episodeAlerts = mutableStateOf(prefs.getBoolean("episodeAlerts", true))
     var episodeAlerts: Boolean

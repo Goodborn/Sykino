@@ -170,13 +170,6 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                     listOf("Off", "On"), yes(!settings.performance), pic(Look.Motion), switch = true) { settings.performance = it == 0 },
                 Setting("New episode alerts", "Get told when a show you're caught up on has a new episode, or a film series you watch has a new film",
                     JbIcons.bell, listOf("Off", "On"), yes(settings.episodeAlerts), pic(Look.ReadyAlerts), switch = true) { settings.episodeAlerts = it == 1; platform.readyAlertsChanged(it == 1 || settings.readyAlerts) },
-                // a phone looks while Sykino is closed: hourly by default, sooner for a little more battery
-                if (phoneLayout) Setting("Look while closed",
-                    "How often this phone checks for new episodes and your requests while Sykino is closed. Never at night. More often uses a little more battery",
-                    JbIcons.bell, listOf("Every hour", "Every 30 min", "Every 15 min"), app.sykino.client.data.Settings.CHECK_MINUTES.indexOf(settings.checkMinutes).coerceAtLeast(0),
-                    pic(Look.ReadyAlerts)) {
-                    settings.checkMinutes = app.sykino.client.data.Settings.CHECK_MINUTES[it]; platform.readyAlertsChanged(true)
-                } else null,
                 // the phone holds Sykino back while it's closed: its notifications come late or not at all
                 if (platform.backgroundLimited || platform.autostartOff) Setting("Notifications may come late",
                     if (platform.autostartOff) "Your phone stops Sykino for good when it's swiped away from recent apps. In its settings, turn on Autostart for Sykino"
@@ -238,7 +231,7 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 Group("Film pages", JbIcons.film, pick("Quality labels")),
                 Group("Player", JbIcons.playLine, pick("Play buttons")),
                 Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
-                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Look while closed", "Notifications may come late")),
+                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Notifications may come late")),
             )
             val rest = by.values.filter { x -> sorted.none { x in it.settings } }
             (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }

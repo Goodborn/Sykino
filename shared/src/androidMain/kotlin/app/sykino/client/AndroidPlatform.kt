@@ -104,8 +104,7 @@ class AndroidPlatform(
         // Android 13 and later ask once before an app may show notifications: Sykino says why first
         if (on && ReadyAlerts.enabled(context) && notificationsBlocked)
             app.sykino.client.ui.NotifyAsk.ask("When a film you asked for is ready, this phone tells you.")
-        // (set again now: how often it looks may have just changed)
-        ReadyAlerts.sync(context, force = true)
+        ReadyAlerts.sync(context)
     }
 
     override fun paintable(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)

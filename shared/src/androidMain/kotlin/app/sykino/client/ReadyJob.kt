@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
  * show they asked for approved or ready, new episodes of shows they watch, and (admins) someone asking for a film.
  *
  * Jellyfin can't push to a phone (Netflix's notices come over Google's push service, which costs a phone nothing), so
- * the phone looks itself, as lightly as the polite apps that have to: once an hour (Settings' Look while closed: every
- * 30 or 15 minutes for those who want it sooner), every 15 minutes only while something they asked for is on its way,
+ * the phone looks itself, as lightly as the polite apps that have to: once an hour, every 15 minutes only while
+ * something they asked for is on its way,
  * nothing at night (23:00 to 08:00: the night's news comes in one notice in the morning), and with battery saver on
  * it never wakes the phone for it (it looks the next time the phone is woken anyway). Each look is a few small
  * questions to the server, done in seconds. Set again after a restart or an update ([ReadyBoot]); a job every couple
@@ -54,8 +54,8 @@ object ReadyAlerts {
 
     private fun platform(ctx: Context) = AndroidPlatform(ctx.applicationContext, "", 0)
 
-    /** How often it looks while nothing's on its way: Settings' Look while closed (15, 30 or 60 minutes). */
-    private fun minutes(ctx: Context) = platform(ctx).prefs("settings").getInt("checkMinutes", 60).let { if (it in listOf(15, 30, 60)) it else 60 }
+    /** How often it looks while nothing's on its way: once an hour. */
+    @Suppress("UNUSED_PARAMETER") private fun minutes(ctx: Context) = 60
 
     /** Night: no looks and no notices, from 23:00 until 08:00 on the phone's clock. */
     private fun night(at: java.time.LocalDateTime = java.time.LocalDateTime.now()) = at.hour >= 23 || at.hour < 8
