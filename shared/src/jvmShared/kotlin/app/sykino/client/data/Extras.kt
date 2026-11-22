@@ -157,16 +157,15 @@ private suspend fun Jellyfin.savePrefs(userId: String, prefs: JSONObject) =
     post(prefsPath(userId), prefs.put("Id", "sykino").put("Client", "sykino"))
 
 /**
- * This person's feature switches: the markers in their policy (as last read, when the server can't be
- * asked), and switches from before the markers, in their own display preferences, until an admin's app
- * has turned those into markers too ([markOldFeatureSwitches]).
+ * This person's feature switches: the markers an admin set in their policy (as last read, when the server
+ * can't be asked). Everything else is on.
  */
 suspend fun Jellyfin.loadFeatures(into: Features) {
     val off = runCatching {
         getObj("/Users/Me").optJSONObject("Policy")?.optJSONArray("BlockedTags").strings().filter { it.startsWith(Features.MARKER) }.toSet()
     }.getOrNull()?.also { session.rememberFeaturesOff(it) } ?: session.featuresOff()
-    val custom = storedPrefs(session.userId)?.optJSONObject("CustomPrefs")
-    fun on(key: String) = Features.marker(key) !in off && custom?.optString(key) != "false"
+    // only an admin's switch (the marker) turns a feature off: a profile's own old setting no longer does
+    fun on(key: String) = Features.marker(key) !in off
     // every other feature is on for everyone, whatever was switched before
     into.findLine = true
     into.storySearch = true
@@ -201,23 +200,6 @@ suspend fun Jellyfin.setFeature(userId: String, key: String, on: Boolean) {
  */
 suspend fun Jellyfin.setPartyChat(userId: String, on: Boolean) =
     changePolicy(userId) { it.put("EnableRemoteControlOfOtherUsers", on) }
-
-/**
- * Switches turned off before the markers existed (only in each person's display preferences, which they
- * could change themselves) get their markers. Done by an admin's app, as only an admin can; true once
- * everyone's were looked at (a person whose preferences couldn't be read is tried again next time).
- */
-suspend fun Jellyfin.markOldFeatureSwitches(): Boolean = runCatching {
-    for (u in getArr("/Users").objects()) {
-        val id = u.getString("Id")
-        val custom = prefsToChange(id).optJSONObject("CustomPrefs") ?: continue
-        val off = listOf(Features.REQUESTS).filter { custom.optString(it) == "false" }.map(Features::marker)
-        val has = u.optJSONObject("Policy")?.optJSONArray("BlockedTags").strings()
-        if (off.any { it !in has }) changePolicy(id) { p ->
-            p.put("BlockedTags", JSONArray((p.optJSONArray("BlockedTags").strings() + off).distinct()))
-        }
-    }
-}.isSuccess
 
 /**
  * Every feature on for everyone, once per server from an admin's app: the old switches' markers go (asking for

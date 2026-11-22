@@ -403,7 +403,7 @@ internal fun wantedLabel(tmdbId: Int, tv: Boolean, wanted: Wanted): Pair<String,
 @Composable
 internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = false, filter: app.sykino.client.data.Filter? = null) {
     val requests = LocalRequests.current ?: return
-    if (!app.sykino.client.LocalFeatures.current.requests) return
+    if (!app.sykino.client.LocalFeatures.current.requests) { AskingOff(query); return }
     var all by remember { mutableStateOf<List<Findable>>(emptyList()) }
     var genreNames by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
     // the search's Years and Genres apply here too
@@ -462,6 +462,24 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = f
     }
     Leaving(open) { f -> AskSheet(f, requests, onDone = { updated -> all = all.map { if (it.tmdbId == updated.tmdbId && it.tv == updated.tv) updated else it } },
         onDismiss = { open = null }) }
+}
+
+/**
+ * Under a search on a grown-up's profile that may not ask for films: says so, and who can change it, instead of the
+ * films that aren't here silently missing. Children's profiles see nothing (they never ask).
+ */
+@Composable
+private fun AskingOff(query: String) {
+    if (query.isBlank()) return
+    val session = LocalApi.current?.session ?: return
+    if (app.sykino.client.data.KidProfiles.isKid(session.userId, session.userName)) return
+    GroupCard(Modifier.padding(top = 6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Films that aren't here yet", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.",
+                fontSize = 13.sp, color = Jb.textDim)
+        }
+    }
 }
 
 /**

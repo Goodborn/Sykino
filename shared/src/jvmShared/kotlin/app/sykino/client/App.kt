@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.loadFeatures
-import app.sykino.client.data.markOldFeatureSwitches
 import app.sykino.client.data.turnEveryFeatureOn
 import app.sykino.client.data.answerRequest
 import app.sykino.client.data.setKeepDownloading
@@ -428,9 +427,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     LaunchedEffect(signedIn, session.userId) {
         if (!signedIn) return@LaunchedEffect
         api.loadFeatures(features)
-        // an admin's app gives switches set before the markers existed their markers, once per server
-        if (session.isAdmin && !session.featureMarkersMoved && api.markOldFeatureSwitches()) session.featureMarkersMoved = true
-        // and switches every feature on for everyone, once per server
+        // an admin's app switches every feature on for everyone, once per server
         if (session.isAdmin && !session.everyFeatureOn && api.turnEveryFeatureOn(app.sykino.client.data.Admin(api))) session.everyFeatureOn = true
     }
     // asking for films that aren't on the server yet, as this person
