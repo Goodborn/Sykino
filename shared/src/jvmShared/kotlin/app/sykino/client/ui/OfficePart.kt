@@ -5,6 +5,10 @@ package app.sykino.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -189,8 +193,12 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
         val settings = LocalSettings.current
         val mode = settings?.office ?: app.sykino.client.data.Settings.OfficeMode.Inside
-        if (mode != app.sykino.client.data.Settings.OfficeMode.Inside) OfficeOffer(mode, api.session.serverUrl) { settings?.office = it }
-        else {
+        // the room or just the boxes, either way: boxes first when the room lives in Sykino Office
+        val boxes = settings?.officeBoxes ?: (mode == app.sykino.client.data.Settings.OfficeMode.App)
+        val choose: (app.sykino.client.data.Settings.OfficeMode) -> Unit = { settings?.office = it; if (it == app.sykino.client.data.Settings.OfficeMode.Inside) settings?.officeBoxes = false }
+        if (mode != app.sykino.client.data.Settings.OfficeMode.Off) ViewSwitch(boxes) { settings?.officeBoxes = it }
+        if (mode == app.sykino.client.data.Settings.OfficeMode.Off) OfficeOffer(mode, api.session.serverUrl, choose)
+        else if (!boxes) {
             // how to get about the room, over it rather than on it
             val pc = app.sykino.client.LocalPlatform.current.isPc
             Text(when {
@@ -247,6 +255,31 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
             TextLink("Hide the 3D office") { settings?.office = app.sykino.client.data.Settings.OfficeMode.Off }
         }
         StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl), onPowered = { powered++ }) { key, focused -> pick(key, show = !focused) }
+        if (mode == app.sykino.client.data.Settings.OfficeMode.App) OfficeOffer(mode, api.session.serverUrl, choose)
+    }
+}
+
+/** Boxes or the 3D room: two pills, the one shown lit. */
+@Composable
+private fun ViewSwitch(boxes: Boolean, onPick: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ViewPill("Status boxes", boxes) { onPick(true) }
+        ViewPill("3D office", !boxes) { onPick(false) }
+    }
+}
+
+@Composable
+private fun ViewPill(label: String, on: Boolean, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.clip(shape)
+        .background(when { on -> Jb.accent.copy(alpha = 0.22f); focused || hovered -> Color.White.copy(alpha = 0.12f); else -> Color.White.copy(alpha = 0.06f) })
+        .border(if (focused) 2.dp else 1.dp, when { focused -> Jb.focus; on -> Jb.accent; else -> Color.Transparent }, shape)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 9.dp)) {
+        Text(label, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Jb.text else Jb.textDim, maxLines = 1)
     }
 }
 

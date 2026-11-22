@@ -65,6 +65,11 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
     var office: OfficeMode
         get() = _office.value
         set(v) { _office.value = v; prefs.putString("officeMode", v.name) }
+    /** The Office page as plain boxes (true) or the 3D room; null: the room when it's shown here, boxes when it's in Sykino Office. */
+    private val _officeBoxes = mutableStateOf(prefs.getString("officeView", null)?.let { it == "boxes" })
+    var officeBoxes: Boolean?
+        get() = _officeBoxes.value
+        set(v) { _officeBoxes.value = v; prefs.putString("officeView", if (v == true) "boxes" else "room") }
     /** How a film's page shows its picture/sound quality and the sound and subtitle pickers. */
     enum class FilmDetails(val label: String) {
         Tags("Format tags"), Lines("Lines"), Glass("Tinted glass"), Badges("Badges on the picture")
