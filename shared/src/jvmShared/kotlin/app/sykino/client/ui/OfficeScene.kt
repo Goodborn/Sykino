@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -1082,33 +1083,42 @@ internal class OfficeWorld {
 
     /** Soft light from the lamps and the big screen on the floor, a shadow under each person, a ring round the picked one. */
     private fun DrawScope.ground(d: OfficeData?) {
-        val sq = r.squash
-        fun pool(x: Float, z: Float, rad: Float, color: Color) {
-            val c0 = r.at(x, 0f, z)
-            val rr = rad * r.scale
-            scale(1f, sq, c0) { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c0, rr), rr, c0) }
-        }
-        // the carpet's tiles, faintly
-        val line = Color.White.copy(alpha = 0.025f)
-        var gx = -RW + 2f
-        while (gx < 3f) { drawLine(line, r.at(gx, 0f, -RD), r.at(gx, 0f, RD), 1f); gx += 2f }
-        var gz = -RD + 2f
-        while (gz < RD) { drawLine(line, r.at(-RW, 0f, gz), r.at(3f, 0f, gz), 1f); gz += 2f }
-        val warm = Color(0xFFFFD9A0).copy(alpha = 0.13f)
-        for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.7f, warm)
-        pool(-8.5f, 6.4f, 1.8f, warm)
-        val playing = d?.watching?.any { it.film != null } == true
-        pool(6.1f, -5.0f, 3.2f, (if (playing) Color(0xFF7FA8FF) else Color(0xFF9A8CFF)).copy(alpha = if (playing) 0.16f else 0.06f))
-        for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down && (t * 2f).toInt() % 2 == 0) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.2f, Color(0x40FF4A5A))
-        for (p in people) {
-            val c0 = r.at(p.x, 0f, p.z)
-            val rr = 0.34f * r.scale
-            scale(1f, sq, c0) { drawCircle(Color.Black.copy(alpha = 0.32f), rr, c0) }
-            if (p.key == selected) scale(1f, sq, c0) {
-                drawCircle(Jb.accent.copy(alpha = 0.55f + 0.25f * sin(t * 4f)), rr * 1.6f, c0, style = Stroke(2.2f * density))
+        // all of it kept to the floor, so no light spills past the room's edge
+        floorPath.reset()
+        r.at(-RW, 0f, -RD).let { floorPath.moveTo(it.x, it.y) }
+        for ((fx0, fz0) in listOf(RW to -RD, RW to RD, -RW to RD)) r.at(fx0, 0f, fz0).let { floorPath.lineTo(it.x, it.y) }
+        floorPath.close()
+        clipPath(floorPath) {
+            val sq = r.squash
+            fun pool(x: Float, z: Float, rad: Float, color: Color) {
+                val c0 = r.at(x, 0f, z)
+                val rr = rad * r.scale
+                scale(1f, sq, c0) { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c0, rr), rr, c0) }
+            }
+            // the carpet's tiles, faintly
+            val line = Color.White.copy(alpha = 0.025f)
+            var gx = -RW + 2f
+            while (gx < 3f) { drawLine(line, r.at(gx, 0f, -RD), r.at(gx, 0f, RD), 1f); gx += 2f }
+            var gz = -RD + 2f
+            while (gz < RD) { drawLine(line, r.at(-RW, 0f, gz), r.at(3f, 0f, gz), 1f); gz += 2f }
+            val warm = Color(0xFFFFD9A0).copy(alpha = 0.13f)
+            for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.7f, warm)
+            pool(-8.5f, 6.4f, 1.8f, warm)
+            val playing = d?.watching?.any { it.film != null } == true
+            pool(6.1f, -5.0f, 3.2f, (if (playing) Color(0xFF7FA8FF) else Color(0xFF9A8CFF)).copy(alpha = if (playing) 0.16f else 0.06f))
+            for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down && (t * 2f).toInt() % 2 == 0) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.2f, Color(0x40FF4A5A))
+            for (p in people) {
+                val c0 = r.at(p.x, 0f, p.z)
+                val rr = 0.34f * r.scale
+                scale(1f, sq, c0) { drawCircle(Color.Black.copy(alpha = 0.32f), rr, c0) }
+                if (p.key == selected) scale(1f, sq, c0) {
+                    drawCircle(Jb.accent.copy(alpha = 0.55f + 0.25f * sin(t * 4f)), rr * 1.6f, c0, style = Stroke(2.2f * density))
+                }
             }
         }
     }
+
+    private val floorPath = Path()
 
     private val placed = ArrayList<androidx.compose.ui.geometry.Rect>()
 

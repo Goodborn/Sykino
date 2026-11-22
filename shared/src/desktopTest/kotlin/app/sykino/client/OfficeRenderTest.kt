@@ -83,6 +83,66 @@ class OfficeRenderTest {
         }
     }
 
+    /** Everyone at work (and a few other states), each followed close up, as frames for a moving contact sheet (JB_OFFICE_ANIM=1). */
+    @Test fun paintAnimations() {
+        val root = System.getenv("JB_RENDER_DIR") ?: return
+        if (System.getenv("JB_OFFICE_ANIM") == null) return
+        val dir = File(root, "office-anim").apply { mkdirs() }
+        fun desk(s: Service?, mood: Mood, status: String, rows: List<Pair<String, Float?>> = emptyList(), warn: String? = null) =
+            DeskInfo(s?.name ?: "jellyfin", s, s?.label ?: "Jellyfin", mood, status, rows, listOf(status), if (mood == Mood.Working) 2 else 0, warn)
+        val working = listOf(
+            desk(null, Mood.Working, "Mia · Sintel", listOf("Sintel" to 0.42f, "Tears of Steel" to 0.1f)),
+            desk(Service.Seerr, Mood.Working, "3 waiting for a yes", listOf("Dune" to null, "Arrival" to null, "Heat" to null)),
+            desk(Service.Prowlarr, Mood.Working, "Searching 6 sources"),
+            desk(Service.Radarr, Mood.Working, "Getting Big Buck Bunny", listOf("Big Buck Bunny" to 0.63f)),
+            desk(Service.Sonarr, Mood.Working, "Getting 2 episodes", listOf("Severance S2E3" to 0.3f, "Andor S1E4" to 0.8f)),
+            desk(Service.Bazarr, Mood.Working, "Adding subtitles"),
+            desk(Service.QBittorrent, Mood.Working, "2 downloading · 12.4 MB/s", listOf("Big Buck Bunny" to 0.63f, "Andor S1E4" to 0.8f)),
+            desk(Service.Sabnzbd, Mood.Working, "1 downloading · 40 MB/s", listOf("Severance S2E3" to 0.3f)),
+            desk(Service.JDownloader, Mood.Working, "1 downloading", listOf("Cosmos Laundromat" to 0.5f)),
+            desk(Service.FlareSolverr, Mood.Working, "On the door"),
+            desk(Service.Vpn, Mood.Working, "Keeping downloads private"),
+        )
+        val other = listOf(
+            desk(null, Mood.Idle, "Nobody's watching"),
+            desk(Service.Radarr, Mood.Warning, "The drive is nearly full", warn = "The drive is nearly full"),
+            desk(Service.Sonarr, Mood.Updating, "Updating"),
+            desk(Service.Prowlarr, Mood.Idle, "All quiet"),
+            desk(Service.Bazarr, Mood.Down, "Not answering"),
+        )
+        val people = listOf(
+            Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
+            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, true, true, 0),
+            Admin.Watching("s3", "Sam", "u3", "Laptop", "d3", "Sykino", null, null, 0f, false, false, 0),
+            Admin.Watching("s4", "Grandma", "u4", "Tablet", "d4", "Sykino", null, null, 0f, false, false, 0),
+        )
+        fun scene(desks: List<DeskInfo>) = OfficeData(desks, 3, 52_000_000, 3, people, 6, "u9", "Jordan")
+        val shots = working.map { Triple(it.label + " · working", it.key, scene(working)) } +
+            listOf(Triple("On the sofa · watching", "s1", scene(working)), Triple("Online corner", "on:u3", scene(working))) +
+            listOf(Triple("Radarr · warning", "Radarr", scene(other)), Triple("Sonarr · updating", "Sonarr", scene(other)),
+                Triple("Bazarr · not answering", "Bazarr", scene(other)), Triple("Prowlarr · on a break", "Prowlarr", scene(other)))
+        shots.forEachIndexed { n, (label, key, d) ->
+            val tile = File(dir, "%02d".format(n)).apply { mkdirs() }
+            File(tile, "label.txt").writeText(label)
+            val scene = ImageComposeScene(640, 440, Density(1.25f)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
+                    SykinoTheme { OfficeView(d, key, 1, {}, Modifier.fillMaxSize()) }
+                }
+            }
+            var t = 0L
+            repeat(140) { i ->
+                if (i in 100..103) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll,
+                    androidx.compose.ui.geometry.Offset(320f, 220f), scrollDelta = androidx.compose.ui.geometry.Offset(0f, -1f))
+                scene.render(t); t += 50_000_000L
+            }
+            repeat(30) { f ->
+                scene.render(t).encodeToData()?.bytes?.let { File(tile, "f%02d.png".format(f)).writeBytes(it) }
+                t += 100_000_000L
+            }
+            runCatching { scene.close() }
+        }
+    }
+
     @Test fun paintOffice() {
         val root = System.getenv("JB_RENDER_DIR") ?: return
         val dir = File(root, "office").apply { mkdirs() }
