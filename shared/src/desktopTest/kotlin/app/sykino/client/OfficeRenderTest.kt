@@ -85,7 +85,7 @@ class OfficeRenderTest {
         val root = System.getenv("JB_RENDER_DIR") ?: return
         val dir = File(root, "office").apply { mkdirs() }
         paint(dir, "pc", 1400, 860, 1.25f, null, 8)
-        paint(dir, "pc-follow", 1400, 860, 1.25f, "Radarr", 8)
+        paint(dir, "pc-follow", 1400, 860, 1.25f, "Seerr", 8)
         paint(dir, "pc-wheel", 1400, 860, 1.25f, null, 4, wheel = -1f)
         paint(dir, "phone", 1000, 850, 2.6f, null, 8)
     }

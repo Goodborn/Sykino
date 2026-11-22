@@ -106,23 +106,23 @@ internal class StaffLook(val shirt: Int, val pants: Int, val hair: Int, val skin
 
 internal enum class StaffExtra { None, Glasses, Headphones, Headset, Cap, Beanie, Bowtie, Vest, Shades }
 
-/** Each app's own person, in its own colours. */
+/** Each app's own person, dressed in the main colour of its logo. */
 private fun lookFor(s: Service?): StaffLook = when (s) {
-    null -> StaffLook(c(0xFF8E56C8), c(0xFF23202C), c(0xFF15131A), c(0xFFE0AC85), 0, StaffExtra.Bowtie, c(0xFF00A4DC))
-    Service.Seerr -> StaffLook(c(0xFF6E62E8), c(0xFF262435), c(0xFF6B3E26), c(0xFFF0C8A0), 1, StaffExtra.Headset, c(0xFF2B2B33))
-    Service.Radarr -> StaffLook(c(0xFFF2C230), c(0xFF2A2C38), c(0xFF3A2A1E), c(0xFFF1C7A1), 0, StaffExtra.Glasses, c(0xFF2B2E3A))
-    Service.Sonarr -> StaffLook(c(0xFF35BDEB), c(0xFF243048), c(0xFF1C1B22), c(0xFFC68B5E), 2, StaffExtra.Headphones, c(0xFFE8E4DA))
-    Service.Prowlarr -> StaffLook(c(0xFFE4583D), c(0xFF35292A), c(0xFFB5651D), c(0xFFE8B48A), 3, StaffExtra.Cap, c(0xFF2E3440))
-    Service.Bazarr -> StaffLook(c(0xFF4CB27A), c(0xFF2B3330), c(0xFFE6CF9B), c(0xFFF3D0B0), 1, StaffExtra.Beanie, c(0xFFD9534F))
-    Service.QBittorrent -> StaffLook(c(0xFF3A78D4), c(0xFF222A3A), c(0xFF2C1B12), c(0xFF8D5A3B), 0, StaffExtra.Headphones, c(0xFF1E1E24))
-    Service.Transmission -> StaffLook(c(0xFFD0393E), c(0xFF2A2226), c(0xFF4A3020), c(0xFFF0C090), 3, StaffExtra.None, 0)
-    Service.Deluge -> StaffLook(c(0xFF4C8BF5), c(0xFF22283A), c(0xFF101014), c(0xFFB57B52), 2, StaffExtra.Glasses, c(0xFF2B2E3A))
+    null -> StaffLook(c(0xFFAA5CC3), c(0xFF23202C), c(0xFF15131A), c(0xFFE0AC85), 0, StaffExtra.Bowtie, c(0xFF00A4DC))
+    Service.Seerr -> StaffLook(c(0xFF7B6CF6), c(0xFF1F2333), c(0xFF6B3E26), c(0xFFF0C8A0), 1, StaffExtra.Headset, c(0xFF2B2B33))
+    Service.Radarr -> StaffLook(c(0xFFFFC230), c(0xFF24292E), c(0xFF3A2A1E), c(0xFFF1C7A1), 0, StaffExtra.Glasses, c(0xFF24292E))
+    Service.Sonarr -> StaffLook(c(0xFF00CCFF), c(0xFF3A3F51), c(0xFF1C1B22), c(0xFFC68B5E), 2, StaffExtra.Headphones, c(0xFFEEEEEE))
+    Service.Prowlarr -> StaffLook(c(0xFFF6854F), c(0xFF35292A), c(0xFFB5651D), c(0xFFE8B48A), 3, StaffExtra.Cap, c(0xFFFDDD04))
+    Service.Bazarr -> StaffLook(c(0xFFECEAE6), c(0xFF1A1A1E), c(0xFFE6CF9B), c(0xFFF3D0B0), 1, StaffExtra.Beanie, c(0xFF1C1C20))
+    Service.QBittorrent -> StaffLook(c(0xFF356EBF), c(0xFF1E2A3E), c(0xFF2C1B12), c(0xFF8D5A3B), 0, StaffExtra.Headphones, c(0xFF72B4F5))
+    Service.Transmission -> StaffLook(c(0xFFD80000), c(0xFF2E3436), c(0xFF4A3020), c(0xFFF0C090), 3, StaffExtra.None, 0)
+    Service.Deluge -> StaffLook(c(0xFF4C90E8), c(0xFF094491), c(0xFF101014), c(0xFFB57B52), 2, StaffExtra.Glasses, c(0xFF094491))
     Service.UTorrent -> StaffLook(c(0xFF78B13F), c(0xFF26301F), c(0xFF8A5A2B), c(0xFFF2C8A2), 0, StaffExtra.Cap, c(0xFF3C4A2A))
-    Service.Sabnzbd -> StaffLook(c(0xFFF2B33D), c(0xFF33291C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
+    Service.Sabnzbd -> StaffLook(c(0xFFFFB300), c(0xFF22201C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
     Service.Downarr -> StaffLook(c(0xFF9B59B6), c(0xFF2B2232), c(0xFF151515), c(0xFFC98E66), 3, StaffExtra.Cap, c(0xFF5A2E6E))
-    Service.JDownloader -> StaffLook(c(0xFFF39C12), c(0xFF30281C), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF2B2E3A))
-    Service.Vpn -> StaffLook(c(0xFF2C3340), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2C3340))
-    Service.FlareSolverr -> StaffLook(c(0xFF3A3F4A), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFFF38020))
+    Service.JDownloader -> StaffLook(c(0xFFD8A800), c(0xFF003030), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF003030))
+    Service.Vpn -> StaffLook(c(0xFF2CA02C), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2CA02C))
+    Service.FlareSolverr -> StaffLook(c(0xFF90C0F0), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFF4D4D4D))
 }
 
 /** A guest on the sofa, in the colours of the face they have on Who's watching. */
@@ -576,6 +576,7 @@ internal class OfficeWorld {
     // ---- what moves, built every frame -------------------------------------------------------------
 
     private val q = PoseP()
+    private var plainNow = false
 
     private fun buildDynamic() {
         dyn.clear(); db.reset()
@@ -625,7 +626,109 @@ internal class OfficeWorld {
             val bx = 4.05f + u * 2.9f
             b.flags = GLOW; b.box(bx - 0.04f, 0.8f + hop * 0.32f, 4.56f, bx + 0.04f, 0.88f + hop * 0.32f, 4.64f, c(0xFFFFF4E0)); b.flags = OUTLINE
         }
-        for (p in people) person(b, p)
+        for (p in people) if (plainNow) person(b, p) else roundPerson(b, p)
+    }
+
+    /**
+     * Someone drawn round: tubes for arms and legs, an oval body, a ball for a head with eyes and a mouth, hair and
+     * their own thing (glasses, headphones, a cap…) shaped to fit. A slow device gets the blocky [person] instead.
+     */
+    private fun roundPerson(b: Builder, p: Person) {
+        pose(p, q)
+        val L = p.look
+        b.flags = SMOOTH
+        b.at(p.x, q.lift, p.z, p.yaw) {
+            for (side in 0..1) {
+                val sx = if (side == 0) 0.11f else -0.11f
+                b.push(); b.mat.translate(sx, 0.76f, 0f).rotX(if (side == 0) q.thighL else q.thighR)
+                b.limb(0.05f, 0.42f, 0.098f, L.pants, 8, 0.088f)
+                b.mat.translate(0f, -0.37f, 0f).rotX(if (side == 0) q.kneeL else q.kneeR)
+                b.limb(0.06f, 0.39f, 0.086f, L.pants, 8, 0.072f)
+                b.ball(0f, -0.35f, 0.04f, 0.085f, 0.058f, 0.14f, L.shoe, 3, 8)
+                b.pop()
+            }
+            b.push(); b.mat.translate(0f, 0.76f, 0f).rotX(q.lean)
+            b.cyl(0f, -0.05f, 0f, 0.195f, 0.47f, L.shirt, 10, rTop = 0.225f, rz = 0.125f)
+            b.ball(0f, 0.42f, 0f, 0.225f, 0.12f, 0.144f, L.shirt, 3, 10, top = 0.5f)
+            if (L.extra == StaffExtra.Vest) {
+                b.cyl(0f, -0.02f, 0f, 0.205f, 0.4f, L.accent, 10, rTop = 0.233f, rz = 0.135f)
+                b.cyl(0f, 0.2f, 0f, 0.222f, 0.07f, c(0xFFE8E2C0), 10, rTop = 0.226f, rz = 0.142f)
+            }
+            if (L.extra == StaffExtra.Bowtie) { b.ball(-0.045f, 0.5f, 0.14f, 0.045f, 0.03f, 0.02f, L.accent, 2, 6); b.ball(0.045f, 0.5f, 0.14f, 0.045f, 0.03f, 0.02f, L.accent, 2, 6) }
+            for (side in 0..1) {
+                val left = side == 0
+                b.push(); b.mat.translate(if (left) 0.27f else -0.27f, 0.47f, 0f)
+                    .rotZ(if (left) q.outL else -q.outR).rotX(if (left) q.shL else q.shR)
+                b.limb(0.06f, 0.34f, 0.068f, L.shirt, 8, 0.06f)
+                b.mat.translate(0f, -0.28f, 0f).rotX(if (left) q.elL else q.elR)
+                b.limb(0.05f, 0.28f, 0.058f, L.shirt, 8, 0.05f)
+                b.ball(0f, -0.27f, 0f, 0.058f, 0.065f, 0.058f, L.skin, 3, 6)
+                if (!left && q.mug) b.cyl(0f, -0.34f, 0.09f, 0.055f, 0.12f, MUG, 8)
+                if (!left && q.paddle) { b.box(-0.012f, -0.5f, -0.02f, 0.012f, -0.3f, 0.02f, c(0xFF6A4A2A)); b.cyl(0f, -0.62f, 0f, 0.1f, 0.025f, c(0xFFC23A2E), 10) }
+                b.pop()
+            }
+            b.push(); b.mat.translate(0f, 0.5f, 0f)
+            b.cyl(0f, 0f, 0f, 0.06f, 0.11f, L.skin, 6)
+            b.mat.translate(0f, 0.08f, 0f).rotY(q.headYaw).rotX(q.headPitch)
+            roundHead(b, L, q.blink)
+            b.pop()
+            b.pop()
+        }
+        b.flags = OUTLINE
+    }
+
+    /** A headband over the top of the head, from ear to ear. */
+    private fun band(b: Builder) {
+        for (k in 0..6) {
+            val a = PI_F * k / 6f
+            b.push(); b.mat.translate(0.222f * cos(a), 0.2f + 0.232f * sin(a), 0f).rotZ(a)
+            b.box(-0.016f, -0.04f, -0.022f, 0.016f, 0.04f, 0.022f, c(0xFF1E1E24))
+            b.pop()
+        }
+    }
+
+    private fun roundHead(b: Builder, L: StaffLook, blink: Boolean) {
+        b.ball(0f, 0.2f, 0f, 0.19f, 0.2f, 0.18f, L.skin, 6, 12)
+        val ey = 0.165f; val ez = 0.172f
+        when (L.extra) {
+            StaffExtra.Glasses -> { b.disc(-0.072f, ey, ez + 0.004f, 0.056f, 0.046f, c(0xFF2B2E3A), 10, 0.03f); b.disc(0.072f, ey, ez + 0.004f, 0.056f, 0.046f, c(0xFF2B2E3A), 10, 0.03f)
+                b.disc(-0.072f, ey, ez + 0.006f, 0.043f, 0.034f, c(0xFFC9D6E8), 10, 0.035f); b.disc(0.072f, ey, ez + 0.006f, 0.043f, 0.034f, c(0xFFC9D6E8), 10, 0.035f) }
+            StaffExtra.Shades -> { b.disc(-0.07f, ey, ez + 0.004f, 0.06f, 0.042f, c(0xFF09090B), 10, 0.03f); b.disc(0.07f, ey, ez + 0.004f, 0.06f, 0.042f, c(0xFF09090B), 10, 0.03f)
+                b.box(-0.02f, ey, ez - 0.005f, 0.02f, ey + 0.015f, ez + 0.01f, c(0xFF09090B)) }
+            else -> {}
+        }
+        if (L.extra != StaffExtra.Shades) {
+            val eh = if (blink) 0.006f else 0.033f
+            b.disc(-0.072f, ey, ez + 0.01f, 0.024f, eh, EYE, 8, 0.045f); b.disc(0.072f, ey, ez + 0.01f, 0.024f, eh, EYE, 8, 0.045f)
+            if (!blink) { b.disc(-0.064f, ey + 0.012f, ez + 0.012f, 0.008f, 0.008f, c(0xFFFFFFFF), 6, 0.05f); b.disc(0.08f, ey + 0.012f, ez + 0.012f, 0.008f, 0.008f, c(0xFFFFFFFF), 6, 0.05f) }
+        }
+        b.disc(0f, 0.095f, 0.164f, 0.042f, 0.012f, shadeInt(L.skin, 0.6f), 8, 0.03f)
+        val h = L.hair
+        val hat = L.extra == StaffExtra.Cap || L.extra == StaffExtra.Beanie
+        // hair (and hats) as shells just outside the head, facet over facet, so they never cut through it
+        if (L.hairStyle != 4 && !hat) b.ball(0f, 0.2f, 0f, 0.203f, 0.213f, 0.193f, h, 3, 12, top = 0.5f)
+        when (L.hairStyle) {
+            1 -> b.ball(0f, 0.08f, -0.13f, 0.16f, 0.24f, 0.08f, h, 4, 10)
+            2 -> b.ball(0f, 0.44f, -0.08f, 0.08f, 0.075f, 0.08f, h, 3, 8)
+            3 -> if (!hat) for ((sx, sz) in listOf(-0.08f to -0.05f, 0.06f to -0.02f, -0.01f to 0.06f, 0.09f to -0.1f)) b.cyl(sx, 0.36f, sz, 0.055f, 0.12f, h, 5, rTop = 0.005f)
+            else -> {}
+        }
+        when (L.extra) {
+            StaffExtra.Headphones -> {
+                band(b)
+                b.ball(-0.2f, 0.2f, 0f, 0.045f, 0.08f, 0.075f, L.accent, 3, 8); b.ball(0.2f, 0.2f, 0f, 0.045f, 0.08f, 0.075f, L.accent, 3, 8)
+            }
+            StaffExtra.Headset -> {
+                band(b)
+                b.ball(0.2f, 0.2f, 0f, 0.04f, 0.065f, 0.06f, L.accent, 3, 8); b.box(0.18f, 0.1f, 0.03f, 0.2f, 0.12f, 0.2f, L.accent)
+            }
+            StaffExtra.Cap -> { b.ball(0f, 0.2f, 0f, 0.206f, 0.216f, 0.196f, L.accent, 3, 12, top = 0.5f); b.box(-0.14f, 0.2f, 0.13f, 0.14f, 0.225f, 0.33f, L.accent) }
+            StaffExtra.Beanie -> {
+                b.ball(0f, 0.2f, 0f, 0.207f, 0.25f, 0.197f, L.accent, 3, 12, top = 0.5f)
+                b.ball(0f, 0.46f, 0f, 0.045f, 0.045f, 0.045f, shadeInt(L.accent, 0.8f), 3, 6)
+            }
+            else -> {}
+        }
     }
 
     private fun wall(b: Builder, x0: Float, z0: Float, x1: Float, z1: Float, nx: Float, ny: Float, nz: Float) {
@@ -802,7 +905,7 @@ internal class OfficeWorld {
     }
 
     fun draw(scope: DrawScope, m: TextMeasurer, f: FontFamily, dens: Float, plain: Boolean): Unit = with(scope) {
-        measurer = m; font = f; dpx = dens
+        measurer = m; font = f; dpx = dens; plainNow = plain
         if (size.width < 10f || size.height < 10f) return
         val d = data
         // the camera: the usual view from the front right, swaying gently, turned by a drag

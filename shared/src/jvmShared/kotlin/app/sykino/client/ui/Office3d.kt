@@ -58,11 +58,15 @@ internal class Mat3d {
 }
 
 internal const val MAXP = 12
+private const val PI_F = 3.1415927f
+private const val TWO_PI = 6.2831855f
 
 /** Face kinds: [OUTLINE] gets a darker edge, [GLOW] isn't lit (screens, bulbs), [GROUND] lies under everything in the order given. */
 internal const val OUTLINE = 1
 internal const val GLOW = 2
 internal const val GROUND = 4
+/** Part of something round: its facets' seams are filled in its own colour, no darker edges between them. */
+internal const val SMOOTH = 8
 
 /** Faces in the world, as built (corners, which way they face, their lit colour, an optional picture). */
 internal class FaceBuf(private var cap: Int = 1024) {
@@ -140,7 +144,7 @@ internal class Builder(val out: FaceBuf) {
         for (k in 0 until 4) { val s = idx[base + k] * 3; val d = (i * MAXP + k) * 3; pp[d] = c[s]; pp[d + 1] = c[s + 1]; pp[d + 2] = c[s + 2] }
         o.nrm[i * 3] = nx; o.nrm[i * 3 + 1] = ny; o.nrm[i * 3 + 2] = nz
         val l = lit(col, nx, ny, nz, f)
-        o.color[i] = l; o.edge[i] = shade(l, 0.7f); o.flags[i] = f
+        o.color[i] = l; o.edge[i] = if (f and SMOOTH != 0) l else shade(l, 0.7f); o.flags[i] = f
     }
 
     /** A box from (x0,y0,z0) to (x1,y1,z1) in the present frame; [topColor] for its lid (a desk's top). */
@@ -181,25 +185,76 @@ internal class Builder(val out: FaceBuf) {
     fun ground(x0: Float, z0: Float, x1: Float, z1: Float, color: Int, y: Float = 0f, decal: Int = -1, w: Float = 0f, h: Float = 0f) =
         panel(x0, y, z0, x1 - x0, 0f, 0f, 0f, 0f, z1 - z0, color, decal, w, h, GROUND)
 
+    private val lx = FloatArray(MAXP); private val ly = FloatArray(MAXP); private val lz = FloatArray(MAXP)
+
+    /** A flat polygon of [n] corners given in [lx]/[ly]/[lz] (the present frame), facing local (nx, ny, nz). */
+    private fun poly(n: Int, nxl: Float, nyl: Float, nzl: Float, color: Int, f: Int, bias: Float) {
+        val m = mat.m
+        var nx = m[0] * nxl + m[1] * nyl + m[2] * nzl; var ny = m[4] * nxl + m[5] * nyl + m[6] * nzl; var nz = m[8] * nxl + m[9] * nyl + m[10] * nzl
+        val l = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f); nx /= l; ny /= l; nz /= l
+        val i = out.add()
+        out.cnt[i] = n
+        for (k in 0 until n) world((i * MAXP + k) * 3, lx[k], ly[k], lz[k], out.p)
+        out.nrm[i * 3] = nx; out.nrm[i * 3 + 1] = ny; out.nrm[i * 3 + 2] = nz
+        val lc = lit(color, nx, ny, nz, f)
+        out.color[i] = lc; out.edge[i] = if (f and SMOOTH != 0) lc else shade(lc, 0.7f); out.flags[i] = f; out.bias[i] = bias
+    }
+
+    /**
+     * A ball (squashed by [rx], [ry], [rz]) round (x, y, z), in [lat] rings of [lon] facets; [top] < 1 keeps only the
+     * upper part (a cap of hair, a hat).
+     */
+    fun ball(x: Float, y: Float, z: Float, rx: Float, ry: Float, rz: Float, color: Int, lat: Int = 4, lon: Int = 8, top: Float = 1f, bias: Float = 0f) {
+        val f = flags
+        for (i in 0 until lat) {
+            val t0 = PI_F * top * i / lat; val t1 = PI_F * top * (i + 1) / lat
+            val s0 = sin(t0); val c0 = cos(t0); val s1 = sin(t1); val c1 = cos(t1)
+            val tm = (t0 + t1) / 2; val sm = sin(tm); val cm = cos(tm)
+            for (j in 0 until lon) {
+                val p0 = TWO_PI * j / lon; val p1 = TWO_PI * (j + 1) / lon; val pm = (p0 + p1) / 2
+                var n = 0
+                if (i > 0) { lx[n] = x + rx * s0 * cos(p0); ly[n] = y + ry * c0; lz[n] = z + rz * s0 * sin(p0); n++
+                    lx[n] = x + rx * s0 * cos(p1); ly[n] = y + ry * c0; lz[n] = z + rz * s0 * sin(p1); n++ }
+                else { lx[n] = x; ly[n] = y + ry; lz[n] = z; n++ }
+                lx[n] = x + rx * s1 * cos(p1); ly[n] = y + ry * c1; lz[n] = z + rz * s1 * sin(p1); n++
+                lx[n] = x + rx * s1 * cos(p0); ly[n] = y + ry * c1; lz[n] = z + rz * s1 * sin(p0); n++
+                poly(n, sm * cos(pm) / rx, cm / ry, sm * sin(pm) / rz, color, f, bias)
+            }
+        }
+    }
+
+    /** A flat round patch (an eye, a lens) round (x, y, z), upright and facing +z in the present frame. */
+    fun disc(x: Float, y: Float, z: Float, rx: Float, ry: Float, color: Int, sides: Int = 8, bias: Float = 0.02f) {
+        val n = sides.coerceIn(3, MAXP)
+        for (k in 0 until n) { val a = TWO_PI * k / n; lx[k] = x + rx * cos(a); ly[k] = y + ry * sin(a); lz[k] = z }
+        poly(n, 0f, 0f, 1f, color, flags, bias)
+    }
+
+    /** A tube along the down axis: from y = [y0] down [len], [r] thick, [sides] facets, a lid at the top only. */
+    fun limb(y0: Float, len: Float, r: Float, color: Int, sides: Int = 8, rEnd: Float = r) =
+        cyl(0f, y0 - len, 0f, rEnd, len, color, sides, rTop = r)
+
     /** An upright prism round the up axis ([sides] sides, a lid on top), standing at (x, y0, z). */
-    fun cyl(x: Float, y0: Float, z: Float, r: Float, h: Float, color: Int, sides: Int = 8, topColor: Int = color, rTop: Float = r) {
+    fun cyl(x: Float, y0: Float, z: Float, r: Float, h: Float, color: Int, sides: Int = 8, topColor: Int = color, rTop: Float = r,
+            rz: Float = r, rzTop: Float = rTop * rz / r) {
         val n = sides.coerceIn(3, MAXP)
         val m = mat.m
         for (s in 0 until n) {
             val a0 = s * 6.2831855f / n; val a1 = (s + 1) * 6.2831855f / n
-            world(0, x + r * cos(a0), y0, z + r * sin(a0), c); world(3, x + r * cos(a1), y0, z + r * sin(a1), c)
-            world(6, x + rTop * cos(a1), y0 + h, z + rTop * sin(a1), c); world(9, x + rTop * cos(a0), y0 + h, z + rTop * sin(a0), c)
-            val am = (a0 + a1) / 2; val lx = cos(am); val lz = sin(am)
-            val nx = m[0] * lx + m[2] * lz; val ny = m[4] * lx + m[6] * lz; val nz = m[8] * lx + m[10] * lz
+            world(0, x + r * cos(a0), y0, z + rz * sin(a0), c); world(3, x + r * cos(a1), y0, z + rz * sin(a1), c)
+            world(6, x + rTop * cos(a1), y0 + h, z + rzTop * sin(a1), c); world(9, x + rTop * cos(a0), y0 + h, z + rzTop * sin(a0), c)
+            val am = (a0 + a1) / 2; val lx = cos(am) / r; val lz = sin(am) / rz
+            var nx = m[0] * lx + m[2] * lz; var ny = m[4] * lx + m[6] * lz; var nz = m[8] * lx + m[10] * lz
+            val nl = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f); nx /= nl; ny /= nl; nz /= nl
             face(QUAD, 0, nx, ny, nz, color)
         }
         // the lid
         val i = out.add()
         out.cnt[i] = n
-        for (s in 0 until n) { val a = s * 6.2831855f / n; world((i * MAXP + s) * 3, x + rTop * cos(a), y0 + h, z + rTop * sin(a), out.p) }
+        for (s in 0 until n) { val a = s * 6.2831855f / n; world((i * MAXP + s) * 3, x + rTop * cos(a), y0 + h, z + rzTop * sin(a), out.p) }
         out.nrm[i * 3] = m[1]; out.nrm[i * 3 + 1] = m[5]; out.nrm[i * 3 + 2] = m[9]
         val l = lit(topColor, m[1], m[5], m[9], flags)
-        out.color[i] = l; out.edge[i] = shade(l, 0.7f); out.flags[i] = flags
+        out.color[i] = l; out.edge[i] = if (flags and SMOOTH != 0) l else shade(l, 0.7f); out.flags[i] = flags
     }
 
     private companion object {
@@ -277,6 +332,7 @@ internal class Renderer {
 
     private val path = Path()
     private val stroke = Stroke(1.1f, join = StrokeJoin.Round)
+    private val seam = Stroke(0.9f, join = StrokeJoin.Round)
     private val matrix = Matrix()
 
     /**
@@ -297,7 +353,7 @@ internal class Renderer {
             path.close()
             val fill = Color(col[i])
             drawPath(path, fill)
-            if (flg[i] and OUTLINE != 0 && !plain) drawPath(path, Color(edg[i]), style = stroke)
+            if (flg[i] and (OUTLINE or SMOOTH) != 0 && !plain) drawPath(path, Color(edg[i]), style = if (flg[i] and SMOOTH != 0) seam else stroke)
             if (dec[i] >= 0) {
                 val w = dws[i]; val h = dhs[i]
                 val ox = pts[o]; val oy = pts[o + 1]
