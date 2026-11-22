@@ -37,7 +37,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
      * [where] (tests) or the [folders] beside the films.
      * Null when it all worked; otherwise what's wrong, in words.
      */
-    suspend fun run(owner: String, password: String, openFirewall: Boolean, progress: SetupProgress, where: AutoFolders? = null): String? {
+    suspend fun run(owner: String, password: String, openFirewall: Boolean, progress: SetupProgress, where: AutoFolders? = null,
+                    /** Bazarr's subtitle languages, first one first ([SubtitleLanguages]). */
+                    subtitles: List<String>? = null): String? {
         val folders = where ?: folders()
         val (keys, problem) = installer.install(folders, openFirewall, progress)
         if (keys == null) return problem ?: "The automation apps couldn't be installed."
@@ -48,7 +50,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         server?.share(listOf(folders.films, folders.shows, folders.downloads))?.let { progress.log(it) }
         runCatching { libraries(folders) }.onFailure { progress.log("Libraries: ${it.message}") }
         val jellyfinKey = runCatching { serviceKey() }.getOrElse { return "Jellyfin didn't make a key for the automation apps." }
-        val problems = wiring(keys, folders, jellyfinKey, owner, password, progress).all()
+        val problems = wiring(keys, folders, jellyfinKey, owner, password, progress, subtitles).all()
         problems.forEach(progress::log)
         runCatching { api.saveAutomationKeys(keys) }.onFailure { return "Installed, but the keys couldn't be saved on the server." }
         runCatching { kidsOff() }
@@ -111,11 +113,12 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
      * The services connected as they reach each other and Jellyfin (on Linux the PC's own network, so as Sykino does
      * here; on Windows by their containers' names), with [folders] as they see them.
      */
-    private fun wiring(keys: AutomationKeys, folders: AutoFolders, jellyfinKey: String, owner: String, password: String, progress: SetupProgress): Wiring {
+    private fun wiring(keys: AutomationKeys, folders: AutoFolders, jellyfinKey: String, owner: String, password: String, progress: SetupProgress,
+                       subtitles: List<String>? = null): Wiring {
         val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
         val seen = installer.seen(folders)
         return Wiring(keys, installer.inside(keys), installer.jellyfinInside(port) to jellyfinKey, seen.films, seen.shows, owner, password,
-            say = progress::log, pc = folders.takeIf { it != seen })
+            subtitles = subtitles, say = progress::log, pc = folders.takeIf { it != seen })
     }
 
     /** A library for each new folder Jellyfin doesn't have yet. */

@@ -26,7 +26,8 @@ class Wiring(
     private val shows: String,
     private val owner: String,
     private val ownerPassword: String,
-    private val language: String = java.util.Locale.getDefault().language.ifBlank { "en" },
+    /** The subtitle languages picked at set-up; null keeps what Bazarr has (its own default for a new one). */
+    private val subtitles: List<String>? = null,
     private val say: (String) -> Unit = {},
     private val pc: AutoFolders? = null,
 ) {
@@ -120,7 +121,7 @@ class Wiring(
             a.ok("PUT", "${a.api}/config/host/${host.optInt("id")}", host)
         }
         link(Service.Bazarr)?.let { b ->
-            val http = BazarrHttp(b)
+            val http = SubtitleLanguages.BazarrHttp(b)
             val auth = JSONObject(http.ok("GET", "/api/system/settings")).optJSONObject("auth")
             if (auth != null && auth.optString("type").let { it.isNotBlank() && it != "None" && it != "null" }) return@let
             // (Bazarr keeps only a hash of what it's sent)
@@ -210,23 +211,19 @@ class Wiring(
 
     // --- Bazarr -----------------------------------------------------------------------------------
 
-    /** Radarr and Sonarr linked, subtitles in this device's language and English, from sources that need no account. */
+    /**
+     * Radarr and Sonarr linked, subtitles in the languages picked ([subtitles]; on a later round, what Bazarr has, so
+     * adding an extra never undoes the owner's choice), from sources that need no account.
+     */
     private suspend fun bazarr(b: ServiceLink) {
-        val http = BazarrHttp(b)
-        val langs = listOf(language, "en").distinct()
-        val profile = JSONArray().put(JSONObject().put("profileId", 1).put("name", "Sykino").put("cutoff", JSONObject.NULL)
-            .put("items", JSONArray(langs.mapIndexed { i, l ->
-                // every field Bazarr reads: without audio_only_include its missing-subtitles scan stops at the first film (Bazarr 1.6)
-                JSONObject().put("id", i + 1).put("language", l).put("audio_exclude", "False").put("audio_only_include", "False")
-                    .put("hi", "False").put("forced", "False")
-            })).put("mustContain", JSONArray()).put("mustNotContain", JSONArray()).put("originalFormat", false).put("tag", JSONObject.NULL))
-        val form = mutableMapOf<String, Any>(
-            "languages-enabled" to langs,
-            "languages-profiles" to profile.toString(),
-            "settings-general-serie_default_enabled" to "true", "settings-general-serie_default_profile" to "1",
-            "settings-general-movie_default_enabled" to "true", "settings-general-movie_default_profile" to "1",
-            "settings-general-enabled_providers" to listOf("podnapisi", "yifysubtitles", "subf2m", "embeddedsubtitles"),
-        )
+        val http = SubtitleLanguages.BazarrHttp(b)
+        val profiles = runCatching { http.arr("/api/system/languages/profiles").objects() }.getOrDefault(emptyList())
+        val now = if (profiles.isEmpty()) null else SubtitleLanguages.read(b)
+        val langs = subtitles?.takeIf { it.isNotEmpty() } ?: now?.takeIf { it.isNotEmpty() } ?: SubtitleLanguages.defaults()
+        val id = profiles.firstOrNull()?.let { runCatching { http.obj("/api/system/settings").optJSONObject("general")?.optInt("movie_default_profile", 0) }.getOrNull()
+            ?.takeIf { d -> profiles.any { it.optInt("profileId") == d } } ?: it.optInt("profileId") } ?: 1
+        val form = SubtitleLanguages.form(profiles, id, langs)
+        form["settings-general-enabled_providers"] = listOf("podnapisi", "yifysubtitles", "subf2m", "embeddedsubtitles")
         for (s in listOf(Service.Radarr, Service.Sonarr)) {
             val l = link(s) ?: continue
             val u = insideUrl(s); val k = s.name.lowercase()
@@ -240,9 +237,6 @@ class Wiring(
         http.ok("POST", "/api/system/settings", form = form)
     }
 
-    private class BazarrHttp(link: ServiceLink) : ServiceHttp(link) {
-        override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", link.key) }
-    }
 
     // --- Seerr ------------------------------------------------------------------------------------
 

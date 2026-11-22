@@ -66,6 +66,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
     var folders by remember { mutableStateOf<AutoFolders?>(null) }
     var check by remember { mutableStateOf<AutoCheck?>(null) }
     var password by remember { mutableStateOf("") }
+    var subtitles by remember { mutableStateOf(app.sykino.client.data.SubtitleLanguages.defaults()) }
     var phase by remember { mutableStateOf(AutoPhase.Ask) }
     var openFirewall by remember { mutableStateOf(false) }
     val work = remember { SetupWork { f -> scope.launch { f() } } }
@@ -79,7 +80,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
         work.reset(buildList { if (c.password || openFirewall) add(SetupStep.Prepare); add(SetupStep.Automation); add(SetupStep.Connect) })
         phase = AutoPhase.Work
         scope.launch {
-            val problem = setup.run(api.session.userName, password, openFirewall, work, folders)
+            val problem = setup.run(api.session.userName, password, openFirewall, work, folders, subtitles)
             // Windows has to restart first: a screen of its own with Restart now (Sykino comes back here by itself)
             if (problem != null && installer.restartPending) { phase = AutoPhase.Restart; return@launch }
             if (problem != null) { work.fail(problem); return@launch }
@@ -125,6 +126,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                                     }
                                 }
                                 Where(f, c.freeGb)
+                                SubtitleQuestion(subtitles) { subtitles = it }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Your password", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text("Seerr, which takes the requests, signs in to your Jellyfin with it once.", fontSize = 13.5.sp, color = Jb.textDim)

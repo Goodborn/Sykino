@@ -441,6 +441,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
             }
         }
     }
+    // which languages Bazarr fetches subtitles in, changed here instead of on Bazarr's own page
+    board.keys[Service.Bazarr]?.let { SubtitlesCard(it, tell) }
     // the films' drive nearly full: said before any yes, with the way to make room
     if (free != null && free < app.sykino.client.data.DiskGuard.WARN && waiting.isNotEmpty()) LowSpace(free)
     // each waiting request's likely size against the room where its yes would send it (Check space again looks anew)
