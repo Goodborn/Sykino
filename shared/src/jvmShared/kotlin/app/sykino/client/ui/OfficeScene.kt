@@ -4,12 +4,14 @@
 package app.sykino.client.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -253,6 +255,34 @@ internal class OfficeWorld {
     var userYaw = 0f
     var selected: String? = null
     private var zoom = 1f
+    // the viewer's own zoom (wheel, pinch) and how far they've moved the room on the screen
+    private var userZoom = 1f
+    private var panX = 0f; private var panY = 0f
+    private var viewW = 1f; private var viewH = 1f
+    /** Zoomed in by hand: a drag then moves the room instead of turning it. */
+    var zoomedIn by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    /** Zooms by [k] keeping the spot under ([fx], [fy]) on the screen where it is. */
+    fun zoomAt(k: Float, fx: Float, fy: Float) {
+        val nz = (userZoom * k).coerceIn(1f, 4.5f)
+        val kk = nz / userZoom
+        panX = fx - viewW / 2f - (fx - viewW / 2f - panX) * kk
+        panY = fy - viewH / 2f - (fy - viewH / 2f - panY) * kk
+        userZoom = nz
+        if (userZoom < 1.01f) { userZoom = 1f; panX = 0f; panY = 0f }
+        clampPan()
+        zoomedIn = userZoom > 1.02f
+    }
+
+    fun panBy(dx: Float, dy: Float) { panX += dx; panY += dy; clampPan() }
+
+    fun resetZoom() { userZoom = 1f; panX = 0f; panY = 0f; zoomedIn = false }
+
+    private fun clampPan() {
+        val bx = viewW * 0.5f * userZoom; val by = viewH * 0.5f * userZoom
+        panX = panX.coerceIn(-bx, bx); panY = panY.coerceIn(-by, by)
+    }
     private var fx = 0f; private var fz = 0f
     private var lastDt = 0.016f
 
@@ -785,12 +815,14 @@ internal class OfficeWorld {
             x0 = min(x0, sx); x1 = max(x1, sx); y0 = min(y0, sy); y1 = max(y1, sy)
         }
         val fit = min(size.width / (x1 - x0), size.height / (y1 - y0)) * 0.97f
-        r.scale = fit * zoom
+        viewW = size.width; viewH = size.height
+        r.scale = fit * zoom * userZoom
         r.tx = fx; r.tz = fz
         // the room as a whole in the middle when nobody's picked, the picked one in the middle when they are
         val whole = ((2.1f - zoom) / 1.1f).coerceIn(0f, 1f)
         r.cx = size.width / 2f - (x0 + x1) / 2f * r.scale * whole
-        r.cy = size.height / 2f - (y0 + y1) / 2f * r.scale * whole
+        r.cy = size.height / 2f - (y0 + y1) / 2f * r.scale * whole + panY
+        r.cx += panX
         r.begin()
         buildDynamic()
         r.collect(stat)
@@ -1146,8 +1178,38 @@ internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -
         }
     }
     Canvas(modifier
-        .pointerInput(Unit) { detectTapGestures { pick(world.pick(it)) } }
-        .pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f } }) {
+        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { world.resetZoom() }) { pick(world.pick(it)) } }
+        // one finger or the mouse: turns the room, or moves it once zoomed in (then up and down too)
+        .pointerInput(world.zoomedIn) {
+            if (world.zoomedIn) detectDragGestures { change, d -> change.consume(); world.panBy(d.x, d.y) }
+            else detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f }
+        }
+        // the mouse wheel and two fingers zoom, towards the pointer or between the fingers
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent()
+                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
+                        val ch = e.changes.firstOrNull() ?: continue
+                        val dy = ch.scrollDelta.y
+                        // wheeling out with nothing zoomed scrolls the page as usual
+                        if (dy != 0f && !(dy > 0f && !world.zoomedIn)) { world.zoomAt(exp(-dy * 0.18f), ch.position.x, ch.position.y); e.changes.forEach { it.consume() } }
+                        continue
+                    }
+                    val down = e.changes.filter { it.pressed && it.previousPressed }
+                    if (down.size >= 2) {
+                        val a = down[0]; val b = down[1]
+                        val now = (a.position - b.position).getDistance()
+                        val before = (a.previousPosition - b.previousPosition).getDistance()
+                        val mid = (a.position + b.position) / 2f
+                        val midBefore = (a.previousPosition + b.previousPosition) / 2f
+                        if (before > 1f && now > 1f) world.zoomAt(now / before, mid.x, mid.y)
+                        if (world.zoomedIn) world.panBy(mid.x - midBefore.x, mid.y - midBefore.y)
+                        e.changes.forEach { it.consume() }
+                    }
+                }
+            }
+        }) {
         tick.longValue
         world.draw(this, measurer, font, density, slow)
     }

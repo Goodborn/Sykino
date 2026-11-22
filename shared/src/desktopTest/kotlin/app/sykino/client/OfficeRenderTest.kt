@@ -39,7 +39,7 @@ class OfficeRenderTest {
         sources = 6,
     )
 
-    private fun paint(dir: File, name: String, w: Int, h: Int, density: Float, selected: String?, seconds: Int) {
+    private fun paint(dir: File, name: String, w: Int, h: Int, density: Float, selected: String?, seconds: Int, wheel: Float = 0f) {
         val d = data()
         val scene = ImageComposeScene(w, h, Density(density)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
@@ -47,7 +47,12 @@ class OfficeRenderTest {
             }
         }
         var t = 0L
-        repeat(seconds * 20) { scene.render(t); t += 50_000_000L }
+        repeat(seconds * 20) { i ->
+            // the mouse wheel over the left desks, a notch at a time
+            if (wheel != 0f && i in 20..25) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll,
+                androidx.compose.ui.geometry.Offset(w * 0.3f, h * 0.3f), scrollDelta = androidx.compose.ui.geometry.Offset(0f, wheel))
+            scene.render(t); t += 50_000_000L
+        }
         scene.render(t).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
         runCatching { scene.close() }
     }
@@ -57,6 +62,7 @@ class OfficeRenderTest {
         val dir = File(root, "office").apply { mkdirs() }
         paint(dir, "pc", 1400, 860, 1.25f, null, 8)
         paint(dir, "pc-follow", 1400, 860, 1.25f, "Radarr", 8)
+        paint(dir, "pc-wheel", 1400, 860, 1.25f, null, 4, wheel = -1f)
         paint(dir, "phone", 1000, 850, 2.6f, null, 8)
     }
 }

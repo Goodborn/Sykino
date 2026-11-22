@@ -122,7 +122,8 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                 if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                     Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                 }
-                Text("Drag to turn the room · tap someone to follow them", fontSize = 11.5.sp, color = Jb.textFaint.copy(alpha = 0.8f),
+                val pc = app.sykino.client.LocalPlatform.current.isPc
+                Text(if (pc) "Drag to turn · scroll to zoom · tap someone to follow them" else "Drag to turn · pinch to zoom · tap someone to follow them", fontSize = 11.5.sp, color = Jb.textFaint.copy(alpha = 0.8f),
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             }
         }
