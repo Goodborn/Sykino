@@ -93,6 +93,7 @@ import app.sykino.client.data.reachFrom
 import app.sykino.client.data.saveAutomationKeys
 import app.sykino.client.data.setFeature
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -151,6 +152,22 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
             linkServices(saved, api)
             keys = saved.reachFrom(api.session.serverUrl)
             tell("Connected ${working.joinToString(" and ") { it.service.label }}", false)
+        }
+    }
+    // where each app is reached from this device, worked out again every couple of minutes and when Sykino comes back
+    // to the front: after a change of network (home Wi-Fi, Tailscale, a VPN back after sleep) the addresses from before
+    // kept the apps "not answering" until Sykino was restarted
+    val pageTop = LocalPageTop.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.withTimeoutOrNull(120_000) {
+                androidx.compose.runtime.snapshotFlow { app.sykino.client.AppVisibility.visible }.first { !it }
+                androidx.compose.runtime.snapshotFlow { app.sykino.client.AppVisibility.visible }.first { it }
+            }
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            val now = keys ?: continue
+            val fresh = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull() ?: continue
+            if (fresh.links != now.links) keys = fresh
         }
     }
     if (!loaded) { Waiting(); return }

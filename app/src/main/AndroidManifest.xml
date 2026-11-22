@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- lets its own updates install without an extra confirmation (Android 12+) -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Sykino Office (a separate app, signed with the same key) comes in through Sykino: nothing else may -->
+    <permission android:name="app.sykino.permission.OFFICE" android:protectionLevel="signature" />
 
     <!-- One APK for phones and TVs -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -89,6 +91,11 @@
         </service>
 
         <!-- hands a downloaded update to Android's installer (only the updates folder is shared) -->
+        <provider
+            android:name="app.sykino.client.OfficeDoor"
+            android:authorities="${applicationId}.share"
+            android:exported="true"
+            android:permission="app.sykino.permission.OFFICE" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

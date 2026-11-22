@@ -51,6 +51,9 @@ import app.sykino.client.data.TransferState
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.reachFrom
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import app.sykino.office.DeskInfo
 import app.sykino.office.Mood
 import app.sykino.office.OfficeApp
@@ -78,7 +81,26 @@ import androidx.compose.ui.input.key.type
 @Composable
 internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: Boolean, compact: Boolean) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
-    LaunchedEffect(Unit) { keys = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull() ?: AutomationKeys() }
+    // where each app is reached from this device, worked out again every couple of minutes, when an app stops answering
+    // and when Sykino comes back to the front: the device may have changed network meanwhile (home Wi-Fi, Tailscale, a
+    // VPN back after sleep), and the addresses from before then kept every app "not answering" until a restart
+    var recheck by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val pageTopKeys = LocalPageTop.current
+    LaunchedEffect(recheck) {
+        val fresh = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull()
+        if (fresh != null) { if (fresh.links != keys?.links) keys = fresh } else if (keys == null) keys = AutomationKeys()
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            // every 2 minutes, or as soon as Sykino comes back to the front after being away
+            withTimeoutOrNull(120_000) {
+                snapshotFlow { app.sykino.client.AppVisibility.visible }.first { !it }
+                snapshotFlow { app.sykino.client.AppVisibility.visible }.first { it }
+            }
+            app.sykino.client.AppVisibility.awaitShown(pageTopKeys)
+            recheck++
+        }
+    }
     val board = remember(keys) { keys?.takeIf { !it.empty }?.let { Board(it) } }
     var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
     var downloads by remember { mutableStateOf<List<Fetching>>(emptyList()) }
@@ -86,11 +108,16 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     var sources by remember { mutableStateOf<List<Indexer>?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     val pageTop = LocalPageTop.current
-    LaunchedEffect(board) {
+    // looked at again at once after an app is started, stopped or restarted here
+    var powered by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(board, powered) {
         val b = board ?: return@LaunchedEffect
+        if (powered > 0) delay(4_000)
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
             health = runCatching { b.health() }.getOrDefault(health)
+            // an app not answering: maybe its address from here changed, so it's worked out again
+            if (health?.any { !it.ok && !it.onlyOnServer } == true) recheck++
             sources = runCatching { b.indexers() }.getOrNull() ?: sources
             delay(30_000)
         }
@@ -209,7 +236,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                         slow = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low,
                         active = pageTop.value && app.sykino.client.AppVisibility.visible && !app.sykino.client.AppVisibility.playing)
                     if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
-                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
+                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources, { powered++ }) { selected = null } }
                     }
                     if (!compact) selected?.takeIf { it.startsWith("door:") }?.let { key ->
                         Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
@@ -219,14 +246,14 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
             if (compact) selected?.takeIf { it.startsWith("door:") }?.let { key -> DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
             TextLink("Hide the 3D office") { settings?.office = app.sykino.client.data.Settings.OfficeMode.Off }
         }
-        StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { key, focused -> pick(key, show = !focused) }
+        StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl), onPowered = { powered++ }) { key, focused -> pick(key, show = !focused) }
     }
 }
 
 /** Every app at a glance, in a grid: how it's doing, where it answers, its version; [onPick] follows it in the room. */
 @Composable
 internal fun StaffGrid(desks: List<DeskInfo>, selected: String?, health: List<ServiceHealth>?, sources: List<Indexer>?, jellyfinAddress: String,
-                       onPick: (key: String, focused: Boolean) -> Unit) {
+                       onPowered: () -> Unit = {}, onPick: (key: String, focused: Boolean) -> Unit) {
     val tv = LocalIsTv.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = when { maxWidth < 560.dp -> 1; maxWidth < 900.dp -> 2; else -> 3 }
@@ -235,7 +262,7 @@ internal fun StaffGrid(desks: List<DeskInfo>, selected: String?, health: List<Se
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { d ->
                         StaffTile(d, d.key == selected, health, sources, if (d.service == null) jellyfinAddress else null,
-                            Modifier.weight(1f).fillMaxHeight(), onFocus = if (tv) ({ onPick(d.key, true) }) else null) { onPick(d.key, false) }
+                            Modifier.weight(1f).fillMaxHeight(), onFocus = if (tv) ({ onPick(d.key, true) }) else null, onPowered = onPowered) { onPick(d.key, false) }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -351,7 +378,7 @@ private fun moodWords(m: Mood) = when (m) {
  */
 @Composable
 private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, sources: List<Indexer>?, address: String?, modifier: Modifier,
-                      onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+                      onFocus: (() -> Unit)? = null, onPowered: () -> Unit = {}, onClick: () -> Unit) {
     val h = d.svc?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(16.dp)
     val colour = moodColour(d.mood)
@@ -378,7 +405,7 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
                 }
             }
             Spacer(Modifier.weight(1f))
-            (d.tag as? app.sykino.client.data.ServiceLink)?.let { ServiceAddress(it) }
+            (d.tag as? app.sykino.client.data.ServiceLink)?.let { ServiceAddress(it); Power(it, d.mood, onPowered) }
             address?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1) }
             h?.version?.let { Text("Version $it", fontSize = 11.5.sp, color = Jb.textFaint) }
         }
@@ -387,7 +414,7 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
 
 /** More about the app picked: what it's for, how it's doing, its version and anything it warns about. */
 @Composable
-private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onClose: () -> Unit) {
+private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onPowered: () -> Unit = {}, onClose: () -> Unit) {
     val h = d.svc?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
@@ -411,8 +438,41 @@ private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<In
                 f?.let { Text("${(it * 100).toInt()}%", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(start = 8.dp)) }
             }
         }
+        (d.tag as? app.sykino.client.data.ServiceLink)?.let { Power(it, d.mood, onPowered) }
         h?.version?.let { Text("Version $it", fontSize = 12.sp, color = Jb.textFaint) }
     }
+}
+
+/**
+ * Start, stop and restart an app, where Sykino can (the apps in Docker on this very computer, as on Automation's
+ * Health tab); nothing shows where it can't. [onDone] looks at the apps again.
+ */
+@Composable
+private fun Power(link: app.sykino.client.data.ServiceLink, mood: Mood, onDone: () -> Unit) {
+    val installer = app.sykino.client.LocalPlatform.current.automationInstaller ?: return
+    val can by androidx.compose.runtime.produceState(false, link.url) { value = runCatching { installer.canPower(link.service, link.url) }.getOrDefault(false) }
+    if (!can) return
+    var busy by remember { mutableStateOf<String?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+    val scope = rememberActionScope()
+    fun go(on: Boolean, again: Boolean, doing: String) {
+        if (busy != null) return
+        busy = doing; said = null
+        scope.launch {
+            val err = runCatching { installer.power(link.service, link.url, on, again) }.getOrElse { it.message ?: "It didn't work" }
+            said = err ?: when { again -> "Restarted. It's back within a minute."; on -> "Started. It shows as working within a minute."; else -> "Stopped." }
+            busy = null
+            onDone()
+        }
+    }
+    val running = mood != Mood.Down && mood != Mood.Unknown
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        if (running) {
+            GlassButton(if (busy == "restart") "Restarting…" else "Restart", JbIcons.refresh, { go(true, true, "restart") }, small = true)
+            GlassButton(if (busy == "stop") "Stopping…" else "Stop", JbIcons.stop, { go(false, false, "stop") }, small = true)
+        } else GlassButton(if (busy == "start") "Starting…" else "Start", JbIcons.playLine, { go(true, false, "start") }, small = true)
+    }
+    said?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint) }
 }
 
 /** The six steps a film goes through, matching the numbered spots on the office floor. */
