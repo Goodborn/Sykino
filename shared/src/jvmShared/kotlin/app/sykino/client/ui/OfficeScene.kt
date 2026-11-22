@@ -64,6 +64,8 @@ internal class DeskInfo(
     val key: String, val service: Service?, val label: String, val mood: Mood, val status: String,
     val rows: List<Pair<String, Float?>> = emptyList(), val say: List<String> = emptyList(), val busy: Int = 0,
     val warn: String? = null,
+    /** where it answers (null: Jellyfin, whose address Server admin shows at the top) */
+    val link: app.sykino.client.data.ServiceLink? = null,
 )
 
 /** Everything the Office shows at one moment. */

@@ -1265,7 +1265,7 @@ private val HAS_PAGE = setOf(Service.Seerr, Service.Radarr, Service.Sonarr, Serv
  * so the one shown works from any device at home.
  */
 @Composable
-private fun ServiceAddress(link: ServiceLink) {
+internal fun ServiceAddress(link: ServiceLink) {
     val platform = LocalPlatform.current
     val url = remember(link.url) {
         val u = runCatching { java.net.URI(link.url) }.getOrNull()

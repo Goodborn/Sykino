@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import app.sykino.client.data.Admin
 import app.sykino.client.data.Service
 import app.sykino.client.ui.DeskInfo
@@ -55,6 +57,28 @@ class OfficeRenderTest {
         }
         scene.render(t).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
         runCatching { scene.close() }
+    }
+
+    @Test fun paintGrid() {
+        val root = System.getenv("JB_RENDER_DIR") ?: return
+        val dir = File(root, "office").apply { mkdirs() }
+        val d = data()
+        val desks = d.desks.map { x -> x.service?.let { s ->
+            DeskInfo(x.key, s, x.label, x.mood, x.status, x.rows, x.say, x.busy, if (s == Service.Radarr) "The drive is nearly full" else null,
+                app.sykino.client.data.ServiceLink(s, "http://192.168.1.18:${s.port}"))
+        } ?: x }
+        for ((name, w) in listOf("grid-pc" to 1300, "grid-phone" to 420)) {
+            val scene = ImageComposeScene(w, 1500, Density(1f)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
+                    SykinoTheme { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(16.dp)) {
+                        app.sykino.client.ui.StaffGrid(desks, "Radarr", null, null, "192.168.1.18:8096") {}
+                    } }
+                }
+            }
+            scene.render(0L); scene.render(500_000_000L)
+            scene.render(1_000_000_000L).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
+            runCatching { scene.close() }
+        }
     }
 
     @Test fun paintOffice() {

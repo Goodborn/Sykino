@@ -5,13 +5,13 @@ package app.sykino.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -103,7 +102,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
         buildList {
             add(jellyfinDesk(films, failed, watching == null))
             k.links.sortedBy { it.service.step }.forEach { l ->
-                add(appDesk(l.service, health?.firstOrNull { it.link.service == l.service }, health != null, downloads, pending, sources))
+                add(appDesk(l, health?.firstOrNull { it.link.service == l.service }, health != null, downloads, pending, sources))
             }
         }
     }
@@ -127,9 +126,26 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             }
         }
-        if (compact) desks.firstOrNull { it.key == selected }?.let { DeskCard(it, health, sources) { selected = null } }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            desks.forEach { d -> StaffChip(d, d.key == selected) { selected = if (d.key == selected) null else d.key } }
+        StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { selected = if (it == selected) null else it }
+    }
+}
+
+/** Every app at a glance, in a grid: how it's doing, where it answers, its version; [onPick] follows it in the room. */
+@Composable
+internal fun StaffGrid(desks: List<DeskInfo>, selected: String?, health: List<ServiceHealth>?, sources: List<Indexer>?, jellyfinAddress: String,
+                       onPick: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = when { maxWidth < 560.dp -> 1; maxWidth < 900.dp -> 2; else -> 3 }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            desks.chunked(cols).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { d ->
+                        StaffTile(d, d.key == selected, health, sources, if (d.service == null) jellyfinAddress else null,
+                            Modifier.weight(1f).fillMaxHeight()) { onPick(d.key) }
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
@@ -158,7 +174,8 @@ private fun jellyfinDesk(films: List<Admin.Watching>, failed: Boolean, loading: 
         busy = films.size)
 }
 
-private fun appDesk(s: Service, h: ServiceHealth?, checked: Boolean, downloads: List<Fetching>, pending: List<FilmRequest>, sources: List<Indexer>?): DeskInfo {
+private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, checked: Boolean, downloads: List<Fetching>, pending: List<FilmRequest>, sources: List<Indexer>?): DeskInfo {
+    val s = l.service
     val mine = when {
         s == Service.Radarr || s == Service.Sonarr -> downloads.filter { it.queue?.service == s }
         s.downloads -> downloads.filter { it.transfer?.service == s }
@@ -226,21 +243,49 @@ private fun appDesk(s: Service, h: ServiceHealth?, checked: Boolean, downloads: 
             else -> {}
         }
     }
-    return DeskInfo(s.name, s, s.label, mood, status, rows, say, busy, warn)
+    return DeskInfo(s.name, s, s.label, mood, status, rows, say, busy, warn, l)
 }
 
-/** One app under the room: its light, its name, how it's doing. */
+private fun moodWords(m: Mood) = when (m) {
+    Mood.Working -> "Working"; Mood.Idle -> "On a break"; Mood.Warning -> "Needs a look"; Mood.Updating -> "Updating"
+    Mood.Down -> "Not answering"; Mood.Away -> "On the server"; Mood.Unknown -> "Checking"
+}
+
+/**
+ * One app in the grid under the room: its light and name with how it's doing, what it's for, what it's busy with,
+ * its warnings, where it answers (hidden until asked, with Copy, as on Automation's Health) and its version.
+ */
 @Composable
-private fun StaffChip(d: DeskInfo, on: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Hit(onClick, shape, Modifier.height(40.dp).clip(shape).background(if (on) glass2 else Color.Transparent)
+private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, sources: List<Indexer>?, address: String?, modifier: Modifier, onClick: () -> Unit) {
+    val h = d.service?.let { s -> health?.firstOrNull { it.link.service == s } }
+    val shape = RoundedCornerShape(16.dp)
+    val colour = moodColour(d.mood)
+    Hit(onClick, shape, modifier.clip(shape).background(if (on) glass2 else panelFill)
         .border(1.dp, if (on) Jb.accent.copy(alpha = 0.6f) else hairline, shape)) { lit ->
-        Row(Modifier.padding(horizontal = 14.dp).align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(moodColour(d.mood)))
-            Spacer(Modifier.width(8.dp))
-            Text(d.label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (on || lit) Jb.text else Jb.textDim, maxLines = 1, softWrap = false)
-            Text(d.status, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 7.dp).widthIn(max = 220.dp))
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(colour))
+                Spacer(Modifier.width(9.dp))
+                Text(d.label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on || lit) Jb.text else Jb.text.copy(alpha = 0.92f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                StatusChip(moodWords(d.mood), colour)
+            }
+            Text(d.service?.does ?: "Plays your films and shows to every device", fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (d.mood != Mood.Idle && d.status != moodWords(d.mood)) Text(d.status, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                color = if (d.mood == Mood.Working) Jb.textDim else colour, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            h?.problem?.takeIf { d.mood == Mood.Down }?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            (h?.notes?.mapNotNull { plainNote(it.message, sources) }?.distinct()?.takeIf { it.isNotEmpty() } ?: listOfNotNull(d.warn))
+                .take(if (on) 4 else 1).forEach { Text("· $it", fontSize = 12.sp, color = warn, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            if (on) d.rows.forEach { (title, f) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    f?.let { Text("${(it * 100).toInt()}%", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(start = 8.dp)) }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            d.link?.let { ServiceAddress(it) }
+            address?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1) }
+            h?.version?.let { Text("Version $it", fontSize = 11.5.sp, color = Jb.textFaint) }
         }
     }
 }
