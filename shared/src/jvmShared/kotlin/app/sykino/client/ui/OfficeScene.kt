@@ -81,7 +81,23 @@ internal class OfficeData(
     val sources: Int?,
     /** the admin looking at the page (always online here), by id and name */
     val me: String? = null, val meName: String = "",
+    /** how the admin's own device reaches the server: "home", "tailscale" or "internet" */
+    val meVia: String = "home",
 )
+
+/** Which door someone comes in by, from the address they reach the server from: home network, Tailscale or the internet. */
+internal fun viaOf(address: String): String {
+    val a = address.trim().removePrefix("[").substringBefore(']').lowercase()
+    if (a.isEmpty()) return "home"
+    if (a.startsWith("fd7a:115c:a1e0")) return "tailscale"
+    val p = a.split('.').mapNotNull { it.toIntOrNull() }
+    if (p.size == 4) return when {
+        p[0] == 100 && p[1] in 64..127 -> "tailscale"
+        p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 169 && p[1] == 254) -> "home"
+        else -> "internet"
+    }
+    return if (a == "::1" || a.startsWith("fe80") || a.startsWith("fc") || a.startsWith("fd")) "home" else "internet"
+}
 
 private fun c(v: Long) = v.toInt()
 
@@ -91,6 +107,11 @@ private const val RD = 7f
 private const val RH = 3.0f
 private const val AISLE = 1.0f
 private const val HALF_PI = (PI / 2).toFloat()
+// the round head: its middle's height over the neck, and how wide, tall and deep it is
+private const val HC = 0.23f
+private const val HX = 0.235f
+private const val HY = 0.23f
+private const val HZ = 0.22f
 private const val PI_F = PI.toFloat()
 
 private val FLOOR = c(0xFF1D1C24); private val WOOD = c(0xFF2C241E); private val WALL = c(0xFF2D2B34); private val WALL_CAP = c(0xFF46424E)
@@ -162,6 +183,8 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
 }
 
 internal class Person(var key: String, var look: StaffLook, var desk: Desk?, val name: String = "", val userId: String = "") {
+    /** the door a guest came in by, and leaves by */
+    var via: Spot? = null
     /** a profile that's online without a film (the corner with the phones), not one on the sofa */
     var online = false
     /** what they're watching, and whether it's paused */
@@ -209,6 +232,12 @@ private const val D_CINEMA = 6
 private const val D_DOOR = 7
 private const val D_SIGN = 8
 private const val D_ONLINE = 9
+private const val D_DOOR_HOME = 40
+private const val D_DOOR_TS = 41
+private const val D_STATION = 50
+// where the download rail runs along the far wall, and where it ends (over Bazarr's basket)
+private const val RAIL_Z = -6.75f
+private const val RAIL_END = 0.72f
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
@@ -234,6 +263,10 @@ internal class OfficeWorld {
     
     /** The way in and out for guests: the door to the internet, on the left wall. */
     private val door = Spot(-10.3f, 4.9f, -HALF_PI, StaffPose.Stand, listOf(-8.4f to AISLE, -8.4f to 4.9f), shared = false)
+    /** The home network's door and Tailscale's, side by side on the far wall. */
+    private val homeDoor = Spot(1.6f, -6.5f, PI_F, StaffPose.Stand, listOf(1.6f to AISLE, 1.6f to -5.4f), shared = false)
+    private val tailscaleDoor = Spot(2.5f, -6.5f, PI_F, StaffPose.Stand, listOf(2.5f to AISLE, 2.5f to -5.4f), shared = false)
+    private fun doorFor(via: String) = when (via) { "tailscale" -> tailscaleDoor; "internet" -> door; else -> homeDoor }
     
     private val pingA = Spot(3.75f, 4.6f, HALF_PI, StaffPose.Ping)
     private val pingB = Spot(7.25f, 4.6f, -HALF_PI, StaffPose.Ping)
@@ -246,7 +279,6 @@ internal class OfficeWorld {
         pingA, pingB,
         Spot(-7.1f, 5.45f, PI_F, StaffPose.Couch, listOf(-7.1f to AISLE, -7.1f to 4.7f)),
         Spot(-5.9f, 5.45f, PI_F, StaffPose.Couch, listOf(-5.9f to AISLE, -5.9f to 4.7f)),
-        Spot(1.9f, -5.55f, PI_F, StaffPose.Board),
     )
 
     /** The online corner: four stools round a table and two places to stand, for profiles online without a film. */
@@ -258,6 +290,9 @@ internal class OfficeWorld {
         Spot(2.75f, 4.1f, -0.7f, StaffPose.Phone, listOf(2.75f to AISLE)),
         Spot(-0.95f, 6.0f, 0.9f, StaffPose.Phone, listOf(-0.95f to AISLE)),
     )
+
+    /** The numbered spots on the floor (number, x, z), set when the room is built. */
+    private val stations = ArrayList<Triple<Int, Float, Float>>()
 
     private val stat = FaceBuf(2048)
     private val dyn = FaceBuf(2048)
@@ -371,6 +406,9 @@ internal class OfficeWorld {
         // the camera glides to whoever is picked: each part eases out and in again (a spring that never overshoots),
         // so a move between two people on a TV starts gently and settles gently instead of jumping
         val sel = people.firstOrNull { it.key == selected }
+        // a door picked: the camera goes to a spot just in front of it
+        val doorAt = DOORS[selected]?.let { (x, z, nx) -> if (nx != 0f) (x + 1.6f) to z else x to (z + 1.6f) }
+        val aimX = sel?.x ?: doorAt?.first; val aimZ = sel?.z ?: doorAt?.second
         // someone newly picked: closer only if the hand-made zoom isn't already that close, and the room slid back so
         // they end up in the middle however it was zoomed or moved before
         if (selected != lastSel || pickTick != lastTick) {
@@ -383,9 +421,9 @@ internal class OfficeWorld {
             panX = glide(panX, 0f, 0, st, dt); panY = glide(panY, 0f, 1, st, dt)
             if (abs(panX) < 0.5f && abs(panY) < 0.5f && abs(vel[0]) < 5f && abs(vel[1]) < 5f) { panX = 0f; panY = 0f; vel[0] = 0f; vel[1] = 0f; recentre = false }
         }
-        fx = glide(fx, sel?.x ?: 0f, 2, st, dt); fz = glide(fz, sel?.z ?: 0f, 3, st, dt)
-        follow = glide(follow, if (sel != null) 1f else 0f, 4, st, dt)
-        zoom = glide(zoom, if (sel != null) followZoom else 1f, 5, st, dt)
+        fx = glide(fx, aimX ?: 0f, 2, st, dt); fz = glide(fz, aimZ ?: 0f, 3, st, dt)
+        follow = glide(follow, if (aimX != null) 1f else 0f, 4, st, dt)
+        zoom = glide(zoom, if (aimX != null) followZoom else 1f, 5, st, dt)
         cameraBusy = recentre || vel.any { abs(it) > 0.02f }
         seenFirst = true
     }
@@ -398,7 +436,8 @@ internal class OfficeWorld {
         var left = 0
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
-        val wantsBack = mapOf(Service.Radarr to 0, Service.Sonarr to 1, Service.Prowlarr to 2, Service.Bazarr to 3)
+        // along the far wall in the order things happen after a request: find it (Prowlarr), pick it (Radarr, Sonarr), subtitles (Bazarr)
+        val wantsBack = mapOf(Service.Prowlarr to 0, Service.Radarr to 1, Service.Sonarr to 2, Service.Bazarr to 3)
         var post = 0
         val later = ArrayList<DeskInfo>()
         for (info in d.desks) {
@@ -460,6 +499,7 @@ internal class OfficeWorld {
         val watchingUsers = films.map { it.userId }.toSet()
         val onl = (d.watching.filter { it.film == null && it.userId !in watchingUsers }.map { it.userId to it.user } +
             listOfNotNull(d.me?.takeIf { it !in watchingUsers }?.let { it to d.meName })).distinctBy { it.first }
+        val viaUser = d.watching.associate { it.userId to viaOf(it.remote) } + listOfNotNull(d.me?.let { it to d.meVia })
         val want = films.map { it.sessionId }.toSet() + onl.map { "on:" + it.first }
         val guests = people.filter { !it.staff && !it.leaving }
         // what's on, for those already on the sofa
@@ -468,7 +508,8 @@ internal class OfficeWorld {
             if (people.any { it.key == f.sessionId }) continue
             val seat = seats.firstOrNull { it.taken == null } ?: break
             val g = guests.firstOrNull { it.online && it.userId == f.userId && it.key !in want }
-                ?: Person(f.sessionId, guestLook(f.user, f.userId), null, f.user, f.userId).also { n -> place(n, if (seenFirst) door else seat); people += n }
+                ?: Person(f.sessionId, guestLook(f.user, f.userId), null, f.user, f.userId).also { n ->
+                    n.via = doorFor(viaOf(f.remote)); place(n, if (seenFirst) n.via!! else seat); people += n }
             g.key = f.sessionId; g.online = false; g.film = f.film; g.paused = f.paused
             if (g.spot !== seat) go(g, seat)
         }
@@ -477,15 +518,16 @@ internal class OfficeWorld {
             if (people.any { it.key == key }) continue
             val spot = onlineSpots.firstOrNull { it.taken == null } ?: break
             val g = people.firstOrNull { !it.staff && !it.leaving && !it.online && it.userId == id && it.key !in want }
-                ?: Person(key, guestLook(name, id), null, if (id == d.me) Words.tr("You") else name, id).also { n -> place(n, if (seenFirst) door else spot); people += n }
+                ?: Person(key, guestLook(name, id), null, if (id == d.me) Words.tr("You") else name, id).also { n ->
+                    n.via = doorFor(viaUser[id] ?: "home"); place(n, if (seenFirst) n.via!! else spot); people += n }
             g.key = key; g.online = true; g.film = null
             if (g.spot !== spot) go(g, spot)
         }
-        for (g in people) if (!g.staff && !g.leaving && g.key !in want) { g.leaving = true; go(g, door) }
+        for (g in people) if (!g.staff && !g.leaving && g.key !in want) { g.leaving = true; go(g, g.via ?: homeDoor) }
     }
 
     private fun think(p: Person) {
-        if (!p.staff) { if (p.leaving && !p.walking && p.spot === door) p.gone = true; return }
+        if (!p.staff) { if (p.leaving && !p.walking && p.spot === (p.via ?: homeDoor)) p.gone = true; return }
         val dk = p.desk ?: return
         val info = byKey[p.key]
         p.mood = info?.mood ?: Mood.Unknown
@@ -560,10 +602,24 @@ internal class OfficeWorld {
             val z0 = -2.6f + i * 2.0f
             b.panel(-RW + 0.01f, 2.7f, z0 + 1.6f, 0f, 0f, -1.6f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + 3 + i, 160f, 110f, 0)
         }
-        // the whiteboard and the clock
-        b.panel(1.0f, 2.2f, -RD + 0.02f, 1.8f, 0f, 0f, 0f, -1.1f, 0f, WHITE, D_BOARD, 360f, 220f, 0)
-        b.box(1.0f, 1.05f, -RD, 2.8f, 1.1f, -RD + 0.08f, METAL)
-        b.panel(1.67f, 2.85f, -RD + 0.02f, 0.46f, 0f, 0f, 0f, -0.46f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
+        // the whiteboard (on the left wall, past the internet door) and the clock (over the two doors)
+        b.panel(-RW + 0.02f, 2.15f, 6.9f, 0f, 0f, -1.1f, 0f, -0.85f, 0f, WHITE, D_BOARD, 360f, 278f, 0)
+        b.panel(1.82f, 2.88f, -RD + 0.02f, 0.36f, 0f, 0f, 0f, -0.36f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
+        // the home network's door and Tailscale's: how phones, TVs and computers reach the server, at home and away
+        b.panel(1.2f, 2.55f, -RD + 0.02f, 0.8f, 0f, 0f, 0f, -2.55f, 0f, c(0xFF2E2B33), D_DOOR_HOME, 120f, 382f, 0)
+        b.panel(2.1f, 2.55f, -RD + 0.02f, 0.8f, 0f, 0f, 0f, -2.55f, 0f, c(0xFF2E2B33), D_DOOR_TS, 120f, 382f, 0)
+        // the numbered spots on the floor, in the order a film goes through them
+        stations.clear()
+        fun station(n: Int, x: Float, z: Float) { stations += Triple(n, x, z); b.ground(x - 1.05f, z - 0.31f, x + 1.05f, z + 0.31f, 0, 0.006f, D_STATION + n, 420f, 124f) }
+        val sv = desks.mapNotNull { it.info.service }.toSet()
+        // (beside the front desk, where it isn't hidden behind it)
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x - 2.2f, it.z + 0.3f) }
+        desks.filter { it.info.service == Service.Radarr || it.info.service == Service.Sonarr }.takeIf { it.isNotEmpty() }?.let { l -> station(2, l.map { it.x }.average().toFloat(), -3.85f) }
+        desks.firstOrNull { it.info.service == Service.Prowlarr }?.let { station(3, it.x, -3.85f) }
+        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f }.takeIf { it.isNotEmpty() }?.let { l -> station(4, -7.55f, l.map { it.z }.average().toFloat().coerceAtLeast(-1.9f)) }
+        desks.firstOrNull { it.info.service == Service.Bazarr }?.let { station(5, it.x, -3.85f) }
+        station(6, 6.0f, -0.75f)
+        if (sv.isEmpty()) stations.removeAll { it.first != 6 }
         // the big screen, its cabinet and speakers
         b.box(3.3f, 0.78f, -RD, 8.9f, 2.82f, -RD + 0.1f, BEZEL)
         b.panel(3.4f, 2.74f, -RD + 0.105f, 5.3f, 0f, 0f, 0f, -1.88f, 0f, c(0xFF050507), D_CINEMA, 530f, 188f, GLOW)
@@ -612,7 +668,7 @@ internal class OfficeWorld {
         b.box(5.48f, 0.76f, 3.8f, 5.52f, 0.92f, 5.4f, c(0xFFE8E8E8))
         for ((lx, lz) in listOf(4.35f to 4.0f, 6.65f to 4.0f, 4.35f to 5.2f, 6.65f to 5.2f)) b.box(lx - 0.04f, 0f, lz - 0.04f, lx + 0.04f, 0.7f, lz + 0.04f, METAL)
         // plants
-        for ((px, pz) in listOf(2.45f to -6.5f, 10.4f to -6.4f, -10.4f to 6.45f, 3.6f to 6.5f, 9.0f to 6.5f)) plant(b, px, pz)
+        for ((px, pz) in listOf(10.4f to -6.4f, -10.4f to 6.45f, 3.6f to 6.5f, 9.0f to 6.5f)) plant(b, px, pz)
         // the Docker rack in the far corner
         b.box(-10.8f, 0f, -6.8f, -9.6f, 2.25f, -5.7f, RACK, c(0xFF1E1E24))
         b.panel(-10.72f, 2.16f, -5.69f, 1.04f, 0f, 0f, 0f, -2.06f, 0f, c(0xFF0A0A0D), D_RACK, 104f, 206f, GLOW)
@@ -624,13 +680,17 @@ internal class OfficeWorld {
             b.box(lx - 0.01f, 2.68f, lz - 0.01f, lx + 0.01f, 3.6f, lz + 0.01f, c(0xFF0E0E10))
             b.cyl(lx, 2.42f, lz, 0.3f, 0.26f, c(0xFF1E1E22), 8, rTop = 0.08f)
         }
-        // the rail parcels ride in on, along the left wall, and the basket they drop into
+        // the rail downloads ride on: in at the internet door, past the download desks, round the corner and along the
+        // far wall to Bazarr, where they drop into a basket for their subtitles (step 4 to step 5)
         if (hasRail) {
             var z = 4.3f
-            while (z > -5.0f) { val z1 = max(z - 1.0f, -5.0f); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
+            while (z > RAIL_Z) { val z1 = max(z - 1.0f, RAIL_Z); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
+            var x = -10.62f
+            while (x < RAIL_END) { val x1 = min(x + 1.0f, RAIL_END); b.box(x, 2.86f, RAIL_Z - 0.06f, x1, 2.93f, RAIL_Z + 0.06f, METAL); x = x1 }
             for (bz in floatArrayOf(4.0f, 0.2f, -3.8f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
-            b.box(-10.62f, 0.62f, -5.05f, -10.5f, 2.86f, -4.95f, METAL)
-            b.box(-10.85f, 0f, -5.3f, -10.15f, 0.5f, -4.6f, c(0xFF5A4630), c(0xFF2A2016))
+            for (bx in floatArrayOf(-7.0f, -3.0f, 0.0f)) b.box(bx - 0.02f, 2.93f, RAIL_Z - 0.03f, bx + 0.02f, 3.6f, RAIL_Z + 0.03f, c(0xFF0E0E10))
+            b.box(RAIL_END - 0.06f, 0.62f, RAIL_Z - 0.05f, RAIL_END + 0.06f, 2.86f, RAIL_Z + 0.05f, METAL)
+            b.box(RAIL_END - 0.25f, 0f, RAIL_Z - 0.1f, RAIL_END + 0.25f, 0.5f, RAIL_Z + 0.4f, c(0xFF5A4630), c(0xFF2A2016))
         }
         for (dk in desks) furniture(b, dk)
         // FlareSolverr's velvet ropes: a lane in to the internet door
@@ -744,10 +804,14 @@ internal class OfficeWorld {
         val moving = min(d?.moving ?: 0, 7)
         if (hasRail && moving > 0) for (i in 0 until moving) {
             val u = ((railPhase + i.toFloat() / moving) % 1f + 1f) % 1f
-            val z: Float; val y: Float
-            if (u < 0.86f) { z = 4.3f - u / 0.86f * 9.3f; y = 2.86f }
-            else { z = -5.0f; val f = (u - 0.86f) / 0.14f; y = 2.86f - f * f * 2.2f }
-            b.at(-10.56f, y, z, sin(t * 2f + i) * 0.08f) {
+            val legA = 4.3f - RAIL_Z; val legB = RAIL_END + 10.56f
+            val x: Float; val z: Float; val y: Float
+            if (u < 0.9f) {
+                val along = u / 0.9f * (legA + legB)
+                if (along < legA) { x = -10.56f; z = 4.3f - along } else { x = -10.56f + (along - legA); z = RAIL_Z }
+                y = 2.86f
+            } else { x = RAIL_END; z = RAIL_Z; val f = (u - 0.9f) / 0.1f; y = 2.86f - f * f * 2.2f }
+            b.at(x, y, z, sin(t * 2f + i) * 0.08f) {
                 b.box(-0.01f, -0.06f, -0.01f, 0.01f, 0f, 0.01f, METAL)
                 b.box(-0.16f, -0.38f, -0.16f, 0.16f, -0.06f, 0.16f, CARDBOARD, c(0xFFD4AA72))
                 b.box(-0.165f, -0.25f, -0.03f, 0.165f, -0.06f, 0.03f, TAPE)
@@ -773,40 +837,48 @@ internal class OfficeWorld {
         val L = p.look
         b.flags = SMOOTH
         b.at(p.x, q.lift, p.z, p.yaw) {
+            // legs: round at the hip, the knee and the shoe, so nothing ends in a flat cut
             for (side in 0..1) {
                 val sx = if (side == 0) 0.11f else -0.11f
-                b.push(); b.mat.translate(sx, 0.76f, 0f).rotX(if (side == 0) q.thighL else q.thighR)
-                b.limb(0.05f, 0.42f, 0.098f, L.pants, 8, 0.088f)
-                b.mat.translate(0f, -0.37f, 0f).rotX(if (side == 0) q.kneeL else q.kneeR)
-                b.limb(0.06f, 0.39f, 0.086f, L.pants, 8, 0.072f)
-                b.ball(0f, -0.35f, 0.04f, 0.085f, 0.058f, 0.14f, L.shoe, 3, 8)
+                b.push(); b.mat.translate(sx, 0.76f, 0f)
+                b.ball(0f, 0f, 0f, 0.1f, 0.1f, 0.1f, L.pants, 3, 8)
+                b.mat.rotX(if (side == 0) q.thighL else q.thighR)
+                b.limb(0f, 0.37f, 0.098f, L.pants, 8, 0.09f)
+                b.mat.translate(0f, -0.37f, 0f)
+                b.ball(0f, 0f, 0f, 0.09f, 0.09f, 0.09f, L.pants, 3, 8)
+                b.mat.rotX(if (side == 0) q.kneeL else q.kneeR)
+                b.limb(0f, 0.33f, 0.086f, L.pants, 8, 0.076f)
+                b.ball(0f, -0.355f, 0.045f, 0.095f, 0.065f, 0.15f, L.shoe, 3, 8)
                 b.pop()
             }
             lapProps(b)
             b.push(); b.mat.translate(0f, 0.76f, 0f).rotX(q.lean)
-            b.cyl(0f, -0.05f, 0f, 0.195f, 0.47f, L.shirt, 10, rTop = 0.225f, rz = 0.125f)
-            b.ball(0f, 0.42f, 0f, 0.225f, 0.12f, 0.144f, L.shirt, 3, 10, top = 0.5f)
+            // a soft bean of a body
+            b.ball(0f, 0.27f, 0f, 0.235f, 0.32f, 0.175f, L.shirt, 6, 12)
             if (L.extra == StaffExtra.Vest) {
-                b.cyl(0f, -0.02f, 0f, 0.205f, 0.4f, L.accent, 10, rTop = 0.233f, rz = 0.135f)
-                b.cyl(0f, 0.2f, 0f, 0.222f, 0.07f, c(0xFFE8E2C0), 10, rTop = 0.226f, rz = 0.142f)
+                b.ball(0f, 0.27f, 0f, 0.242f, 0.325f, 0.182f, L.accent, 6, 12)
+                b.cyl(0f, 0.2f, 0f, 0.243f, 0.06f, c(0xFFE8E2C0), 12, rz = 0.183f)
             }
-            if (L.extra == StaffExtra.Bowtie) { b.ball(-0.045f, 0.5f, 0.14f, 0.045f, 0.03f, 0.02f, L.accent, 2, 6); b.ball(0.045f, 0.5f, 0.14f, 0.045f, 0.03f, 0.02f, L.accent, 2, 6) }
+            if (L.extra == StaffExtra.Bowtie) { b.ball(-0.045f, 0.55f, 0.13f, 0.045f, 0.03f, 0.022f, L.accent, 2, 6); b.ball(0.045f, 0.55f, 0.13f, 0.045f, 0.03f, 0.022f, L.accent, 2, 6) }
             for (side in 0..1) {
                 val left = side == 0
-                b.push(); b.mat.translate(if (left) 0.27f else -0.27f, 0.47f, 0f)
-                    .rotZ(if (left) q.outL else -q.outR).rotX(if (left) q.shL else q.shR)
-                b.limb(0.06f, 0.34f, 0.068f, L.shirt, 8, 0.06f)
-                b.mat.translate(0f, -0.28f, 0f).rotX(if (left) q.elL else q.elR)
-                b.limb(0.05f, 0.28f, 0.058f, L.shirt, 8, 0.05f)
-                b.ball(0f, -0.27f, 0f, 0.058f, 0.065f, 0.058f, L.skin, 3, 6)
+                b.push(); b.mat.translate(if (left) 0.215f else -0.215f, 0.45f, 0f)
+                b.ball(0f, 0f, 0f, 0.078f, 0.078f, 0.078f, L.shirt, 3, 8)
+                b.mat.rotZ(if (left) q.outL else -q.outR).rotX(if (left) q.shL else q.shR)
+                b.limb(0f, 0.28f, 0.066f, L.shirt, 8, 0.06f)
+                b.mat.translate(0f, -0.28f, 0f)
+                b.ball(0f, 0f, 0f, 0.06f, 0.06f, 0.06f, L.shirt, 3, 6)
+                b.mat.rotX(if (left) q.elL else q.elR)
+                b.limb(0f, 0.24f, 0.057f, L.shirt, 8, 0.052f)
+                b.ball(0f, -0.275f, 0f, 0.068f, 0.072f, 0.068f, L.skin, 3, 8)
                 if (!left && q.mug) b.cyl(0f, -0.34f, 0.09f, 0.055f, 0.12f, MUG, 8)
                 if (!left && q.paddle) { b.box(-0.012f, -0.5f, -0.02f, 0.012f, -0.3f, 0.02f, c(0xFF6A4A2A)); b.cyl(0f, -0.62f, 0f, 0.1f, 0.025f, c(0xFFC23A2E), 10) }
                 handProps(b, left)
                 b.pop()
             }
-            b.push(); b.mat.translate(0f, 0.5f, 0f)
-            b.cyl(0f, 0f, 0f, 0.06f, 0.11f, L.skin, 6)
-            b.mat.translate(0f, 0.08f, 0f).rotY(q.headYaw).rotX(q.headPitch)
+            b.push(); b.mat.translate(0f, 0.52f, 0f)
+            b.cyl(0f, 0f, 0f, 0.07f, 0.09f, L.skin, 8)
+            b.mat.translate(0f, 0.06f, 0f).rotY(q.headYaw).rotX(q.headPitch)
             roundHead(b, L, q.blink)
             b.pop()
             b.pop()
@@ -852,51 +924,53 @@ internal class OfficeWorld {
     private fun band(b: Builder) {
         for (k in 0..6) {
             val a = PI_F * k / 6f
-            b.push(); b.mat.translate(0.222f * cos(a), 0.2f + 0.232f * sin(a), 0f).rotZ(a)
-            b.box(-0.016f, -0.04f, -0.022f, 0.016f, 0.04f, 0.022f, c(0xFF1E1E24))
+            b.push(); b.mat.translate(HX * 1.07f * cos(a), HC + HY * 1.07f * sin(a), 0f).rotZ(a)
+            b.box(-0.016f, -0.042f, -0.022f, 0.016f, 0.042f, 0.022f, c(0xFF1E1E24))
             b.pop()
         }
     }
 
+    /** A big round head (a cartoon's proportions): eyes with a glint, rosy cheeks, a smile, hair and their own thing. */
     private fun roundHead(b: Builder, L: StaffLook, blink: Boolean) {
-        b.ball(0f, 0.2f, 0f, 0.19f, 0.2f, 0.18f, L.skin, 6, 12)
-        val ey = 0.165f; val ez = 0.172f
+        b.ball(0f, HC, 0f, HX, HY, HZ, L.skin, 6, 12)
+        val ex = 0.085f; val ey = HC - 0.01f; val ez = 0.206f
         when (L.extra) {
-            StaffExtra.Glasses -> { b.disc(-0.072f, ey, ez + 0.004f, 0.056f, 0.046f, c(0xFF2B2E3A), 10, 0.03f); b.disc(0.072f, ey, ez + 0.004f, 0.056f, 0.046f, c(0xFF2B2E3A), 10, 0.03f)
-                b.disc(-0.072f, ey, ez + 0.006f, 0.043f, 0.034f, c(0xFFC9D6E8), 10, 0.035f); b.disc(0.072f, ey, ez + 0.006f, 0.043f, 0.034f, c(0xFFC9D6E8), 10, 0.035f) }
-            StaffExtra.Shades -> { b.disc(-0.07f, ey, ez + 0.004f, 0.06f, 0.042f, c(0xFF09090B), 10, 0.03f); b.disc(0.07f, ey, ez + 0.004f, 0.06f, 0.042f, c(0xFF09090B), 10, 0.03f)
-                b.box(-0.02f, ey, ez - 0.005f, 0.02f, ey + 0.015f, ez + 0.01f, c(0xFF09090B)) }
+            StaffExtra.Glasses -> { b.disc(-ex, ey, ez + 0.003f, 0.066f, 0.054f, c(0xFF2B2E3A), 10, 0.03f); b.disc(ex, ey, ez + 0.003f, 0.066f, 0.054f, c(0xFF2B2E3A), 10, 0.03f)
+                b.disc(-ex, ey, ez + 0.005f, 0.052f, 0.042f, c(0xFFC9D6E8), 10, 0.035f); b.disc(ex, ey, ez + 0.005f, 0.052f, 0.042f, c(0xFFC9D6E8), 10, 0.035f) }
+            StaffExtra.Shades -> { b.disc(-ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f); b.disc(ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f)
+                b.box(-0.02f, ey, ez - 0.01f, 0.02f, ey + 0.016f, ez + 0.006f, c(0xFF09090B)) }
             else -> {}
         }
         if (L.extra != StaffExtra.Shades) {
-            val eh = if (blink) 0.006f else 0.033f
-            b.disc(-0.072f, ey, ez + 0.01f, 0.024f, eh, EYE, 8, 0.045f); b.disc(0.072f, ey, ez + 0.01f, 0.024f, eh, EYE, 8, 0.045f)
-            if (!blink) { b.disc(-0.064f, ey + 0.012f, ez + 0.012f, 0.008f, 0.008f, c(0xFFFFFFFF), 6, 0.05f); b.disc(0.08f, ey + 0.012f, ez + 0.012f, 0.008f, 0.008f, c(0xFFFFFFFF), 6, 0.05f) }
+            val eh = if (blink) 0.007f else 0.043f
+            b.disc(-ex, ey, ez + 0.008f, 0.03f, eh, EYE, 10, 0.045f); b.disc(ex, ey, ez + 0.008f, 0.03f, eh, EYE, 10, 0.045f)
+            if (!blink) { b.disc(-ex + 0.01f, ey + 0.016f, ez + 0.01f, 0.01f, 0.01f, c(0xFFFFFFFF), 6, 0.05f); b.disc(ex + 0.01f, ey + 0.016f, ez + 0.01f, 0.01f, 0.01f, c(0xFFFFFFFF), 6, 0.05f) }
         }
-        b.disc(0f, 0.095f, 0.164f, 0.042f, 0.012f, shadeInt(L.skin, 0.6f), 8, 0.03f)
+        b.disc(-0.13f, HC - 0.07f, 0.172f, 0.035f, 0.022f, c(0x55FF8A8A), 8, 0.03f); b.disc(0.13f, HC - 0.07f, 0.172f, 0.035f, 0.022f, c(0x55FF8A8A), 8, 0.03f)
+        b.disc(0f, HC - 0.1f, 0.2f, 0.045f, 0.014f, shadeInt(L.skin, 0.6f), 8, 0.03f)
         val h = L.hair
         val hat = L.extra == StaffExtra.Cap || L.extra == StaffExtra.Beanie
         // hair (and hats) as shells just outside the head, facet over facet, so they never cut through it
-        if (L.hairStyle != 4 && !hat) b.ball(0f, 0.2f, 0f, 0.203f, 0.213f, 0.193f, h, 3, 12, top = 0.5f)
+        if (L.hairStyle != 4 && !hat) b.ball(0f, HC, 0f, HX + 0.013f, HY + 0.013f, HZ + 0.013f, h, 3, 12, top = 0.5f)
         when (L.hairStyle) {
-            1 -> b.ball(0f, 0.08f, -0.13f, 0.16f, 0.24f, 0.08f, h, 4, 10)
-            2 -> b.ball(0f, 0.44f, -0.08f, 0.08f, 0.075f, 0.08f, h, 3, 8)
-            3 -> if (!hat) for ((sx, sz) in listOf(-0.08f to -0.05f, 0.06f to -0.02f, -0.01f to 0.06f, 0.09f to -0.1f)) b.cyl(sx, 0.36f, sz, 0.055f, 0.12f, h, 5, rTop = 0.005f)
+            1 -> b.ball(0f, HC - 0.12f, -0.16f, 0.19f, 0.27f, 0.09f, h, 4, 10)
+            2 -> b.ball(0f, HC + 0.25f, -0.1f, 0.09f, 0.085f, 0.09f, h, 3, 8)
+            3 -> if (!hat) for ((sx, sz) in listOf(-0.09f to -0.06f, 0.07f to -0.02f, -0.01f to 0.07f, 0.1f to -0.11f)) b.cyl(sx, HC + 0.18f, sz, 0.06f, 0.13f, h, 6, rTop = 0.005f)
             else -> {}
         }
         when (L.extra) {
             StaffExtra.Headphones -> {
                 band(b)
-                b.ball(-0.2f, 0.2f, 0f, 0.045f, 0.08f, 0.075f, L.accent, 3, 8); b.ball(0.2f, 0.2f, 0f, 0.045f, 0.08f, 0.075f, L.accent, 3, 8)
+                b.ball(-HX - 0.01f, HC, 0f, 0.05f, 0.09f, 0.085f, L.accent, 3, 8); b.ball(HX + 0.01f, HC, 0f, 0.05f, 0.09f, 0.085f, L.accent, 3, 8)
             }
             StaffExtra.Headset -> {
                 band(b)
-                b.ball(0.2f, 0.2f, 0f, 0.04f, 0.065f, 0.06f, L.accent, 3, 8); b.box(0.18f, 0.1f, 0.03f, 0.2f, 0.12f, 0.2f, L.accent)
+                b.ball(HX + 0.01f, HC, 0f, 0.045f, 0.075f, 0.07f, L.accent, 3, 8); b.box(HX - 0.02f, HC - 0.12f, 0.03f, HX, HC - 0.1f, 0.22f, L.accent)
             }
-            StaffExtra.Cap -> { b.ball(0f, 0.2f, 0f, 0.206f, 0.216f, 0.196f, L.accent, 3, 12, top = 0.5f); b.box(-0.14f, 0.2f, 0.13f, 0.14f, 0.225f, 0.33f, L.accent) }
+            StaffExtra.Cap -> { b.ball(0f, HC, 0f, HX + 0.016f, HY + 0.016f, HZ + 0.016f, L.accent, 3, 12, top = 0.5f); b.box(-0.16f, HC, 0.15f, 0.16f, HC + 0.026f, 0.39f, L.accent) }
             StaffExtra.Beanie -> {
-                b.ball(0f, 0.2f, 0f, 0.207f, 0.25f, 0.197f, L.accent, 3, 12, top = 0.5f)
-                b.ball(0f, 0.46f, 0f, 0.045f, 0.045f, 0.045f, shadeInt(L.accent, 0.8f), 3, 6)
+                b.ball(0f, HC, 0f, HX + 0.017f, HY + 0.06f, HZ + 0.017f, L.accent, 3, 12, top = 0.5f)
+                b.ball(0f, HC + 0.3f, 0f, 0.05f, 0.05f, 0.05f, shadeInt(L.accent, 0.8f), 3, 6)
             }
             else -> {}
         }
@@ -1303,6 +1377,7 @@ internal class OfficeWorld {
                 val rr = rad * r.scale
                 scale(1f, sq, c0) { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c0, rr), rr, c0) }
             }
+            flowPath()
             // the carpet's tiles, faintly
             val line = Color.White.copy(alpha = 0.025f)
             var gx = -RW + 2f
@@ -1327,6 +1402,40 @@ internal class OfficeWorld {
     }
 
     private val floorPath = Path()
+    private val flow = Path()
+
+    /**
+     * The way a film goes, as a dotted line on the floor from one numbered spot to the next, its dots running along it;
+     * from Download (4) to Subtitles (5) it rides the rail along the walls instead.
+     */
+    private fun DrawScope.flowPath() {
+        val at = stations.associate { it.first to (it.second to it.third) }
+        fun seg(a: Int, b: Int, vararg via: Pair<Float, Float>) {
+            val p = at[a] ?: return; val q = at[b] ?: return
+            val pts = listOf(p) + via + q
+            flow.reset()
+            pts.forEachIndexed { i, (x, z) -> val o = r.at(x, 0.01f, z); if (i == 0) flow.moveTo(o.x, o.y) else flow.lineTo(o.x, o.y) }
+            val dash = 9f * density
+            val phase = ((1000f - t * 26f * density) % (dash * 2f) + dash * 2f) % (dash * 2f)
+            drawPath(flow, Jb.accent.copy(alpha = 0.55f), style = Stroke(3.2f * density, cap = StrokeCap.Round,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(dash, dash), phase)))
+            // an arrow head where it arrives (stopping short of the spot's label)
+            val (lx, lz) = pts[pts.size - 2]
+            val dx = q.first - lx; val dz = q.second - lz
+            val len = sqrt(dx * dx + dz * dz).coerceAtLeast(1e-3f)
+            val back = 0.55f
+            val tip = r.at(q.first - dx / len * back, 0.01f, q.second - dz / len * back)
+            val tail = r.at(q.first - dx / len * (back + 0.35f), 0.01f, q.second - dz / len * (back + 0.35f))
+            val ax = tip.x - tail.x; val ay = tip.y - tail.y
+            val al = sqrt(ax * ax + ay * ay).coerceAtLeast(1e-3f)
+            val nx = -ay / al * 7f * density; val ny = ax / al * 7f * density
+            val head = Path().apply { moveTo(tip.x, tip.y); lineTo(tail.x + nx, tail.y + ny); lineTo(tail.x - nx, tail.y - ny); close() }
+            drawPath(head, Jb.accent.copy(alpha = 0.8f))
+        }
+        seg(1, 2); seg(2, 3); seg(3, 4); seg(5, 6, 2.6f to -0.75f)
+        // without a Prowlarr the films go straight from picking to downloading
+        if (3 !in at) seg(2, 4, -7.55f to -3.85f)
+    }
 
     private val placed = ArrayList<androidx.compose.ui.geometry.Rect>()
 
@@ -1345,7 +1454,9 @@ internal class OfficeWorld {
             val info = byKey[p.key]
             val picked = p.key == selected
             // everyone's name over their head (viewers with what they watch); bubbles only carry real news
-            val label = if (p.staff) info?.label ?: p.key else p.film?.let { "${p.name} · $it" } ?: p.name
+            // an app's name with what it does ("Radarr · Films"), a viewer's with what they watch
+            val label = if (p.staff) (info?.label ?: p.key) + " · " + Words.tr(info?.service?.what ?: "Plays your films")
+                else p.film?.let { "${p.name} · $it" } ?: p.name
             val dot = when (info?.mood) {
                 Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
             }
@@ -1402,11 +1513,18 @@ internal class OfficeWorld {
         drawText(bl, Color(0xFF17151C).copy(alpha = fade), Offset(bx + 10f * density, by + 6f * density))
     }
 
-    /** Whoever is drawn nearest a tap on the screen, among the staff; null when the tap hit nobody. */
+    /** Whoever is drawn nearest a tap on the screen, among the staff, else a door ("door:home"…); null when the tap hit nothing. */
     fun pick(at: Offset): String? {
         val reach = 0.75f * r.scale
-        return people.filter { it.staff }.minByOrNull { (it.sx - at.x) * (it.sx - at.x) + (it.sy - at.y) * (it.sy - at.y) }
-            ?.takeIf { abs(it.sx - at.x) < reach && abs(it.sy - at.y) < reach * 1.4f }?.key
+        people.filter { it.staff }.minByOrNull { (it.sx - at.x) * (it.sx - at.x) + (it.sy - at.y) * (it.sy - at.y) }
+            ?.takeIf { abs(it.sx - at.x) < reach && abs(it.sy - at.y) < reach * 1.4f }?.let { return it.key }
+        for ((key, pos) in DOORS) {
+            val (x, z, nx) = pos
+            if (!r.facing(nx, 0f, if (nx == 0f) 1f else 0f)) continue
+            val c0 = r.at(x, 1.2f, z)
+            if (abs(c0.x - at.x) < 0.5f * r.scale && abs(c0.y - at.y) < 1.3f * r.scale) return key
+        }
+        return null
     }
 
     // ---- the panels' pictures ----------------------------------------------------------------------
@@ -1416,12 +1534,15 @@ internal class OfficeWorld {
     private fun DrawScope.paintDecal(id: Int, w: Float, h: Float) {
         when {
             id >= D_SCREEN -> desks.getOrNull(id - D_SCREEN)?.let { screen(it, w, h) }
-            id >= D_WINDOW -> window(id - D_WINDOW, w, h)
+            id in D_WINDOW until D_WINDOW + 6 -> window(id - D_WINDOW, w, h)
             id == D_RACK -> rack(w, h)
             id == D_BOARD -> board(w, h)
             id == D_CLOCK -> clock(w, h)
             id == D_CINEMA -> cinema(w, h)
-            id == D_DOOR -> doorPic(w, h)
+            id == D_DOOR -> doorPic(w, h, Words.tr("Internet"), Color(0xFF7FCFA6))
+            id == D_DOOR_HOME -> doorPic(w, h, Words.tr("Home"), Color(0xFFE8C27E))
+            id == D_DOOR_TS -> doorPic(w, h, "Tailscale", Color(0xFF8EA6FF))
+            id in D_STATION..D_STATION + 6 -> stationPic(id - D_STATION, w, h)
             id == D_SIGN -> sign(w, h)
             id == D_ONLINE -> onlineSign(w, h)
         }
@@ -1596,15 +1717,24 @@ internal class OfficeWorld {
         if (s.paused) text("❚❚", w - 30f, 16f, 22f, Color.White, bold = true, align = 1f)
     }
 
-    private fun DrawScope.doorPic(w: Float, h: Float) {
+    private fun DrawScope.doorPic(w: Float, h: Float, label: String, colour: Color) {
         // the sign over the door, then the door
         drawRoundRect(Color(0xFF1A1820), Offset(8f, 6f), Size(w - 16f, 34f), CornerRadius(6f))
-        text(Words.tr("Internet"), w / 2, 12f, 17f, Color(0xFF7FCFA6), bold = true, align = 0.5f)
+        text(label, w / 2, 12f, 17f, colour, bold = true, align = 0.5f, maxW = w - 20f)
         val top = 52f
         drawRect(Color(0xFF3B3644), Offset(4f, top), Size(w - 8f, h - top))
         drawRect(Color(0xFF4A4454), Offset(16f, top + 12f), Size(w - 32f, h - top - 12f))
         drawRect(Color(0xFF8FB8E8).copy(alpha = 0.35f), Offset(30f, top + 26f), Size(w - 60f, 50f))
         drawCircle(Color(0xFFE8C27E), 5f, Offset(w - 30f, top + (h - top) * 0.55f))
+    }
+
+    /** A numbered spot on the floor: its number in a gold ring, and the step in a word. */
+    private fun DrawScope.stationPic(n: Int, w: Float, h: Float) {
+        drawRoundRect(Color(0xCC0E0D12), cornerRadius = CornerRadius(h / 2))
+        drawRoundRect(Jb.accent.copy(alpha = 0.75f), cornerRadius = CornerRadius(h / 2), style = Stroke(5f))
+        drawCircle(Jb.accent, h * 0.36f, Offset(h / 2, h / 2))
+        text("$n", h / 2, h / 2 - 34f, 58f, Jb.onAccent, bold = true, align = 0.5f)
+        text(Words.tr(STEP_WORDS[n]), h + 8f, h / 2 - 27f, 44f, Color(0xFFF2EEE6), bold = true, maxW = w - h - 20f)
     }
 
     private fun DrawScope.onlineSign(w: Float, h: Float) {
@@ -1625,6 +1755,13 @@ internal class OfficeWorld {
     }
 
     private companion object {
+        /** The three doors: where each stands (x, z) and which way its wall faces (1: the left wall, 0: the far wall). */
+        val DOORS = mapOf(
+            "door:internet" to Triple(-RW, 4.9f, 1f),
+            "door:home" to Triple(1.6f, -RD, 0f),
+            "door:tailscale" to Triple(2.5f, -RD, 0f),
+        )
+        val STEP_WORDS = listOf("", "Ask", "Pick", "Find", "Download", "Subtitles", "Watch")
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
         val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's good.")

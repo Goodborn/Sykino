@@ -115,9 +115,19 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
             }
         }
     }
+    // the doors' addresses: the home network's and Tailscale's (shown only when asked)
+    var homeAddress by remember { mutableStateOf<String?>(null) }
+    var tailscaleAddress by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val all = (listOf(api.session.serverUrl) + api.session.addresses(api.session.serverId)).distinct()
+        homeAddress = all.firstOrNull { app.sykino.client.data.isHomeNetwork(it) }
+        tailscaleAddress = (runCatching { api.savedTailscale() }.getOrDefault(emptyList()) + all.filter { app.sykino.client.data.isTailscale(it) }).firstOrNull()
+    }
+    val meVia = api.session.serverUrl.let { u -> when {
+        app.sykino.client.data.isTailscale(u) -> "tailscale"; app.sykino.client.data.isHomeNetwork(u) -> "home"; else -> "internet" } }
     val moving = downloads.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
     val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled },
-        api.session.userId, api.session.userName)
+        api.session.userId, api.session.userName, meVia)
 
     // every pick brings the one picked to the middle of the room, again too; from the grid, the room scrolls into sight
     var pickTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -148,6 +158,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
             else -> "Slide to move · two fingers to turn · pinch to zoom · double-tap to see it all · tap someone to follow them"
         },
             fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
+        ProcessLegend()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
             val shape = RoundedCornerShape(20.dp)
@@ -179,8 +190,12 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                 if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                     Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                 }
+                if (!compact) selected?.takeIf { it.startsWith("door:") }?.let { key ->
+                    Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+                }
             }
         }
+        if (compact) selected?.takeIf { it.startsWith("door:") }?.let { key -> DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
         StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { key, focused -> pick(key, show = !focused) }
     }
 }
@@ -374,5 +389,76 @@ private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<In
             }
         }
         h?.version?.let { Text("Version $it", fontSize = 12.sp, color = Jb.textFaint) }
+    }
+}
+
+/** The six steps a film goes through, matching the numbered spots on the office floor. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProcessLegend() {
+    val steps = listOf("Asked for" to "Seerr", "Picked" to "Radarr, Sonarr", "Found" to "Prowlarr", "Downloaded" to "qBittorrent…",
+        "Subtitles" to "Bazarr", "On screen" to "Jellyfin")
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.forEachIndexed { i, (what, who) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Jb.accent), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Jb.onAccent)
+                }
+                Spacer(Modifier.width(7.dp))
+                Text(what, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.text)
+                Text(" · $who", fontSize = 12.sp, color = Jb.textFaint)
+            }
+        }
+    }
+}
+
+/**
+ * A door picked in the room: what it's for in plain words, how many came in by it, and its address (hidden until
+ * asked, with Copy). The internet door has no address of its own to show.
+ */
+@Composable
+private fun DoorCard(key: String, home: String?, tailscale: String?, watching: List<Admin.Watching>, meVia: String, onClose: () -> Unit) {
+    val via = key.removePrefix("door:")
+    val (title, line) = when (via) {
+        "home" -> "Home network" to "How phones, TVs and computers at home reach your server."
+        "tailscale" -> "Tailscale" to "How your devices reach your server when you're away from home, privately through Tailscale."
+        else -> "Internet" to "Where downloads come in from (through your VPN when you have one), and anyone watching from outside home without Tailscale."
+    }
+    val here = watching.map { it.userId to viaOf(it.remote) }.distinctBy { it.first }.count { it.second == via } + if (meVia == via) 1 else 0
+    val address = when (via) { "home" -> home; "tailscale" -> tailscale; else -> null }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            RoundButton(JbIcons.close, "Close", size = 32.dp, onClick = onClose)
+        }
+        Text(line, fontSize = 13.sp, color = Jb.textDim)
+        Text(when (here) { 0 -> "Nobody came in this way right now"; 1 -> "1 person came in this way"; else -> "$here people came in this way" },
+            fontSize = 13.sp, color = Jb.textFaint)
+        if (via != "internet") {
+            if (address == null) Text(if (via == "tailscale") "No Tailscale address known for this server yet." else "No home-network address known yet.",
+                fontSize = 12.5.sp, color = Jb.textFaint)
+            else HiddenAddress(address)
+        }
+    }
+}
+
+/** An address shown as dots until the eye is pressed, with Copy (as on Automation's Health). */
+@Composable
+private fun HiddenAddress(url: String) {
+    var shown by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val address = url.removePrefix("http://").removePrefix("https://").trimEnd('/')
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (shown) address else "\u2022".repeat(14), fontSize = 12.5.sp, color = Jb.textFaint,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        JbButton(null, { shown = !shown }, icon = if (shown) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 16.dp,
+            description = if (shown) "Hide the address" else "Show the address")
+        GlassButton(if (copied) "Copied" else "Copy", if (copied) JbIcons.check else null, {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)); copied = true
+        }, small = true)
     }
 }

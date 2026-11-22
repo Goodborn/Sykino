@@ -36,7 +36,7 @@ class OfficeRenderTest {
         moving = 2, speed = 12_400_000, pending = 2,
         watching = listOf(
             Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
-            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, false, true, 0),
+            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, false, true, 0, remote = "100.101.2.3"),
             Admin.Watching("s3", "Sam", "u3", "Laptop", "d3", "Sykino", null, null, 0f, false, false, 0),
             Admin.Watching("s4", "Grandma", "u4", "Tablet", "d4", "Sykino", null, null, 0f, false, false, 0),
         ),

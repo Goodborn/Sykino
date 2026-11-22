@@ -24,6 +24,8 @@ class Admin(private val api: Jellyfin) {
         val why: String? = null,
         /** The playing film or episode, for its picture. */
         val item: Item? = null,
+        /** The address the device reaches the server from (its home network, Tailscale or the internet). */
+        val remote: String = "",
     )
     data class Person(
         val id: String, val name: String, val admin: Boolean, val paused: Boolean, val lastSeen: Long?, val imageTag: String?,
@@ -71,6 +73,7 @@ class Admin(private val api: Jellyfin) {
                     item = item?.let { runCatching { Item.from(it) }.getOrNull() },
                     canMessage = (s.optJSONArray("SupportedCommands") ?: s.optJSONObject("Capabilities")?.optJSONArray("SupportedCommands"))
                         ?.let { c -> (0 until c.length()).any { c.optString(it) == "DisplayMessage" } } ?: false,
+                    remote = s.optString("RemoteEndPoint"),
                 )
             }
             .sortedWith(compareBy({ it.film == null }, { -it.lastSeen }))
