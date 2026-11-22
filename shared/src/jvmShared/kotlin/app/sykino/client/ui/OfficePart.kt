@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,14 @@ import app.sykino.client.data.TransferState
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.reachFrom
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 
 /**
  * Server admin → Office: the apps behind the server as people in one office, live. Each linked app (and Jellyfin
@@ -110,33 +119,66 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled },
         api.session.userId, api.session.userName)
 
+    // every pick brings the one picked to the middle of the room, again too; from the grid, the room scrolls into sight
+    var pickTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val room = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun pick(key: String?, show: Boolean = false) {
+        selected = key
+        if (key != null) { pickTick++; if (show) scope.launch { room.bringIntoView() } }
+    }
+    val tv = LocalIsTv.current
+    var roomLit by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
         // how to get about the room, over it rather than on it
         val pc = app.sykino.client.LocalPlatform.current.isPc
-        Text(if (pc) "Drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
-            else "Drag to turn · pinch to zoom · double-tap to see it all · tap someone to follow them",
+        Text(when {
+            tv -> "In the room, left and right go from app to app · OK shows the whole room"
+            pc -> "Drag to turn · scroll to zoom · right-drag to move · double-click to see it all · click someone to follow them"
+            else -> "Drag to turn · pinch to zoom · two fingers to move · double-tap to see it all · tap someone to follow them"
+        },
             fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
             val shape = RoundedCornerShape(20.dp)
-            Box(Modifier.fillMaxWidth().height(h).clip(shape)
+            Box(Modifier.fillMaxWidth().height(h)
+                .bringIntoViewRequester(room)
+                .then(if (tv) Modifier
+                    .onFocusChanged { roomLit = it.isFocused }
+                    // the remote: left and right go from one app to the next (Right round to the first again), OK back to the whole room
+                    .onPreviewKeyEvent { e ->
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val keys = desks.map { it.key }
+                        val i = keys.indexOf(selected)
+                        when (e.key) {
+                            Key.DirectionRight -> { pick(keys[(i + 1).mod(keys.size)]); true }
+                            // on the first one, Left leaves the room for Server admin's pages
+                            Key.DirectionLeft -> if (i <= 0) false else { pick(keys[i - 1]); true }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pick(null); true }
+                            else -> false
+                        }
+                    }
+                    .focusable() else Modifier)
+                .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
-                .border(1.dp, hairline, shape)) {
-                OfficeView(data, selected, { selected = if (it == selected) null else it }, Modifier.fillMaxSize())
+                .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
+                OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize())
                 if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                     Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                 }
             }
         }
-        StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { selected = if (it == selected) null else it }
+        StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { key, focused -> pick(key, show = !focused) }
     }
 }
 
 /** Every app at a glance, in a grid: how it's doing, where it answers, its version; [onPick] follows it in the room. */
 @Composable
 internal fun StaffGrid(desks: List<DeskInfo>, selected: String?, health: List<ServiceHealth>?, sources: List<Indexer>?, jellyfinAddress: String,
-                       onPick: (String) -> Unit) {
+                       onPick: (key: String, focused: Boolean) -> Unit) {
+    val tv = LocalIsTv.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = when { maxWidth < 560.dp -> 1; maxWidth < 900.dp -> 2; else -> 3 }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,7 +186,7 @@ internal fun StaffGrid(desks: List<DeskInfo>, selected: String?, health: List<Se
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { d ->
                         StaffTile(d, d.key == selected, health, sources, if (d.service == null) jellyfinAddress else null,
-                            Modifier.weight(1f).fillMaxHeight()) { onPick(d.key) }
+                            Modifier.weight(1f).fillMaxHeight(), onFocus = if (tv) ({ onPick(d.key, true) }) else null) { onPick(d.key, false) }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -259,12 +301,13 @@ private fun moodWords(m: Mood) = when (m) {
  * its warnings, where it answers (hidden until asked, with Copy, as on Automation's Health) and its version.
  */
 @Composable
-private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, sources: List<Indexer>?, address: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, sources: List<Indexer>?, address: String?, modifier: Modifier,
+                      onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
     val h = d.service?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(16.dp)
     val colour = moodColour(d.mood)
     Hit(onClick, shape, modifier.clip(shape).background(if (on) glass2 else panelFill)
-        .border(1.dp, if (on) Jb.accent.copy(alpha = 0.6f) else hairline, shape)) { lit ->
+        .border(1.dp, if (on) Jb.accent.copy(alpha = 0.6f) else hairline, shape), onFocus = onFocus) { lit ->
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(colour))

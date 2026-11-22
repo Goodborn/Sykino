@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -280,6 +282,9 @@ internal class OfficeWorld {
     private var follow = 0f
     private var followZoom = 1f
     private var lastSel: String? = null
+    private var lastTick = 0
+    /** goes up with every pick, so picking the same one again still brings them back to the middle */
+    var pickTick = 0
     private var recentre = false
     // the viewer's own zoom (wheel, pinch) and how far they've moved the room on the screen
     private var userZoom = 1f
@@ -329,8 +334,8 @@ internal class OfficeWorld {
         val k = 1f - exp(-dt * 3.5f)
         // someone newly picked: closer only if the hand-made zoom isn't already that close, and the room slid back so
         // they end up in the middle however it was zoomed or moved before
-        if (selected != lastSel) {
-            lastSel = selected
+        if (selected != lastSel || pickTick != lastTick) {
+            lastSel = selected; lastTick = pickTick
             followZoom = if (selected != null) (2.1f / userZoom).coerceAtLeast(1f) else 1f
             recentre = selected != null
         }
@@ -483,18 +488,13 @@ internal class OfficeWorld {
         for (p in people) if (p.say != null && t > p.sayUntil) p.say = null
         if (t < nextChat) return
         nextChat = t + 4.5f + rnd.nextFloat() * 4f
-        val can = people.filter { it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away }
+        val can = people.filter { it.staff && it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away && byKey[it.key]?.say?.isNotEmpty() == true }
         if (can.isEmpty()) return
         // Seerr with requests waiting speaks up more often than the rest
         val seerr = can.firstOrNull { it.desk?.kind == Desk.Kind.Reception && it.mood == Mood.Working }
         val p = if (seerr != null && rnd.nextFloat() < 0.4f) seerr else can[rnd.nextInt(can.size)]
-        val lines = when {
-            !p.staff && p.online -> if (rnd.nextFloat() < 0.5f) ONLINE_LINES.map(Words::tr) else return
-            !p.staff -> if (rnd.nextFloat() < 0.45f) (GUEST_LINES.map(Words::tr) + listOfNotNull(p.film?.let { Words.tr("Loving") + " $it" })) else return
-            p.mood == Mood.Idle && (p.spot === pingA || p.spot === pingB) -> PING_LINES.map(Words::tr)
-            p.mood == Mood.Idle -> (byKey[p.key]?.say.orEmpty() + IDLE_LINES.map(Words::tr))
-            else -> byKey[p.key]?.say.orEmpty()
-        }
+        // only real news: what an app is busy with, a warning, an update (no small talk)
+        val lines = if (p.staff) byKey[p.key]?.say.orEmpty() else emptyList()
         if (lines.isEmpty()) return
         p.say = lines[rnd.nextInt(lines.size)]; p.sayUntil = t + 4.6f
     }
@@ -1116,8 +1116,6 @@ internal class OfficeWorld {
     private fun DrawScope.overlays(d: OfficeData?) {
         val px = 11.5f * density
         val pad = 6f * density
-        // a small room (a phone): only each one's light, and the words for whoever is picked or not answering
-        val small = r.scale / density < 15f
         // tags already placed this frame, so one doesn't land on another (people side by side on the sofa)
         placed.clear()
         for (p in people) {
@@ -1128,14 +1126,10 @@ internal class OfficeWorld {
             if (head.x < -100f || head.x > size.width + 100f || head.y < -40f || head.y > size.height + 60f) continue
             val info = byKey[p.key]
             val picked = p.key == selected
-            if (small && !picked && info?.mood != Mood.Down) {
-                if (p.staff) {
-                    val c0 = Offset(head.x, head.y - 7f * density)
-                    drawCircle(Color(0xE6101014), 5.5f * density, c0)
-                    drawCircle(when (info?.mood) { Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; else -> Jb.textFaint }, 3.5f * density, c0)
-                }
-                continue
-            }
+            // words over someone only when they say something: the one picked, an app that isn't answering, has a
+            // warning or is updating, and what each person on the sofa is watching; the rest go without
+            val tag = picked || (p.staff && info?.mood.let { it == Mood.Down || it == Mood.Warning || it == Mood.Updating }) || (!p.staff && p.film != null)
+            if (!tag) { p.say?.let { bubble(it, p, head, head.y - 4f * density) }; continue }
             val label = if (p.staff) info?.label ?: p.key else p.film?.let { "${p.name} · $it" } ?: p.name
             val dot = when (info?.mood) {
                 Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
@@ -1173,21 +1167,24 @@ internal class OfficeWorld {
                 text("z", head.x + (14f + ph * 18f + i * 2f) * density, y - ph * 26f * density, (10f + ph * 8f) * density,
                     Color(0xFFB8C6FF).copy(alpha = (1f - ph) * 0.9f), bold = true)
             }
-            p.say?.let { s ->
-                val bl = layout(s, 12.5f * density, false, (210 * density).toInt())
-                val bw = bl.size.width + 20f * density; val bh = bl.size.height + 12f * density
-                val bx = (head.x - bw / 2f).coerceIn(4f, size.width - bw - 4f)
-                val by = y - bh - 9f * density
-                val fade = ((p.sayUntil - t) / 0.4f).coerceIn(0f, 1f) * ((4.6f - (p.sayUntil - t)) / 0.25f).coerceIn(0f, 1f)
-                val fill = Color(0xFFF6F1E6).copy(alpha = 0.96f * fade)
-                drawRoundRect(fill, Offset(bx, by), Size(bw, bh), CornerRadius(12f * density))
-                val tail = Path().apply {
-                    moveTo(head.x - 6f * density, by + bh - 1f); lineTo(head.x + 6f * density, by + bh - 1f); lineTo(head.x, by + bh + 7f * density); close()
-                }
-                drawPath(tail, fill)
-                drawText(bl, Color(0xFF17151C).copy(alpha = fade), Offset(bx + 10f * density, by + 6f * density))
-            }
+            p.say?.let { bubble(it, p, head, y) }
         }
+    }
+
+    /** What someone says, in a bubble over [top] with its tail pointing at their head. */
+    private fun DrawScope.bubble(s: String, p: Person, head: Offset, top: Float) {
+        val bl = layout(s, 12.5f * density, false, (210 * density).toInt())
+        val bw = bl.size.width + 20f * density; val bh = bl.size.height + 12f * density
+        val bx = (head.x - bw / 2f).coerceIn(4f, size.width - bw - 4f)
+        val by = top - bh - 9f * density
+        val fade = ((p.sayUntil - t) / 0.4f).coerceIn(0f, 1f) * ((4.6f - (p.sayUntil - t)) / 0.25f).coerceIn(0f, 1f)
+        val fill = Color(0xFFF6F1E6).copy(alpha = 0.96f * fade)
+        drawRoundRect(fill, Offset(bx, by), Size(bw, bh), CornerRadius(12f * density))
+        val tail = Path().apply {
+            moveTo(head.x - 6f * density, by + bh - 1f); lineTo(head.x + 6f * density, by + bh - 1f); lineTo(head.x, by + bh + 7f * density); close()
+        }
+        drawPath(tail, fill)
+        drawText(bl, Color(0xFF17151C).copy(alpha = fade), Offset(bx + 10f * density, by + 6f * density))
     }
 
     /** Whoever is drawn nearest a tap on the screen, among the staff; null when the tap hit nobody. */
@@ -1430,9 +1427,9 @@ private fun shadeInt(argb: Int, k: Float): Int {
  * a tap on someone (null: on nobody). A drag turns the room. A slow device draws it plainer and less often.
  */
 @Composable
-internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -> Unit, modifier: Modifier = Modifier) {
+internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier) {
     val world = remember { OfficeWorld() }
-    SideEffect { world.data = data; world.selected = selected }
+    SideEffect { world.data = data; world.selected = selected; world.pickTick = pickTick }
     val measurer = rememberTextMeasurer(64)
     val font = Jb.font
     val density = LocalDensity.current.density
@@ -1453,13 +1450,11 @@ internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -
         }
     }
     Canvas(modifier
-        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { world.resetZoom() }) { pick(world.pick(it)) } }
-        // one finger or the mouse: turns the room, or moves it once zoomed in (then up and down too)
-        .pointerInput(world.zoomedIn) {
-            if (world.zoomedIn) detectDragGestures { change, d -> change.consume(); world.panBy(d.x, d.y) }
-            else detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f }
-        }
-        // the mouse wheel and two fingers zoom, towards the pointer or between the fingers
+        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { world.resetZoom(); pick(null) }) { pick(world.pick(it)) } }
+        // one finger or the left button always turns the room
+        .pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f } }
+        // the mouse wheel and two fingers zoom (towards the pointer, between the fingers); two fingers or the right or
+        // middle button move the room
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
@@ -1471,6 +1466,11 @@ internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -
                         if (dy != 0f && !(dy > 0f && !world.zoomedIn)) { world.zoomAt(exp(-dy * 0.18f), ch.position.x, ch.position.y); e.changes.forEach { it.consume() } }
                         continue
                     }
+                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Move && (e.buttons.isSecondaryPressed || e.buttons.isTertiaryPressed)) {
+                        e.changes.firstOrNull()?.let { ch -> world.panBy(ch.position.x - ch.previousPosition.x, ch.position.y - ch.previousPosition.y) }
+                        e.changes.forEach { it.consume() }
+                        continue
+                    }
                     val down = e.changes.filter { it.pressed && it.previousPressed }
                     if (down.size >= 2) {
                         val a = down[0]; val b = down[1]
@@ -1479,7 +1479,7 @@ internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -
                         val mid = (a.position + b.position) / 2f
                         val midBefore = (a.previousPosition + b.previousPosition) / 2f
                         if (before > 1f && now > 1f) world.zoomAt(now / before, mid.x, mid.y)
-                        if (world.zoomedIn) world.panBy(mid.x - midBefore.x, mid.y - midBefore.y)
+                        world.panBy(mid.x - midBefore.x, mid.y - midBefore.y)
                         e.changes.forEach { it.consume() }
                     }
                 }

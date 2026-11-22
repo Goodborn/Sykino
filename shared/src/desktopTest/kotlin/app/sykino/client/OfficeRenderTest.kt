@@ -47,7 +47,7 @@ class OfficeRenderTest {
         val d = data()
         val scene = ImageComposeScene(w, h, Density(density)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
-                SykinoTheme { OfficeView(d, selected, {}, Modifier.fillMaxSize()) }
+                SykinoTheme { OfficeView(d, selected, 1, {}, Modifier.fillMaxSize()) }
             }
         }
         var t = 0L
@@ -73,7 +73,7 @@ class OfficeRenderTest {
             val scene = ImageComposeScene(w, 1500, Density(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                     SykinoTheme { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(16.dp)) {
-                        app.sykino.client.ui.StaffGrid(desks, "Radarr", null, null, "192.168.1.18:8096") {}
+                        app.sykino.client.ui.StaffGrid(desks, "Radarr", null, null, "192.168.1.18:8096") { _, _ -> }
                     } }
                 }
             }
