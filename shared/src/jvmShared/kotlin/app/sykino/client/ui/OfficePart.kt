@@ -150,52 +150,58 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
-        // how to get about the room, over it rather than on it
-        val pc = app.sykino.client.LocalPlatform.current.isPc
-        Text(when {
-            tv -> "In the room: left and right go from app to app · up and down zoom · OK shows the whole room · Back to leave the room"
-            pc -> "Drag to move · right-drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
-            else -> "Slide to move · two fingers to turn · pinch to zoom · double-tap to see it all · tap someone to follow them"
-        },
-            fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
-        ProcessLegend()
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
-            val shape = RoundedCornerShape(20.dp)
-            Box(Modifier.fillMaxWidth().height(h)
-                .bringIntoViewRequester(room)
-                .then(if (tv) Modifier
-                    .onFocusChanged { roomLit = it.isFocused }
-                    // the remote stays in the room until Back: left and right go round the apps, up and down zoom in
-                    // and out, OK shows the whole room
-                    .onPreviewKeyEvent { e ->
-                        val arrow = e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown
-                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent arrow
-                        val keys = desks.map { it.key }
-                        val i = keys.indexOf(selected)
-                        when (e.key) {
-                            Key.DirectionRight -> { pick(keys[(i + 1).mod(keys.size)]); true }
-                            Key.DirectionLeft -> { pick(keys[(if (i < 0) keys.lastIndex else i - 1).mod(keys.size)]); true }
-                            Key.DirectionUp -> { zoomStep = 1.25f; zoomTick++; true }
-                            Key.DirectionDown -> { zoomStep = 0.8f; zoomTick++; true }
-                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pick(null); zoomStep = 0f; zoomTick++; true }
-                            else -> false
+        val settings = LocalSettings.current
+        val mode = settings?.office ?: app.sykino.client.data.Settings.OfficeMode.Inside
+        if (mode != app.sykino.client.data.Settings.OfficeMode.Inside) OfficeOffer(mode, api.session.serverUrl) { settings?.office = it }
+        else {
+            // how to get about the room, over it rather than on it
+            val pc = app.sykino.client.LocalPlatform.current.isPc
+            Text(when {
+                tv -> "In the room: left and right go from app to app · up and down zoom · OK shows the whole room · Back to leave the room"
+                pc -> "Drag to move · right-drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
+                else -> "Slide to move · two fingers to turn · pinch to zoom · double-tap to see it all · tap someone to follow them"
+            },
+                fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
+            ProcessLegend()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
+                val shape = RoundedCornerShape(20.dp)
+                Box(Modifier.fillMaxWidth().height(h)
+                    .bringIntoViewRequester(room)
+                    .then(if (tv) Modifier
+                        .onFocusChanged { roomLit = it.isFocused }
+                        // the remote stays in the room until Back: left and right go round the apps, up and down zoom in
+                        // and out, OK shows the whole room
+                        .onPreviewKeyEvent { e ->
+                            val arrow = e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown
+                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent arrow
+                            val keys = desks.map { it.key }
+                            val i = keys.indexOf(selected)
+                            when (e.key) {
+                                Key.DirectionRight -> { pick(keys[(i + 1).mod(keys.size)]); true }
+                                Key.DirectionLeft -> { pick(keys[(if (i < 0) keys.lastIndex else i - 1).mod(keys.size)]); true }
+                                Key.DirectionUp -> { zoomStep = 1.25f; zoomTick++; true }
+                                Key.DirectionDown -> { zoomStep = 0.8f; zoomTick++; true }
+                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pick(null); zoomStep = 0f; zoomTick++; true }
+                                else -> false
+                            }
                         }
+                        .focusable() else Modifier)
+                    .clip(shape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
+                    .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
+                    OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep)
+                    if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
+                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                     }
-                    .focusable() else Modifier)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
-                .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
-                OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep)
-                if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
-                    Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
-                }
-                if (!compact) selected?.takeIf { it.startsWith("door:") }?.let { key ->
-                    Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+                    if (!compact) selected?.takeIf { it.startsWith("door:") }?.let { key ->
+                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+                    }
                 }
             }
+            if (compact) selected?.takeIf { it.startsWith("door:") }?.let { key -> DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+            TextLink("Hide the 3D office") { settings?.office = app.sykino.client.data.Settings.OfficeMode.Off }
         }
-        if (compact) selected?.takeIf { it.startsWith("door:") }?.let { key -> DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
         StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { key, focused -> pick(key, show = !focused) }
     }
 }
@@ -460,5 +466,46 @@ private fun HiddenAddress(url: String) {
         GlassButton(if (copied) "Copied" else "Copy", if (copied) JbIcons.check else null, {
             clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)); copied = true
         }, small = true)
+    }
+}
+
+/** A quiet link-like button under the room. */
+@Composable
+private fun TextLink(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Hit(onClick, shape, Modifier.clip(shape)) { lit ->
+        Text(label, fontSize = 13.sp, color = if (lit) Jb.text else Jb.textFaint, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+    }
+}
+
+/**
+ * The 3D Office isn't shown here: not wanted yet ([mode] Off) — what it is, with "Show it here" and "Use Sykino Office" — or
+ * shown by the separate Sykino Office app (App) — how to open and connect it, with "Show it here instead". The grid of
+ * apps under it stays either way.
+ */
+@Composable
+private fun OfficeOffer(mode: app.sykino.client.data.Settings.OfficeMode, server: String, onPick: (app.sykino.client.data.Settings.OfficeMode) -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(panelFill).border(1.dp, hairline, shape).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (mode == app.sykino.client.data.Settings.OfficeMode.Off) {
+            Text("See your apps at work", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("A little 3D office where each app is a person: busy when it has work, on a break when it hasn't, asleep when it stops answering. " +
+                "Follow a film from the request to the big screen.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 20.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                GlassButton("Show it here", JbIcons.server, { onPick(app.sykino.client.data.Settings.OfficeMode.Inside) }, small = true)
+                GlassButton("Use Sykino Office", JbIcons.devices, { onPick(app.sykino.client.data.Settings.OfficeMode.App) }, small = true)
+            }
+        } else {
+            Text("Shown in Sykino Office", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Open Sykino Office on a phone or a PC, or in any browser at your server's Office address, and pick this server. " +
+                "It signs in with a code you approve here, so nothing needs typing.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 20.sp)
+            HiddenAddress(server)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                GlassButton("Show it here instead", JbIcons.server, { onPick(app.sykino.client.data.Settings.OfficeMode.Inside) }, small = true)
+                GlassButton("Turn it off", JbIcons.close, { onPick(app.sykino.client.data.Settings.OfficeMode.Off) }, small = true)
+            }
+        }
     }
 }

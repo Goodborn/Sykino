@@ -58,6 +58,13 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
     private val _layout = mutableStateOf(runCatching { Layout.valueOf(prefs.getString("layout", "Grid")!!) }.getOrDefault(Layout.Grid))
 
     enum class Layout { Grid, Rows, List }
+
+    /** Server admin's 3D Office: not now, shown here in Sykino, or in the separate Sykino Office app (the grid of apps stays either way). */
+    enum class OfficeMode { Off, Inside, App }
+    private val _office = mutableStateOf(runCatching { OfficeMode.valueOf(prefs.getString("officeMode", "Off")!!) }.getOrDefault(OfficeMode.Off))
+    var office: OfficeMode
+        get() = _office.value
+        set(v) { _office.value = v; prefs.putString("officeMode", v.name) }
     /** How a film's page shows its picture/sound quality and the sound and subtitle pickers. */
     enum class FilmDetails(val label: String) {
         Tags("Format tags"), Lines("Lines"), Glass("Tinted glass"), Badges("Badges on the picture")
