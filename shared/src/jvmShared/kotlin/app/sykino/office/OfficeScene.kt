@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copied from Sykino Office (office/src/commonMain) by its tools/sync-to-sykino.sh: change it there, not here.
 
-package app.sykino.client.ui
+package app.sykino.office
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -42,8 +43,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
-import app.sykino.client.data.Admin
-import app.sykino.client.data.Service
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -56,28 +56,28 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** How an app is doing, as the Office shows it. */
-internal enum class Mood { Unknown, Idle, Working, Warning, Updating, Down, Away }
+enum class Mood { Unknown, Idle, Working, Warning, Updating, Down, Away }
 
 /**
  * One member of staff: an app (null: Jellyfin itself). [rows]: what its screen lists (a title, how far along),
  * [say]: what it may say out loud, [busy]: how much it has on (a drop means one finished), [status]: in a few words.
  */
-internal class DeskInfo(
-    val key: String, val service: Service?, val label: String, val mood: Mood, val status: String,
+class DeskInfo(
+    val key: String, val service: OfficeApp?, val label: String, val mood: Mood, val status: String,
     val rows: List<Pair<String, Float?>> = emptyList(), val say: List<String> = emptyList(), val busy: Int = 0,
     val warn: String? = null,
-    /** where it answers (null: Jellyfin, whose address Server admin shows at the top) */
-    val link: app.sykino.client.data.ServiceLink? = null,
+    /** the host app's own extra about this desk (Sykino keeps where the app answers here) */
+    val tag: Any? = null,
 )
 
 /** Everything the Office shows at one moment. */
-internal class OfficeData(
+class OfficeData(
     val desks: List<DeskInfo>,
     /** downloads moving right now, and their speed in all (bytes a second) */
     val moving: Int, val speed: Long,
     /** requests waiting for a yes */
     val pending: Int,
-    val watching: List<Admin.Watching>,
+    val watching: List<Viewer>,
     val sources: Int?,
     /** the admin looking at the page (always online here), by id and name */
     val me: String? = null, val meName: String = "",
@@ -86,7 +86,7 @@ internal class OfficeData(
 )
 
 /** Which door someone comes in by, from the address they reach the server from: home network, Tailscale or the internet. */
-internal fun viaOf(address: String): String {
+fun viaOf(address: String): String {
     val a = address.trim().removePrefix("[").substringBefore(']').lowercase()
     if (a.isEmpty()) return "home"
     if (a.startsWith("fd7a:115c:a1e0")) return "tailscale"
@@ -132,29 +132,28 @@ internal class StaffLook(val shirt: Int, val pants: Int, val hair: Int, val skin
 internal enum class StaffExtra { None, Glasses, Headphones, Headset, Cap, Beanie, Bowtie, Vest, Shades }
 
 /** Each app's own person, dressed in the main colour of its logo. */
-private fun lookFor(s: Service?): StaffLook = when (s) {
+private fun lookFor(s: OfficeApp?): StaffLook = when (s) {
     null -> StaffLook(c(0xFFAA5CC3), c(0xFF23202C), c(0xFF15131A), c(0xFFE0AC85), 0, StaffExtra.Bowtie, c(0xFF00A4DC))
-    Service.Seerr -> StaffLook(c(0xFF7B6CF6), c(0xFF1F2333), c(0xFF6B3E26), c(0xFFF0C8A0), 1, StaffExtra.Headset, c(0xFF2B2B33))
-    Service.Radarr -> StaffLook(c(0xFFFFC230), c(0xFF24292E), c(0xFF3A2A1E), c(0xFFF1C7A1), 0, StaffExtra.Glasses, c(0xFF24292E))
-    Service.Sonarr -> StaffLook(c(0xFF00CCFF), c(0xFF3A3F51), c(0xFF1C1B22), c(0xFFC68B5E), 2, StaffExtra.Headphones, c(0xFFEEEEEE))
-    Service.Prowlarr -> StaffLook(c(0xFFF6854F), c(0xFF35292A), c(0xFFB5651D), c(0xFFE8B48A), 3, StaffExtra.Cap, c(0xFFFDDD04))
-    Service.Bazarr -> StaffLook(c(0xFFECEAE6), c(0xFF1A1A1E), c(0xFFE6CF9B), c(0xFFF3D0B0), 1, StaffExtra.Beanie, c(0xFF1C1C20))
-    Service.QBittorrent -> StaffLook(c(0xFF356EBF), c(0xFF1E2A3E), c(0xFF2C1B12), c(0xFF8D5A3B), 0, StaffExtra.Headphones, c(0xFF72B4F5))
-    Service.Transmission -> StaffLook(c(0xFFD80000), c(0xFF2E3436), c(0xFF4A3020), c(0xFFF0C090), 3, StaffExtra.None, 0)
-    Service.Deluge -> StaffLook(c(0xFF4C90E8), c(0xFF094491), c(0xFF101014), c(0xFFB57B52), 2, StaffExtra.Glasses, c(0xFF094491))
-    Service.UTorrent -> StaffLook(c(0xFF78B13F), c(0xFF26301F), c(0xFF8A5A2B), c(0xFFF2C8A2), 0, StaffExtra.Cap, c(0xFF3C4A2A))
-    Service.Sabnzbd -> StaffLook(c(0xFFFFB300), c(0xFF22201C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
-    Service.Downarr -> StaffLook(c(0xFF9B59B6), c(0xFF2B2232), c(0xFF151515), c(0xFFC98E66), 3, StaffExtra.Cap, c(0xFF5A2E6E))
-    Service.JDownloader -> StaffLook(c(0xFFD8A800), c(0xFF003030), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF003030))
-    Service.Vpn -> StaffLook(c(0xFF2CA02C), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2CA02C))
-    Service.FlareSolverr -> StaffLook(c(0xFF90C0F0), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFF4D4D4D))
+    OfficeApp.Seerr -> StaffLook(c(0xFF7B6CF6), c(0xFF1F2333), c(0xFF6B3E26), c(0xFFF0C8A0), 1, StaffExtra.Headset, c(0xFF2B2B33))
+    OfficeApp.Radarr -> StaffLook(c(0xFFFFC230), c(0xFF24292E), c(0xFF3A2A1E), c(0xFFF1C7A1), 0, StaffExtra.Glasses, c(0xFF24292E))
+    OfficeApp.Sonarr -> StaffLook(c(0xFF00CCFF), c(0xFF3A3F51), c(0xFF1C1B22), c(0xFFC68B5E), 2, StaffExtra.Headphones, c(0xFFEEEEEE))
+    OfficeApp.Prowlarr -> StaffLook(c(0xFFF6854F), c(0xFF35292A), c(0xFFB5651D), c(0xFFE8B48A), 3, StaffExtra.Cap, c(0xFFFDDD04))
+    OfficeApp.Bazarr -> StaffLook(c(0xFFECEAE6), c(0xFF1A1A1E), c(0xFFE6CF9B), c(0xFFF3D0B0), 1, StaffExtra.Beanie, c(0xFF1C1C20))
+    OfficeApp.QBittorrent -> StaffLook(c(0xFF356EBF), c(0xFF1E2A3E), c(0xFF2C1B12), c(0xFF8D5A3B), 0, StaffExtra.Headphones, c(0xFF72B4F5))
+    OfficeApp.Transmission -> StaffLook(c(0xFFD80000), c(0xFF2E3436), c(0xFF4A3020), c(0xFFF0C090), 3, StaffExtra.None, 0)
+    OfficeApp.Deluge -> StaffLook(c(0xFF4C90E8), c(0xFF094491), c(0xFF101014), c(0xFFB57B52), 2, StaffExtra.Glasses, c(0xFF094491))
+    OfficeApp.UTorrent -> StaffLook(c(0xFF78B13F), c(0xFF26301F), c(0xFF8A5A2B), c(0xFFF2C8A2), 0, StaffExtra.Cap, c(0xFF3C4A2A))
+    OfficeApp.Sabnzbd -> StaffLook(c(0xFFFFB300), c(0xFF22201C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
+    OfficeApp.Downarr -> StaffLook(c(0xFF9B59B6), c(0xFF2B2232), c(0xFF151515), c(0xFFC98E66), 3, StaffExtra.Cap, c(0xFF5A2E6E))
+    OfficeApp.JDownloader -> StaffLook(c(0xFFD8A800), c(0xFF003030), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF003030))
+    OfficeApp.Vpn -> StaffLook(c(0xFF2CA02C), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2CA02C))
+    OfficeApp.FlareSolverr -> StaffLook(c(0xFF90C0F0), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFF4D4D4D))
 }
 
 /** A guest on the sofa, in the colours of the face they have on Who's watching. */
 private fun guestLook(name: String, id: String): StaffLook {
-    val slot = GenericAvatars.slotFor(id, name)
-    val shirt = GenericAvatars.colourOf(slot).first.toArgbInt()
-    val h = Math.floorMod((id + name).hashCode(), 997)
+    val shirt = OfficeHost.avatarColour(id, name).toArgbInt()
+    val h = (id + name).hashCode().mod(997)
     val skins = intArrayOf(c(0xFFF1C7A1), c(0xFFE0AC85), c(0xFFC68B5E), c(0xFF8D5A3B), c(0xFFF3D0B0))
     val hairs = intArrayOf(c(0xFF1C1B22), c(0xFF3A2A1E), c(0xFF6B3E26), c(0xFFE6CF9B), c(0xFF8A5A2B))
     return StaffLook(shirt, c(0xFF24232C), hairs[h % hairs.size], skins[(h / 5) % skins.size], (h / 25) % 4, StaffExtra.None, 0)
@@ -437,7 +436,7 @@ internal class OfficeWorld {
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
         // along the far wall in the order things happen after a request: find it (Prowlarr), pick it (Radarr, Sonarr), subtitles (Bazarr)
-        val wantsBack = mapOf(Service.Prowlarr to 0, Service.Radarr to 1, Service.Sonarr to 2, Service.Bazarr to 3)
+        val wantsBack = mapOf(OfficeApp.Prowlarr to 0, OfficeApp.Radarr to 1, OfficeApp.Sonarr to 2, OfficeApp.Bazarr to 3)
         var post = 0
         val later = ArrayList<DeskInfo>()
         for (info in d.desks) {
@@ -445,8 +444,8 @@ internal class OfficeWorld {
             val i = desks.size
             when {
                 s == null -> desks += Desk(info, Desk.Kind.Booth, 10.0f, -3.4f, PI_F, i)
-                s == Service.Seerr -> desks += Desk(info, Desk.Kind.Reception, -3.5f, 3.3f, 0f, i)
-                s == Service.Vpn || s == Service.FlareSolverr -> {
+                s == OfficeApp.Seerr -> desks += Desk(info, Desk.Kind.Reception, -3.5f, 3.3f, 0f, i)
+                s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> {
                     desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
                 }
                 s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
@@ -518,7 +517,7 @@ internal class OfficeWorld {
             if (people.any { it.key == key }) continue
             val spot = onlineSpots.firstOrNull { it.taken == null } ?: break
             val g = people.firstOrNull { !it.staff && !it.leaving && !it.online && it.userId == id && it.key !in want }
-                ?: Person(key, guestLook(name, id), null, if (id == d.me) Words.tr("You") else name, id).also { n ->
+                ?: Person(key, guestLook(name, id), null, if (id == d.me) OfficeHost.tr("You") else name, id).also { n ->
                     n.via = doorFor(viaUser[id] ?: "home"); place(n, if (seenFirst) n.via!! else spot); people += n }
             g.key = key; g.online = true; g.film = null
             if (g.spot !== spot) go(g, spot)
@@ -614,10 +613,10 @@ internal class OfficeWorld {
         val sv = desks.mapNotNull { it.info.service }.toSet()
         // (beside the front desk, where it isn't hidden behind it)
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x - 2.2f, it.z + 0.3f) }
-        desks.filter { it.info.service == Service.Radarr || it.info.service == Service.Sonarr }.takeIf { it.isNotEmpty() }?.let { l -> station(2, l.map { it.x }.average().toFloat(), -3.85f) }
-        desks.firstOrNull { it.info.service == Service.Prowlarr }?.let { station(3, it.x, -3.85f) }
+        desks.filter { it.info.service == OfficeApp.Radarr || it.info.service == OfficeApp.Sonarr }.takeIf { it.isNotEmpty() }?.let { l -> station(2, l.map { it.x }.average().toFloat(), -3.85f) }
+        desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(3, it.x, -3.85f) }
         desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f }.takeIf { it.isNotEmpty() }?.let { l -> station(4, -7.55f, l.map { it.z }.average().toFloat().coerceAtLeast(-1.9f)) }
-        desks.firstOrNull { it.info.service == Service.Bazarr }?.let { station(5, it.x, -3.85f) }
+        desks.firstOrNull { it.info.service == OfficeApp.Bazarr }?.let { station(5, it.x, -3.85f) }
         station(6, 6.0f, -0.75f)
         if (sv.isEmpty()) stations.removeAll { it.first != 6 }
         // the big screen, its cabinet and speakers
@@ -694,13 +693,13 @@ internal class OfficeWorld {
         }
         for (dk in desks) furniture(b, dk)
         // FlareSolverr's velvet ropes: a lane in to the internet door
-        if (desks.any { it.info.service == Service.FlareSolverr }) for (rz in floatArrayOf(4.3f, 5.5f)) {
+        if (desks.any { it.info.service == OfficeApp.FlareSolverr }) for (rz in floatArrayOf(4.3f, 5.5f)) {
             for (rx in floatArrayOf(-9.75f, -8.75f)) { b.cyl(rx, 0f, rz, 0.13f, 0.04f, c(0xFFC9A54A), 8); b.cyl(rx, 0.04f, rz, 0.035f, 0.85f, c(0xFFC9A54A), 6); b.ball(rx, 0.92f, rz, 0.06f, 0.06f, 0.06f, c(0xFFE0BC5C), 3, 6) }
             b.box(-9.72f, 0.78f, rz - 0.025f, -8.78f, 0.84f, rz + 0.025f, c(0xFF9E1B32))
         }
     }
 
-    private fun downloadsDesk(s: Service?) = s != null && (s.downloads || s == Service.Downarr || s == Service.JDownloader)
+    private fun downloadsDesk(s: OfficeApp?) = s != null && (s.downloads || s == OfficeApp.Downarr || s == OfficeApp.JDownloader)
 
     private fun plant(b: Builder, x: Float, z: Float) {
         b.cyl(x, 0f, z, 0.22f, 0.42f, POT, 8, rTop = 0.26f)
@@ -737,11 +736,11 @@ internal class OfficeWorld {
                 b.box(-0.44f, 0.9f, 1.12f, 0.44f, 1.4f, 1.17f, BEZEL)
                 b.panel(0.4f, 1.37f, 1.115f, -0.8f, 0f, 0f, 0f, -0.44f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 143f, GLOW)
                 val sv = dk.info.service
-                if (sv != Service.Bazarr) {
+                if (sv != OfficeApp.Bazarr) {
                     b.box(-0.26f, 0.78f, 0.62f, 0.26f, 0.8f, 0.8f, c(0xFF3A3A44), c(0xFF4A4A56))
                     b.box(0.35f, 0.78f, 0.64f, 0.45f, 0.8f, 0.78f, c(0xFF3A3A44))
                 }
-                if (dk.kind != Desk.Kind.Booth && sv != Service.Radarr && !downloadsDesk(sv)) b.cyl(0.62f, 0.78f, 0.72f, 0.05f, 0.1f, MUG)
+                if (dk.kind != Desk.Kind.Booth && sv != OfficeApp.Radarr && !downloadsDesk(sv)) b.cyl(0.62f, 0.78f, 0.72f, 0.05f, 0.1f, MUG)
                 // the chair
                 b.box(-0.25f, 0.42f, -0.24f, 0.25f, 0.5f, 0.24f, CHAIR, CHAIR_SEAT)
                 b.box(-0.24f, 0.5f, -0.32f, 0.24f, 1.1f, -0.25f, CHAIR)
@@ -988,7 +987,7 @@ internal class OfficeWorld {
         val tt = t + dk.index * 1.7f
         b.at(dk.x, 0f, dk.z, dk.yaw) {
             when {
-                s == Service.Radarr -> {
+                s == OfficeApp.Radarr -> {
                     for (i in 0 until 3) { b.cyl(-0.6f, 0.78f + i * 0.038f, 1.1f, 0.14f, 0.034f, c(0xFF2A2A30), 12, topColor = c(0xFF3C3C46)) }
                     b.cyl(-0.6f, 0.894f, 1.1f, 0.04f, 0.012f, c(0xFFB8BCC6), 8)
                     b.push(); b.mat.translate(-0.5f, 0.78f, 0.7f).rotY(0.5f)
@@ -1002,7 +1001,7 @@ internal class OfficeWorld {
                     b.box(0.04f, 0f, -0.014f, 0.08f, 0.04f, 0.014f, c(0xFF1C1C1F)); b.box(0.14f, 0f, -0.014f, 0.18f, 0.04f, 0.014f, c(0xFF1C1C1F))
                     b.pop()
                 }
-                s == Service.Sonarr -> {
+                s == OfficeApp.Sonarr -> {
                     b.push(); b.mat.translate(-0.55f, 0.78f, 1.0f).rotY(-0.5f)
                     b.box(-0.17f, 0f, -0.11f, 0.17f, 0.25f, 0.11f, c(0xFF3A2E22), c(0xFF4A3B2C))
                     val ch = (tt / 1.4f).toInt()
@@ -1015,7 +1014,7 @@ internal class OfficeWorld {
                     b.push(); b.mat.translate(0.04f, 0.25f, 0f).rotZ(-0.45f); b.box(-0.006f, 0f, -0.006f, 0.006f, 0.16f, 0.006f, METAL); b.pop()
                     b.pop()
                 }
-                s == Service.Prowlarr -> {
+                s == OfficeApp.Prowlarr -> {
                     b.cyl(-0.6f, 0.78f, 1.0f, 0.08f, 0.03f, METAL, 8)
                     b.box(-0.615f, 0.81f, 0.985f, -0.585f, 1.0f, 1.015f, METAL)
                     b.push(); b.mat.translate(-0.6f, 1.0f, 1.0f).rotY(if (working) t * 1.6f else 0.6f).rotX(-0.8f)
@@ -1023,7 +1022,7 @@ internal class OfficeWorld {
                     b.box(-0.008f, 0.02f, -0.008f, 0.008f, 0.16f, 0.008f, METAL)
                     b.pop()
                 }
-                s == Service.Bazarr -> {
+                s == OfficeApp.Bazarr -> {
                     b.box(-0.22f, 0.78f, 0.6f, 0.22f, 0.88f, 0.86f, c(0xFF2E3A33), c(0xFF3C4A42))
                     b.box(-0.18f, 0.88f, 0.62f, 0.18f, 0.9f, 0.74f, c(0xFF1C1C1F))
                     b.box(-0.24f, 0.88f, 0.8f, 0.24f, 0.94f, 0.86f, c(0xFF141416))
@@ -1244,10 +1243,10 @@ internal class OfficeWorld {
                 if (p.mood == Mood.Down) { q.headPitch = 0.55f; q.lean = 0.18f; q.shL = -0.1f; q.shR = -0.1f }
                 else when (p.desk?.info?.service) {
                     // the VPN checks every parcel coming in with a scanner, its light green as each one passes
-                    Service.Vpn -> { q.shR = -1.3f; q.elR = -0.25f; q.outR = -0.1f; q.scanner = true; q.shL = -0.3f; q.elL = -0.6f
+                    OfficeApp.Vpn -> { q.shR = -1.3f; q.elR = -0.25f; q.outR = -0.1f; q.scanner = true; q.shL = -0.3f; q.elL = -0.6f
                         q.headYaw = -0.6f + sin(tt * 0.9f) * 0.35f; q.headPitch = 0.05f }
                     // FlareSolverr: the bouncer at the velvet ropes, ticking names off on a clipboard
-                    Service.FlareSolverr -> { q.shL = -0.95f; q.elL = -1.2f; q.outL = -0.15f; q.clipboard = true
+                    OfficeApp.FlareSolverr -> { q.shL = -0.95f; q.elL = -1.2f; q.outL = -0.15f; q.clipboard = true
                         q.shR = -0.95f + sin(tt * 6f) * 0.06f; q.elR = -1.3f; q.outR = -0.28f; q.pen = true
                         q.headPitch = if (tt % 5f < 1.5f) -0.05f else 0.32f; q.headYaw = if (tt % 5f < 1.5f) -0.5f else 0f }
                     else -> { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
@@ -1264,15 +1263,15 @@ internal class OfficeWorld {
         val ph = (t + dk.index * 1.7f) % 3.4f
         when {
             // Radarr: reaches over and snaps the clapperboard for each film
-            s == Service.Radarr -> if (ph < 1.0f) { q.shR = -1.05f; q.elR = -0.45f - if (ph > 0.8f) 0.25f else 0f; q.outR = 0.3f; q.headYaw = -0.4f; q.headPitch = 0.2f }
+            s == OfficeApp.Radarr -> if (ph < 1.0f) { q.shR = -1.05f; q.elR = -0.45f - if (ph > 0.8f) 0.25f else 0f; q.outR = 0.3f; q.headYaw = -0.4f; q.headPitch = 0.2f }
             // Sonarr: flicks through the episodes on its little TV with the remote
-            s == Service.Sonarr -> { q.shR = -1.25f; q.elR = -0.25f + if ((tt / 1.4f) % 1f < 0.12f) -0.12f else 0f; q.outR = 0.18f; q.remote = true
+            s == OfficeApp.Sonarr -> { q.shR = -1.25f; q.elR = -0.25f + if ((tt / 1.4f) % 1f < 0.12f) -0.12f else 0f; q.outR = 0.18f; q.remote = true
                 q.headYaw = -0.5f; q.headPitch = 0.05f; q.elL = -0.72f + sin(tt * 8f) * 0.05f }
             // Prowlarr: now and then scans the horizon for sources through binoculars
-            s == Service.Prowlarr -> if (tt % 7f < 2.6f) { q.shL = -2.05f; q.shR = -2.05f; q.elL = -1.75f; q.elR = -1.75f; q.outL = -0.3f; q.outR = -0.3f
+            s == OfficeApp.Prowlarr -> if (tt % 7f < 2.6f) { q.shL = -2.05f; q.shR = -2.05f; q.elL = -1.75f; q.elR = -1.75f; q.outL = -0.3f; q.outR = -0.3f
                 q.binoculars = true; q.headPitch = -0.08f; q.headYaw = sin(tt * 1.8f) * 0.5f; q.lean = -0.05f }
             // Bazarr: types the subtitles out on its typewriter, a carriage return now and then
-            s == Service.Bazarr -> { q.elL = -0.72f + sin(tt * 26f) * 0.11f; q.elR = -0.72f + sin(tt * 23f + 1f) * 0.11f; q.headPitch = 0.22f
+            s == OfficeApp.Bazarr -> { q.elL = -0.72f + sin(tt * 26f) * 0.11f; q.elR = -0.72f + sin(tt * 23f + 1f) * 0.11f; q.headPitch = 0.22f
                 if (tt % 2.5f < 0.3f) { q.shR = -1.0f; q.elR = -0.9f; q.outR = 0.45f } }
             // the download programs: unpack the parcels that come in
             downloadsDesk(s) -> { q.lean = 0.18f; q.headPitch = 0.35f; q.headYaw = 0.3f
@@ -1395,7 +1394,7 @@ internal class OfficeWorld {
                 val rr = 0.34f * r.scale
                 scale(1f, sq, c0) { drawCircle(Color.Black.copy(alpha = 0.32f), rr, c0) }
                 if (p.key == selected) scale(1f, sq, c0) {
-                    drawCircle(Jb.accent.copy(alpha = 0.55f + 0.25f * sin(t * 4f)), rr * 1.6f, c0, style = Stroke(2.2f * density))
+                    drawCircle(OfficeStyle.accent.copy(alpha = 0.55f + 0.25f * sin(t * 4f)), rr * 1.6f, c0, style = Stroke(2.2f * density))
                 }
             }
         }
@@ -1417,7 +1416,7 @@ internal class OfficeWorld {
             pts.forEachIndexed { i, (x, z) -> val o = r.at(x, 0.01f, z); if (i == 0) flow.moveTo(o.x, o.y) else flow.lineTo(o.x, o.y) }
             val dash = 9f * density
             val phase = ((1000f - t * 26f * density) % (dash * 2f) + dash * 2f) % (dash * 2f)
-            drawPath(flow, Jb.accent.copy(alpha = 0.55f), style = Stroke(3.2f * density, cap = StrokeCap.Round,
+            drawPath(flow, OfficeStyle.accent.copy(alpha = 0.55f), style = Stroke(3.2f * density, cap = StrokeCap.Round,
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(dash, dash), phase)))
             // an arrow head where it arrives (stopping short of the spot's label)
             val (lx, lz) = pts[pts.size - 2]
@@ -1430,7 +1429,7 @@ internal class OfficeWorld {
             val al = sqrt(ax * ax + ay * ay).coerceAtLeast(1e-3f)
             val nx = -ay / al * 7f * density; val ny = ax / al * 7f * density
             val head = Path().apply { moveTo(tip.x, tip.y); lineTo(tail.x + nx, tail.y + ny); lineTo(tail.x - nx, tail.y - ny); close() }
-            drawPath(head, Jb.accent.copy(alpha = 0.8f))
+            drawPath(head, OfficeStyle.accent.copy(alpha = 0.8f))
         }
         seg(1, 2); seg(2, 3); seg(3, 4); seg(5, 6, 2.6f to -0.75f)
         // without a Prowlarr the films go straight from picking to downloading
@@ -1455,10 +1454,10 @@ internal class OfficeWorld {
             val picked = p.key == selected
             // everyone's name over their head (viewers with what they watch); bubbles only carry real news
             // an app's name with what it does ("Radarr · Films"), a viewer's with what they watch
-            val label = if (p.staff) (info?.label ?: p.key) + " · " + Words.tr(info?.service?.what ?: "Plays your films")
+            val label = if (p.staff) (info?.label ?: p.key) + " · " + OfficeHost.tr(info?.service?.what ?: "Plays your films")
                 else p.film?.let { "${p.name} · $it" } ?: p.name
             val dot = when (info?.mood) {
-                Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
+                Mood.Working, Mood.Idle -> OfficeStyle.good; Mood.Warning, Mood.Updating -> OfficeStyle.warn; Mood.Down -> OfficeStyle.bad; else -> OfficeStyle.textFaint
             }
             val l = layout(label, if (p.staff) px else px * 0.9f, p.staff, (160 * density).toInt())
             val dotR = if (p.staff) 3.5f * density else 0f
@@ -1478,15 +1477,15 @@ internal class OfficeWorld {
                 placed += androidx.compose.ui.geometry.Rect(head.x - w / 2f, y, head.x + w / 2f, y + h)
             }
             val x = head.x - w / 2f
-            drawRoundRect(if (picked) Jb.accent else Color(0xE6101014), Offset(x, y), Size(w, h), CornerRadius(h / 2))
+            drawRoundRect(if (picked) OfficeStyle.accent else Color(0xE6101014), Offset(x, y), Size(w, h), CornerRadius(h / 2))
             if (!picked) drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(x, y), Size(w, h), CornerRadius(h / 2), style = Stroke(1f))
             var tx = x + pad
             if (p.staff) { drawCircle(dot, dotR, Offset(tx + dotR, y + h / 2)); tx += dotR * 2 + 5f * density }
-            drawText(l, if (picked) Jb.onAccent else if (p.staff) Jb.text else Jb.textDim, Offset(tx, y + pad * 0.45f))
+            drawText(l, if (picked) OfficeStyle.onAccent else if (p.staff) OfficeStyle.text else OfficeStyle.textDim, Offset(tx, y + pad * 0.45f))
             if (info?.warn != null && info.mood != Mood.Down) {
                 val bx = x + w + 4f * density; val br = h * 0.42f
-                drawCircle(warn, br, Offset(bx + br, y + h / 2))
-                text("!", bx + br, y + h / 2 - 7f * density, 12f * density, Jb.onAccent, bold = true, align = 0.5f)
+                drawCircle(OfficeStyle.warn, br, Offset(bx + br, y + h / 2))
+                text("!", bx + br, y + h / 2 - 7f * density, 12f * density, OfficeStyle.onAccent, bold = true, align = 0.5f)
             }
             if (p.mood == Mood.Down && p.staff) for (i in 0 until 3) {
                 val ph = ((t * 0.5f + i / 3f) % 1f)
@@ -1539,8 +1538,8 @@ internal class OfficeWorld {
             id == D_BOARD -> board(w, h)
             id == D_CLOCK -> clock(w, h)
             id == D_CINEMA -> cinema(w, h)
-            id == D_DOOR -> doorPic(w, h, Words.tr("Internet"), Color(0xFF7FCFA6))
-            id == D_DOOR_HOME -> doorPic(w, h, Words.tr("Home"), Color(0xFFE8C27E))
+            id == D_DOOR -> doorPic(w, h, OfficeHost.tr("Internet"), Color(0xFF7FCFA6))
+            id == D_DOOR_HOME -> doorPic(w, h, OfficeHost.tr("Home"), Color(0xFFE8C27E))
             id == D_DOOR_TS -> doorPic(w, h, "Tailscale", Color(0xFF8EA6FF))
             id in D_STATION..D_STATION + 6 -> stationPic(id - D_STATION, w, h)
             id == D_SIGN -> sign(w, h)
@@ -1548,7 +1547,7 @@ internal class OfficeWorld {
         }
     }
 
-    private fun serviceColour(s: Service?) = Color(lookFor(s).shirt)
+    private fun serviceColour(s: OfficeApp?) = Color(lookFor(s).shirt)
 
     private fun DrawScope.screen(dk: Desk, w: Float, h: Float) {
         val info = byKey[dk.key] ?: dk.info
@@ -1556,7 +1555,7 @@ internal class OfficeWorld {
         if (mood == Mood.Down || mood == Mood.Unknown) {
             drawRect(Color(0xFF040405))
             drawLine(Color.White.copy(alpha = 0.05f), Offset(w * 0.1f, h), Offset(w * 0.5f, 0f), w * 0.18f)
-            if (mood == Mood.Down && (t * 2f).toInt() % 2 == 0) text(Words.tr("No answer"), w / 2, h / 2 - 14f, 26f, Color(0xFFFF6B7D), bold = true, align = 0.5f)
+            if (mood == Mood.Down && (t * 2f).toInt() % 2 == 0) text(OfficeHost.tr("No answer"), w / 2, h / 2 - 14f, 26f, Color(0xFFFF6B7D), bold = true, align = 0.5f)
             return
         }
         val accent = serviceColour(info.service)
@@ -1564,14 +1563,14 @@ internal class OfficeWorld {
         drawRect(accent, Offset.Zero, Size(w, 28f))
         text(info.label, 10f, 3f, 20f, Color(0xFF101014), bold = true, maxW = w - 20f)
         when {
-            mood == Mood.Away -> text(Words.tr("Checked on the server"), 12f, 54f, 18f, Color(0xFF8A90A6), maxW = w - 24f)
+            mood == Mood.Away -> text(OfficeHost.tr("Checked on the server"), 12f, 54f, 18f, Color(0xFF8A90A6), maxW = w - 24f)
             mood == Mood.Updating -> {
-                text(Words.tr("Updating…"), 12f, 46f, 22f, Color(0xFFE2E6F0), bold = true)
+                text(OfficeHost.tr("Updating…"), 12f, 46f, 22f, Color(0xFFE2E6F0), bold = true)
                 val f = (t * 0.25f) % 1f
                 drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(12f, 90f), Size(w - 24f, 14f), CornerRadius(7f))
-                drawRoundRect(warn, Offset(12f, 90f), Size((w - 24f) * f, 14f), CornerRadius(7f))
+                drawRoundRect(OfficeStyle.warn, Offset(12f, 90f), Size((w - 24f) * f, 14f), CornerRadius(7f))
             }
-            info.service == Service.Prowlarr -> {
+            info.service == OfficeApp.Prowlarr -> {
                 // a radar, sweeping while there's searching to do
                 val cx = w * 0.27f; val cy = h * 0.6f; val rad = h * 0.34f
                 drawCircle(Color(0xFF15301F), rad, Offset(cx, cy))
@@ -1582,7 +1581,7 @@ internal class OfficeWorld {
                 for (i in 0 until 4) { val ba = i * 1.7f + 0.5f; drawCircle(Color(0xFF9CF7C1).copy(alpha = (0.5f + 0.5f * sin(t * 2f + i))), 3.5f, Offset(cx + cos(ba) * rad * 0.7f, cy + sin(ba) * rad * 0.6f)) }
                 val n = data?.sources
                 text(n?.let { "$it" } ?: "–", w * 0.56f, 40f, 46f, Color(0xFFE2E6F0), bold = true)
-                text(Words.tr("sources"), w * 0.56f, 98f, 18f, Color(0xFF8A90A6))
+                text(OfficeHost.tr("sources"), w * 0.56f, 98f, 18f, Color(0xFF8A90A6))
             }
             info.rows.isNotEmpty() -> info.rows.take(3).forEachIndexed { i, (title, f) ->
                 val y = 38f + i * 34f
@@ -1598,14 +1597,14 @@ internal class OfficeWorld {
                 drawRoundRect(Color.White.copy(alpha = 0.14f), Offset(12f + (i % 2) * 18f, y), Size(w * (0.35f + 0.1f * ((i * 7) % 4)), 7f), CornerRadius(3.5f))
             }
             else -> {
-                text("✓", w / 2, 40f, 50f, good.copy(alpha = 0.8f), bold = true, align = 0.5f)
-                text(Words.tr("All quiet"), w / 2, 102f, 18f, Color(0xFF8A90A6), align = 0.5f)
+                text("✓", w / 2, 40f, 50f, OfficeStyle.good.copy(alpha = 0.8f), bold = true, align = 0.5f)
+                text(OfficeHost.tr("All quiet"), w / 2, 102f, 18f, Color(0xFF8A90A6), align = 0.5f)
             }
         }
     }
 
     private fun DrawScope.window(i: Int, w: Float, h: Float) {
-        val now = java.time.LocalTime.now()
+        val now = localTime()
         val hour = now.hour + now.minute / 60f
         val day = when { hour < 5f || hour > 21.5f -> 0f; hour < 7.5f -> (hour - 5f) / 2.5f; hour > 19f -> (21.5f - hour) / 2.5f; else -> 1f }
         val dusk = (1f - abs(day - 0.5f) * 2f).coerceIn(0f, 1f) * if (hour > 3f) 1f else 0f
@@ -1648,7 +1647,7 @@ internal class OfficeWorld {
             val mood = byKey[dk.key]?.mood
             val on = when (mood) {
                 Mood.Down -> if ((t * 3f).toInt() % 2 == 0) Color(0xFFFF4A5A) else Color(0xFF4A1A1E)
-                Mood.Warning, Mood.Updating -> warn
+                Mood.Warning, Mood.Updating -> OfficeStyle.warn
                 Mood.Away, Mood.Unknown, null -> Color(0xFF555560)
                 else -> Color(0xFF4ADE80)
             }
@@ -1665,7 +1664,7 @@ internal class OfficeWorld {
         drawRect(Color(0xFFEDEAE4))
         drawRect(Color(0xFFBFB9AE), style = Stroke(6f))
         val ink = Color(0xFF2A3A8A)
-        text(Words.tr("Today"), 18f, 12f, 30f, ink, bold = true)
+        text(OfficeHost.tr("Today"), 18f, 12f, 30f, ink, bold = true)
         val down = d?.desks?.count { it.mood == Mood.Down } ?: 0
         val lines = listOf(
             (d?.pending ?: 0).let { if (it == 1) "1 request waiting" else "$it requests waiting" } to ink,
@@ -1675,12 +1674,12 @@ internal class OfficeWorld {
         )
         lines.forEachIndexed { i, (s, col) ->
             drawLine(col.copy(alpha = 0.7f), Offset(22f, 70f + i * 36f), Offset(32f, 70f + i * 36f), 4f, StrokeCap.Round)
-            text(Words.tr(s), 42f, 56f + i * 36f, 22f, col)
+            text(OfficeHost.tr(s), 42f, 56f + i * 36f, 22f, col)
         }
     }
 
     private fun DrawScope.clock(w: Float, h: Float) {
-        val now = java.time.LocalTime.now()
+        val now = localTime()
         val c0 = Offset(w / 2, h / 2)
         drawCircle(Color(0xFF2A2830), w / 2, c0)
         drawCircle(Color(0xFFF2EEE6), w / 2 - 6f, c0)
@@ -1700,7 +1699,7 @@ internal class OfficeWorld {
             drawRect(Brush.radialGradient(listOf(Color(0xFF1A1430), Color(0xFF050507)), Offset(w / 2, h / 2), w * 0.6f))
             val glow = 0.35f + 0.15f * sin(t * 0.8f)
             text("Jellyfin", w / 2, h / 2 - 36f, 40f, Color(0xFFAA5CC3).copy(alpha = glow + 0.3f), bold = true, align = 0.5f)
-            text(Words.tr("Nothing playing"), w / 2, h / 2 + 14f, 20f, Color(0xFF8A86A0).copy(alpha = 0.8f), align = 0.5f)
+            text(OfficeHost.tr("Nothing playing"), w / 2, h / 2 + 14f, 20f, Color(0xFF8A86A0).copy(alpha = 0.8f), align = 0.5f)
             return
         }
         val s = films[((t / 8f).toInt()) % films.size]
@@ -1709,7 +1708,7 @@ internal class OfficeWorld {
         drawRect(Brush.linearGradient(listOf(Color(0xFF1E2A5A), Color(0xFF4A1E5A), Color(0xFF5A3A1E)),
             Offset(w * (0.5f + 0.5f * cos(a)), 0f), Offset(w * (0.5f - 0.5f * cos(a)), h)))
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = h * 0.3f))
-        text(Words.tr("Now playing"), 22f, 18f, 15f, Color(0xFFE8C27E), bold = true)
+        text(OfficeHost.tr("Now playing"), 22f, 18f, 15f, Color(0xFFE8C27E), bold = true)
         text(s.film.orEmpty(), 22f, h - 98f, 38f, Color.White, bold = true, maxW = w - 44f)
         text("${s.user} · ${s.device}" + if (films.size > 1) "  ·  +${films.size - 1}" else "", 22f, h - 50f, 17f, Color(0xFFD0CCD8), maxW = w - 44f)
         drawRoundRect(Color.White.copy(alpha = 0.2f), Offset(22f, h - 22f), Size(w - 44f, 6f), CornerRadius(3f))
@@ -1731,24 +1730,24 @@ internal class OfficeWorld {
     /** A numbered spot on the floor: its number in a gold ring, and the step in a word. */
     private fun DrawScope.stationPic(n: Int, w: Float, h: Float) {
         drawRoundRect(Color(0xCC0E0D12), cornerRadius = CornerRadius(h / 2))
-        drawRoundRect(Jb.accent.copy(alpha = 0.75f), cornerRadius = CornerRadius(h / 2), style = Stroke(5f))
-        drawCircle(Jb.accent, h * 0.36f, Offset(h / 2, h / 2))
-        text("$n", h / 2, h / 2 - 34f, 58f, Jb.onAccent, bold = true, align = 0.5f)
-        text(Words.tr(STEP_WORDS[n]), h + 8f, h / 2 - 27f, 44f, Color(0xFFF2EEE6), bold = true, maxW = w - h - 20f)
+        drawRoundRect(OfficeStyle.accent.copy(alpha = 0.75f), cornerRadius = CornerRadius(h / 2), style = Stroke(5f))
+        drawCircle(OfficeStyle.accent, h * 0.36f, Offset(h / 2, h / 2))
+        text("$n", h / 2, h / 2 - 34f, 58f, OfficeStyle.onAccent, bold = true, align = 0.5f)
+        text(OfficeHost.tr(STEP_WORDS[n]), h + 8f, h / 2 - 27f, 44f, Color(0xFFF2EEE6), bold = true, maxW = w - h - 20f)
     }
 
     private fun DrawScope.onlineSign(w: Float, h: Float) {
         val n = people.count { it.online && !it.leaving }
         drawRoundRect(Color(0xFF1A1820), cornerRadius = CornerRadius(10f))
-        drawCircle(good, 9f, Offset(22f, 30f))
-        text(Words.tr("Online"), 40f, 14f, 26f, Color(0xFFE8E4F0), bold = true)
-        text(if (n == 1) Words.tr("1 person") else "$n " + Words.tr("people"), 16f, 56f, 20f, Color(0xFF8A86A0))
+        drawCircle(OfficeStyle.good, 9f, Offset(22f, 30f))
+        text(OfficeHost.tr("Online"), 40f, 14f, 26f, Color(0xFFE8E4F0), bold = true)
+        text(if (n == 1) OfficeHost.tr("1 person") else "$n " + OfficeHost.tr("people"), 16f, 56f, 20f, Color(0xFF8A86A0))
     }
 
     private fun DrawScope.sign(w: Float, h: Float) {
         val n = data?.pending ?: 0
-        text(Words.tr("Requests"), 16f, 18f, 24f, Color(0xFFD9D4E8), bold = true)
-        text(if (n == 0) Words.tr("none waiting") else if (n == 1) Words.tr("1 waiting") else "$n " + Words.tr("waiting"), 16f, 56f, 20f,
+        text(OfficeHost.tr("Requests"), 16f, 18f, 24f, Color(0xFFD9D4E8), bold = true)
+        text(if (n == 0) OfficeHost.tr("none waiting") else if (n == 1) OfficeHost.tr("1 waiting") else "$n " + OfficeHost.tr("waiting"), 16f, 56f, 20f,
             if (n > 0) Color(0xFFE8C27E) else Color(0xFF8A86A0))
         drawCircle(Color(0xFF6E62E8), 30f, Offset(w - 46f, h / 2))
         text("$n", w - 46f, h / 2 - 18f, 30f, Color.White, bold = true, align = 0.5f)
@@ -1764,9 +1763,9 @@ internal class OfficeWorld {
         val STEP_WORDS = listOf("", "Ask", "Pick", "Find", "Download", "Subtitles", "Watch")
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
-        val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's good.")
+        val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's OfficeStyle.good.")
         val TV_CHANNELS = intArrayOf(c(0xFF3D8BE0), c(0xFFE0A33D), c(0xFF4CB27A), c(0xFFD9534F), c(0xFF9B59B6), c(0xFF35BDEB))
-        val ONLINE_LINES = listOf("What should we watch?", "Ooh, that one looks good.", "Adding it to my list.", "Just looking around.")
+        val ONLINE_LINES = listOf("What should we watch?", "Ooh, that one looks OfficeStyle.good.", "Adding it to my list.", "Just looking around.")
     }
 }
 
@@ -1780,8 +1779,8 @@ private fun shadeInt(argb: Int, k: Float): Int {
  * a tap on someone (null: on nobody). A drag turns the room. A slow device draws it plainer and less often.
  */
 @Composable
-internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier,
-                        remoteZoom: Pair<Int, Float> = 0 to 1f) {
+fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier,
+               remoteZoom: Pair<Int, Float> = 0 to 1f, slow: Boolean = false, active: Boolean = true) {
     val world = remember { OfficeWorld() }
     // the TV remote's zoom (up and down in the room), about the middle of the room's view; 0 goes back to the whole room
     LaunchedEffect(remoteZoom.first) {
@@ -1790,16 +1789,16 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
     }
     SideEffect { world.data = data; world.selected = selected; world.pickTick = pickTick }
     val measurer = rememberTextMeasurer(64)
-    val font = Jb.font
+    val font = OfficeStyle.font ?: FontFamily.Default
     val density = LocalDensity.current.density
     val tick = remember { mutableLongStateOf(0L) }
-    val slow = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low
     val pick by rememberUpdatedState(onPick)
-    val pageTop = LocalPageTop.current
+    // moving only while it can be seen (the host says when it can't: another page on top, the app in the background)
+    val shown by rememberUpdatedState(active)
     LaunchedEffect(slow) {
         var last = 0L
         while (true) {
-            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            if (!shown) androidx.compose.runtime.snapshotFlow { shown }.first { it }
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last == 0L || now - last > 500_000_000L) last = now - 16_000_000L
                 val dt = (now - last) / 1e9f

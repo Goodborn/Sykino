@@ -51,6 +51,15 @@ import app.sykino.client.data.TransferState
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.reachFrom
 import kotlinx.coroutines.delay
+import app.sykino.office.DeskInfo
+import app.sykino.office.Mood
+import app.sykino.office.OfficeApp
+import app.sykino.office.OfficeData
+import app.sykino.office.OfficeHost
+import app.sykino.office.OfficeStyle
+import app.sykino.office.OfficeView
+import app.sykino.office.Viewer
+import app.sykino.office.viaOf
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.onFocusChanged
@@ -126,7 +135,8 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     val meVia = api.session.serverUrl.let { u -> when {
         app.sykino.client.data.isTailscale(u) -> "tailscale"; app.sykino.client.data.isHomeNetwork(u) -> "home"; else -> "internet" } }
     val moving = downloads.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
-    val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled },
+    val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size,
+        watching.orEmpty().map { Viewer(it.sessionId, it.user, it.userId, it.device, it.film, it.progress, it.paused, it.remote) }, sources?.count { it.enabled },
         api.session.userId, api.session.userName, meVia)
 
     // every pick brings the one picked to the middle of the room, again too; from the grid, the room scrolls into sight
@@ -190,7 +200,14 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     .clip(shape)
                     .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
                     .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
-                    OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep)
+                    // the office's words in the person's language, profiles in their own colours, Sykino's font
+                    OfficeHost.tr = { Words.tr(it) }
+                    OfficeHost.avatarColour = { id, name -> GenericAvatars.colourOf(GenericAvatars.slotFor(id, name)).first }
+                    OfficeStyle.font = Jb.font
+                    val pageTop = LocalPageTop.current
+                    OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep,
+                        slow = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low,
+                        active = pageTop.value && app.sykino.client.AppVisibility.visible && !app.sykino.client.AppVisibility.playing)
                     if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                         Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                     }
@@ -320,7 +337,7 @@ private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, ch
             else -> {}
         }
     }
-    return DeskInfo(s.name, s, s.label, mood, status, rows, say, busy, warn, l)
+    return DeskInfo(s.name, OfficeApp.named(s.name), s.label, mood, status, rows, say, busy, warn, l)
 }
 
 private fun moodWords(m: Mood) = when (m) {
@@ -335,7 +352,7 @@ private fun moodWords(m: Mood) = when (m) {
 @Composable
 private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, sources: List<Indexer>?, address: String?, modifier: Modifier,
                       onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
-    val h = d.service?.let { s -> health?.firstOrNull { it.link.service == s } }
+    val h = d.svc?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(16.dp)
     val colour = moodColour(d.mood)
     Hit(onClick, shape, modifier.clip(shape).background(if (on) glass2 else panelFill)
@@ -348,7 +365,7 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 StatusChip(moodWords(d.mood), colour)
             }
-            Text(d.service?.does ?: "Plays your films and shows to every device", fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(d.svc?.does ?: "Plays your films and shows to every device", fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (d.mood != Mood.Idle && d.status != moodWords(d.mood)) Text(d.status, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = if (d.mood == Mood.Working) Jb.textDim else colour, maxLines = 2, overflow = TextOverflow.Ellipsis)
             h?.problem?.takeIf { d.mood == Mood.Down }?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -361,7 +378,7 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
                 }
             }
             Spacer(Modifier.weight(1f))
-            d.link?.let { ServiceAddress(it) }
+            (d.tag as? app.sykino.client.data.ServiceLink)?.let { ServiceAddress(it) }
             address?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1) }
             h?.version?.let { Text("Version $it", fontSize = 11.5.sp, color = Jb.textFaint) }
         }
@@ -371,7 +388,7 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
 /** More about the app picked: what it's for, how it's doing, its version and anything it warns about. */
 @Composable
 private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onClose: () -> Unit) {
-    val h = d.service?.let { s -> health?.firstOrNull { it.link.service == s } }
+    val h = d.svc?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -381,7 +398,7 @@ private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<In
             Text(d.label, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             RoundButton(JbIcons.close, "Close", size = 32.dp, onClick = onClose)
         }
-        Text(d.service?.does ?: "Plays your films and shows to every device", fontSize = 13.sp, color = Jb.textDim)
+        Text(d.svc?.does ?: "Plays your films and shows to every device", fontSize = 13.sp, color = Jb.textDim)
         Text(d.status, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = moodColour(d.mood).takeIf { d.mood != Mood.Idle } ?: Jb.text,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         h?.problem?.takeIf { d.mood == Mood.Down }?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 3, overflow = TextOverflow.Ellipsis) }
@@ -509,3 +526,6 @@ private fun OfficeOffer(mode: app.sykino.client.data.Settings.OfficeMode, server
         }
     }
 }
+
+/** The app behind a desk, as Sykino knows it (null: Jellyfin itself). */
+private val DeskInfo.svc: Service? get() = (tag as? app.sykino.client.data.ServiceLink)?.service

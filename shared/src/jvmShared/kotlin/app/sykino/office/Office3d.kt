@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copied from Sykino Office (office/src/commonMain) by its tools/sync-to-sykino.sh: change it there, not here.
 
-package app.sykino.client.ui
+package app.sykino.office
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -349,7 +350,7 @@ internal class Renderer {
      * the floor), [plain] without the edges (a slow device).
      */
     fun draw(scope: DrawScope, decals: DecalPainter, plain: Boolean, ground: DrawScope.() -> Unit) = with(scope) {
-        java.util.Arrays.sort(keys, 0, n)
+        keys.sort(0, n)
         var groundDone = false
         for (k in 0 until n) {
             val key = keys[k]

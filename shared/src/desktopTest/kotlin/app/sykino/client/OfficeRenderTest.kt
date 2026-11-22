@@ -11,10 +11,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import app.sykino.client.data.Admin
 import app.sykino.client.data.Service
-import app.sykino.client.ui.DeskInfo
-import app.sykino.client.ui.Mood
-import app.sykino.client.ui.OfficeData
-import app.sykino.client.ui.OfficeView
+import app.sykino.office.DeskInfo
+import app.sykino.office.Mood
+import app.sykino.office.OfficeData
+import app.sykino.office.OfficeApp
+import app.sykino.office.Viewer
+import app.sykino.office.OfficeView
 import app.sykino.client.ui.SykinoTheme
 import java.io.File
 import kotlin.test.Test
@@ -24,21 +26,21 @@ class OfficeRenderTest {
     private fun data() = OfficeData(
         desks = listOf(
             DeskInfo("jellyfin", null, "Jellyfin", Mood.Working, "Mia · Sintel", listOf("Sintel" to 0.42f), busy = 1),
-            DeskInfo("Seerr", Service.Seerr, "Seerr", Mood.Working, "2 waiting for a yes", listOf("Dune" to null, "Arrival" to null), listOf("Mia: Dune"), 2),
-            DeskInfo("Prowlarr", Service.Prowlarr, "Prowlarr", Mood.Working, "Searching", busy = 1),
-            DeskInfo("Radarr", Service.Radarr, "Radarr", Mood.Working, "Getting Big Buck Bunny", listOf("Big Buck Bunny" to 0.63f), listOf("Getting Big Buck Bunny, 63%"), 1),
-            DeskInfo("Sonarr", Service.Sonarr, "Sonarr", Mood.Idle, "All quiet"),
-            DeskInfo("QBittorrent", Service.QBittorrent, "qBittorrent", Mood.Working, "2 downloading · 12.4 MB/s", listOf("Big Buck Bunny" to 0.63f, "Tears of Steel" to 0.2f), busy = 2),
-            DeskInfo("Bazarr", Service.Bazarr, "Bazarr", Mood.Down, "Not answering"),
-            DeskInfo("FlareSolverr", Service.FlareSolverr, "FlareSolverr", Mood.Working, "On the door", busy = 1),
-            DeskInfo("Vpn", Service.Vpn, "VPN", Mood.Working, "Keeping downloads private", busy = 1),
+            DeskInfo("Seerr", OfficeApp.Seerr, "Seerr", Mood.Working, "2 waiting for a yes", listOf("Dune" to null, "Arrival" to null), listOf("Mia: Dune"), 2),
+            DeskInfo("Prowlarr", OfficeApp.Prowlarr, "Prowlarr", Mood.Working, "Searching", busy = 1),
+            DeskInfo("Radarr", OfficeApp.Radarr, "Radarr", Mood.Working, "Getting Big Buck Bunny", listOf("Big Buck Bunny" to 0.63f), listOf("Getting Big Buck Bunny, 63%"), 1),
+            DeskInfo("Sonarr", OfficeApp.Sonarr, "Sonarr", Mood.Idle, "All quiet"),
+            DeskInfo("QBittorrent", OfficeApp.QBittorrent, "qBittorrent", Mood.Working, "2 downloading · 12.4 MB/s", listOf("Big Buck Bunny" to 0.63f, "Tears of Steel" to 0.2f), busy = 2),
+            DeskInfo("Bazarr", OfficeApp.Bazarr, "Bazarr", Mood.Down, "Not answering"),
+            DeskInfo("FlareSolverr", OfficeApp.FlareSolverr, "FlareSolverr", Mood.Working, "On the door", busy = 1),
+            DeskInfo("Vpn", OfficeApp.Vpn, "VPN", Mood.Working, "Keeping downloads private", busy = 1),
         ),
         moving = 2, speed = 12_400_000, pending = 2,
         watching = listOf(
-            Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
-            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, false, true, 0, remote = "100.101.2.3"),
-            Admin.Watching("s3", "Sam", "u3", "Laptop", "d3", "Sykino", null, null, 0f, false, false, 0),
-            Admin.Watching("s4", "Grandma", "u4", "Tablet", "d4", "Sykino", null, null, 0f, false, false, 0),
+            Viewer("s1", "Mia", "u1", "Living room TV", "Sintel", 0.42f, false),
+            Viewer("s2", "Alex", "u2", "Phone", "Tears of Steel", 0.1f, false, remote = "100.101.2.3"),
+            Viewer("s3", "Sam", "u3", "Laptop", null, 0f, false),
+            Viewer("s4", "Grandma", "u4", "Tablet", null, 0f, false),
         ),
         sources = 6, me = "u9", meName = "Jordan",
     )
@@ -66,14 +68,15 @@ class OfficeRenderTest {
         val dir = File(root, "office").apply { mkdirs() }
         val d = data()
         val desks = d.desks.map { x -> x.service?.let { s ->
-            DeskInfo(x.key, s, x.label, x.mood, x.status, x.rows, x.say, x.busy, if (s == Service.Radarr) "The drive is nearly full" else null,
-                app.sykino.client.data.ServiceLink(s, "http://192.168.1.18:${s.port}"))
+            val sv = Service.named(s.name)!!
+            DeskInfo(x.key, s, x.label, x.mood, x.status, x.rows, x.say, x.busy, if (s == OfficeApp.Radarr) "The drive is nearly full" else null,
+                app.sykino.client.data.ServiceLink(sv, "http://192.168.1.20:${sv.port}"))
         } ?: x }
         for ((name, w) in listOf("grid-pc" to 1300, "grid-phone" to 420)) {
             val scene = ImageComposeScene(w, 1500, Density(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                     SykinoTheme { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(16.dp)) {
-                        app.sykino.client.ui.StaffGrid(desks, "Radarr", null, null, "192.168.1.18:8096") { _, _ -> }
+                        app.sykino.client.ui.StaffGrid(desks, "Radarr", null, null, "192.168.1.20:8096") { _, _ -> }
                     } }
                 }
             }
@@ -89,7 +92,7 @@ class OfficeRenderTest {
         if (System.getenv("JB_OFFICE_ANIM") == null) return
         val dir = File(root, "office-anim").apply { mkdirs() }
         fun desk(s: Service?, mood: Mood, status: String, rows: List<Pair<String, Float?>> = emptyList(), warn: String? = null) =
-            DeskInfo(s?.name ?: "jellyfin", s, s?.label ?: "Jellyfin", mood, status, rows, listOf(status), if (mood == Mood.Working) 2 else 0, warn)
+            DeskInfo(s?.name ?: "jellyfin", s?.let { OfficeApp.named(it.name) }, s?.label ?: "Jellyfin", mood, status, rows, listOf(status), if (mood == Mood.Working) 2 else 0, warn)
         val working = listOf(
             desk(null, Mood.Working, "Mia · Sintel", listOf("Sintel" to 0.42f, "Tears of Steel" to 0.1f)),
             desk(Service.Seerr, Mood.Working, "3 waiting for a yes", listOf("Dune" to null, "Arrival" to null, "Heat" to null)),
@@ -111,10 +114,10 @@ class OfficeRenderTest {
             desk(Service.Bazarr, Mood.Down, "Not answering"),
         )
         val people = listOf(
-            Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
-            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, true, true, 0),
-            Admin.Watching("s3", "Sam", "u3", "Laptop", "d3", "Sykino", null, null, 0f, false, false, 0),
-            Admin.Watching("s4", "Grandma", "u4", "Tablet", "d4", "Sykino", null, null, 0f, false, false, 0),
+            Viewer("s1", "Mia", "u1", "Living room TV", "Sintel", 0.42f, false),
+            Viewer("s2", "Alex", "u2", "Phone", "Tears of Steel", 0.1f, true),
+            Viewer("s3", "Sam", "u3", "Laptop", null, 0f, false),
+            Viewer("s4", "Grandma", "u4", "Tablet", null, 0f, false),
         )
         fun scene(desks: List<DeskInfo>) = OfficeData(desks, 3, 52_000_000, 3, people, 6, "u9", "Jordan")
         val shots = working.map { Triple(it.label + " · working", it.key, scene(working)) } +
