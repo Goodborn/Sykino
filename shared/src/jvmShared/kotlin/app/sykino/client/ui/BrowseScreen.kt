@@ -525,6 +525,23 @@ fun BrowseScreen(
         val shown = if (tvTyping) emptyList() else holding ?: items
         val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        // Search's field (the typing one while a TV's keyboard is up, the big one after)
+        val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        // the keyboard's Search was pressed while typing on a TV: once the results show, the remote goes down to them
+        var downToResults by remember { mutableStateOf(false) }
+        // A TV's keyboard going away swaps the typing field and its strip of posters for the full page, and whatever the
+        // remote was on goes with them: nothing had the focus any more, the arrows did nothing and only Back worked.
+        // So once the page has settled, the remote is put back on the field, and down onto the results after Search.
+        var wasTyping by remember { mutableStateOf(false) }
+        LaunchedEffect(tvTyping) {
+            if (wasTyping && !tvTyping && isSearch) {
+                delay(150)
+                runCatching { searchFocus.requestFocus() }
+                if (downToResults) { delay(100); focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                downToResults = false
+            }
+            wasTyping = tvTyping
+        }
         val title = when {
             genre != null -> genre
             isSearch -> "Search"
@@ -544,10 +561,13 @@ fun BrowseScreen(
                 }
                 if (isSearch) {
                     // opening Search puts the cursor in the field, ready to type
-                    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); runCatching { searchFocus.requestFocus() } }
-                    // the keyboard's Search (or Done) puts it away and the remote goes down to what was found
-                    val done = { keyboard?.hide(); if (onTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                    // the keyboard's Search (or Done) puts it away and the remote goes down to what was found (on a TV
+                    // still typing, only once the page has swapped back, see above)
+                    val done = {
+                        keyboard?.hide()
+                        if (onTv) { if (tvTyping) downToResults = true else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                    }
                     if (tvTyping) JbField(query, { query = it }, searchBy.hint,
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                         imeAction = androidx.compose.ui.text.input.ImeAction.Search, onDone = { done() })
