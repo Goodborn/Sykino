@@ -129,13 +129,21 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     }
     val tv = LocalIsTv.current
     var roomLit by remember { mutableStateOf(false) }
+    // the remote's zoom: by how much (0: back to the whole room), counted so the same press twice still zooms
+    var zoomStep by remember { mutableStateOf(1f) }
+    var zoomTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Back while in the room: out of it to Server admin's pages, not out of Server admin
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    BackHandler(enabled = tv && roomLit) {
+        focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
         // how to get about the room, over it rather than on it
         val pc = app.sykino.client.LocalPlatform.current.isPc
         Text(when {
-            tv -> "In the room, left and right go from app to app · OK shows the whole room"
+            tv -> "In the room: left and right go from app to app · up and down zoom · OK shows the whole room · Back to leave the room"
             pc -> "Drag to move · right-drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
             else -> "Slide to move · two fingers to turn · pinch to zoom · double-tap to see it all · tap someone to follow them"
         },
@@ -147,16 +155,19 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                 .bringIntoViewRequester(room)
                 .then(if (tv) Modifier
                     .onFocusChanged { roomLit = it.isFocused }
-                    // the remote: left and right go from one app to the next (Right round to the first again), OK back to the whole room
+                    // the remote stays in the room until Back: left and right go round the apps, up and down zoom in
+                    // and out, OK shows the whole room
                     .onPreviewKeyEvent { e ->
-                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val arrow = e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent arrow
                         val keys = desks.map { it.key }
                         val i = keys.indexOf(selected)
                         when (e.key) {
                             Key.DirectionRight -> { pick(keys[(i + 1).mod(keys.size)]); true }
-                            // on the first one, Left leaves the room for Server admin's pages
-                            Key.DirectionLeft -> if (i <= 0) false else { pick(keys[i - 1]); true }
-                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pick(null); true }
+                            Key.DirectionLeft -> { pick(keys[(if (i < 0) keys.lastIndex else i - 1).mod(keys.size)]); true }
+                            Key.DirectionUp -> { zoomStep = 1.25f; zoomTick++; true }
+                            Key.DirectionDown -> { zoomStep = 0.8f; zoomTick++; true }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { pick(null); zoomStep = 0f; zoomTick++; true }
                             else -> false
                         }
                     }
@@ -164,7 +175,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
                 .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
-                OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize())
+                OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep)
                 if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                     Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                 }

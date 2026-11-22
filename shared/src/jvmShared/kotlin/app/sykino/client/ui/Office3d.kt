@@ -67,6 +67,8 @@ internal const val GLOW = 2
 internal const val GROUND = 4
 /** Part of something round: its facets' seams are filled in its own colour, no darker edges between them. */
 internal const val SMOOTH = 8
+/** Seen from both sides (a beam of light). */
+internal const val NOCULL = 16
 
 /** Faces in the world, as built (corners, which way they face, their lit colour, an optional picture). */
 internal class FaceBuf(private var cap: Int = 1024) {
@@ -223,6 +225,13 @@ internal class Builder(val out: FaceBuf) {
         }
     }
 
+    /** One triangle, corners in the present frame. */
+    fun tri(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, cx: Float, cy: Float, cz: Float, color: Int, f: Int = flags) {
+        lx[0] = ax; ly[0] = ay; lz[0] = az; lx[1] = bx; ly[1] = by; lz[1] = bz; lx[2] = cx; ly[2] = cy; lz[2] = cz
+        val ux = bx - ax; val uy = by - ay; val uz = bz - az; val vx = cx - ax; val vy = cy - ay; val vz = cz - az
+        poly(3, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, color, f, 0f)
+    }
+
     /** A flat round patch (an eye, a lens) round (x, y, z), upright and facing +z in the present frame. */
     fun disc(x: Float, y: Float, z: Float, rx: Float, ry: Float, color: Int, sides: Int = 8, bias: Float = 0.02f) {
         val n = sides.coerceIn(3, MAXP)
@@ -312,7 +321,7 @@ internal class Renderer {
     fun collect(b: FaceBuf) {
         val p = b.p
         for (f in 0 until b.n) {
-            if (!facing(b.nrm[f * 3], b.nrm[f * 3 + 1], b.nrm[f * 3 + 2])) continue
+            if (b.flags[f] and NOCULL == 0 && !facing(b.nrm[f * 3], b.nrm[f * 3 + 1], b.nrm[f * 3 + 2])) continue
             if (n == cap) grow()
             val c = b.cnt[f]
             var d = 0f

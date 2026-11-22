@@ -193,8 +193,9 @@ private class PoseP {
     var shL = 0f; var shR = 0f; var elL = 0f; var elR = 0f; var outL = 0f; var outR = 0f
     var mug = false; var paddle = false; var blink = false
     var phone = false; var popcorn = false; var paper = false
+    var remote = false; var binoculars = false; var scanner = false; var clipboard = false; var pen = false
     fun reset() {
-        phone = false; popcorn = false; paper = false
+        phone = false; popcorn = false; paper = false; remote = false; binoculars = false; scanner = false; clipboard = false; pen = false
         lift = 0f; lean = 0f; headYaw = 0f; headPitch = 0f; thighL = 0f; thighR = 0f; kneeL = 0f; kneeR = 0f
         shL = 0f; shR = 0f; elL = -0.12f; elR = -0.12f; outL = 0.05f; outR = 0.05f; mug = false; paddle = false; blink = false
     }
@@ -305,6 +306,8 @@ internal class OfficeWorld {
         clampPan()
         zoomedIn = userZoom > 1.02f
     }
+
+    fun zoomAtMiddle(k: Float) = zoomAt(k, viewW / 2f, viewH / 2f)
 
     fun panBy(dx: Float, dy: Float) { panX += dx; panY += dy; recentre = false; clampPan() }
 
@@ -589,7 +592,14 @@ internal class OfficeWorld {
             b.box(-10.85f, 0f, -5.3f, -10.15f, 0.5f, -4.6f, c(0xFF5A4630), c(0xFF2A2016))
         }
         for (dk in desks) furniture(b, dk)
+        // FlareSolverr's velvet ropes: a lane in to the internet door
+        if (desks.any { it.info.service == Service.FlareSolverr }) for (rz in floatArrayOf(4.3f, 5.5f)) {
+            for (rx in floatArrayOf(-9.75f, -8.75f)) { b.cyl(rx, 0f, rz, 0.13f, 0.04f, c(0xFFC9A54A), 8); b.cyl(rx, 0.04f, rz, 0.035f, 0.85f, c(0xFFC9A54A), 6); b.ball(rx, 0.92f, rz, 0.06f, 0.06f, 0.06f, c(0xFFE0BC5C), 3, 6) }
+            b.box(-9.72f, 0.78f, rz - 0.025f, -8.78f, 0.84f, rz + 0.025f, c(0xFF9E1B32))
+        }
     }
+
+    private fun downloadsDesk(s: Service?) = s != null && (s.downloads || s == Service.Downarr || s == Service.JDownloader)
 
     private fun plant(b: Builder, x: Float, z: Float) {
         b.cyl(x, 0f, z, 0.22f, 0.42f, POT, 8, rTop = 0.26f)
@@ -625,10 +635,12 @@ internal class OfficeWorld {
                 b.box(-0.025f, 0.8f, 1.1f, 0.025f, 0.95f, 1.14f, METAL)
                 b.box(-0.44f, 0.9f, 1.12f, 0.44f, 1.4f, 1.17f, BEZEL)
                 b.panel(0.4f, 1.37f, 1.115f, -0.8f, 0f, 0f, 0f, -0.44f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 143f, GLOW)
-                b.box(-0.26f, 0.78f, 0.62f, 0.26f, 0.8f, 0.8f, c(0xFF3A3A44), c(0xFF4A4A56))
-                b.box(0.35f, 0.78f, 0.64f, 0.45f, 0.8f, 0.78f, c(0xFF3A3A44))
-                if (dk.kind == Desk.Kind.Booth) b.box(-0.75f, 0.78f, 0.75f, -0.5f, 0.95f, 1.05f, c(0xFF222228), c(0xFF33333B))
-                else b.cyl(0.62f, 0.78f, 0.72f, 0.05f, 0.1f, MUG)
+                val sv = dk.info.service
+                if (sv != Service.Bazarr) {
+                    b.box(-0.26f, 0.78f, 0.62f, 0.26f, 0.8f, 0.8f, c(0xFF3A3A44), c(0xFF4A4A56))
+                    b.box(0.35f, 0.78f, 0.64f, 0.45f, 0.8f, 0.78f, c(0xFF3A3A44))
+                }
+                if (dk.kind != Desk.Kind.Booth && sv != Service.Radarr && !downloadsDesk(sv)) b.cyl(0.62f, 0.78f, 0.72f, 0.05f, 0.1f, MUG)
                 // the chair
                 b.box(-0.25f, 0.42f, -0.24f, 0.25f, 0.5f, 0.24f, CHAIR, CHAIR_SEAT)
                 b.box(-0.24f, 0.5f, -0.32f, 0.24f, 1.1f, -0.25f, CHAIR)
@@ -679,6 +691,7 @@ internal class OfficeWorld {
                 }
             }
         }
+        for (dk in desks) deskProps(b, dk)
         // a red light on the desk of each app that isn't answering
         for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down) b.at(dk.x, 0f, dk.z, dk.yaw) {
             b.flags = OUTLINE or GLOW
@@ -767,6 +780,16 @@ internal class OfficeWorld {
             b.flags = OUTLINE; b.box(-0.042f, -0.42f, -0.009f, 0.042f, -0.25f, 0.009f, c(0xFF15151A))
             b.flags = GLOW; b.box(-0.035f, -0.41f, 0.009f, 0.035f, -0.26f, 0.013f, c(0xFF8EC5FF))
         }
+        if (!left && q.remote) { b.flags = OUTLINE; b.box(-0.025f, -0.4f, -0.015f, 0.025f, -0.26f, 0.015f, c(0xFF1C1C20))
+            b.flags = GLOW; b.box(-0.008f, -0.41f, -0.006f, 0.008f, -0.4f, 0.006f, c(0xFFFF4A4A)) }
+        if (left && q.binoculars) { b.flags = OUTLINE; b.box(-0.17f, -0.36f, -0.05f, 0.03f, -0.24f, 0.05f, c(0xFF1E1E24))
+            b.box(-0.165f, -0.37f, -0.04f, -0.08f, -0.36f, 0.04f, c(0xFF7FB8FF)); b.box(-0.06f, -0.37f, -0.04f, 0.025f, -0.36f, 0.04f, c(0xFF7FB8FF)) }
+        if (!left && q.scanner) { b.flags = OUTLINE; b.box(-0.03f, -0.42f, -0.045f, 0.03f, -0.26f, 0.045f, c(0xFFF2C230))
+            val beep = (data?.moving ?: 0) > 0 && (t * 1.3f) % 1f < 0.25f
+            b.flags = GLOW; b.box(-0.022f, -0.44f, -0.03f, 0.022f, -0.42f, 0.03f, if (beep) c(0xFF4ADE80) else c(0xFFE04A4A)) }
+        if (left && q.clipboard) { b.flags = OUTLINE; b.box(-0.11f, -0.32f, -0.02f, 0.11f, -0.3f, 0.27f, c(0xFF8A6A42))
+            b.box(-0.09f, -0.33f, 0.0f, 0.09f, -0.32f, 0.24f, PAPER); b.box(-0.03f, -0.31f, 0.23f, 0.03f, -0.29f, 0.28f, METAL) }
+        if (!left && q.pen) { b.flags = OUTLINE; b.box(-0.007f, -0.43f, -0.007f, 0.007f, -0.27f, 0.007f, c(0xFF2A5BD8)) }
         if (left && q.paper) {
             b.flags = OUTLINE; b.box(-0.1f, -0.32f, -0.03f, 0.1f, -0.305f, 0.25f, PAPER)
             b.box(-0.07f, -0.33f, 0.16f, 0.06f, -0.322f, 0.18f, c(0xFF7B6CF6)); b.box(-0.07f, -0.33f, 0.09f, 0.02f, -0.322f, 0.105f, c(0xFFB8B4C8))
@@ -835,6 +858,115 @@ internal class OfficeWorld {
                 b.ball(0f, 0.46f, 0f, 0.045f, 0.045f, 0.045f, shadeInt(L.accent, 0.8f), 3, 6)
             }
             else -> {}
+        }
+    }
+
+    /**
+     * Each app's own things on its desk, moving while it works: Radarr's film reels and clapperboard, Sonarr's little
+     * TV flicking through channels, Prowlarr's radar dish, Bazarr's typewriter with subtitles coming out, the download
+     * programs' parcels being unpacked, and Jellyfin's projector throwing light at the big screen.
+     */
+    private fun deskProps(b: Builder, dk: Desk) {
+        val info = byKey[dk.key] ?: return
+        val s = info.service
+        val working = info.mood == Mood.Working && people.any { it.desk === dk && it.spot === dk.spot && !it.walking }
+        val tt = t + dk.index * 1.7f
+        b.at(dk.x, 0f, dk.z, dk.yaw) {
+            when {
+                s == Service.Radarr -> {
+                    for (i in 0 until 3) { b.cyl(-0.6f, 0.78f + i * 0.038f, 1.1f, 0.14f, 0.034f, c(0xFF2A2A30), 12, topColor = c(0xFF3C3C46)) }
+                    b.cyl(-0.6f, 0.894f, 1.1f, 0.04f, 0.012f, c(0xFFB8BCC6), 8)
+                    b.push(); b.mat.translate(-0.5f, 0.78f, 0.7f).rotY(0.5f)
+                    b.box(-0.12f, 0f, -0.012f, 0.12f, 0.16f, 0.012f, c(0xFF1C1C1F))
+                    b.box(-0.1f, 0.05f, 0.012f, 0.1f, 0.058f, 0.016f, c(0xFFEDEDED))
+                    // the clapper: raised while it reaches, snapped down
+                    val ph = tt % 3.4f
+                    val open = if (!working) 0f else if (ph < 0.8f) 0.6f * (ph / 0.8f) else if (ph < 0.9f) 0.6f * (1f - (ph - 0.8f) / 0.1f) else 0f
+                    b.mat.translate(-0.12f, 0.165f, 0f).rotZ(open)
+                    b.box(0f, 0f, -0.012f, 0.24f, 0.04f, 0.012f, c(0xFFEDEDED))
+                    b.box(0.04f, 0f, -0.014f, 0.08f, 0.04f, 0.014f, c(0xFF1C1C1F)); b.box(0.14f, 0f, -0.014f, 0.18f, 0.04f, 0.014f, c(0xFF1C1C1F))
+                    b.pop()
+                }
+                s == Service.Sonarr -> {
+                    b.push(); b.mat.translate(-0.55f, 0.78f, 1.0f).rotY(-0.5f)
+                    b.box(-0.17f, 0f, -0.11f, 0.17f, 0.25f, 0.11f, c(0xFF3A2E22), c(0xFF4A3B2C))
+                    val ch = (tt / 1.4f).toInt()
+                    val tv = if (!working) c(0xFF0E1218) else TV_CHANNELS[ch % TV_CHANNELS.size]
+                    val f = b.flags; b.flags = GLOW
+                    b.box(-0.13f, 0.045f, -0.116f, 0.13f, 0.215f, -0.11f, tv)
+                    if (working && (tt * 7f).toInt() % 5 == 0) b.box(-0.13f, 0.12f, -0.118f, 0.13f, 0.13f, -0.116f, c(0xFFFFFFFF))
+                    b.flags = f
+                    b.push(); b.mat.translate(-0.04f, 0.25f, 0f).rotZ(0.45f); b.box(-0.006f, 0f, -0.006f, 0.006f, 0.16f, 0.006f, METAL); b.pop()
+                    b.push(); b.mat.translate(0.04f, 0.25f, 0f).rotZ(-0.45f); b.box(-0.006f, 0f, -0.006f, 0.006f, 0.16f, 0.006f, METAL); b.pop()
+                    b.pop()
+                }
+                s == Service.Prowlarr -> {
+                    b.cyl(-0.6f, 0.78f, 1.0f, 0.08f, 0.03f, METAL, 8)
+                    b.box(-0.615f, 0.81f, 0.985f, -0.585f, 1.0f, 1.015f, METAL)
+                    b.push(); b.mat.translate(-0.6f, 1.0f, 1.0f).rotY(if (working) t * 1.6f else 0.6f).rotX(-0.8f)
+                    b.cyl(0f, 0f, 0f, 0.025f, 0.08f, c(0xFFD8DCE2), 10, rTop = 0.17f)
+                    b.box(-0.008f, 0.02f, -0.008f, 0.008f, 0.16f, 0.008f, METAL)
+                    b.pop()
+                }
+                s == Service.Bazarr -> {
+                    b.box(-0.22f, 0.78f, 0.6f, 0.22f, 0.88f, 0.86f, c(0xFF2E3A33), c(0xFF3C4A42))
+                    b.box(-0.18f, 0.88f, 0.62f, 0.18f, 0.9f, 0.74f, c(0xFF1C1C1F))
+                    b.box(-0.24f, 0.88f, 0.8f, 0.24f, 0.94f, 0.86f, c(0xFF141416))
+                    // the page coming up out of it, line by line, and finished subtitles floating off
+                    val ph = if (working) (tt * 0.05f) % 0.24f else 0.08f
+                    b.box(-0.1f, 0.9f, 0.835f, 0.1f, 0.94f + ph, 0.84f, PAPER)
+                    if (working) {
+                        val k = (tt % 2.6f) / 2.6f
+                        val a = ((1f - k) * 230).toInt().coerceIn(0, 255)
+                        val f = b.flags; b.flags = GLOW
+                        b.box(-0.08f, 1.15f + k * 0.7f, 0.8f, 0.08f, 1.21f + k * 0.7f, 0.81f, (a shl 24) or 0xF6F1E6)
+                        b.box(-0.06f, 1.17f + k * 0.7f, 0.811f, 0.04f, 1.18f + k * 0.7f, 0.813f, (a shl 24) or 0x4CB27A)
+                        b.flags = f
+                    }
+                }
+                downloadsDesk(s) -> {
+                    val n = if (working) info.busy.coerceIn(1, 3) else 0
+                    for (i in 0 until n) {
+                        val top = i == n - 1
+                        b.push(); b.mat.translate(0.48f, 0.78f + i * 0.2f, 0.86f).rotY(i * 0.25f - 0.2f)
+                        b.box(-0.12f, 0f, -0.12f, 0.12f, 0.2f, 0.12f, CARDBOARD, if (top) c(0xFF8A6A42) else c(0xFFD4AA72))
+                        if (top) {
+                            // its flaps, opening and closing as it's unpacked
+                            val open = 0.5f + 0.9f * abs(sin(tt * 1.7f))
+                            b.push(); b.mat.translate(0f, 0.2f, 0.12f).rotX(open); b.box(-0.12f, 0f, -0.12f, 0.12f, 0.008f, 0f, CARDBOARD); b.pop()
+                            b.push(); b.mat.translate(0f, 0.2f, -0.12f).rotX(-open); b.box(-0.12f, 0f, 0f, 0.12f, 0.008f, 0.12f, CARDBOARD); b.pop()
+                        } else b.box(-0.125f, 0.16f, -0.03f, 0.125f, 0.2f, 0.03f, TAPE)
+                        b.pop()
+                    }
+                }
+                s == null && dk.kind == Desk.Kind.Booth -> {
+                    // the projector, turned to the big screen, its reels turning while a film plays
+                    b.push(); b.mat.translate(-0.6f, 0.78f, 1.0f).rotY(1.07f)
+                    b.box(-0.11f, 0f, -0.16f, 0.11f, 0.18f, 0.16f, c(0xFF2A2A30), c(0xFF383840))
+                    b.push(); b.mat.translate(0f, 0.09f, 0.16f).rotX(HALF_PI); b.cyl(0f, 0f, 0f, 0.05f, 0.08f, c(0xFF141416), 8); b.pop()
+                    val spin = if (working) t * 4f else 0f
+                    for (rz in floatArrayOf(-0.1f, 0.1f)) {
+                        b.push(); b.mat.translate(0f, 0.3f, rz).rotX(spin)
+                        b.push(); b.mat.rotZ(HALF_PI); b.cyl(0f, -0.012f, 0f, 0.11f, 0.024f, c(0xFF55555F), 12, topColor = c(0xFF6A6A75)); b.pop()
+                        b.box(-0.016f, -0.1f, -0.012f, 0.016f, 0.1f, 0.012f, c(0xFF2A2A30)); b.box(-0.016f, -0.012f, -0.1f, 0.016f, 0.012f, 0.1f, c(0xFF2A2A30))
+                        b.pop()
+                    }
+                    b.box(-0.01f, 0.18f, -0.1f, 0.01f, 0.3f, -0.09f, METAL); b.box(-0.01f, 0.18f, 0.09f, 0.01f, 0.3f, 0.1f, METAL)
+                    b.pop()
+                }
+            }
+        }
+        // the projector's light across the room to the screen
+        if (s == null && dk.kind == Desk.Kind.Booth && working) {
+            val f = b.flags
+            val a = (0x1A + (sin(t * 23f) * 4f).toInt()).coerceIn(0, 255)
+            val col = (a shl 24) or 0xFFF0CC
+            val lx = dk.x + 0.46f; val ly = 0.87f; val lz = dk.z - 1.077f
+            val x0 = 3.6f; val x1 = 8.5f; val y0 = 1.55f; val y1 = 2.6f; val z = -RD + 0.12f
+            b.flags = GLOW or NOCULL
+            b.tri(lx, ly, lz, x0, y1, z, x1, y1, z, col); b.tri(lx, ly, lz, x0, y0, z, x1, y0, z, col)
+            b.tri(lx, ly, lz, x0, y0, z, x0, y1, z, col); b.tri(lx, ly, lz, x1, y0, z, x1, y1, z, col)
+            b.flags = f
         }
     }
 
@@ -947,6 +1079,7 @@ internal class OfficeWorld {
                     Mood.Working -> {
                         q.shL = -0.8f; q.shR = -0.8f; q.elL = -0.72f + sin(tt * 19f) * 0.09f; q.elR = -0.72f + sin(tt * 17f + 1f) * 0.09f
                         q.headPitch = 0.12f + sin(tt * 1.3f) * 0.03f; q.lean = 0.08f; q.headYaw = sin(tt * 0.35f) * 0.12f
+                        if (p.spot === p.desk?.spot) atWork(p, q, tt)
                     }
                     Mood.Warning -> {
                         q.shR = -2.65f; q.elR = -1.3f + sin(tt * 9f) * 0.25f; q.shL = -0.35f; q.elL = -0.9f
@@ -994,9 +1127,44 @@ internal class OfficeWorld {
             }
             StaffPose.Guard -> {
                 if (p.mood == Mood.Down) { q.headPitch = 0.55f; q.lean = 0.18f; q.shL = -0.1f; q.shR = -0.1f }
-                else { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
+                else when (p.desk?.info?.service) {
+                    // the VPN checks every parcel coming in with a scanner, its light green as each one passes
+                    Service.Vpn -> { q.shR = -1.3f; q.elR = -0.25f; q.outR = -0.1f; q.scanner = true; q.shL = -0.3f; q.elL = -0.6f
+                        q.headYaw = -0.6f + sin(tt * 0.9f) * 0.35f; q.headPitch = 0.05f }
+                    // FlareSolverr: the bouncer at the velvet ropes, ticking names off on a clipboard
+                    Service.FlareSolverr -> { q.shL = -0.95f; q.elL = -1.2f; q.outL = -0.15f; q.clipboard = true
+                        q.shR = -0.95f + sin(tt * 6f) * 0.06f; q.elR = -1.3f; q.outR = -0.28f; q.pen = true
+                        q.headPitch = if (tt % 5f < 1.5f) -0.05f else 0.32f; q.headYaw = if (tt % 5f < 1.5f) -0.5f else 0f }
+                    else -> { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
+                }
             }
             StaffPose.Board -> { q.shR = -2.1f + sin(tt * 3f) * 0.12f; q.elR = -0.25f; q.headPitch = -0.15f; q.headYaw = sin(tt * 0.6f) * 0.08f }
+        }
+    }
+
+    /** How each app goes about its work at its desk (typing is the default it starts from). */
+    private fun atWork(p: Person, q: PoseP, tt: Float) {
+        val dk = p.desk ?: return
+        val s = dk.info.service
+        val ph = (t + dk.index * 1.7f) % 3.4f
+        when {
+            // Radarr: reaches over and snaps the clapperboard for each film
+            s == Service.Radarr -> if (ph < 1.0f) { q.shR = -1.05f; q.elR = -0.45f - if (ph > 0.8f) 0.25f else 0f; q.outR = 0.3f; q.headYaw = -0.4f; q.headPitch = 0.2f }
+            // Sonarr: flicks through the episodes on its little TV with the remote
+            s == Service.Sonarr -> { q.shR = -1.25f; q.elR = -0.25f + if ((tt / 1.4f) % 1f < 0.12f) -0.12f else 0f; q.outR = 0.18f; q.remote = true
+                q.headYaw = -0.5f; q.headPitch = 0.05f; q.elL = -0.72f + sin(tt * 8f) * 0.05f }
+            // Prowlarr: now and then scans the horizon for sources through binoculars
+            s == Service.Prowlarr -> if (tt % 7f < 2.6f) { q.shL = -2.05f; q.shR = -2.05f; q.elL = -1.75f; q.elR = -1.75f; q.outL = -0.3f; q.outR = -0.3f
+                q.binoculars = true; q.headPitch = -0.08f; q.headYaw = sin(tt * 1.8f) * 0.5f; q.lean = -0.05f }
+            // Bazarr: types the subtitles out on its typewriter, a carriage return now and then
+            s == Service.Bazarr -> { q.elL = -0.72f + sin(tt * 26f) * 0.11f; q.elR = -0.72f + sin(tt * 23f + 1f) * 0.11f; q.headPitch = 0.22f
+                if (tt % 2.5f < 0.3f) { q.shR = -1.0f; q.elR = -0.9f; q.outR = 0.45f } }
+            // the download programs: unpack the parcels that come in
+            downloadsDesk(s) -> { q.lean = 0.18f; q.headPitch = 0.35f; q.headYaw = 0.3f
+                q.shL = -1.05f + sin(tt * 3f) * 0.15f; q.elL = -0.35f; q.outL = 0.25f; q.shR = -1.0f + sin(tt * 3f + 1.5f) * 0.12f; q.elR = -0.5f; q.outR = -0.32f }
+            // Jellyfin: the projectionist, a hand on the projector, an eye on the screen
+            s == null && dk.kind == Desk.Kind.Booth -> { q.shR = -0.95f; q.elR = -0.5f; q.outR = 0.28f; q.headYaw = 0.55f; q.headPitch = -0.05f
+                if (tt % 6f < 1.2f) { q.elR = -0.8f; q.headYaw = -0.35f; q.headPitch = 0.2f } }
         }
     }
 
@@ -1419,6 +1587,7 @@ internal class OfficeWorld {
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
         val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's good.")
+        val TV_CHANNELS = intArrayOf(c(0xFF3D8BE0), c(0xFFE0A33D), c(0xFF4CB27A), c(0xFFD9534F), c(0xFF9B59B6), c(0xFF35BDEB))
         val ONLINE_LINES = listOf("What should we watch?", "Ooh, that one looks good.", "Adding it to my list.", "Just looking around.")
     }
 }
@@ -1433,8 +1602,14 @@ private fun shadeInt(argb: Int, k: Float): Int {
  * a tap on someone (null: on nobody). A drag turns the room. A slow device draws it plainer and less often.
  */
 @Composable
-internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier) {
+internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier,
+                        remoteZoom: Pair<Int, Float> = 0 to 1f) {
     val world = remember { OfficeWorld() }
+    // the TV remote's zoom (up and down in the room), about the middle of the room's view; 0 goes back to the whole room
+    LaunchedEffect(remoteZoom.first) {
+        if (remoteZoom.first == 0) return@LaunchedEffect
+        if (remoteZoom.second == 0f) world.resetZoom() else world.zoomAtMiddle(remoteZoom.second)
+    }
     SideEffect { world.data = data; world.selected = selected; world.pickTick = pickTick }
     val measurer = rememberTextMeasurer(64)
     val font = Jb.font
