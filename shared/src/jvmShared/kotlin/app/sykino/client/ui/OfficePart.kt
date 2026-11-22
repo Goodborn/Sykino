@@ -111,6 +111,11 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
+        // how to get about the room, over it rather than on it
+        val pc = app.sykino.client.LocalPlatform.current.isPc
+        Text(if (pc) "Drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
+            else "Drag to turn · pinch to zoom · double-tap to see it all · tap someone to follow them",
+            fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
             val shape = RoundedCornerShape(20.dp)
@@ -121,9 +126,6 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                 if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                     Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
                 }
-                val pc = app.sykino.client.LocalPlatform.current.isPc
-                Text(if (pc) "Drag to turn · scroll to zoom · tap someone to follow them" else "Drag to turn · pinch to zoom · tap someone to follow them", fontSize = 11.5.sp, color = Jb.textFaint.copy(alpha = 0.8f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             }
         }
         StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl)) { selected = if (it == selected) null else it }
