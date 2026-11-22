@@ -1165,7 +1165,8 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth / 250.dp).toInt().coerceIn(2, 4)
+        // one card a row on a phone: two side by side left each one too narrow for its address and buttons
+        val columns = (maxWidth / 250.dp).toInt().coerceIn(1, 4)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             sorted.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1275,11 +1276,20 @@ private fun ServiceAddress(link: ServiceLink) {
     val address = remember(url) { url.removePrefix("http://").removePrefix("https://").trimEnd('/') }
     if (address.isBlank() || link.service == Service.JDownloader) return
     var shown by remember { mutableStateOf(false) }
-    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // the address and its buttons on one line where they fit; on a narrow card (a phone) the buttons go under it
+    // instead of on top of it
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(if (shown) address else "\u2022".repeat(14), fontSize = 12.5.sp, color = Jb.textFaint,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         JbButton(null, { shown = !shown }, icon = if (shown) JbIcons.eyeOff else JbIcons.eye, round = true, iconSize = 16.dp,
             description = if (shown) "Hide the address" else "Show the address")
+        GlassButton(if (copied) "Copied" else "Copy", if (copied) JbIcons.check else null, {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)); copied = true
+        }, small = true)
         if (link.service in HAS_PAGE) GlassButton("Open", null, { platform.openUrl(url) }, small = true)
     }
 }
