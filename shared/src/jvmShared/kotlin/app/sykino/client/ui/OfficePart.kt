@@ -107,7 +107,8 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
         }
     }
     val moving = downloads.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
-    val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled })
+    val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled },
+        api.session.userId, api.session.userName)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)

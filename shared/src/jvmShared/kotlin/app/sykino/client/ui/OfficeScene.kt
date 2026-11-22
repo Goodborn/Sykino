@@ -77,6 +77,8 @@ internal class OfficeData(
     val pending: Int,
     val watching: List<Admin.Watching>,
     val sources: Int?,
+    /** the admin looking at the page (always online here), by id and name */
+    val me: String? = null, val meName: String = "",
 )
 
 private fun c(v: Long) = v.toInt()
@@ -144,7 +146,7 @@ internal class Spot(val x: Float, val z: Float, val yaw: Float, val pose: StaffP
     var taken: Person? = null
 }
 
-internal enum class StaffPose { Sit, Couch, Low, Stand, Sip, Ping, Guard, Board }
+internal enum class StaffPose { Sit, Couch, Low, Stand, Sip, Ping, Guard, Board, Stool, Phone }
 
 /** Where an app sits: a desk along a wall, the front desk, the projection booth or a post by the door. */
 internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Float, val yaw: Float, val index: Int) {
@@ -157,7 +159,12 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
     }
 }
 
-internal class Person(val key: String, var look: StaffLook, var desk: Desk?, val name: String = "") {
+internal class Person(var key: String, var look: StaffLook, var desk: Desk?, val name: String = "", val userId: String = "") {
+    /** a profile that's online without a film (the corner with the phones), not one on the sofa */
+    var online = false
+    /** what they're watching, and whether it's paused */
+    var film: String? = null
+    var paused = false
     var x = 0f; var z = 0f; var yaw = 0f
     var spot: Spot? = null
     val path = ArrayList<FloatArray>()
@@ -183,7 +190,9 @@ private class PoseP {
     var thighL = 0f; var thighR = 0f; var kneeL = 0f; var kneeR = 0f
     var shL = 0f; var shR = 0f; var elL = 0f; var elR = 0f; var outL = 0f; var outR = 0f
     var mug = false; var paddle = false; var blink = false
+    var phone = false; var popcorn = false; var paper = false
     fun reset() {
+        phone = false; popcorn = false; paper = false
         lift = 0f; lean = 0f; headYaw = 0f; headPitch = 0f; thighL = 0f; thighR = 0f; kneeL = 0f; kneeR = 0f
         shL = 0f; shR = 0f; elL = -0.12f; elR = -0.12f; outL = 0.05f; outR = 0.05f; mug = false; paddle = false; blink = false
     }
@@ -196,6 +205,7 @@ private const val D_CLOCK = 5
 private const val D_CINEMA = 6
 private const val D_DOOR = 7
 private const val D_SIGN = 8
+private const val D_ONLINE = 9
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
@@ -233,9 +243,17 @@ internal class OfficeWorld {
         pingA, pingB,
         Spot(-7.1f, 5.45f, PI_F, StaffPose.Couch, listOf(-7.1f to AISLE, -7.1f to 4.7f)),
         Spot(-5.9f, 5.45f, PI_F, StaffPose.Couch, listOf(-5.9f to AISLE, -5.9f to 4.7f)),
-        Spot(1.3f, 5.2f, PI_F - 0.5f, StaffPose.Low),
-        Spot(2.7f, 5.9f, PI_F + 0.4f, StaffPose.Low),
         Spot(1.9f, -5.55f, PI_F, StaffPose.Board),
+    )
+
+    /** The online corner: four stools round a table and two places to stand, for profiles online without a film. */
+    private val onlineSpots = listOf(
+        Spot(1.75f, 5.0f, -HALF_PI, StaffPose.Stool, listOf(1.75f to AISLE)),
+        Spot(0.05f, 5.0f, HALF_PI, StaffPose.Stool, listOf(0.05f to AISLE)),
+        Spot(0.9f, 4.15f, 0f, StaffPose.Stool, listOf(0.9f to AISLE)),
+        Spot(0.9f, 5.85f, PI_F, StaffPose.Stool, listOf(2.15f to AISLE, 2.15f to 5.85f)),
+        Spot(2.75f, 4.1f, -0.7f, StaffPose.Phone, listOf(2.75f to AISLE)),
+        Spot(-0.95f, 6.0f, 0.9f, StaffPose.Phone, listOf(-0.95f to AISLE)),
     )
 
     private val stat = FaceBuf(2048)
@@ -257,6 +275,12 @@ internal class OfficeWorld {
     var userYaw = 0f
     var selected: String? = null
     private var zoom = 1f
+    // how far the camera has gone over to following someone (0: the whole room, 1: them in the middle), how close it
+    // goes for them, and whether it's still sliding the room back from where a drag had moved it
+    private var follow = 0f
+    private var followZoom = 1f
+    private var lastSel: String? = null
+    private var recentre = false
     // the viewer's own zoom (wheel, pinch) and how far they've moved the room on the screen
     private var userZoom = 1f
     private var panX = 0f; private var panY = 0f
@@ -277,7 +301,7 @@ internal class OfficeWorld {
         zoomedIn = userZoom > 1.02f
     }
 
-    fun panBy(dx: Float, dy: Float) { panX += dx; panY += dy; clampPan() }
+    fun panBy(dx: Float, dy: Float) { panX += dx; panY += dy; recentre = false; clampPan() }
 
     fun resetZoom() { userZoom = 1f; panX = 0f; panY = 0f; zoomedIn = false }
 
@@ -303,8 +327,17 @@ internal class OfficeWorld {
         // the camera glides to whoever is picked
         val sel = people.firstOrNull { it.key == selected }
         val k = 1f - exp(-dt * 3.5f)
+        // someone newly picked: closer only if the hand-made zoom isn't already that close, and the room slid back so
+        // they end up in the middle however it was zoomed or moved before
+        if (selected != lastSel) {
+            lastSel = selected
+            followZoom = if (selected != null) (2.1f / userZoom).coerceAtLeast(1f) else 1f
+            recentre = selected != null
+        }
+        if (recentre) { panX *= 1f - k; panY *= 1f - k; if (abs(panX) < 0.5f && abs(panY) < 0.5f) { panX = 0f; panY = 0f; recentre = false } }
         fx += ((sel?.x ?: 0f) - fx) * k; fz += ((sel?.z ?: 0f) - fz) * k
-        zoom += ((if (sel != null) 2.1f else 1f) - zoom) * k
+        follow += ((if (sel != null) 1f else 0f) - follow) * k
+        zoom += ((if (sel != null) followZoom else 1f) - zoom) * k
         seenFirst = true
     }
 
@@ -368,17 +401,38 @@ internal class OfficeWorld {
         p.spot = s
     }
 
+    /**
+     * The profiles: those watching a film sit on the cinema sofa (one per film), those online without one gather in
+     * the online corner with their phones. Someone who starts a film walks over from the corner, and back when it
+     * ends; whoever goes offline leaves by the door, and newcomers come in through it.
+     */
     private fun syncGuests(d: OfficeData) {
-        val want = d.watching.filter { it.film != null }
-        val ids = want.map { it.sessionId }.toSet()
-        for (g in people) if (!g.staff && !g.leaving && g.key !in ids) { g.leaving = true; go(g, door) }
-        for (w in want) {
-            if (people.any { it.key == w.sessionId }) continue
+        val films = d.watching.filter { it.film != null }
+        val watchingUsers = films.map { it.userId }.toSet()
+        val onl = (d.watching.filter { it.film == null && it.userId !in watchingUsers }.map { it.userId to it.user } +
+            listOfNotNull(d.me?.takeIf { it !in watchingUsers }?.let { it to d.meName })).distinctBy { it.first }
+        val want = films.map { it.sessionId }.toSet() + onl.map { "on:" + it.first }
+        val guests = people.filter { !it.staff && !it.leaving }
+        // what's on, for those already on the sofa
+        for (f in films) guests.firstOrNull { it.key == f.sessionId }?.let { it.film = f.film; it.paused = f.paused }
+        for (f in films) {
+            if (people.any { it.key == f.sessionId }) continue
             val seat = seats.firstOrNull { it.taken == null } ?: break
-            val g = Person(w.sessionId, guestLook(w.user, w.userId), null, w.user)
-            if (!seenFirst) place(g, seat) else { place(g, door); go(g, seat) }
-            people += g
+            val g = guests.firstOrNull { it.online && it.userId == f.userId && it.key !in want }
+                ?: Person(f.sessionId, guestLook(f.user, f.userId), null, f.user, f.userId).also { n -> place(n, if (seenFirst) door else seat); people += n }
+            g.key = f.sessionId; g.online = false; g.film = f.film; g.paused = f.paused
+            if (g.spot !== seat) go(g, seat)
         }
+        for ((id, name) in onl) {
+            val key = "on:$id"
+            if (people.any { it.key == key }) continue
+            val spot = onlineSpots.firstOrNull { it.taken == null } ?: break
+            val g = people.firstOrNull { !it.staff && !it.leaving && !it.online && it.userId == id && it.key !in want }
+                ?: Person(key, guestLook(name, id), null, if (id == d.me) Words.tr("You") else name, id).also { n -> place(n, if (seenFirst) door else spot); people += n }
+            g.key = key; g.online = true; g.film = null
+            if (g.spot !== spot) go(g, spot)
+        }
+        for (g in people) if (!g.staff && !g.leaving && g.key !in want) { g.leaving = true; go(g, door) }
     }
 
     private fun think(p: Person) {
@@ -431,9 +485,12 @@ internal class OfficeWorld {
         nextChat = t + 4.5f + rnd.nextFloat() * 4f
         val can = people.filter { it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away }
         if (can.isEmpty()) return
-        val p = can[rnd.nextInt(can.size)]
+        // Seerr with requests waiting speaks up more often than the rest
+        val seerr = can.firstOrNull { it.desk?.kind == Desk.Kind.Reception && it.mood == Mood.Working }
+        val p = if (seerr != null && rnd.nextFloat() < 0.4f) seerr else can[rnd.nextInt(can.size)]
         val lines = when {
-            !p.staff -> if (rnd.nextFloat() < 0.35f) GUEST_LINES.map(Words::tr) else return
+            !p.staff && p.online -> if (rnd.nextFloat() < 0.5f) ONLINE_LINES.map(Words::tr) else return
+            !p.staff -> if (rnd.nextFloat() < 0.45f) (GUEST_LINES.map(Words::tr) + listOfNotNull(p.film?.let { Words.tr("Loving") + " $it" })) else return
             p.mood == Mood.Idle && (p.spot === pingA || p.spot === pingB) -> PING_LINES.map(Words::tr)
             p.mood == Mood.Idle -> (byKey[p.key]?.say.orEmpty() + IDLE_LINES.map(Words::tr))
             else -> byKey[p.key]?.say.orEmpty()
@@ -451,6 +508,7 @@ internal class OfficeWorld {
         b.ground(3f, -RD, RW, RD, WOOD)
         b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
         b.ground(-8.1f, 4.4f, -4.9f, 6.75f, RUG_B, 0.004f)
+        b.ground(-1.4f, 3.4f, 3.3f, 6.8f, c(0xFF22303A), 0.004f)
         // windows: three over the back desks, three on the left wall
         for (i in 0 until 3) {
             val x0 = -8.55f + i * 2.4f
@@ -487,8 +545,15 @@ internal class OfficeWorld {
         b.box(-7.9f, 0f, 5.1f, -7.7f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(-5.3f, 0f, 5.1f, -5.1f, 0.64f, 6.1f, c(0xFF3D4A5E))
         b.cyl(-8.5f, 0f, 6.4f, 0.16f, 0.05f, METAL); b.box(-8.53f, 0.05f, 6.37f, -8.47f, 1.7f, 6.43f, METAL)
         b.flags = OUTLINE or GLOW; b.cyl(-8.5f, 1.62f, 6.4f, 0.24f, 0.26f, c(0xFFF3D9A6), 8, rTop = 0.16f); b.flags = OUTLINE
-        // beanbags for breaks
-        b.cyl(1.3f, 0f, 5.2f, 0.42f, 0.24f, c(0xFF6B3A3A), 10, rTop = 0.36f); b.cyl(2.7f, 0f, 5.9f, 0.42f, 0.24f, c(0xFF3A5A4A), 10, rTop = 0.36f)
+        // the online corner: a rug, a round table with four stools, and its sign
+        b.cyl(0.9f, 0f, 5.0f, 0.28f, 0.04f, METAL, 10); b.cyl(0.9f, 0.04f, 5.0f, 0.05f, 0.7f, METAL, 6)
+        b.cyl(0.9f, 0.74f, 5.0f, 0.5f, 0.05f, c(0xFF2C4A5A), 12, topColor = c(0xFF3D6275))
+        for (s in onlineSpots) if (s.pose == StaffPose.Stool) {
+            b.cyl(s.x, 0f, s.z, 0.17f, 0.03f, METAL, 8); b.cyl(s.x, 0.03f, s.z, 0.035f, 0.55f, METAL, 6)
+            b.cyl(s.x, 0.58f, s.z, 0.2f, 0.06f, c(0xFF7A3E4A), 10, topColor = c(0xFF8E4A58))
+        }
+        b.box(-1.55f, 0f, 3.55f, -1.5f, 1.15f, 3.6f, METAL)
+        b.panel(-1.85f, 1.45f, 3.62f, 0.7f, 0f, 0f, 0f, -0.5f, 0f, c(0xFF1A1820), D_ONLINE, 140f, 100f, OUTLINE)
         // the kitchen corner: counter with the coffee machine, a fridge, the water cooler
         b.box(10.3f, 0f, 2.1f, RW, 0.94f, 3.9f, COUNTER, COUNTER_TOP)
         b.box(10.5f, 0.94f, 2.7f, 10.95f, 1.42f, 3.2f, MACHINE)
@@ -503,7 +568,7 @@ internal class OfficeWorld {
         b.box(5.48f, 0.76f, 3.8f, 5.52f, 0.92f, 5.4f, c(0xFFE8E8E8))
         for ((lx, lz) in listOf(4.35f to 4.0f, 6.65f to 4.0f, 4.35f to 5.2f, 6.65f to 5.2f)) b.box(lx - 0.04f, 0f, lz - 0.04f, lx + 0.04f, 0.7f, lz + 0.04f, METAL)
         // plants
-        for ((px, pz) in listOf(2.45f to -6.5f, 10.4f to -6.4f, -10.4f to 6.45f, 1.9f to 6.45f, 9.0f to 6.5f)) plant(b, px, pz)
+        for ((px, pz) in listOf(2.45f to -6.5f, 10.4f to -6.4f, -10.4f to 6.45f, 3.6f to 6.5f, 9.0f to 6.5f)) plant(b, px, pz)
         // the Docker rack in the far corner
         b.box(-10.8f, 0f, -6.8f, -9.6f, 2.25f, -5.7f, RACK, c(0xFF1E1E24))
         b.panel(-10.72f, 2.16f, -5.69f, 1.04f, 0f, 0f, 0f, -2.06f, 0f, c(0xFF0A0A0D), D_RACK, 104f, 206f, GLOW)
@@ -598,6 +663,22 @@ internal class OfficeWorld {
                 }
             }
         }
+        // boxes waiting for approval beside the front desk, one per request, each with a yellow note
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
+            val n = min(d?.pending ?: 0, 6)
+            for (i in 0 until n) {
+                val row = if (i < 3) 0 else if (i < 5) 1 else 2
+                val col = if (row == 0) i else if (row == 1) i - 3 else 0
+                val bx = dk.x + 1.65f + col * 0.44f + row * 0.22f
+                val by = row * 0.4f
+                val bz = dk.z + 0.75f
+                b.at(bx, by, bz, ((i * 37) % 7 - 3) * 0.04f) {
+                    b.box(-0.2f, 0f, -0.2f, 0.2f, 0.4f, 0.2f, CARDBOARD, c(0xFFD4AA72))
+                    b.box(-0.205f, 0.32f, -0.03f, 0.205f, 0.4f, 0.03f, TAPE)
+                    b.box(-0.09f, 0.1f, 0.2f, 0.09f, 0.26f, 0.21f, c(0xFFFFD84A))
+                }
+            }
+        }
         // a red light on the desk of each app that isn't answering
         for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down) b.at(dk.x, 0f, dk.z, dk.yaw) {
             b.flags = OUTLINE or GLOW
@@ -647,6 +728,7 @@ internal class OfficeWorld {
                 b.ball(0f, -0.35f, 0.04f, 0.085f, 0.058f, 0.14f, L.shoe, 3, 8)
                 b.pop()
             }
+            lapProps(b)
             b.push(); b.mat.translate(0f, 0.76f, 0f).rotX(q.lean)
             b.cyl(0f, -0.05f, 0f, 0.195f, 0.47f, L.shirt, 10, rTop = 0.225f, rz = 0.125f)
             b.ball(0f, 0.42f, 0f, 0.225f, 0.12f, 0.144f, L.shirt, 3, 10, top = 0.5f)
@@ -665,6 +747,7 @@ internal class OfficeWorld {
                 b.ball(0f, -0.27f, 0f, 0.058f, 0.065f, 0.058f, L.skin, 3, 6)
                 if (!left && q.mug) b.cyl(0f, -0.34f, 0.09f, 0.055f, 0.12f, MUG, 8)
                 if (!left && q.paddle) { b.box(-0.012f, -0.5f, -0.02f, 0.012f, -0.3f, 0.02f, c(0xFF6A4A2A)); b.cyl(0f, -0.62f, 0f, 0.1f, 0.025f, c(0xFFC23A2E), 10) }
+                handProps(b, left)
                 b.pop()
             }
             b.push(); b.mat.translate(0f, 0.5f, 0f)
@@ -675,6 +758,30 @@ internal class OfficeWorld {
             b.pop()
         }
         b.flags = OUTLINE
+    }
+
+    /** What a hand holds: a phone (right), a request on paper (left). */
+    private fun handProps(b: Builder, left: Boolean) {
+        val f = b.flags
+        if (!left && q.phone) {
+            b.flags = OUTLINE; b.box(-0.042f, -0.42f, -0.009f, 0.042f, -0.25f, 0.009f, c(0xFF15151A))
+            b.flags = GLOW; b.box(-0.035f, -0.41f, 0.009f, 0.035f, -0.26f, 0.013f, c(0xFF8EC5FF))
+        }
+        if (left && q.paper) {
+            b.flags = OUTLINE; b.box(-0.1f, -0.32f, -0.03f, 0.1f, -0.305f, 0.25f, PAPER)
+            b.box(-0.07f, -0.33f, 0.16f, 0.06f, -0.322f, 0.18f, c(0xFF7B6CF6)); b.box(-0.07f, -0.33f, 0.09f, 0.02f, -0.322f, 0.105f, c(0xFFB8B4C8))
+        }
+        b.flags = f
+    }
+
+    /** A bucket of popcorn on the lap. */
+    private fun lapProps(b: Builder) {
+        if (!q.popcorn) return
+        val f = b.flags
+        b.flags = OUTLINE
+        b.cyl(0f, 0.8f, 0.26f, 0.075f, 0.16f, c(0xFFD8343A), 8, rTop = 0.095f)
+        b.flags = f
+        b.ball(0f, 0.96f, 0.26f, 0.095f, 0.05f, 0.095f, c(0xFFFFF0C8), 2, 8, top = 0.5f)
     }
 
     /** A headband over the top of the head, from ear to ear. */
@@ -753,6 +860,7 @@ internal class OfficeWorld {
                 b.box(-0.095f, -0.39f, -0.11f, 0.095f, -0.33f, 0.16f, L.shoe)
                 b.pop()
             }
+            lapProps(b)
             b.push(); b.mat.translate(0f, 0.76f, 0f).rotX(q.lean)
             b.box(-0.23f, 0f, -0.13f, 0.23f, 0.56f, 0.13f, L.shirt)
             if (L.extra == StaffExtra.Vest) { b.box(-0.235f, 0.04f, -0.135f, 0.235f, 0.5f, 0.135f, L.accent); b.box(-0.24f, 0.2f, -0.14f, 0.24f, 0.27f, 0.14f, c(0xFFE8E2C0)) }
@@ -766,6 +874,7 @@ internal class OfficeWorld {
                 b.box(-0.055f, -0.25f, -0.06f, 0.055f, 0f, 0.06f, L.shirt)
                 b.box(-0.05f, -0.33f, -0.055f, 0.05f, -0.25f, 0.055f, L.skin)
                 if (!left && q.mug) b.cyl(0f, -0.37f, 0.09f, 0.06f, 0.13f, MUG)
+                handProps(b, left)
                 if (!left && q.paddle) { b.box(-0.012f, -0.5f, -0.02f, 0.012f, -0.3f, 0.02f, c(0xFF6A4A2A)); b.box(-0.014f, -0.7f, -0.1f, 0.014f, -0.48f, 0.1f, c(0xFFC23A2E)) }
                 b.pop()
             }
@@ -850,13 +959,29 @@ internal class OfficeWorld {
                     else -> sipping(q, tt, lean = -0.1f)
                 }
                 if (cheer) { q.shL = -2.95f; q.shR = -2.95f; q.elL = -0.25f + sin(tt * 14f) * 0.15f; q.elR = -0.25f - sin(tt * 14f) * 0.15f; q.headPitch = -0.2f; q.lean = -0.05f }
+                // Seerr with requests waiting: up on its feet behind the front desk, waving to get an answer, a request in its other hand
+                else if (p.desk?.kind == Desk.Kind.Reception && p.mood == Mood.Working) {
+                    q.lift = 0f; q.thighL = 0f; q.thighR = 0f; q.kneeL = 0.05f; q.kneeR = 0.05f; q.lean = -0.04f
+                    val w = sin(tt * 7.5f)
+                    q.shR = -2.75f; q.outR = 0.35f + w * 0.35f; q.elR = -0.35f + w * 0.25f
+                    q.shL = -0.95f; q.elL = -0.85f; q.outL = -0.1f; q.paper = true
+                    q.headPitch = -0.12f; q.headYaw = sin(tt * 0.9f) * 0.25f; q.lift = abs(sin(tt * 3.75f)) * 0.025f
+                }
             }
-            StaffPose.Couch -> {
+            StaffPose.Stool, StaffPose.Phone -> {
+                if (s.pose == StaffPose.Stool) { q.lift = -0.14f; q.thighL = -1.35f; q.thighR = -1.3f; q.kneeL = 1.7f; q.kneeR = 1.6f }
+                else { q.lean = 0.04f; q.thighR = 0.08f; q.kneeR = 0.12f }
+                // on their phone, thumb scrolling; now and then they look up and laugh
+                q.phone = true; q.shR = -0.55f; q.elR = -1.3f + sin(tt * 6f) * 0.04f; q.shL = -0.5f; q.elL = -1.35f; q.outL = -0.3f; q.outR = -0.05f
+                q.headPitch = 0.4f
+                if (tt % 11f < 1.8f) { q.headPitch = -0.05f; q.headYaw = 0.5f * sin(p.seed); q.lift += abs(sin(tt * 9f)) * 0.02f; q.lean -= 0.06f }
+            }
+            StaffPose.Couch -> if (!p.staff) watching(p, q, tt, -0.34f, 1.45f) else {
                 q.lift = -0.34f; q.thighL = -1.45f; q.thighR = -1.45f; q.kneeL = 1.45f; q.kneeR = 1.45f; q.lean = -0.14f
                 q.shL = -0.3f; q.shR = -0.3f; q.elL = -0.9f; q.elR = -0.9f; q.headYaw = sin(tt * 0.3f) * 0.15f
                 if (p.staff && sin(tt * 0.5f) > 0.6f) { q.shR = -0.5f; q.elR = -1.9f; q.mug = true }
             }
-            StaffPose.Low -> {
+            StaffPose.Low -> if (!p.staff) watching(p, q, tt, -0.5f, 1.2f) else {
                 q.lift = -0.5f; q.thighL = -1.25f; q.thighR = -1.2f; q.kneeL = 0.95f; q.kneeR = 0.9f; q.lean = -0.42f
                 q.shL = -0.2f; q.shR = -0.2f; q.elL = -0.6f; q.elR = -0.6f; q.headPitch = -0.2f; q.headYaw = sin(tt * 0.25f) * 0.2f
             }
@@ -872,6 +997,25 @@ internal class OfficeWorld {
                 else { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
             }
             StaffPose.Board -> { q.shR = -2.1f + sin(tt * 3f) * 0.12f; q.elR = -0.25f; q.headPitch = -0.15f; q.headYaw = sin(tt * 0.6f) * 0.08f }
+        }
+    }
+
+    /**
+     * Watching the big screen from the sofa ([lift]: how low the seat is): popcorn or a drink, a hand to the mouth now
+     * and then, a jump at the exciting bits, and a stretch while the film is paused.
+     */
+    private fun watching(p: Person, q: PoseP, tt: Float, lift: Float, bend: Float) {
+        q.lift = lift; q.thighL = -bend; q.thighR = -bend; q.kneeL = bend; q.kneeR = bend * 0.95f; q.lean = -0.16f
+        q.headPitch = -0.08f; q.headYaw = sin(tt * 0.21f) * 0.06f
+        q.shL = -0.35f; q.elL = -0.85f
+        val snack = (p.seed * 10f).toInt() % 2 == 0
+        if (snack) q.popcorn = true else q.mug = true
+        val bite = tt % 3.6f < 0.8f
+        if (snack) { if (bite) { q.shR = -0.75f; q.elR = -2.1f } else { q.shR = -0.5f; q.elR = -0.7f } }
+        else if (tt % 7f < 1.3f) { q.shR = -0.62f; q.elR = -2.05f; q.headPitch = -0.2f } else { q.shR = -0.35f; q.elR = -1.25f }
+        when {
+            p.paused -> { q.shL = -2.9f; q.shR = -2.9f; q.elL = -0.3f; q.elR = -0.3f; q.popcorn = false; q.mug = false; q.headPitch = -0.3f; q.lean = -0.25f }
+            tt % 23f < 1.3f -> { q.lean = 0.2f; q.shL = -2.4f; q.elL = -0.4f; q.headPitch = -0.15f; q.lift += abs(sin(tt * 10f)) * 0.04f }
         }
     }
 
@@ -924,7 +1068,7 @@ internal class OfficeWorld {
         r.scale = fit * zoom * userZoom
         r.tx = fx; r.tz = fz
         // the room as a whole in the middle when nobody's picked, the picked one in the middle when they are
-        val whole = ((2.1f - zoom) / 1.1f).coerceIn(0f, 1f)
+        val whole = 1f - follow
         r.cx = size.width / 2f - (x0 + x1) / 2f * r.scale * whole
         r.cy = size.height / 2f - (y0 + y1) / 2f * r.scale * whole + panY
         r.cx += panX
@@ -966,12 +1110,16 @@ internal class OfficeWorld {
         }
     }
 
+    private val placed = ArrayList<androidx.compose.ui.geometry.Rect>()
+
     /** Name tags, what people say, and the z's of whoever's asleep. */
     private fun DrawScope.overlays(d: OfficeData?) {
         val px = 11.5f * density
         val pad = 6f * density
         // a small room (a phone): only each one's light, and the words for whoever is picked or not answering
         val small = r.scale / density < 15f
+        // tags already placed this frame, so one doesn't land on another (people side by side on the sofa)
+        placed.clear()
         for (p in people) {
             val sitting = !p.walking && p.spot?.pose.let { it == StaffPose.Sit || it == StaffPose.Couch || it == StaffPose.Low }
             val top = if (sitting) 1.55f else 1.85f
@@ -988,7 +1136,7 @@ internal class OfficeWorld {
                 }
                 continue
             }
-            val label = if (p.staff) info?.label ?: p.key else p.name
+            val label = if (p.staff) info?.label ?: p.key else p.film?.let { "${p.name} · $it" } ?: p.name
             val dot = when (info?.mood) {
                 Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
             }
@@ -996,7 +1144,19 @@ internal class OfficeWorld {
             val dotR = if (p.staff) 3.5f * density else 0f
             val w = l.size.width + pad * 2 + if (p.staff) dotR * 2 + 5f * density else 0f
             val h = l.size.height + pad * 0.9f
-            val y = head.y - h - 6f * density
+            var y = head.y - h - 6f * density
+            run {
+                val gap = 3f * density
+                var moved = true
+                var tries = 0
+                while (moved && tries++ < 6) {
+                    moved = false
+                    for (o in placed) if (head.x - w / 2f < o.right + gap && head.x + w / 2f > o.left - gap && y < o.bottom + gap && y + h > o.top - gap) {
+                        y = o.top - gap - h; moved = true
+                    }
+                }
+                placed += androidx.compose.ui.geometry.Rect(head.x - w / 2f, y, head.x + w / 2f, y + h)
+            }
             val x = head.x - w / 2f
             drawRoundRect(if (picked) Jb.accent else Color(0xE6101014), Offset(x, y), Size(w, h), CornerRadius(h / 2))
             if (!picked) drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(x, y), Size(w, h), CornerRadius(h / 2), style = Stroke(1f))
@@ -1051,6 +1211,7 @@ internal class OfficeWorld {
             id == D_CINEMA -> cinema(w, h)
             id == D_DOOR -> doorPic(w, h)
             id == D_SIGN -> sign(w, h)
+            id == D_ONLINE -> onlineSign(w, h)
         }
     }
 
@@ -1234,6 +1395,14 @@ internal class OfficeWorld {
         drawCircle(Color(0xFFE8C27E), 5f, Offset(w - 30f, top + (h - top) * 0.55f))
     }
 
+    private fun DrawScope.onlineSign(w: Float, h: Float) {
+        val n = people.count { it.online && !it.leaving }
+        drawRoundRect(Color(0xFF1A1820), cornerRadius = CornerRadius(10f))
+        drawCircle(good, 9f, Offset(22f, 30f))
+        text(Words.tr("Online"), 40f, 14f, 26f, Color(0xFFE8E4F0), bold = true)
+        text(if (n == 1) Words.tr("1 person") else "$n " + Words.tr("people"), 16f, 56f, 20f, Color(0xFF8A86A0))
+    }
+
     private fun DrawScope.sign(w: Float, h: Float) {
         val n = data?.pending ?: 0
         text(Words.tr("Requests"), 16f, 18f, 24f, Color(0xFFD9D4E8), bold = true)
@@ -1247,6 +1416,7 @@ internal class OfficeWorld {
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
         val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's good.")
+        val ONLINE_LINES = listOf("What should we watch?", "Ooh, that one looks good.", "Adding it to my list.", "Just looking around.")
     }
 }
 

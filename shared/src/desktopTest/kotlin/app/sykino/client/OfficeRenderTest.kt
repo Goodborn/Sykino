@@ -37,8 +37,10 @@ class OfficeRenderTest {
         watching = listOf(
             Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
             Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, false, true, 0),
+            Admin.Watching("s3", "Sam", "u3", "Laptop", "d3", "Sykino", null, null, 0f, false, false, 0),
+            Admin.Watching("s4", "Grandma", "u4", "Tablet", "d4", "Sykino", null, null, 0f, false, false, 0),
         ),
-        sources = 6,
+        sources = 6, me = "u9", meName = "Jordan",
     )
 
     private fun paint(dir: File, name: String, w: Int, h: Int, density: Float, selected: String?, seconds: Int, wheel: Float = 0f) {
@@ -86,7 +88,9 @@ class OfficeRenderTest {
         val dir = File(root, "office").apply { mkdirs() }
         paint(dir, "pc", 1400, 860, 1.25f, null, 8)
         paint(dir, "pc-follow", 1400, 860, 1.25f, "Seerr", 8)
+        paint(dir, "pc-online", 1400, 860, 1.25f, "Sonarr", 1)
         paint(dir, "pc-wheel", 1400, 860, 1.25f, null, 4, wheel = -1f)
+        paint(dir, "pc-wheel-pick", 1400, 860, 1.25f, "Seerr", 6, wheel = -1f)
         paint(dir, "phone", 1000, 850, 2.6f, null, 8)
     }
 }
