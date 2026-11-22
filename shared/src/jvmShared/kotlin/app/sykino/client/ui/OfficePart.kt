@@ -1,0 +1,275 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Admin
+import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.Board
+import app.sykino.client.data.Fetching
+import app.sykino.client.data.FilmRequest
+import app.sykino.client.data.Findable
+import app.sykino.client.data.Indexer
+import app.sykino.client.data.Jellyfin
+import app.sykino.client.data.Service
+import app.sykino.client.data.ServiceHealth
+import app.sykino.client.data.TransferState
+import app.sykino.client.data.automationKeys
+import app.sykino.client.data.reachFrom
+import kotlinx.coroutines.delay
+
+/**
+ * Server admin → Office: the apps behind the server as people in one office, live. Each linked app (and Jellyfin
+ * itself) has a desk; it works when it has work, takes a break when it hasn't, and sleeps under a red light when
+ * it doesn't answer. Below the room, one chip per app with how it's doing; tapping a chip or a person follows them
+ * and says more. [watching]: who's watching what, as Server admin already knows it; [failed]: Jellyfin didn't answer.
+ */
+@Composable
+internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: Boolean, compact: Boolean) {
+    var keys by remember { mutableStateOf<AutomationKeys?>(null) }
+    LaunchedEffect(Unit) { keys = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull() ?: AutomationKeys() }
+    val board = remember(keys) { keys?.takeIf { !it.empty }?.let { Board(it) } }
+    var health by remember { mutableStateOf<List<ServiceHealth>?>(null) }
+    var downloads by remember { mutableStateOf<List<Fetching>>(emptyList()) }
+    var pending by remember { mutableStateOf<List<FilmRequest>>(emptyList()) }
+    var sources by remember { mutableStateOf<List<Indexer>?>(null) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    val pageTop = LocalPageTop.current
+    LaunchedEffect(board) {
+        val b = board ?: return@LaunchedEffect
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            health = runCatching { b.health() }.getOrDefault(health)
+            sources = runCatching { b.indexers() }.getOrNull() ?: sources
+            delay(30_000)
+        }
+    }
+    LaunchedEffect(board) {
+        val b = board ?: return@LaunchedEffect
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            downloads = runCatching { b.downloads() }.getOrDefault(downloads)
+            delay(4_000)
+        }
+    }
+    LaunchedEffect(board) {
+        val s = board?.seerr ?: return@LaunchedEffect
+        val known = mutableMapOf<String, Findable>()
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            pending = runCatching { s.named(s.requests("pending"), known) }.getOrDefault(pending)
+            delay(30_000)
+        }
+    }
+    val k = keys
+    if (k == null) { Waiting(); return }
+
+    val films = watching.orEmpty().filter { it.film != null }
+    val desks = remember(k, health, downloads, pending, sources, watching, failed) {
+        buildList {
+            add(jellyfinDesk(films, failed, watching == null))
+            k.links.sortedBy { it.service.step }.forEach { l ->
+                add(appDesk(l.service, health?.firstOrNull { it.link.service == l.service }, health != null, downloads, pending, sources))
+            }
+        }
+    }
+    val moving = downloads.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
+    val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size, watching.orEmpty(), sources?.count { it.enabled })
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (k.empty) Text("Only Jellyfin works here so far. Connect your apps on Automation and each gets a desk.", fontSize = 13.sp, color = Jb.textFaint)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val h = (maxWidth * if (compact) 0.85f else 0.62f).coerceIn(300.dp, 680.dp)
+            val shape = RoundedCornerShape(20.dp)
+            Box(Modifier.fillMaxWidth().height(h).clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF0E0D13), Color(0xFF07070A))))
+                .border(1.dp, hairline, shape)) {
+                OfficeView(data, selected, { selected = if (it == selected) null else it }, Modifier.fillMaxSize())
+                if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
+                    Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources) { selected = null } }
+                }
+                Text("Drag to turn the room · tap someone to follow them", fontSize = 11.5.sp, color = Jb.textFaint.copy(alpha = 0.8f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
+            }
+        }
+        if (compact) desks.firstOrNull { it.key == selected }?.let { DeskCard(it, health, sources) { selected = null } }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            desks.forEach { d -> StaffChip(d, d.key == selected) { selected = if (d.key == selected) null else d.key } }
+        }
+    }
+}
+
+private val ACTIVE = setOf(TransferState.Downloading, TransferState.Checking, TransferState.Waiting, TransferState.Stuck)
+
+private fun moodColour(m: Mood) = when (m) { Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint }
+
+private fun speedWords(b: Long) = when {
+    b <= 0 -> null
+    b > 1_000_000 -> "%.1f MB/s".format(java.util.Locale.ROOT, b / 1e6)
+    else -> "${b / 1000} kB/s"
+}
+
+private fun jellyfinDesk(films: List<Admin.Watching>, failed: Boolean, loading: Boolean): DeskInfo {
+    val mood = when { failed -> Mood.Down; loading -> Mood.Unknown; films.isNotEmpty() -> Mood.Working; else -> Mood.Idle }
+    val status = when {
+        failed -> Words.tr("Not answering")
+        films.isEmpty() -> Words.tr("Nobody's watching")
+        films.size == 1 -> "${films[0].user} · ${films[0].film}"
+        else -> "${films.size} " + Words.tr("films playing")
+    }
+    return DeskInfo("jellyfin", null, "Jellyfin", mood, status,
+        rows = films.take(3).map { (it.film ?: "") to it.progress },
+        say = films.map { "${it.user} " + Words.tr("is watching") + " ${it.film}" } + if (films.isNotEmpty()) listOf(Words.tr("Enjoy the film!")) else emptyList(),
+        busy = films.size)
+}
+
+private fun appDesk(s: Service, h: ServiceHealth?, checked: Boolean, downloads: List<Fetching>, pending: List<FilmRequest>, sources: List<Indexer>?): DeskInfo {
+    val mine = when {
+        s == Service.Radarr || s == Service.Sonarr -> downloads.filter { it.queue?.service == s }
+        s.downloads -> downloads.filter { it.transfer?.service == s }
+        else -> emptyList()
+    }
+    val active = mine.filter { it.state in ACTIVE }
+    val anythingMoving = downloads.any { it.state in ACTIVE }
+    val busy = when (s) {
+        Service.Seerr -> pending.size
+        Service.Radarr, Service.Sonarr -> active.size
+        Service.Prowlarr -> if (anythingMoving || pending.isNotEmpty()) 1 else 0
+        Service.Bazarr -> downloads.count { it.state == TransferState.Done }
+        Service.Vpn, Service.FlareSolverr -> 1
+        else -> if (s.downloads) active.count { it.state == TransferState.Downloading || it.state == TransferState.Checking } else 0
+    }
+    val warn = h?.notes?.filter { it.level.equals("warning", true) || it.level.equals("error", true) }
+        ?.firstNotNullOfOrNull { plainNote(it.message, sources) }
+    val mood = when {
+        h == null -> if (checked) Mood.Down else Mood.Unknown
+        h.onlyOnServer -> Mood.Away
+        !h.ok -> Mood.Down
+        h.updating -> Mood.Updating
+        busy > 0 -> Mood.Working
+        warn != null -> Mood.Warning
+        else -> Mood.Idle
+    }
+    val speed = speedWords(active.sumOf { it.speed })
+    val status = when (mood) {
+        Mood.Unknown -> Words.tr("Checking…")
+        Mood.Away -> Words.tr("Checked on the server")
+        Mood.Down -> Words.tr("Not answering")
+        Mood.Updating -> Words.tr("Updating")
+        Mood.Warning -> warn ?: Words.tr("Needs a look")
+        Mood.Idle -> Words.tr("All quiet")
+        Mood.Working -> when (s) {
+            Service.Seerr -> if (busy == 1) Words.tr("1 waiting for a yes") else "$busy " + Words.tr("waiting for a yes")
+            Service.Radarr, Service.Sonarr -> if (busy == 1) Words.tr("Getting") + " ${active[0].title}" else Words.tr("Getting") + " $busy"
+            Service.Prowlarr -> Words.tr("Searching")
+            Service.Bazarr -> Words.tr("Adding subtitles")
+            Service.Vpn -> Words.tr("Keeping downloads private")
+            Service.FlareSolverr -> Words.tr("On the door")
+            else -> listOfNotNull("$busy " + Words.tr("downloading"), speed).joinToString(" · ")
+        }
+    }
+    val rows = when (s) {
+        Service.Seerr -> pending.take(3).map { it.title.ifBlank { "…" } to null }
+        else -> active.take(3).map { it.title to it.fraction }
+    }
+    val say = buildList {
+        when (mood) {
+            Mood.Updating -> add(Words.tr("Updating, back in a few minutes."))
+            Mood.Warning -> warn?.let { add(it) }
+            Mood.Working -> when (s) {
+                Service.Seerr -> { add(status); pending.take(3).forEach { add("${it.who}: ${it.title}") } }
+                Service.Radarr, Service.Sonarr -> active.take(3).forEach { add(Words.tr("Getting") + " ${it.title}, ${(it.fraction * 100).toInt()}%") }
+                Service.Prowlarr -> add(sources?.count { it.enabled }?.let { Words.tr("Searching") + " $it " + Words.tr("sources") } ?: Words.tr("Searching"))
+                Service.Bazarr -> add(Words.tr("Adding subtitles"))
+                Service.Vpn -> add(Words.tr("Downloads go through the VPN."))
+                Service.FlareSolverr -> add(Words.tr("Getting past the site checks."))
+                else -> {
+                    add(status)
+                    active.firstOrNull { it.etaSeconds != null }?.let { add("${it.title}: ${duration(it.etaSeconds!!)} " + Words.tr("to go")) }
+                }
+            }
+            else -> {}
+        }
+    }
+    return DeskInfo(s.name, s, s.label, mood, status, rows, say, busy, warn)
+}
+
+/** One app under the room: its light, its name, how it's doing. */
+@Composable
+private fun StaffChip(d: DeskInfo, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Hit(onClick, shape, Modifier.height(40.dp).clip(shape).background(if (on) glass2 else Color.Transparent)
+        .border(1.dp, if (on) Jb.accent.copy(alpha = 0.6f) else hairline, shape)) { lit ->
+        Row(Modifier.padding(horizontal = 14.dp).align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(moodColour(d.mood)))
+            Spacer(Modifier.width(8.dp))
+            Text(d.label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (on || lit) Jb.text else Jb.textDim, maxLines = 1, softWrap = false)
+            Text(d.status, fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 7.dp).widthIn(max = 220.dp))
+        }
+    }
+}
+
+/** More about the app picked: what it's for, how it's doing, its version and anything it warns about. */
+@Composable
+private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onClose: () -> Unit) {
+    val h = d.service?.let { s -> health?.firstOrNull { it.link.service == s } }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(moodColour(d.mood)))
+            Spacer(Modifier.width(10.dp))
+            Text(d.label, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            RoundButton(JbIcons.close, "Close", size = 32.dp, onClick = onClose)
+        }
+        Text(d.service?.does ?: "Plays your films and shows to every device", fontSize = 13.sp, color = Jb.textDim)
+        Text(d.status, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = moodColour(d.mood).takeIf { d.mood != Mood.Idle } ?: Jb.text,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        h?.problem?.takeIf { d.mood == Mood.Down }?.let { Text(it, fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        h?.notes?.mapNotNull { plainNote(it.message, sources) }?.distinct()?.take(3)?.forEach {
+            Text("· $it", fontSize = 12.5.sp, color = warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        d.rows.forEach { (title, f) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                f?.let { Text("${(it * 100).toInt()}%", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(start = 8.dp)) }
+            }
+        }
+        h?.version?.let { Text("Version $it", fontSize = 12.sp, color = Jb.textFaint) }
+    }
+}

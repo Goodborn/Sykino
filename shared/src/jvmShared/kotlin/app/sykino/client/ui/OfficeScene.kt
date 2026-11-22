@@ -1,0 +1,1154 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import app.sykino.client.data.Admin
+import app.sykino.client.data.Service
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/** How an app is doing, as the Office shows it. */
+internal enum class Mood { Unknown, Idle, Working, Warning, Updating, Down, Away }
+
+/**
+ * One member of staff: an app (null: Jellyfin itself). [rows]: what its screen lists (a title, how far along),
+ * [say]: what it may say out loud, [busy]: how much it has on (a drop means one finished), [status]: in a few words.
+ */
+internal class DeskInfo(
+    val key: String, val service: Service?, val label: String, val mood: Mood, val status: String,
+    val rows: List<Pair<String, Float?>> = emptyList(), val say: List<String> = emptyList(), val busy: Int = 0,
+    val warn: String? = null,
+)
+
+/** Everything the Office shows at one moment. */
+internal class OfficeData(
+    val desks: List<DeskInfo>,
+    /** downloads moving right now, and their speed in all (bytes a second) */
+    val moving: Int, val speed: Long,
+    /** requests waiting for a yes */
+    val pending: Int,
+    val watching: List<Admin.Watching>,
+    val sources: Int?,
+)
+
+private fun c(v: Long) = v.toInt()
+
+// the room: x across (-11 left … 11 right), z front to back (-7 far wall … 7 front), y up; the aisle runs along z = AISLE
+private const val RW = 11f
+private const val RD = 7f
+private const val RH = 3.0f
+private const val AISLE = 1.0f
+private const val HALF_PI = (PI / 2).toFloat()
+private const val PI_F = PI.toFloat()
+
+private val FLOOR = c(0xFF1D1C24); private val WOOD = c(0xFF2C241E); private val WALL = c(0xFF2D2B34); private val WALL_CAP = c(0xFF46424E)
+private val SKIRT = c(0xFF16151A); private val RUG_A = c(0xFF3A2C22); private val RUG_B = c(0xFF262433)
+private val DESK_TOP = c(0xFFD8C8AA); private val DESK_SIDE = c(0xFF8A775F); private val METAL = c(0xFF2A2A31)
+private val CHAIR = c(0xFF2C2C35); private val CHAIR_SEAT = c(0xFF3A3A47); private val BEZEL = c(0xFF0F0F12)
+private val COUCH = c(0xFF6A4B33); private val COUCH_SEAT = c(0xFF7B5A3F); private val POT = c(0xFFB4633A)
+private val LEAF = c(0xFF3D8C58); private val LEAF2 = c(0xFF2C6E45); private val RACK = c(0xFF131317)
+private val TABLE_GREEN = c(0xFF2E6A50); private val WHITE = c(0xFFEDEAE4); private val COUNTER = c(0xFF35303A)
+private val COUNTER_TOP = c(0xFFCEC4B4); private val MACHINE = c(0xFF1B1B1F)
+private val CARDBOARD = c(0xFFC49A62); private val TAPE = c(0xFFE7D3A8); private val PAPER = c(0xFFF2EFE8)
+private val EYE = c(0xFF17161C); private val MUG = c(0xFFE8C27E); private val RED = c(0xFFFF5A64); private val BEAN = c(0xFF4C3F63)
+private val BEAN2 = c(0xFF3F5A63); private val DARK = c(0xFF1A1A1F)
+
+/** How someone looks: clothes, hair and one thing of their own. */
+internal class StaffLook(val shirt: Int, val pants: Int, val hair: Int, val skin: Int, val hairStyle: Int, val extra: StaffExtra, val accent: Int, val shoe: Int = DARK)
+
+internal enum class StaffExtra { None, Glasses, Headphones, Headset, Cap, Beanie, Bowtie, Vest, Shades }
+
+/** Each app's own person, in its own colours. */
+private fun lookFor(s: Service?): StaffLook = when (s) {
+    null -> StaffLook(c(0xFF8E56C8), c(0xFF23202C), c(0xFF15131A), c(0xFFE0AC85), 0, StaffExtra.Bowtie, c(0xFF00A4DC))
+    Service.Seerr -> StaffLook(c(0xFF6E62E8), c(0xFF262435), c(0xFF6B3E26), c(0xFFF0C8A0), 1, StaffExtra.Headset, c(0xFF2B2B33))
+    Service.Radarr -> StaffLook(c(0xFFF2C230), c(0xFF2A2C38), c(0xFF3A2A1E), c(0xFFF1C7A1), 0, StaffExtra.Glasses, c(0xFF2B2E3A))
+    Service.Sonarr -> StaffLook(c(0xFF35BDEB), c(0xFF243048), c(0xFF1C1B22), c(0xFFC68B5E), 2, StaffExtra.Headphones, c(0xFFE8E4DA))
+    Service.Prowlarr -> StaffLook(c(0xFFE4583D), c(0xFF35292A), c(0xFFB5651D), c(0xFFE8B48A), 3, StaffExtra.Cap, c(0xFF2E3440))
+    Service.Bazarr -> StaffLook(c(0xFF4CB27A), c(0xFF2B3330), c(0xFFE6CF9B), c(0xFFF3D0B0), 1, StaffExtra.Beanie, c(0xFFD9534F))
+    Service.QBittorrent -> StaffLook(c(0xFF3A78D4), c(0xFF222A3A), c(0xFF2C1B12), c(0xFF8D5A3B), 0, StaffExtra.Headphones, c(0xFF1E1E24))
+    Service.Transmission -> StaffLook(c(0xFFD0393E), c(0xFF2A2226), c(0xFF4A3020), c(0xFFF0C090), 3, StaffExtra.None, 0)
+    Service.Deluge -> StaffLook(c(0xFF4C8BF5), c(0xFF22283A), c(0xFF101014), c(0xFFB57B52), 2, StaffExtra.Glasses, c(0xFF2B2E3A))
+    Service.UTorrent -> StaffLook(c(0xFF78B13F), c(0xFF26301F), c(0xFF8A5A2B), c(0xFFF2C8A2), 0, StaffExtra.Cap, c(0xFF3C4A2A))
+    Service.Sabnzbd -> StaffLook(c(0xFFF2B33D), c(0xFF33291C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
+    Service.Downarr -> StaffLook(c(0xFF9B59B6), c(0xFF2B2232), c(0xFF151515), c(0xFFC98E66), 3, StaffExtra.Cap, c(0xFF5A2E6E))
+    Service.JDownloader -> StaffLook(c(0xFFF39C12), c(0xFF30281C), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF2B2E3A))
+    Service.Vpn -> StaffLook(c(0xFF2C3340), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2C3340))
+    Service.FlareSolverr -> StaffLook(c(0xFF3A3F4A), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFFF38020))
+}
+
+/** A guest on the sofa, in the colours of the face they have on Who's watching. */
+private fun guestLook(name: String, id: String): StaffLook {
+    val slot = GenericAvatars.slotFor(id, name)
+    val shirt = GenericAvatars.colourOf(slot).first.toArgbInt()
+    val h = Math.floorMod((id + name).hashCode(), 997)
+    val skins = intArrayOf(c(0xFFF1C7A1), c(0xFFE0AC85), c(0xFFC68B5E), c(0xFF8D5A3B), c(0xFFF3D0B0))
+    val hairs = intArrayOf(c(0xFF1C1B22), c(0xFF3A2A1E), c(0xFF6B3E26), c(0xFFE6CF9B), c(0xFF8A5A2B))
+    return StaffLook(shirt, c(0xFF24232C), hairs[h % hairs.size], skins[(h / 5) % skins.size], (h / 25) % 4, StaffExtra.None, 0)
+}
+
+private fun Color.toArgbInt(): Int = (((alpha * 255).toInt() and 255) shl 24) or (((red * 255).toInt() and 255) shl 16) or
+    (((green * 255).toInt() and 255) shl 8) or ((blue * 255).toInt() and 255)
+
+/** A place to be: where, which way, how one is there, and the way in from the aisle (ending on the place itself). */
+internal class Spot(val x: Float, val z: Float, val yaw: Float, val pose: StaffPose, approach: List<Pair<Float, Float>>? = null, val shared: Boolean = true) {
+    val way: List<FloatArray> = (approach ?: listOf(x to AISLE)).map { floatArrayOf(it.first, it.second) } + floatArrayOf(x, z)
+    var taken: Person? = null
+}
+
+internal enum class StaffPose { Sit, Couch, Low, Stand, Sip, Ping, Guard, Board }
+
+/** Where an app sits: a desk along a wall, the front desk, the projection booth or a post by the door. */
+internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Float, val yaw: Float, val index: Int) {
+    enum class Kind { Desk, Reception, Booth, Post }
+    val key get() = info.key
+    val spot: Spot = run {
+        val fx = sin(yaw); val fz = cos(yaw)
+        if (kind == Kind.Post) Spot(x, z, yaw, StaffPose.Guard, listOf(x + 0.9f to AISLE, x + 0.9f to z), shared = false)
+        else { val dx = x - fx * 0.9f; val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(dx to AISLE, dx to dz), shared = false) }
+    }
+}
+
+internal class Person(val key: String, var look: StaffLook, var desk: Desk?, val name: String = "") {
+    var x = 0f; var z = 0f; var yaw = 0f
+    var spot: Spot? = null
+    val path = ArrayList<FloatArray>()
+    val walking get() = path.isNotEmpty()
+    var phase = 0f
+    var idleUntil = 0f
+    var leaving = false
+    var gone = false
+    var cheerUntil = 0f
+    var lastBusy = -1
+    var say: String? = null
+    var sayUntil = 0f
+    var mood = Mood.Unknown
+    val seed = Random(key.hashCode()).nextFloat() * 100f
+    // where they were drawn, for taps and for their name tag
+    var sx = 0f; var sy = 0f; var tagY = 0f
+    val staff get() = desk != null
+}
+
+/** One pose, as angles: hips' lift, the body's lean, the head, and each leg's and arm's joints. */
+private class PoseP {
+    var lift = 0f; var lean = 0f; var headYaw = 0f; var headPitch = 0f
+    var thighL = 0f; var thighR = 0f; var kneeL = 0f; var kneeR = 0f
+    var shL = 0f; var shR = 0f; var elL = 0f; var elR = 0f; var outL = 0f; var outR = 0f
+    var mug = false; var paddle = false; var blink = false
+    fun reset() {
+        lift = 0f; lean = 0f; headYaw = 0f; headPitch = 0f; thighL = 0f; thighR = 0f; kneeL = 0f; kneeR = 0f
+        shL = 0f; shR = 0f; elL = -0.12f; elR = -0.12f; outL = 0.05f; outR = 0.05f; mug = false; paddle = false; blink = false
+    }
+}
+
+// the panels' pictures
+private const val D_RACK = 1
+private const val D_BOARD = 4
+private const val D_CLOCK = 5
+private const val D_CINEMA = 6
+private const val D_DOOR = 7
+private const val D_SIGN = 8
+private const val D_WINDOW = 10
+private const val D_SCREEN = 100
+
+private val BACK_SLOTS = floatArrayOf(-7.6f, -5.2f, -2.8f, -0.4f)
+private val LEFT_SLOTS = floatArrayOf(-3.4f, -1.4f, 0.6f, 2.6f)
+
+/**
+ * The Office: a room where each app is a person at a desk, working when it has work, on a break when it hasn't,
+ * asleep with a red light when it isn't answering; parcels ride a rail in from the internet door for each download,
+ * the family's films play on the big screen with whoever's watching on the sofa, and the Docker rack in the corner
+ * shows a light per app. [step] moves it on, [draw] paints it.
+ */
+internal class OfficeWorld {
+    val r = Renderer()
+
+    private val seats = listOf(
+        Spot(5.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 5.0f to -3.25f)),
+        Spot(6.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 6.0f to -3.25f)),
+        Spot(7.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 7.0f to -3.25f)),
+        Spot(4.4f, -4.0f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to -3.4f, 4.4f to -3.4f)),
+        Spot(7.6f, -4.0f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to -3.4f, 7.6f to -3.4f)),
+    )
+    
+    /** The way in and out for guests: the door to the internet, on the left wall. */
+    private val door = Spot(-10.3f, 4.9f, -HALF_PI, StaffPose.Stand, listOf(-8.4f to AISLE, -8.4f to 4.9f), shared = false)
+    
+    private val pingA = Spot(3.75f, 4.6f, HALF_PI, StaffPose.Ping)
+    private val pingB = Spot(7.25f, 4.6f, -HALF_PI, StaffPose.Ping)
+    
+    /** Where staff with nothing to do go: coffee, the water cooler, ping-pong, the sofa, the beanbags, the whiteboard. */
+    private val idle = listOf(
+        Spot(9.35f, 3.0f, HALF_PI, StaffPose.Sip),
+        Spot(9.4f, 5.35f, HALF_PI, StaffPose.Sip),
+        Spot(8.35f, 4.75f, 1.1f, StaffPose.Stand, listOf(8.35f to AISLE)),
+        pingA, pingB,
+        Spot(-7.1f, 5.45f, PI_F, StaffPose.Couch, listOf(-7.1f to AISLE, -7.1f to 4.7f)),
+        Spot(-5.9f, 5.45f, PI_F, StaffPose.Couch, listOf(-5.9f to AISLE, -5.9f to 4.7f)),
+        Spot(1.3f, 5.2f, PI_F - 0.5f, StaffPose.Low),
+        Spot(2.7f, 5.9f, PI_F + 0.4f, StaffPose.Low),
+        Spot(1.9f, -5.55f, PI_F, StaffPose.Board),
+    )
+
+    private val stat = FaceBuf(2048)
+    private val dyn = FaceBuf(2048)
+    private val sb = Builder(stat)
+    private val db = Builder(dyn)
+    private var layout: List<String>? = null
+    val desks = ArrayList<Desk>()
+    val people = ArrayList<Person>()
+    private val byKey = HashMap<String, DeskInfo>()
+    private var seenFirst = false
+    var data: OfficeData? = null
+    var t = 0f
+    private var rnd = Random(7)
+    private var nextChat = 3f
+    private var railPhase = 0f
+    private var hasRail = false
+    // the camera: turned by a drag, swaying a little by itself, following whoever is picked
+    var userYaw = 0f
+    var selected: String? = null
+    private var zoom = 1f
+    private var fx = 0f; private var fz = 0f
+    private var lastDt = 0.016f
+
+    // ---- moving on -------------------------------------------------------------------------------
+
+    fun step(dt: Float) {
+        t += dt; lastDt = dt
+        val d = data ?: return
+        byKey.clear(); d.desks.forEach { byKey[it.key] = it }
+        syncLayout(d)
+        syncGuests(d)
+        for (p in people) { think(p); move(p, dt) }
+        people.removeAll { it.gone }
+        chatter()
+        if (d.moving > 0) railPhase += dt * (0.045f + 0.03f * kotlin.math.log10((d.speed / 50_000f).coerceAtLeast(1f)).coerceAtMost(3f))
+        // the camera glides to whoever is picked
+        val sel = people.firstOrNull { it.key == selected }
+        val k = 1f - exp(-dt * 3.5f)
+        fx += ((sel?.x ?: 0f) - fx) * k; fz += ((sel?.z ?: 0f) - fz) * k
+        zoom += ((if (sel != null) 2.1f else 1f) - zoom) * k
+        seenFirst = true
+    }
+
+    private fun syncLayout(d: OfficeData) {
+        val keys = d.desks.map { it.key }
+        if (keys == layout) return
+        layout = keys
+        desks.clear()
+        var left = 0
+        val usedBack = BooleanArray(BACK_SLOTS.size)
+        fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
+        val wantsBack = mapOf(Service.Radarr to 0, Service.Sonarr to 1, Service.Prowlarr to 2, Service.Bazarr to 3)
+        var post = 0
+        val later = ArrayList<DeskInfo>()
+        for (info in d.desks) {
+            val s = info.service
+            val i = desks.size
+            when {
+                s == null -> desks += Desk(info, Desk.Kind.Booth, 10.0f, -3.4f, PI_F, i)
+                s == Service.Seerr -> desks += Desk(info, Desk.Kind.Reception, -3.5f, 3.3f, 0f, i)
+                s == Service.Vpn || s == Service.FlareSolverr -> {
+                    desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
+                }
+                s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
+                else -> if (left < LEFT_SLOTS.size) desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[left++], -HALF_PI, i) else later.add(info)
+            }
+        }
+        for (info in later) {
+            val free = usedBack.indexOfFirst { !it }
+            if (free >= 0) { usedBack[free] = true; desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[free], -5.0f, PI_F, desks.size) }
+            else if (left < LEFT_SLOTS.size) desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[left++], -HALF_PI, desks.size)
+        }
+        hasRail = desks.any { it.kind == Desk.Kind.Desk && it.x < -8f }
+        // the staff: the same people where they were, new ones at their desks
+        val old = people.filter { it.staff }.associateBy { it.key }
+        people.removeAll { it.staff }
+        idle.forEach { it.taken = null }
+        for (dk in desks) {
+            val p = old[dk.key] ?: Person(dk.key, lookFor(dk.info.service), dk)
+            p.desk = dk
+            val s = p.spot
+            if (s != null && s in idle && s.taken == null) s.taken = p
+            else { p.path.clear(); place(p, dk.spot) }
+            people += p
+        }
+        people.filter { !it.staff }.forEach { g -> g.spot?.takeIf { it in seats }?.taken = g }
+        buildStatic()
+    }
+
+    private fun place(p: Person, s: Spot) { p.spot = s; if (s.shared) s.taken = p; p.x = s.x; p.z = s.z; p.yaw = s.yaw }
+
+    private fun go(p: Person, s: Spot) {
+        val from = p.spot
+        if (from === s) return
+        if (from != null && from.shared && from.taken === p) from.taken = null
+        if (s.shared) s.taken = p
+        val wasWalking = p.walking
+        p.path.clear()
+        if (from != null && !wasWalking) for (i in from.way.size - 2 downTo 0) p.path += from.way[i]
+        p.path += s.way
+        p.spot = s
+    }
+
+    private fun syncGuests(d: OfficeData) {
+        val want = d.watching.filter { it.film != null }
+        val ids = want.map { it.sessionId }.toSet()
+        for (g in people) if (!g.staff && !g.leaving && g.key !in ids) { g.leaving = true; go(g, door) }
+        for (w in want) {
+            if (people.any { it.key == w.sessionId }) continue
+            val seat = seats.firstOrNull { it.taken == null } ?: break
+            val g = Person(w.sessionId, guestLook(w.user, w.userId), null, w.user)
+            if (!seenFirst) place(g, seat) else { place(g, door); go(g, seat) }
+            people += g
+        }
+    }
+
+    private fun think(p: Person) {
+        if (!p.staff) { if (p.leaving && !p.walking && p.spot === door) p.gone = true; return }
+        val dk = p.desk ?: return
+        val info = byKey[p.key]
+        p.mood = info?.mood ?: Mood.Unknown
+        val busy = info?.busy ?: 0
+        if (p.lastBusy >= 0 && busy < p.lastBusy && !p.walking && p.spot === dk.spot) p.cheerUntil = t + 2.4f
+        p.lastBusy = busy
+        val atDesk = dk.kind == Desk.Kind.Post || p.mood != Mood.Idle
+        if (atDesk) { if (p.spot !== dk.spot) go(p, dk.spot); return }
+        if (p.walking || t < p.idleUntil) return
+        // on a break: somewhere free (a ping-pong partner waiting counts double), now and then back at the desk
+        val free = idle.filter { it.taken == null || it.taken === p }
+        val partner = (pingA.taken != null && pingA.taken !== p && pingB.taken == null) || (pingB.taken != null && pingB.taken !== p && pingA.taken == null)
+        val pick = when {
+            partner && rnd.nextFloat() < 0.6f -> if (pingA.taken == null) pingA else pingB
+            free.isEmpty() || rnd.nextFloat() < 0.2f -> dk.spot
+            else -> free[rnd.nextInt(free.size)]
+        }
+        go(p, pick)
+        p.idleUntil = t + 22f + rnd.nextFloat() * 26f
+    }
+
+    private fun move(p: Person, dt: Float) {
+        val s = p.spot
+        if (p.walking) {
+            val tgt = p.path[0]
+            val dx = tgt[0] - p.x; val dz = tgt[1] - p.z
+            val dist = sqrt(dx * dx + dz * dz)
+            val stepLen = 1.75f * dt
+            if (dist <= stepLen) { p.x = tgt[0]; p.z = tgt[1]; p.path.removeAt(0) }
+            else { p.x += dx / dist * stepLen; p.z += dz / dist * stepLen }
+            if (dist > 0.001f) p.yaw = turn(p.yaw, atan2(dx, dz), dt * 10f)
+            p.phase += dt * 9.5f
+        } else if (s != null) p.yaw = turn(p.yaw, s.yaw, dt * 6f)
+    }
+
+    private fun turn(from: Float, to: Float, k: Float): Float {
+        var d = (to - from) % (2 * PI_F)
+        if (d > PI_F) d -= 2 * PI_F
+        if (d < -PI_F) d += 2 * PI_F
+        return from + d * k.coerceAtMost(1f)
+    }
+
+    private fun chatter() {
+        for (p in people) if (p.say != null && t > p.sayUntil) p.say = null
+        if (t < nextChat) return
+        nextChat = t + 4.5f + rnd.nextFloat() * 4f
+        val can = people.filter { it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away }
+        if (can.isEmpty()) return
+        val p = can[rnd.nextInt(can.size)]
+        val lines = when {
+            !p.staff -> if (rnd.nextFloat() < 0.35f) GUEST_LINES.map(Words::tr) else return
+            p.mood == Mood.Idle && (p.spot === pingA || p.spot === pingB) -> PING_LINES.map(Words::tr)
+            p.mood == Mood.Idle -> (byKey[p.key]?.say.orEmpty() + IDLE_LINES.map(Words::tr))
+            else -> byKey[p.key]?.say.orEmpty()
+        }
+        if (lines.isEmpty()) return
+        p.say = lines[rnd.nextInt(lines.size)]; p.sayUntil = t + 4.6f
+    }
+
+    // ---- the room, built once per set of apps ------------------------------------------------------
+
+    private fun buildStatic() {
+        stat.clear(); sb.reset()
+        val b = sb
+        b.ground(-RW, -RD, 3f, RD, FLOOR)
+        b.ground(3f, -RD, RW, RD, WOOD)
+        b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
+        b.ground(-8.1f, 4.4f, -4.9f, 6.75f, RUG_B, 0.004f)
+        // windows: three over the back desks, three on the left wall
+        for (i in 0 until 3) {
+            val x0 = -8.55f + i * 2.4f
+            b.panel(x0, 2.7f, -RD + 0.01f, 1.9f, 0f, 0f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + i, 190f, 110f, 0)
+            val z0 = -2.6f + i * 2.0f
+            b.panel(-RW + 0.01f, 2.7f, z0 + 1.6f, 0f, 0f, -1.6f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + 3 + i, 160f, 110f, 0)
+        }
+        // the whiteboard and the clock
+        b.panel(1.0f, 2.2f, -RD + 0.02f, 1.8f, 0f, 0f, 0f, -1.1f, 0f, WHITE, D_BOARD, 360f, 220f, 0)
+        b.box(1.0f, 1.05f, -RD, 2.8f, 1.1f, -RD + 0.08f, METAL)
+        b.panel(1.67f, 2.85f, -RD + 0.02f, 0.46f, 0f, 0f, 0f, -0.46f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
+        // the big screen, its cabinet and speakers
+        b.box(3.3f, 0.78f, -RD, 8.9f, 2.82f, -RD + 0.1f, BEZEL)
+        b.panel(3.4f, 2.74f, -RD + 0.105f, 5.3f, 0f, 0f, 0f, -1.88f, 0f, c(0xFF050507), D_CINEMA, 530f, 188f, GLOW)
+        b.box(4.0f, 0f, -RD, 8.2f, 0.42f, -RD + 0.5f, c(0xFF1E1C22), c(0xFF2A2730))
+        b.box(2.95f, 0f, -RD + 0.05f, 3.25f, 1.25f, -RD + 0.35f, DARK)
+        b.box(8.95f, 0f, -RD + 0.05f, 9.25f, 1.25f, -RD + 0.35f, DARK)
+        // the cinema sofa (three seats, so the ones on it stand in the right order) and beanbags in front
+        for (i in 0 until 3) {
+            val x0 = 4.5f + i * 1.0f
+            b.box(x0, 0f, -2.75f, x0 + 1.0f, 0.2f, -1.8f, c(0xFF3A2A1E))
+            b.box(x0, 0.2f, -2.75f, x0 + 1.0f, 0.44f, -2.05f, COUCH, COUCH_SEAT)
+            b.box(x0, 0.2f, -2.05f, x0 + 1.0f, 0.98f, -1.8f, COUCH)
+        }
+        b.box(4.3f, 0f, -2.75f, 4.5f, 0.66f, -1.8f, COUCH); b.box(7.5f, 0f, -2.75f, 7.7f, 0.66f, -1.8f, COUCH)
+        b.cyl(4.4f, 0f, -4.0f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.6f, 0f, -4.0f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
+        // the staff sofa, facing the room
+        for (i in 0 until 2) {
+            val x0 = -7.7f + i * 1.2f
+            b.box(x0, 0f, 5.1f, x0 + 1.2f, 0.2f, 6.1f, c(0xFF22202A))
+            b.box(x0, 0.2f, 5.1f, x0 + 1.2f, 0.44f, 5.85f, c(0xFF3D4A5E), c(0xFF4A5970))
+            b.box(x0, 0.2f, 5.85f, x0 + 1.2f, 0.96f, 6.1f, c(0xFF3D4A5E))
+        }
+        b.box(-7.9f, 0f, 5.1f, -7.7f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(-5.3f, 0f, 5.1f, -5.1f, 0.64f, 6.1f, c(0xFF3D4A5E))
+        b.cyl(-8.5f, 0f, 6.4f, 0.16f, 0.05f, METAL); b.box(-8.53f, 0.05f, 6.37f, -8.47f, 1.7f, 6.43f, METAL)
+        b.flags = OUTLINE or GLOW; b.cyl(-8.5f, 1.62f, 6.4f, 0.24f, 0.26f, c(0xFFF3D9A6), 8, rTop = 0.16f); b.flags = OUTLINE
+        // beanbags for breaks
+        b.cyl(1.3f, 0f, 5.2f, 0.42f, 0.24f, c(0xFF6B3A3A), 10, rTop = 0.36f); b.cyl(2.7f, 0f, 5.9f, 0.42f, 0.24f, c(0xFF3A5A4A), 10, rTop = 0.36f)
+        // the kitchen corner: counter with the coffee machine, a fridge, the water cooler
+        b.box(10.3f, 0f, 2.1f, RW, 0.94f, 3.9f, COUNTER, COUNTER_TOP)
+        b.box(10.5f, 0.94f, 2.7f, 10.95f, 1.42f, 3.2f, MACHINE)
+        b.flags = OUTLINE or GLOW; b.box(10.46f, 1.22f, 2.85f, 10.5f, 1.3f, 2.95f, c(0xFF7FCFA6)); b.flags = OUTLINE
+        b.cyl(10.6f, 0.94f, 3.55f, 0.06f, 0.12f, MUG); b.cyl(10.75f, 0.94f, 3.7f, 0.06f, 0.12f, c(0xFF5A8FD8))
+        b.box(10.25f, 0f, 0.4f, RW, 1.95f, 1.6f, c(0xFFC9CCD2), c(0xFFDADDE2))
+        b.box(10.24f, 1.1f, 1.45f, 10.26f, 1.5f, 1.52f, METAL)
+        b.box(10.3f, 0f, 5.1f, 10.75f, 0.95f, 5.55f, c(0xFFDADDE2))
+        b.cyl(10.52f, 0.95f, 5.32f, 0.17f, 0.42f, c(0xFF7DB9E6), 8, rTop = 0.12f)
+        // the ping-pong table, in two halves either side of the net
+        b.box(4.2f, 0.7f, 3.85f, 5.5f, 0.76f, 5.35f, TABLE_GREEN); b.box(5.5f, 0.7f, 3.85f, 6.8f, 0.76f, 5.35f, TABLE_GREEN)
+        b.box(5.48f, 0.76f, 3.8f, 5.52f, 0.92f, 5.4f, c(0xFFE8E8E8))
+        for ((lx, lz) in listOf(4.35f to 4.0f, 6.65f to 4.0f, 4.35f to 5.2f, 6.65f to 5.2f)) b.box(lx - 0.04f, 0f, lz - 0.04f, lx + 0.04f, 0.7f, lz + 0.04f, METAL)
+        // plants
+        for ((px, pz) in listOf(2.45f to -6.5f, 10.4f to -6.4f, -10.4f to 6.45f, 1.9f to 6.45f, 9.0f to 6.5f)) plant(b, px, pz)
+        // the Docker rack in the far corner
+        b.box(-10.8f, 0f, -6.8f, -9.6f, 2.25f, -5.7f, RACK, c(0xFF1E1E24))
+        b.panel(-10.72f, 2.16f, -5.69f, 1.04f, 0f, 0f, 0f, -2.06f, 0f, c(0xFF0A0A0D), D_RACK, 104f, 206f, GLOW)
+        // the door to the internet (on the left wall) and its sign
+        b.panel(-RW + 0.02f, 2.62f, 5.55f, 0f, 0f, -1.3f, 0f, -2.62f, 0f, c(0xFF2E2B33), D_DOOR, 130f, 262f, 0)
+        // lamps over the desks
+        for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) {
+            val lx = dk.x + sin(dk.yaw) * 0.9f; val lz = dk.z + cos(dk.yaw) * 0.9f
+            b.box(lx - 0.01f, 2.68f, lz - 0.01f, lx + 0.01f, 3.6f, lz + 0.01f, c(0xFF0E0E10))
+            b.cyl(lx, 2.42f, lz, 0.3f, 0.26f, c(0xFF1E1E22), 8, rTop = 0.08f)
+        }
+        // the rail parcels ride in on, along the left wall, and the basket they drop into
+        if (hasRail) {
+            var z = 4.3f
+            while (z > -5.0f) { val z1 = max(z - 1.0f, -5.0f); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
+            for (bz in floatArrayOf(4.0f, 0.2f, -3.8f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
+            b.box(-10.62f, 0.62f, -5.05f, -10.5f, 2.86f, -4.95f, METAL)
+            b.box(-10.85f, 0f, -5.3f, -10.15f, 0.5f, -4.6f, c(0xFF5A4630), c(0xFF2A2016))
+        }
+        for (dk in desks) furniture(b, dk)
+    }
+
+    private fun plant(b: Builder, x: Float, z: Float) {
+        b.cyl(x, 0f, z, 0.22f, 0.42f, POT, 8, rTop = 0.26f)
+        b.at(x, 0.42f, z, 0.4f) {
+            b.box(-0.2f, 0f, -0.2f, 0.2f, 0.35f, 0.2f, LEAF2)
+            b.box(-0.15f, 0.3f, -0.15f, 0.15f, 0.62f, 0.15f, LEAF)
+            b.push(); b.mat.rotY(0.8f); b.box(-0.08f, 0.55f, -0.08f, 0.08f, 0.82f, 0.08f, LEAF); b.pop()
+        }
+    }
+
+    private fun furniture(b: Builder, dk: Desk) = b.at(dk.x, 0f, dk.z, dk.yaw) {
+        when (dk.kind) {
+            Desk.Kind.Post -> {
+                // a small stand by the door, with a lamp that turns red when this app isn't answering
+                b.box(-0.28f, 0f, 0.45f, 0.28f, 1.0f, 0.75f, c(0xFF2A2730), c(0xFF3A3640))
+                b.cyl(-0.5f, 0f, -0.1f, 0.18f, 0.5f, METAL, 8)
+            }
+            else -> {
+                val wide = if (dk.kind == Desk.Kind.Reception) 1.05f else 0.8f
+                b.box(-wide, 0.72f, 0.5f, wide, 0.78f, 1.3f, DESK_SIDE, DESK_TOP)
+                if (dk.kind == Desk.Kind.Reception) {
+                    // the front desk's tall front, with its sign
+                    b.box(-wide - 0.05f, 0f, 1.25f, wide + 0.05f, 1.05f, 1.36f, c(0xFF2F2C38), c(0xFF4A4558))
+                    b.panel(-0.7f, 0.95f, 1.365f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, 0)
+                    b.box(0.32f, 0.78f, 0.7f, 0.72f, 0.82f, 1.0f, c(0xFF3A3640))
+                } else {
+                    for ((lx, lz) in listOf(-wide + 0.05f to 0.55f, wide - 0.05f to 0.55f, -wide + 0.05f to 1.25f, wide - 0.05f to 1.25f))
+                        b.box(lx - 0.03f, 0f, lz - 0.03f, lx + 0.03f, 0.72f, lz + 0.03f, METAL)
+                    b.box(-wide + 0.05f, 0.3f, 1.22f, wide - 0.05f, 0.72f, 1.26f, c(0xFF6E5E4A))
+                }
+                // the screen, facing whoever sits here
+                b.box(-0.12f, 0.78f, 1.0f, 0.12f, 0.8f, 1.16f, METAL)
+                b.box(-0.025f, 0.8f, 1.1f, 0.025f, 0.95f, 1.14f, METAL)
+                b.box(-0.44f, 0.9f, 1.12f, 0.44f, 1.4f, 1.17f, BEZEL)
+                b.panel(0.4f, 1.37f, 1.115f, -0.8f, 0f, 0f, 0f, -0.44f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 143f, GLOW)
+                b.box(-0.26f, 0.78f, 0.62f, 0.26f, 0.8f, 0.8f, c(0xFF3A3A44), c(0xFF4A4A56))
+                b.box(0.35f, 0.78f, 0.64f, 0.45f, 0.8f, 0.78f, c(0xFF3A3A44))
+                if (dk.kind == Desk.Kind.Booth) b.box(-0.75f, 0.78f, 0.75f, -0.5f, 0.95f, 1.05f, c(0xFF222228), c(0xFF33333B))
+                else b.cyl(0.62f, 0.78f, 0.72f, 0.05f, 0.1f, MUG)
+                // the chair
+                b.box(-0.25f, 0.42f, -0.24f, 0.25f, 0.5f, 0.24f, CHAIR, CHAIR_SEAT)
+                b.box(-0.24f, 0.5f, -0.32f, 0.24f, 1.1f, -0.25f, CHAIR)
+                b.box(-0.025f, 0.08f, -0.025f, 0.025f, 0.42f, 0.025f, METAL)
+                b.box(-0.27f, 0.03f, -0.04f, 0.27f, 0.08f, 0.04f, METAL); b.box(-0.04f, 0.03f, -0.27f, 0.04f, 0.08f, 0.27f, METAL)
+            }
+        }
+    }
+
+    // ---- what moves, built every frame -------------------------------------------------------------
+
+    private val q = PoseP()
+
+    private fun buildDynamic() {
+        dyn.clear(); db.reset()
+        val b = db
+        // the walls on the far sides, open on the near ones so nothing hides
+        wall(b, -RW, -RD, RW, -RD, 0f, 0f, 1f)
+        wall(b, -RW, RD, -RW, -RD, 1f, 0f, 0f)
+        wall(b, RW, -RD, RW, RD, -1f, 0f, 0f)
+        wall(b, RW, RD, -RW, RD, 0f, 0f, -1f)
+        val d = data
+        // the requests waiting, as paper on the front desk
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
+            val n = min(d?.pending ?: 0, 10)
+            b.at(dk.x, 0f, dk.z, dk.yaw) {
+                for (i in 0 until n) {
+                    val y = 0.82f + i * 0.022f
+                    val wob = if (i == n - 1) sin(t * 3f) * 0.01f else 0f
+                    b.box(0.37f + wob, y, 0.74f, 0.67f + wob, y + 0.016f, 0.96f, PAPER)
+                }
+            }
+        }
+        // a red light on the desk of each app that isn't answering
+        for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down) b.at(dk.x, 0f, dk.z, dk.yaw) {
+            b.flags = OUTLINE or GLOW
+            if (dk.kind == Desk.Kind.Post) b.cyl(0f, 1.0f, 0.6f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
+            else b.cyl(-0.62f, 0.78f, 0.95f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
+            b.flags = OUTLINE
+        }
+        // parcels on the rail, one per download (up to seven)
+        val moving = min(d?.moving ?: 0, 7)
+        if (hasRail && moving > 0) for (i in 0 until moving) {
+            val u = ((railPhase + i.toFloat() / moving) % 1f + 1f) % 1f
+            val z: Float; val y: Float
+            if (u < 0.86f) { z = 4.3f - u / 0.86f * 9.3f; y = 2.86f }
+            else { z = -5.0f; val f = (u - 0.86f) / 0.14f; y = 2.86f - f * f * 2.2f }
+            b.at(-10.56f, y, z, sin(t * 2f + i) * 0.08f) {
+                b.box(-0.01f, -0.06f, -0.01f, 0.01f, 0f, 0.01f, METAL)
+                b.box(-0.16f, -0.38f, -0.16f, 0.16f, -0.06f, 0.16f, CARDBOARD, c(0xFFD4AA72))
+                b.box(-0.165f, -0.25f, -0.03f, 0.165f, -0.06f, 0.03f, TAPE)
+            }
+        }
+        // the ping-pong ball, when two are playing
+        if (pingA.taken != null && pingB.taken != null && pingA.taken?.walking == false && pingB.taken?.walking == false) {
+            val ph = (t * 0.9f) % 2f
+            val u = if (ph < 1f) ph else 2f - ph
+            val hop = sin(((u * 2f) % 1f) * PI_F)
+            val bx = 4.05f + u * 2.9f
+            b.flags = GLOW; b.box(bx - 0.04f, 0.8f + hop * 0.32f, 4.56f, bx + 0.04f, 0.88f + hop * 0.32f, 4.64f, c(0xFFFFF4E0)); b.flags = OUTLINE
+        }
+        for (p in people) person(b, p)
+    }
+
+    private fun wall(b: Builder, x0: Float, z0: Float, x1: Float, z1: Float, nx: Float, ny: Float, nz: Float) {
+        if (!r.facing(nx, ny, nz)) return
+        // the inside face (from x0,z0 to x1,z1 seen from inside), its skirting, and its top
+        b.panel(x0, RH, z0, x1 - x0, 0f, z1 - z0, 0f, -RH, 0f, WALL, f = GROUND)
+        b.panel(x0, 0.12f, z0, x1 - x0, 0f, z1 - z0, 0f, -0.12f, 0f, SKIRT, f = GROUND)
+        val tx = -nx * 0.2f; val tz = -nz * 0.2f
+        b.panel(x0 + tx, RH, z0 + tz, x1 - x0, 0f, z1 - z0, -tx, 0f, -tz, WALL_CAP, f = GROUND)
+    }
+
+    private fun person(b: Builder, p: Person) {
+        pose(p, q)
+        val L = p.look
+        b.at(p.x, q.lift, p.z, p.yaw) {
+            for (side in 0..1) {
+                val sx = if (side == 0) 0.12f else -0.12f
+                b.push(); b.mat.translate(sx, 0.76f, 0f).rotX(if (side == 0) q.thighL else q.thighR)
+                b.box(-0.09f, -0.37f, -0.1f, 0.09f, 0f, 0.1f, L.pants)
+                b.mat.translate(0f, -0.37f, 0f).rotX(if (side == 0) q.kneeL else q.kneeR)
+                b.box(-0.085f, -0.33f, -0.09f, 0.085f, 0f, 0.09f, L.pants)
+                b.box(-0.095f, -0.39f, -0.11f, 0.095f, -0.33f, 0.16f, L.shoe)
+                b.pop()
+            }
+            b.push(); b.mat.translate(0f, 0.76f, 0f).rotX(q.lean)
+            b.box(-0.23f, 0f, -0.13f, 0.23f, 0.56f, 0.13f, L.shirt)
+            if (L.extra == StaffExtra.Vest) { b.box(-0.235f, 0.04f, -0.135f, 0.235f, 0.5f, 0.135f, L.accent); b.box(-0.24f, 0.2f, -0.14f, 0.24f, 0.27f, 0.14f, c(0xFFE8E2C0)) }
+            if (L.extra == StaffExtra.Bowtie) { b.box(-0.09f, 0.48f, 0.13f, -0.01f, 0.55f, 0.16f, L.accent); b.box(0.01f, 0.48f, 0.13f, 0.09f, 0.55f, 0.16f, L.accent) }
+            for (side in 0..1) {
+                val left = side == 0
+                b.push(); b.mat.translate(if (left) 0.295f else -0.295f, 0.53f, 0f)
+                    .rotZ(if (left) q.outL else -q.outR).rotX(if (left) q.shL else q.shR)
+                b.box(-0.06f, -0.29f, -0.065f, 0.06f, 0.03f, 0.065f, L.shirt)
+                b.mat.translate(0f, -0.28f, 0f).rotX(if (left) q.elL else q.elR)
+                b.box(-0.055f, -0.25f, -0.06f, 0.055f, 0f, 0.06f, L.shirt)
+                b.box(-0.05f, -0.33f, -0.055f, 0.05f, -0.25f, 0.055f, L.skin)
+                if (!left && q.mug) b.cyl(0f, -0.37f, 0.09f, 0.06f, 0.13f, MUG)
+                if (!left && q.paddle) { b.box(-0.012f, -0.5f, -0.02f, 0.012f, -0.3f, 0.02f, c(0xFF6A4A2A)); b.box(-0.014f, -0.7f, -0.1f, 0.014f, -0.48f, 0.1f, c(0xFFC23A2E)) }
+                b.pop()
+            }
+            b.push(); b.mat.translate(0f, 0.56f, 0f)
+            b.box(-0.07f, 0f, -0.07f, 0.07f, 0.06f, 0.07f, L.skin)
+            b.mat.translate(0f, 0.05f, 0f).rotY(q.headYaw).rotX(q.headPitch)
+            head(b, L, q.blink)
+            b.pop()
+            b.pop()
+        }
+    }
+
+    private fun head(b: Builder, L: StaffLook, blink: Boolean) {
+        b.box(-0.18f, 0f, -0.17f, 0.18f, 0.36f, 0.17f, L.skin)
+        val ey = 0.16f; val eh = if (blink) 0.012f else 0.05f
+        val front = if (L.extra == StaffExtra.Glasses) 0.19f else 0.17f
+        when (L.extra) {
+            StaffExtra.Glasses -> b.box(-0.16f, 0.14f, 0.17f, 0.16f, 0.23f, 0.188f, c(0xFF33384A))
+            StaffExtra.Shades -> b.box(-0.17f, 0.14f, 0.17f, 0.17f, 0.23f, 0.19f, c(0xFF09090B))
+            else -> {}
+        }
+        if (L.extra != StaffExtra.Shades) {
+            b.box(-0.12f, ey, front, -0.055f, ey + eh, front + 0.015f, EYE)
+            b.box(0.055f, ey, front, 0.12f, ey + eh, front + 0.015f, EYE)
+        }
+        b.box(-0.05f, 0.075f, 0.17f, 0.05f, 0.092f, 0.18f, shadeInt(L.skin, 0.62f))
+        val h = L.hair
+        if (L.hairStyle != 4 && L.extra != StaffExtra.Beanie && L.extra != StaffExtra.Cap) b.box(-0.19f, 0.3f, -0.18f, 0.19f, 0.42f, 0.18f, h)
+        if (L.hairStyle != 4) b.box(-0.19f, 0.12f, -0.18f, 0.19f, 0.31f, -0.11f, h)
+        when (L.hairStyle) {
+            1 -> { b.box(-0.2f, -0.12f, -0.19f, 0.2f, 0.32f, -0.09f, h); b.box(-0.2f, 0.12f, -0.12f, -0.17f, 0.34f, 0.1f, h); b.box(0.17f, 0.12f, -0.12f, 0.2f, 0.34f, 0.1f, h) }
+            2 -> b.box(-0.08f, 0.4f, -0.17f, 0.08f, 0.53f, -0.03f, h)
+            3 -> if (L.extra != StaffExtra.Cap) { b.box(-0.14f, 0.41f, -0.1f, -0.04f, 0.5f, 0f, h); b.box(0.02f, 0.41f, -0.04f, 0.12f, 0.52f, 0.06f, h); b.box(-0.05f, 0.41f, 0.05f, 0.05f, 0.48f, 0.15f, h) }
+            else -> {}
+        }
+        when (L.extra) {
+            StaffExtra.Headphones -> {
+                b.box(-0.2f, 0.4f, -0.04f, 0.2f, 0.45f, 0.04f, c(0xFF1E1E24))
+                b.box(-0.24f, 0.1f, -0.08f, -0.18f, 0.3f, 0.08f, L.accent); b.box(0.18f, 0.1f, -0.08f, 0.24f, 0.3f, 0.08f, L.accent)
+            }
+            StaffExtra.Headset -> {
+                b.box(-0.2f, 0.4f, -0.03f, 0.2f, 0.44f, 0.03f, c(0xFF1E1E24))
+                b.box(0.18f, 0.12f, -0.06f, 0.23f, 0.28f, 0.06f, L.accent); b.box(0.19f, 0.07f, 0.04f, 0.21f, 0.1f, 0.2f, L.accent)
+            }
+            StaffExtra.Cap -> { b.box(-0.2f, 0.32f, -0.19f, 0.2f, 0.45f, 0.19f, L.accent); b.box(-0.16f, 0.32f, 0.19f, 0.16f, 0.35f, 0.33f, L.accent) }
+            StaffExtra.Beanie -> { b.box(-0.2f, 0.27f, -0.19f, 0.2f, 0.5f, 0.19f, L.accent); b.box(-0.21f, 0.27f, -0.2f, 0.21f, 0.32f, 0.2f, shadeInt(L.accent, 0.75f)) }
+            else -> {}
+        }
+    }
+
+    private fun pose(p: Person, q: PoseP) {
+        q.reset()
+        val tt = t + p.seed
+        q.blink = tt % 4.3f < 0.13f
+        if (p.walking) {
+            val s = sin(p.phase)
+            q.thighL = s * 0.55f; q.thighR = -s * 0.55f
+            q.kneeL = max(0f, -s) * 0.7f + 0.05f; q.kneeR = max(0f, s) * 0.7f + 0.05f
+            q.shL = -s * 0.45f; q.shR = s * 0.45f; q.elL = -0.3f; q.elR = -0.3f
+            q.lift = abs(cos(p.phase)) * 0.035f
+            if (p.leaving || !p.staff) q.headYaw = 0f
+            return
+        }
+        val s = p.spot ?: return
+        val cheer = t < p.cheerUntil
+        when (s.pose) {
+            StaffPose.Sit -> {
+                q.lift = -0.26f; q.thighL = -1.5708f; q.thighR = -1.5708f; q.kneeL = 1.5708f; q.kneeR = 1.5708f
+                when (p.mood) {
+                    Mood.Working -> {
+                        q.shL = -0.8f; q.shR = -0.8f; q.elL = -0.72f + sin(tt * 19f) * 0.09f; q.elR = -0.72f + sin(tt * 17f + 1f) * 0.09f
+                        q.headPitch = 0.12f + sin(tt * 1.3f) * 0.03f; q.lean = 0.08f; q.headYaw = sin(tt * 0.35f) * 0.12f
+                    }
+                    Mood.Warning -> {
+                        q.shR = -2.65f; q.elR = -1.3f + sin(tt * 9f) * 0.25f; q.shL = -0.35f; q.elL = -0.9f
+                        q.headYaw = sin(tt * 0.8f) * 0.25f; q.headPitch = -0.08f
+                    }
+                    Mood.Down -> {
+                        q.lean = 0.72f; q.headPitch = 0.5f; q.shL = -1.35f; q.shR = -1.35f; q.elL = -0.95f; q.elR = -0.95f
+                        q.lift = -0.26f + sin(tt * 1.3f) * 0.006f
+                    }
+                    else -> sipping(q, tt, lean = -0.1f)
+                }
+                if (cheer) { q.shL = -2.95f; q.shR = -2.95f; q.elL = -0.25f + sin(tt * 14f) * 0.15f; q.elR = -0.25f - sin(tt * 14f) * 0.15f; q.headPitch = -0.2f; q.lean = -0.05f }
+            }
+            StaffPose.Couch -> {
+                q.lift = -0.34f; q.thighL = -1.45f; q.thighR = -1.45f; q.kneeL = 1.45f; q.kneeR = 1.45f; q.lean = -0.14f
+                q.shL = -0.3f; q.shR = -0.3f; q.elL = -0.9f; q.elR = -0.9f; q.headYaw = sin(tt * 0.3f) * 0.15f
+                if (p.staff && sin(tt * 0.5f) > 0.6f) { q.shR = -0.5f; q.elR = -1.9f; q.mug = true }
+            }
+            StaffPose.Low -> {
+                q.lift = -0.5f; q.thighL = -1.25f; q.thighR = -1.2f; q.kneeL = 0.95f; q.kneeR = 0.9f; q.lean = -0.42f
+                q.shL = -0.2f; q.shR = -0.2f; q.elL = -0.6f; q.elR = -0.6f; q.headPitch = -0.2f; q.headYaw = sin(tt * 0.25f) * 0.2f
+            }
+            StaffPose.Stand -> { q.lean = sin(tt * 1.4f) * 0.015f; q.headYaw = sin(tt * 0.5f) * 0.35f; q.shR = sin(tt * 1.1f) * 0.25f - 0.2f; q.elR = -0.6f }
+            StaffPose.Sip -> sipping(q, tt, lean = 0f)
+            StaffPose.Ping -> {
+                q.thighL = -0.3f; q.thighR = -0.3f; q.kneeL = 0.5f; q.kneeR = 0.5f; q.lift = -0.05f; q.lean = 0.12f
+                q.paddle = true; q.shR = -0.9f + sin(t * 2.83f + if (s === pingA) 0f else PI_F) * 0.5f; q.elR = -0.7f; q.outR = 0.25f
+                q.shL = -0.4f; q.elL = -0.8f
+            }
+            StaffPose.Guard -> {
+                if (p.mood == Mood.Down) { q.headPitch = 0.55f; q.lean = 0.18f; q.shL = -0.1f; q.shR = -0.1f }
+                else { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
+            }
+            StaffPose.Board -> { q.shR = -2.1f + sin(tt * 3f) * 0.12f; q.elR = -0.25f; q.headPitch = -0.15f; q.headYaw = sin(tt * 0.6f) * 0.08f }
+        }
+    }
+
+    private fun sipping(q: PoseP, tt: Float, lean: Float) {
+        q.lean = lean; q.mug = true; q.shL = -0.15f; q.elL = -0.5f
+        if (tt % 6f < 1.4f) { q.shR = -0.62f; q.elR = -2.05f; q.headPitch = -0.18f } else { q.shR = -0.35f; q.elR = -1.3f; q.headYaw = sin(tt * 0.4f) * 0.25f }
+    }
+
+    // ---- drawing -----------------------------------------------------------------------------------
+
+    private var measurer: TextMeasurer? = null
+    private var font: FontFamily = FontFamily.Default
+    private var dpx = 1f
+    private val texts = HashMap<String, TextLayoutResult>()
+
+    private fun layout(s: String, px: Float, bold: Boolean, maxW: Int): TextLayoutResult {
+        val key = "$px|$bold|$maxW|$s"
+        texts[key]?.let { return it }
+        if (texts.size > 400) texts.clear()
+        val m = measurer!!
+        val res = m.measure(s, TextStyle(fontFamily = font, fontSize = (px / dpx).sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium),
+            overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxW.coerceAtLeast(1)))
+        texts[key] = res
+        return res
+    }
+
+    private fun DrawScope.text(s: String, x: Float, y: Float, px: Float, color: Color, bold: Boolean = false, maxW: Float = 2000f, align: Float = 0f) {
+        if (s.isEmpty()) return
+        val l = layout(s, px, bold, maxW.toInt())
+        drawText(l, color, Offset(x - l.size.width * align, y))
+    }
+
+    fun draw(scope: DrawScope, m: TextMeasurer, f: FontFamily, dens: Float, plain: Boolean): Unit = with(scope) {
+        measurer = m; font = f; dpx = dens
+        if (size.width < 10f || size.height < 10f) return
+        val d = data
+        // the camera: the usual view from the front right, swaying gently, turned by a drag
+        val sway = if (plain) 0f else sin(t * 0.07f) * 0.13f
+        r.yaw = 0.52f + userYaw + sway
+        r.pitch = 0.6f
+        r.tx = 0f; r.ty = 0.9f; r.tz = 0f; r.scale = 1f; r.cx = 0f; r.cy = 0f
+        r.setup()
+        var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (cx in floatArrayOf(-RW, RW)) for (cz in floatArrayOf(-RD, RD)) for (cy in floatArrayOf(0f, RH)) {
+            val sx = r.sx(cx, cz); val sy = r.sy(cx, cy, cz)
+            x0 = min(x0, sx); x1 = max(x1, sx); y0 = min(y0, sy); y1 = max(y1, sy)
+        }
+        val fit = min(size.width / (x1 - x0), size.height / (y1 - y0)) * 0.97f
+        r.scale = fit * zoom
+        r.tx = fx; r.tz = fz
+        // the room as a whole in the middle when nobody's picked, the picked one in the middle when they are
+        val whole = ((2.1f - zoom) / 1.1f).coerceIn(0f, 1f)
+        r.cx = size.width / 2f - (x0 + x1) / 2f * r.scale * whole
+        r.cy = size.height / 2f - (y0 + y1) / 2f * r.scale * whole
+        r.begin()
+        buildDynamic()
+        r.collect(stat)
+        r.collect(dyn)
+        r.draw(this, painter, plain) { ground(d) }
+        overlays(d)
+    }
+
+    /** Soft light from the lamps and the big screen on the floor, a shadow under each person, a ring round the picked one. */
+    private fun DrawScope.ground(d: OfficeData?) {
+        val sq = r.squash
+        fun pool(x: Float, z: Float, rad: Float, color: Color) {
+            val c0 = r.at(x, 0f, z)
+            val rr = rad * r.scale
+            scale(1f, sq, c0) { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c0, rr), rr, c0) }
+        }
+        // the carpet's tiles, faintly
+        val line = Color.White.copy(alpha = 0.025f)
+        var gx = -RW + 2f
+        while (gx < 3f) { drawLine(line, r.at(gx, 0f, -RD), r.at(gx, 0f, RD), 1f); gx += 2f }
+        var gz = -RD + 2f
+        while (gz < RD) { drawLine(line, r.at(-RW, 0f, gz), r.at(3f, 0f, gz), 1f); gz += 2f }
+        val warm = Color(0xFFFFD9A0).copy(alpha = 0.13f)
+        for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.7f, warm)
+        pool(-8.5f, 6.4f, 1.8f, warm)
+        val playing = d?.watching?.any { it.film != null } == true
+        pool(6.1f, -5.0f, 3.2f, (if (playing) Color(0xFF7FA8FF) else Color(0xFF9A8CFF)).copy(alpha = if (playing) 0.16f else 0.06f))
+        for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down && (t * 2f).toInt() % 2 == 0) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.2f, Color(0x40FF4A5A))
+        for (p in people) {
+            val c0 = r.at(p.x, 0f, p.z)
+            val rr = 0.34f * r.scale
+            scale(1f, sq, c0) { drawCircle(Color.Black.copy(alpha = 0.32f), rr, c0) }
+            if (p.key == selected) scale(1f, sq, c0) {
+                drawCircle(Jb.accent.copy(alpha = 0.55f + 0.25f * sin(t * 4f)), rr * 1.6f, c0, style = Stroke(2.2f * density))
+            }
+        }
+    }
+
+    /** Name tags, what people say, and the z's of whoever's asleep. */
+    private fun DrawScope.overlays(d: OfficeData?) {
+        val px = 11.5f * density
+        val pad = 6f * density
+        // a small room (a phone): only each one's light, and the words for whoever is picked or not answering
+        val small = r.scale / density < 15f
+        for (p in people) {
+            val sitting = !p.walking && p.spot?.pose.let { it == StaffPose.Sit || it == StaffPose.Couch || it == StaffPose.Low }
+            val top = if (sitting) 1.55f else 1.85f
+            val head = r.at(p.x, top, p.z)
+            p.sx = r.sx(p.x, p.z); p.sy = r.sy(p.x, top - 0.8f, p.z); p.tagY = head.y
+            if (head.x < -100f || head.x > size.width + 100f || head.y < -40f || head.y > size.height + 60f) continue
+            val info = byKey[p.key]
+            val picked = p.key == selected
+            if (small && !picked && info?.mood != Mood.Down) {
+                if (p.staff) {
+                    val c0 = Offset(head.x, head.y - 7f * density)
+                    drawCircle(Color(0xE6101014), 5.5f * density, c0)
+                    drawCircle(when (info?.mood) { Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; else -> Jb.textFaint }, 3.5f * density, c0)
+                }
+                continue
+            }
+            val label = if (p.staff) info?.label ?: p.key else p.name
+            val dot = when (info?.mood) {
+                Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
+            }
+            val l = layout(label, if (p.staff) px else px * 0.9f, p.staff, (160 * density).toInt())
+            val dotR = if (p.staff) 3.5f * density else 0f
+            val w = l.size.width + pad * 2 + if (p.staff) dotR * 2 + 5f * density else 0f
+            val h = l.size.height + pad * 0.9f
+            val y = head.y - h - 6f * density
+            val x = head.x - w / 2f
+            drawRoundRect(if (picked) Jb.accent else Color(0xE6101014), Offset(x, y), Size(w, h), CornerRadius(h / 2))
+            if (!picked) drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(x, y), Size(w, h), CornerRadius(h / 2), style = Stroke(1f))
+            var tx = x + pad
+            if (p.staff) { drawCircle(dot, dotR, Offset(tx + dotR, y + h / 2)); tx += dotR * 2 + 5f * density }
+            drawText(l, if (picked) Jb.onAccent else if (p.staff) Jb.text else Jb.textDim, Offset(tx, y + pad * 0.45f))
+            if (info?.warn != null && info.mood != Mood.Down) {
+                val bx = x + w + 4f * density; val br = h * 0.42f
+                drawCircle(warn, br, Offset(bx + br, y + h / 2))
+                text("!", bx + br, y + h / 2 - 7f * density, 12f * density, Jb.onAccent, bold = true, align = 0.5f)
+            }
+            if (p.mood == Mood.Down && p.staff) for (i in 0 until 3) {
+                val ph = ((t * 0.5f + i / 3f) % 1f)
+                text("z", head.x + (14f + ph * 18f + i * 2f) * density, y - ph * 26f * density, (10f + ph * 8f) * density,
+                    Color(0xFFB8C6FF).copy(alpha = (1f - ph) * 0.9f), bold = true)
+            }
+            p.say?.let { s ->
+                val bl = layout(s, 12.5f * density, false, (210 * density).toInt())
+                val bw = bl.size.width + 20f * density; val bh = bl.size.height + 12f * density
+                val bx = (head.x - bw / 2f).coerceIn(4f, size.width - bw - 4f)
+                val by = y - bh - 9f * density
+                val fade = ((p.sayUntil - t) / 0.4f).coerceIn(0f, 1f) * ((4.6f - (p.sayUntil - t)) / 0.25f).coerceIn(0f, 1f)
+                val fill = Color(0xFFF6F1E6).copy(alpha = 0.96f * fade)
+                drawRoundRect(fill, Offset(bx, by), Size(bw, bh), CornerRadius(12f * density))
+                val tail = Path().apply {
+                    moveTo(head.x - 6f * density, by + bh - 1f); lineTo(head.x + 6f * density, by + bh - 1f); lineTo(head.x, by + bh + 7f * density); close()
+                }
+                drawPath(tail, fill)
+                drawText(bl, Color(0xFF17151C).copy(alpha = fade), Offset(bx + 10f * density, by + 6f * density))
+            }
+        }
+    }
+
+    /** Whoever is drawn nearest a tap on the screen, among the staff; null when the tap hit nobody. */
+    fun pick(at: Offset): String? {
+        val reach = 0.75f * r.scale
+        return people.filter { it.staff }.minByOrNull { (it.sx - at.x) * (it.sx - at.x) + (it.sy - at.y) * (it.sy - at.y) }
+            ?.takeIf { abs(it.sx - at.x) < reach && abs(it.sy - at.y) < reach * 1.4f }?.key
+    }
+
+    // ---- the panels' pictures ----------------------------------------------------------------------
+
+    private val painter = DecalPainter { id, w, h -> paintDecal(id, w, h) }
+
+    private fun DrawScope.paintDecal(id: Int, w: Float, h: Float) {
+        when {
+            id >= D_SCREEN -> desks.getOrNull(id - D_SCREEN)?.let { screen(it, w, h) }
+            id >= D_WINDOW -> window(id - D_WINDOW, w, h)
+            id == D_RACK -> rack(w, h)
+            id == D_BOARD -> board(w, h)
+            id == D_CLOCK -> clock(w, h)
+            id == D_CINEMA -> cinema(w, h)
+            id == D_DOOR -> doorPic(w, h)
+            id == D_SIGN -> sign(w, h)
+        }
+    }
+
+    private fun serviceColour(s: Service?) = Color(lookFor(s).shirt)
+
+    private fun DrawScope.screen(dk: Desk, w: Float, h: Float) {
+        val info = byKey[dk.key] ?: dk.info
+        val mood = info.mood
+        if (mood == Mood.Down || mood == Mood.Unknown) {
+            drawRect(Color(0xFF040405))
+            drawLine(Color.White.copy(alpha = 0.05f), Offset(w * 0.1f, h), Offset(w * 0.5f, 0f), w * 0.18f)
+            if (mood == Mood.Down && (t * 2f).toInt() % 2 == 0) text(Words.tr("No answer"), w / 2, h / 2 - 14f, 26f, Color(0xFFFF6B7D), bold = true, align = 0.5f)
+            return
+        }
+        val accent = serviceColour(info.service)
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF111A2E), Color(0xFF0A0F1C))))
+        drawRect(accent, Offset.Zero, Size(w, 28f))
+        text(info.label, 10f, 3f, 20f, Color(0xFF101014), bold = true, maxW = w - 20f)
+        when {
+            mood == Mood.Away -> text(Words.tr("Checked on the server"), 12f, 54f, 18f, Color(0xFF8A90A6), maxW = w - 24f)
+            mood == Mood.Updating -> {
+                text(Words.tr("Updating…"), 12f, 46f, 22f, Color(0xFFE2E6F0), bold = true)
+                val f = (t * 0.25f) % 1f
+                drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(12f, 90f), Size(w - 24f, 14f), CornerRadius(7f))
+                drawRoundRect(warn, Offset(12f, 90f), Size((w - 24f) * f, 14f), CornerRadius(7f))
+            }
+            info.service == Service.Prowlarr -> {
+                // a radar, sweeping while there's searching to do
+                val cx = w * 0.27f; val cy = h * 0.6f; val rad = h * 0.34f
+                drawCircle(Color(0xFF15301F), rad, Offset(cx, cy))
+                drawCircle(Color(0xFF3DDC84).copy(alpha = 0.4f), rad, Offset(cx, cy), style = Stroke(2f))
+                drawCircle(Color(0xFF3DDC84).copy(alpha = 0.25f), rad * 0.55f, Offset(cx, cy), style = Stroke(1.5f))
+                val a = if (mood == Mood.Working) t * 3f else t * 0.6f
+                drawLine(Color(0xFF3DDC84), Offset(cx, cy), Offset(cx + cos(a) * rad, cy + sin(a) * rad), 3f)
+                for (i in 0 until 4) { val ba = i * 1.7f + 0.5f; drawCircle(Color(0xFF9CF7C1).copy(alpha = (0.5f + 0.5f * sin(t * 2f + i))), 3.5f, Offset(cx + cos(ba) * rad * 0.7f, cy + sin(ba) * rad * 0.6f)) }
+                val n = data?.sources
+                text(n?.let { "$it" } ?: "–", w * 0.56f, 40f, 46f, Color(0xFFE2E6F0), bold = true)
+                text(Words.tr("sources"), w * 0.56f, 98f, 18f, Color(0xFF8A90A6))
+            }
+            info.rows.isNotEmpty() -> info.rows.take(3).forEachIndexed { i, (title, f) ->
+                val y = 38f + i * 34f
+                text(title, 12f, y, 17f, Color(0xFFE2E6F0), maxW = w - 24f)
+                if (f != null) {
+                    drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(12f, y + 22f), Size(w - 24f, 7f), CornerRadius(3.5f))
+                    drawRoundRect(accent, Offset(12f, y + 22f), Size((w - 24f) * f.coerceIn(0.02f, 1f), 7f), CornerRadius(3.5f))
+                }
+            }
+            mood == Mood.Working -> for (i in 0 until 5) {
+                // lines of work scrolling by
+                val y = 40f + ((i * 20f + t * 30f) % 100f)
+                drawRoundRect(Color.White.copy(alpha = 0.14f), Offset(12f + (i % 2) * 18f, y), Size(w * (0.35f + 0.1f * ((i * 7) % 4)), 7f), CornerRadius(3.5f))
+            }
+            else -> {
+                text("✓", w / 2, 40f, 50f, good.copy(alpha = 0.8f), bold = true, align = 0.5f)
+                text(Words.tr("All quiet"), w / 2, 102f, 18f, Color(0xFF8A90A6), align = 0.5f)
+            }
+        }
+    }
+
+    private fun DrawScope.window(i: Int, w: Float, h: Float) {
+        val now = java.time.LocalTime.now()
+        val hour = now.hour + now.minute / 60f
+        val day = when { hour < 5f || hour > 21.5f -> 0f; hour < 7.5f -> (hour - 5f) / 2.5f; hour > 19f -> (21.5f - hour) / 2.5f; else -> 1f }
+        val dusk = (1f - abs(day - 0.5f) * 2f).coerceIn(0f, 1f) * if (hour > 3f) 1f else 0f
+        val topC = lerp(Color(0xFF070B1C), Color(0xFF5E9BE0), day)
+        val lowC = lerp(lerp(Color(0xFF141A33), Color(0xFFA9CDEE), day), Color(0xFFF0A060), dusk * 0.8f)
+        drawRect(Brush.verticalGradient(listOf(topC, lowC)))
+        if (day < 0.5f) for (s in 0 until 14) {
+            val sx = ((s * 37 + i * 53) % 100) / 100f * w; val sy = ((s * 61 + i * 17) % 70) / 100f * h
+            drawCircle(Color.White.copy(alpha = (1f - day * 2f) * (0.4f + 0.4f * sin(t * 1.5f + s))), 1.6f, Offset(sx, sy))
+        }
+        if (i == 1 || i == 4) {
+            val mx = w * 0.7f; val my = h * (0.32f + (1f - day) * 0.05f)
+            drawCircle(if (day > 0.5f) Color(0xFFFFF1C4) else Color(0xFFE8E6F2), 11f, Offset(mx, my))
+        }
+        // clouds drifting across, carried on from one window to the next
+        val cloud = Color.White.copy(alpha = 0.18f + day * 0.45f)
+        for (k in 0 until 3) {
+            val span = w + 120f
+            val cx = ((t * 6f + k * 110f + i * 70f) % span) - 60f
+            val cy = h * (0.22f + k * 0.2f)
+            drawOval(cloud, Offset(cx, cy), Size(54f, 15f)); drawOval(cloud, Offset(cx + 14f, cy - 8f), Size(30f, 16f))
+        }
+        // the frame
+        val frame = Color(0xFF3A3742)
+        drawRect(frame, style = Stroke(8f))
+        drawLine(frame, Offset(w / 2, 0f), Offset(w / 2, h), 5f)
+        drawLine(frame, Offset(0f, h * 0.55f), Offset(w, h * 0.55f), 4f)
+    }
+
+    private fun lerp(a: Color, b: Color, f: Float) = Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, 1f)
+
+    private fun DrawScope.rack(w: Float, h: Float) {
+        drawRect(Color(0xFF0B0B0E))
+        text("DOCKER", w / 2, 6f, 13f, Color(0xFF6A88B8), bold = true, align = 0.5f)
+        val rows = desks.size.coerceAtLeast(1)
+        val rowH = ((h - 30f) / max(rows, 8)).coerceAtMost(22f)
+        desks.forEachIndexed { i, dk ->
+            val y = 26f + i * rowH
+            drawRoundRect(Color(0xFF17171C), Offset(6f, y), Size(w - 12f, rowH - 3f), CornerRadius(2f))
+            val mood = byKey[dk.key]?.mood
+            val on = when (mood) {
+                Mood.Down -> if ((t * 3f).toInt() % 2 == 0) Color(0xFFFF4A5A) else Color(0xFF4A1A1E)
+                Mood.Warning, Mood.Updating -> warn
+                Mood.Away, Mood.Unknown, null -> Color(0xFF555560)
+                else -> Color(0xFF4ADE80)
+            }
+            drawCircle(on, 3.4f, Offset(14f, y + rowH / 2 - 1.5f))
+            // activity: a little flicker while it works
+            val busy = mood == Mood.Working && sin(t * 13f + i * 2.3f) > 0.2f
+            drawCircle(if (busy) Color(0xFF7FB8FF) else Color(0xFF22303F), 2.4f, Offset(24f, y + rowH / 2 - 1.5f))
+            text(dk.info.label, 32f, y + 1f, (rowH - 7f).coerceIn(7f, 12f), Color(0xFF9AA0B0), maxW = w - 38f)
+        }
+    }
+
+    private fun DrawScope.board(w: Float, h: Float) {
+        val d = data
+        drawRect(Color(0xFFEDEAE4))
+        drawRect(Color(0xFFBFB9AE), style = Stroke(6f))
+        val ink = Color(0xFF2A3A8A)
+        text(Words.tr("Today"), 18f, 12f, 30f, ink, bold = true)
+        val down = d?.desks?.count { it.mood == Mood.Down } ?: 0
+        val lines = listOf(
+            (d?.pending ?: 0).let { if (it == 1) "1 request waiting" else "$it requests waiting" } to ink,
+            (d?.moving ?: 0).let { "$it downloading" } to ink,
+            (d?.watching?.count { it.film != null } ?: 0).let { "$it watching" } to ink,
+            (if (down == 0) "Every app answering" else if (down == 1) "1 app not answering" else "$down apps not answering") to if (down == 0) Color(0xFF2E7D4F) else Color(0xFFC0392B),
+        )
+        lines.forEachIndexed { i, (s, col) ->
+            drawLine(col.copy(alpha = 0.7f), Offset(22f, 70f + i * 36f), Offset(32f, 70f + i * 36f), 4f, StrokeCap.Round)
+            text(Words.tr(s), 42f, 56f + i * 36f, 22f, col)
+        }
+    }
+
+    private fun DrawScope.clock(w: Float, h: Float) {
+        val now = java.time.LocalTime.now()
+        val c0 = Offset(w / 2, h / 2)
+        drawCircle(Color(0xFF2A2830), w / 2, c0)
+        drawCircle(Color(0xFFF2EEE6), w / 2 - 6f, c0)
+        for (i in 0 until 12) rotate(i * 30f, c0) { drawLine(Color(0xFF55525C), Offset(w / 2, 10f), Offset(w / 2, 17f), 3f) }
+        val sec = now.second + now.nano / 1e9f
+        val min = now.minute + sec / 60f
+        val hr = now.hour % 12 + min / 60f
+        rotate(hr * 30f, c0) { drawLine(Color(0xFF1C1B22), c0, Offset(w / 2, h * 0.27f), 5f, StrokeCap.Round) }
+        rotate(min * 6f, c0) { drawLine(Color(0xFF1C1B22), c0, Offset(w / 2, h * 0.14f), 3.5f, StrokeCap.Round) }
+        rotate(sec * 6f, c0) { drawLine(Color(0xFFE0505A), c0, Offset(w / 2, h * 0.12f), 1.6f) }
+        drawCircle(Color(0xFF1C1B22), 3.5f, c0)
+    }
+
+    private fun DrawScope.cinema(w: Float, h: Float) {
+        val films = data?.watching?.filter { it.film != null }.orEmpty()
+        if (films.isEmpty()) {
+            drawRect(Brush.radialGradient(listOf(Color(0xFF1A1430), Color(0xFF050507)), Offset(w / 2, h / 2), w * 0.6f))
+            val glow = 0.35f + 0.15f * sin(t * 0.8f)
+            text("Jellyfin", w / 2, h / 2 - 36f, 40f, Color(0xFFAA5CC3).copy(alpha = glow + 0.3f), bold = true, align = 0.5f)
+            text(Words.tr("Nothing playing"), w / 2, h / 2 + 14f, 20f, Color(0xFF8A86A0).copy(alpha = 0.8f), align = 0.5f)
+            return
+        }
+        val s = films[((t / 8f).toInt()) % films.size]
+        // a slow wash of colour standing in for the film
+        val a = t * 0.15f
+        drawRect(Brush.linearGradient(listOf(Color(0xFF1E2A5A), Color(0xFF4A1E5A), Color(0xFF5A3A1E)),
+            Offset(w * (0.5f + 0.5f * cos(a)), 0f), Offset(w * (0.5f - 0.5f * cos(a)), h)))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = h * 0.3f))
+        text(Words.tr("Now playing"), 22f, 18f, 15f, Color(0xFFE8C27E), bold = true)
+        text(s.film.orEmpty(), 22f, h - 98f, 38f, Color.White, bold = true, maxW = w - 44f)
+        text("${s.user} · ${s.device}" + if (films.size > 1) "  ·  +${films.size - 1}" else "", 22f, h - 50f, 17f, Color(0xFFD0CCD8), maxW = w - 44f)
+        drawRoundRect(Color.White.copy(alpha = 0.2f), Offset(22f, h - 22f), Size(w - 44f, 6f), CornerRadius(3f))
+        drawRoundRect(Color(0xFFE8C27E), Offset(22f, h - 22f), Size((w - 44f) * s.progress.coerceIn(0f, 1f), 6f), CornerRadius(3f))
+        if (s.paused) text("❚❚", w - 30f, 16f, 22f, Color.White, bold = true, align = 1f)
+    }
+
+    private fun DrawScope.doorPic(w: Float, h: Float) {
+        // the sign over the door, then the door
+        drawRoundRect(Color(0xFF1A1820), Offset(8f, 6f), Size(w - 16f, 34f), CornerRadius(6f))
+        text(Words.tr("Internet"), w / 2, 12f, 17f, Color(0xFF7FCFA6), bold = true, align = 0.5f)
+        val top = 52f
+        drawRect(Color(0xFF3B3644), Offset(4f, top), Size(w - 8f, h - top))
+        drawRect(Color(0xFF4A4454), Offset(16f, top + 12f), Size(w - 32f, h - top - 12f))
+        drawRect(Color(0xFF8FB8E8).copy(alpha = 0.35f), Offset(30f, top + 26f), Size(w - 60f, 50f))
+        drawCircle(Color(0xFFE8C27E), 5f, Offset(w - 30f, top + (h - top) * 0.55f))
+    }
+
+    private fun DrawScope.sign(w: Float, h: Float) {
+        val n = data?.pending ?: 0
+        text(Words.tr("Requests"), 16f, 18f, 24f, Color(0xFFD9D4E8), bold = true)
+        text(if (n == 0) Words.tr("none waiting") else if (n == 1) Words.tr("1 waiting") else "$n " + Words.tr("waiting"), 16f, 56f, 20f,
+            if (n > 0) Color(0xFFE8C27E) else Color(0xFF8A86A0))
+        drawCircle(Color(0xFF6E62E8), 30f, Offset(w - 46f, h / 2))
+        text("$n", w - 46f, h / 2 - 18f, 30f, Color.White, bold = true, align = 0.5f)
+    }
+
+    private companion object {
+        val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
+        val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
+        val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's good.")
+    }
+}
+
+private fun shadeInt(argb: Int, k: Float): Int {
+    val r = ((argb shr 16 and 255) * k).toInt(); val g = ((argb shr 8 and 255) * k).toInt(); val b = ((argb and 255) * k).toInt()
+    return (argb and c(0xFF000000)) or (r shl 16) or (g shl 8) or b
+}
+
+/**
+ * The Office drawn and moving: [data] as it is now, [selected] the app picked (the camera follows it), [onPick]
+ * a tap on someone (null: on nobody). A drag turns the room. A slow device draws it plainer and less often.
+ */
+@Composable
+internal fun OfficeView(data: OfficeData, selected: String?, onPick: (String?) -> Unit, modifier: Modifier = Modifier) {
+    val world = remember { OfficeWorld() }
+    SideEffect { world.data = data; world.selected = selected }
+    val measurer = rememberTextMeasurer(64)
+    val font = Jb.font
+    val density = LocalDensity.current.density
+    val tick = remember { mutableLongStateOf(0L) }
+    val slow = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low
+    val pick by rememberUpdatedState(onPick)
+    val pageTop = LocalPageTop.current
+    LaunchedEffect(slow) {
+        var last = 0L
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last == 0L || now - last > 500_000_000L) last = now - 16_000_000L
+                val dt = (now - last) / 1e9f
+                // a slow device moves it on about 22 times a second, the rest every frame
+                if (dt >= (if (slow) 0.045f else 0f)) { last = now; world.step(dt.coerceAtMost(0.1f)); tick.longValue = now }
+            }
+        }
+    }
+    Canvas(modifier
+        .pointerInput(Unit) { detectTapGestures { pick(world.pick(it)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f } }) {
+        tick.longValue
+        world.draw(this, measurer, font, density, slow)
+    }
+}

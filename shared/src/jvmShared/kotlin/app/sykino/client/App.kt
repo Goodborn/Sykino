@@ -338,6 +338,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     "device" -> { app.sykino.client.ui.AboutStart.device = true; go(Screen.About) }
                     "profiles" -> reset(Screen.Login)
                     "admin" -> go(Screen.Admin)
+                    "office" -> { app.sykino.client.ui.AdminStart.tab = 7; go(Screen.Admin) }
                     "help" -> go(Screen.ServerHelp)
                     "settings" -> go(Screen.Settings)
                     "servers" -> go(Screen.Servers)

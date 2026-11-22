@@ -1,0 +1,62 @@
+// Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app.sykino.client
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import app.sykino.client.data.Admin
+import app.sykino.client.data.Service
+import app.sykino.client.ui.DeskInfo
+import app.sykino.client.ui.Mood
+import app.sykino.client.ui.OfficeData
+import app.sykino.client.ui.OfficeView
+import app.sykino.client.ui.SykinoTheme
+import java.io.File
+import kotlin.test.Test
+
+/** Paints Server admin's Office with made-up apps (JB_RENDER_DIR): the whole room, and one picked app followed close up. */
+class OfficeRenderTest {
+    private fun data() = OfficeData(
+        desks = listOf(
+            DeskInfo("jellyfin", null, "Jellyfin", Mood.Working, "Mia · Sintel", listOf("Sintel" to 0.42f), busy = 1),
+            DeskInfo("Seerr", Service.Seerr, "Seerr", Mood.Working, "2 waiting for a yes", listOf("Dune" to null, "Arrival" to null), listOf("Mia: Dune"), 2),
+            DeskInfo("Prowlarr", Service.Prowlarr, "Prowlarr", Mood.Working, "Searching", busy = 1),
+            DeskInfo("Radarr", Service.Radarr, "Radarr", Mood.Working, "Getting Big Buck Bunny", listOf("Big Buck Bunny" to 0.63f), listOf("Getting Big Buck Bunny, 63%"), 1),
+            DeskInfo("Sonarr", Service.Sonarr, "Sonarr", Mood.Idle, "All quiet"),
+            DeskInfo("QBittorrent", Service.QBittorrent, "qBittorrent", Mood.Working, "2 downloading · 12.4 MB/s", listOf("Big Buck Bunny" to 0.63f, "Tears of Steel" to 0.2f), busy = 2),
+            DeskInfo("Bazarr", Service.Bazarr, "Bazarr", Mood.Down, "Not answering"),
+            DeskInfo("FlareSolverr", Service.FlareSolverr, "FlareSolverr", Mood.Working, "On the door", busy = 1),
+            DeskInfo("Vpn", Service.Vpn, "VPN", Mood.Working, "Keeping downloads private", busy = 1),
+        ),
+        moving = 2, speed = 12_400_000, pending = 2,
+        watching = listOf(
+            Admin.Watching("s1", "Mia", "u1", "Living room TV", "d1", "Sykino", "Sintel", "f1", 0.42f, false, false, 0),
+            Admin.Watching("s2", "Alex", "u2", "Phone", "d2", "Sykino", "Tears of Steel", "f2", 0.1f, false, true, 0),
+        ),
+        sources = 6,
+    )
+
+    private fun paint(dir: File, name: String, w: Int, h: Int, density: Float, selected: String?, seconds: Int) {
+        val d = data()
+        val scene = ImageComposeScene(w, h, Density(density)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
+                SykinoTheme { OfficeView(d, selected, {}, Modifier.fillMaxSize()) }
+            }
+        }
+        var t = 0L
+        repeat(seconds * 20) { scene.render(t); t += 50_000_000L }
+        scene.render(t).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
+        runCatching { scene.close() }
+    }
+
+    @Test fun paintOffice() {
+        val root = System.getenv("JB_RENDER_DIR") ?: return
+        val dir = File(root, "office").apply { mkdirs() }
+        paint(dir, "pc", 1400, 860, 1.25f, null, 8)
+        paint(dir, "pc-follow", 1400, 860, 1.25f, "Radarr", 8)
+        paint(dir, "phone", 1000, 850, 2.6f, null, 8)
+    }
+}
