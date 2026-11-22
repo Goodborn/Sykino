@@ -136,8 +136,8 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
         val pc = app.sykino.client.LocalPlatform.current.isPc
         Text(when {
             tv -> "In the room, left and right go from app to app · OK shows the whole room"
-            pc -> "Drag to turn · scroll to zoom · right-drag to move · double-click to see it all · click someone to follow them"
-            else -> "Drag to turn · pinch to zoom · two fingers to move · double-tap to see it all · tap someone to follow them"
+            pc -> "Drag to move · right-drag to turn · scroll to zoom · double-click to see it all · click someone to follow them"
+            else -> "Slide to move · two fingers to turn · pinch to zoom · double-tap to see it all · tap someone to follow them"
         },
             fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(bottom = 2.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {

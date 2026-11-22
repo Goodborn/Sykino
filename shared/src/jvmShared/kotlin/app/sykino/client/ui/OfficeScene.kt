@@ -5,7 +5,6 @@ package app.sykino.client.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1136,10 +1135,7 @@ internal class OfficeWorld {
             if (head.x < -100f || head.x > size.width + 100f || head.y < -40f || head.y > size.height + 60f) continue
             val info = byKey[p.key]
             val picked = p.key == selected
-            // words over someone only when they say something: the one picked, an app that isn't answering, has a
-            // warning or is updating, and what each person on the sofa is watching; the rest go without
-            val tag = picked || (p.staff && info?.mood.let { it == Mood.Down || it == Mood.Warning || it == Mood.Updating }) || (!p.staff && p.film != null)
-            if (!tag) { p.say?.let { bubble(it, p, head, head.y - 4f * density) }; continue }
+            // everyone's name over their head (viewers with what they watch); bubbles only carry real news
             val label = if (p.staff) info?.label ?: p.key else p.film?.let { "${p.name} · $it" } ?: p.name
             val dot = when (info?.mood) {
                 Mood.Working, Mood.Idle -> good; Mood.Warning, Mood.Updating -> warn; Mood.Down -> bad; else -> Jb.textFaint
@@ -1461,10 +1457,10 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
     }
     Canvas(modifier
         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { world.resetZoom(); pick(null) }) { pick(world.pick(it)) } }
-        // one finger or the left button always turns the room
-        .pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); world.userYaw += dx * 0.005f } }
-        // the mouse wheel and two fingers zoom (towards the pointer, between the fingers); two fingers or the right or
-        // middle button move the room
+        // one finger or the left button slides the room around
+        .pointerInput(Unit) { detectDragGestures { change, d -> change.consume(); world.panBy(d.x, d.y) } }
+        // two fingers turn the room (sliding sideways) and zoom (pinching), the right or middle button turns it, the
+        // mouse wheel zooms towards the pointer
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
@@ -1477,7 +1473,7 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
                         continue
                     }
                     if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Move && (e.buttons.isSecondaryPressed || e.buttons.isTertiaryPressed)) {
-                        e.changes.firstOrNull()?.let { ch -> world.panBy(ch.position.x - ch.previousPosition.x, ch.position.y - ch.previousPosition.y) }
+                        e.changes.firstOrNull()?.let { ch -> world.userYaw += (ch.position.x - ch.previousPosition.x) * 0.005f }
                         e.changes.forEach { it.consume() }
                         continue
                     }
@@ -1489,7 +1485,7 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
                         val mid = (a.position + b.position) / 2f
                         val midBefore = (a.previousPosition + b.previousPosition) / 2f
                         if (before > 1f && now > 1f) world.zoomAt(now / before, mid.x, mid.y)
-                        world.panBy(mid.x - midBefore.x, mid.y - midBefore.y)
+                        world.userYaw += (mid.x - midBefore.x) * 0.006f
                         e.changes.forEach { it.consume() }
                     }
                 }
