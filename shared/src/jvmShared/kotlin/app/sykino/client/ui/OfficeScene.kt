@@ -309,6 +309,42 @@ internal class OfficeWorld {
 
     fun zoomAtMiddle(k: Float) = zoomAt(k, viewW / 2f, viewH / 2f)
 
+    /** The camera's speed of each part (pan x, pan y, x, z, follow, zoom), for [glide]. */
+    private val vel = FloatArray(6)
+    /** The camera is still on its way somewhere (a slow device then draws every frame until it's there). */
+    var cameraBusy = false
+        private set
+
+    /** One step of a spring with no overshoot towards [to] ([time]: about how long it takes), velocity kept in [vel]. */
+    private fun glide(from: Float, to: Float, i: Int, time: Float, dt: Float): Float {
+        val omega = 2f / time
+        val x = omega * dt
+        val e = 1f / (1f + x + 0.48f * x * x + 0.235f * x * x * x)
+        val change = from - to
+        val temp = (vel[i] + omega * change) * dt
+        vel[i] = (vel[i] - omega * temp) * e
+        return to + (change + temp) * e
+    }
+
+    /**
+     * Turns the room by [d] about the spot under ([px], [py]) on the screen, as a map turns under two fingers: that spot
+     * stays where it is (as near as the last drawing tells).
+     */
+    fun rotateAt(d: Float, px: Float, py: Float) {
+        if (d == 0f) return
+        val s = r.scale.coerceAtLeast(1e-3f); val sp = r.squash.coerceAtLeast(0.1f)
+        val xr = (px - r.cx) / s; val zr = (py - r.cy) / (s * sp)
+        val c = cos(d); val sn = sin(d)
+        val xr2 = xr * c - zr * sn; val zr2 = xr * sn + zr * c
+        userYaw += d
+        panX += (xr - xr2) * s; panY += (zr - zr2) * s * sp
+        recentre = false
+        clampPan()
+    }
+
+    val middleX get() = viewW / 2f
+    val middleY get() = viewH / 2f
+
     fun panBy(dx: Float, dy: Float) { panX += dx; panY += dy; recentre = false; clampPan() }
 
     fun resetZoom() { userZoom = 1f; panX = 0f; panY = 0f; zoomedIn = false }
@@ -332,9 +368,9 @@ internal class OfficeWorld {
         people.removeAll { it.gone }
         chatter()
         if (d.moving > 0) railPhase += dt * (0.045f + 0.03f * kotlin.math.log10((d.speed / 50_000f).coerceAtLeast(1f)).coerceAtMost(3f))
-        // the camera glides to whoever is picked
+        // the camera glides to whoever is picked: each part eases out and in again (a spring that never overshoots),
+        // so a move between two people on a TV starts gently and settles gently instead of jumping
         val sel = people.firstOrNull { it.key == selected }
-        val k = 1f - exp(-dt * 3.5f)
         // someone newly picked: closer only if the hand-made zoom isn't already that close, and the room slid back so
         // they end up in the middle however it was zoomed or moved before
         if (selected != lastSel || pickTick != lastTick) {
@@ -342,10 +378,15 @@ internal class OfficeWorld {
             followZoom = if (selected != null) (2.1f / userZoom).coerceAtLeast(1f) else 1f
             recentre = selected != null
         }
-        if (recentre) { panX *= 1f - k; panY *= 1f - k; if (abs(panX) < 0.5f && abs(panY) < 0.5f) { panX = 0f; panY = 0f; recentre = false } }
-        fx += ((sel?.x ?: 0f) - fx) * k; fz += ((sel?.z ?: 0f) - fz) * k
-        follow += ((if (sel != null) 1f else 0f) - follow) * k
-        zoom += ((if (sel != null) followZoom else 1f) - zoom) * k
+        val st = 0.55f
+        if (recentre) {
+            panX = glide(panX, 0f, 0, st, dt); panY = glide(panY, 0f, 1, st, dt)
+            if (abs(panX) < 0.5f && abs(panY) < 0.5f && abs(vel[0]) < 5f && abs(vel[1]) < 5f) { panX = 0f; panY = 0f; vel[0] = 0f; vel[1] = 0f; recentre = false }
+        }
+        fx = glide(fx, sel?.x ?: 0f, 2, st, dt); fz = glide(fz, sel?.z ?: 0f, 3, st, dt)
+        follow = glide(follow, if (sel != null) 1f else 0f, 4, st, dt)
+        zoom = glide(zoom, if (sel != null) followZoom else 1f, 5, st, dt)
+        cameraBusy = recentre || vel.any { abs(it) > 0.02f }
         seenFirst = true
     }
 
@@ -1626,7 +1667,8 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
                 if (last == 0L || now - last > 500_000_000L) last = now - 16_000_000L
                 val dt = (now - last) / 1e9f
                 // a slow device moves it on about 22 times a second, the rest every frame
-                if (dt >= (if (slow) 0.045f else 0f)) { last = now; world.step(dt.coerceAtMost(0.1f)); tick.longValue = now }
+                // (but every frame while the camera is on its way somewhere, so moves stay smooth there too)
+                if (dt >= (if (slow && !world.cameraBusy) 0.045f else 0f)) { last = now; world.step(dt.coerceAtMost(0.1f)); tick.longValue = now }
             }
         }
     }
@@ -1637,6 +1679,8 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
         // two fingers turn the room (sliding sideways) and zoom (pinching), the right or middle button turns it, the
         // mouse wheel zooms towards the pointer
         .pointerInput(Unit) {
+            // two fingers: 0 not decided yet, 1 zooming, 2 turning; and how much of each has built up while deciding
+            var twoMode = 0; var twoScale = 0f; var twoAngle = 0f
             awaitPointerEventScope {
                 while (true) {
                     val e = awaitPointerEvent()
@@ -1648,19 +1692,32 @@ internal fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPi
                         continue
                     }
                     if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Move && (e.buttons.isSecondaryPressed || e.buttons.isTertiaryPressed)) {
-                        e.changes.firstOrNull()?.let { ch -> world.userYaw += (ch.position.x - ch.previousPosition.x) * 0.005f }
+                        e.changes.firstOrNull()?.let { ch -> world.rotateAt((ch.position.x - ch.previousPosition.x) * 0.006f, world.middleX, world.middleY) }
                         e.changes.forEach { it.consume() }
                         continue
                     }
+                    // two fingers, as on a map: a pinch zooms (and moves along with the fingers), a twist turns; whichever
+                    // clearly starts first is the one that happens until the fingers lift, so they never fight
                     val down = e.changes.filter { it.pressed && it.previousPressed }
-                    if (down.size >= 2) {
+                    if (down.size < 2) { twoMode = 0; twoScale = 0f; twoAngle = 0f }
+                    else {
                         val a = down[0]; val b = down[1]
-                        val now = (a.position - b.position).getDistance()
-                        val before = (a.previousPosition - b.previousPosition).getDistance()
+                        val va = a.position - b.position; val vb = a.previousPosition - b.previousPosition
+                        val now = va.getDistance(); val before = vb.getDistance()
                         val mid = (a.position + b.position) / 2f
                         val midBefore = (a.previousPosition + b.previousPosition) / 2f
-                        if (before > 1f && now > 1f) world.zoomAt(now / before, mid.x, mid.y)
-                        world.userYaw += (mid.x - midBefore.x) * 0.006f
+                        if (before > 1f && now > 1f) {
+                            val ls = kotlin.math.ln(now / before)
+                            var da = atan2(va.y, va.x) - atan2(vb.y, vb.x)
+                            if (da > PI_F) da -= 2 * PI_F
+                            if (da < -PI_F) da += 2 * PI_F
+                            if (twoMode == 0) {
+                                twoScale += ls; twoAngle += da
+                                if (abs(twoScale) > 0.09f) { twoMode = 1; world.zoomAt(exp(twoScale), mid.x, mid.y) }
+                                else if (abs(twoAngle) > 0.2f) { twoMode = 2; world.rotateAt(twoAngle, mid.x, mid.y) }
+                            } else if (twoMode == 1) { world.zoomAt(now / before, mid.x, mid.y); world.panBy(mid.x - midBefore.x, mid.y - midBefore.y) }
+                            else world.rotateAt(da, mid.x, mid.y)
+                        }
                         e.changes.forEach { it.consume() }
                     }
                 }
