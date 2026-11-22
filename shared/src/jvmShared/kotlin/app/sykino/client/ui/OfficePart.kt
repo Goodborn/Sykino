@@ -516,9 +516,20 @@ private fun OfficeOffer(mode: app.sykino.client.data.Settings.OfficeMode, server
             }
         } else {
             Text("Shown in Sykino Office", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Open Sykino Office on a phone or a PC, or in any browser at your server's Office address, and pick this server. " +
-                "It signs in with a code you approve here, so nothing needs typing.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 20.sp)
-            HiddenAddress(server)
+            Text("Open Sykino Office on a phone or a PC, or in any browser, and pick this server. It asks to be let in: say yes here " +
+                "when Sykino asks, so nothing needs typing.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 20.sp)
+            // where to get it: the update service on the server's computer keeps it in its office/ folder
+            val host = remember(server) { runCatching { java.net.URI(server).host }.getOrNull() }
+            val platform = app.sykino.client.LocalPlatform.current
+            if (host != null) {
+                val base = "http://$host:${app.sykino.client.data.Updater.PORT}/office/"
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    GlassButton("Phone app", JbIcons.download, { platform.openUrl(base + "sykino-office.apk") }, small = true)
+                    GlassButton("Linux PC", JbIcons.download, { platform.openUrl(base + "sykino-office-linux-x86_64.tar.gz") }, small = true)
+                }
+                Text("No app? On the server's computer run sykino-office --serve, then open its address on port 8095 in any browser.",
+                    fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                 GlassButton("Show it here instead", JbIcons.server, { onPick(app.sykino.client.data.Settings.OfficeMode.Inside) }, small = true)
                 GlassButton("Turn it off", JbIcons.close, { onPick(app.sykino.client.data.Settings.OfficeMode.Off) }, small = true)
