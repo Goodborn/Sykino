@@ -37,6 +37,9 @@ class Requests(private val api: Jellyfin) {
         private set
 
     private var client: SeerrClient? = null
+    /** The Jellyfin address [client] was found from, and when it last answered. */
+    private var foundFrom = ""
+    private var checkedAt = 0L
     private var noneUntil = 0L
     private val lock = Mutex()
     /** Titles and posters of requests already looked up. */
@@ -44,7 +47,17 @@ class Requests(private val api: Jellyfin) {
 
     /** The Seerr to use, found once (and again after [forget]); null when there's none or no way in yet. */
     suspend fun seerr(): SeerrClient? = lock.withLock {
-        client?.let { return it }
+        // the device moved (home Wi-Fi to Tailscale, say): Jellyfin follows by itself ([Jellyfin.pickAddress]), Seerr
+        // has to be found again, or the one found at home stays in use where it can't be reached and everything only
+        // Seerr knows (an actor's films that aren't on the server, requests, what's coming) quietly goes missing
+        if (foundFrom != api.session.serverUrl) { client = null; noneUntil = 0L; foundFrom = api.session.serverUrl }
+        client?.let { c ->
+            if (System.currentTimeMillis() - checkedAt < 60_000) return c
+            val at = runCatching { URI(c.link.url) }.getOrNull()
+            if (at?.host == null || answers(at.host, port(at))) { checkedAt = System.currentTimeMillis(); return c }
+            client = null
+        }
+        checkedAt = System.currentTimeMillis()
         // no Seerr found a moment ago: not looked for again yet. Most servers have none, and Home, the bell and the
         // new-episode checks each asked, every one costing two questions to the server and a try at Seerr's port
         // (seconds where a firewall drops it), several times a second while Home first loaded
