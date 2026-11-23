@@ -191,6 +191,8 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
     val spot: Spot = run {
         val fx = sin(yaw); val fz = cos(yaw)
         if (kind == Kind.Post) Spot(x, z, yaw, StaffPose.Guard, listOf(x + 0.9f to AISLE, x + 0.9f to z), shared = false)
+        // the booth: round the library shelf in front of it
+        else if (kind == Kind.Booth) { val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(x - 1.7f to AISLE, x - 1.7f to dz, x to dz), shared = false) }
         else { val dx = x - fx * 0.9f; val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(dx to AISLE, dx to dz), shared = false) }
     }
 }
@@ -257,13 +259,20 @@ private const val D_ONLINE = 9
 private const val D_DOOR_HOME = 40
 private const val D_DOOR_TS = 41
 private const val D_STATION = 50
-// the library shelf, standing in front of the projectionist's corner and facing the room: its middle, and its back
-private const val SHELF_X = 8.95f
-private const val SHELF_Z = -0.65f
+// the library shelf, against the right wall in front of the kitchen corner and facing the room: its middle, and its back
+private const val SHELF_X = 9.85f
+private const val SHELF_Z = 0.15f
 private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
+// the front desk (Seerr's), by the front wall where the requests window is
+private const val REQ_X = -6.5f
+// the staff sofa's middle (by the front wall), and the online corner's table, in the middle of the room
+private const val SOFA_X = 0.8f
+private const val OX = -1.6f
+private const val OZ = -1.6f
+private const val REQ_Z = 3.9f
 private val BACK_SLOTS = floatArrayOf(-7.6f, -5.2f, -2.8f, -0.4f)
 private val LEFT_SLOTS = floatArrayOf(-3.4f, -1.4f, 0.6f, 2.6f)
 
@@ -302,18 +311,18 @@ internal class OfficeWorld {
         Spot(9.4f, 5.35f, HALF_PI, StaffPose.Sip),
         Spot(8.35f, 4.75f, 1.1f, StaffPose.Stand, listOf(8.35f to AISLE)),
         pingA, pingB,
-        Spot(-7.1f, 5.45f, PI_F, StaffPose.Couch, listOf(-7.1f to AISLE, -7.1f to 4.7f)),
-        Spot(-5.9f, 5.45f, PI_F, StaffPose.Couch, listOf(-5.9f to AISLE, -5.9f to 4.7f)),
+        Spot(SOFA_X - 0.6f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X - 0.6f to AISLE, SOFA_X - 0.6f to 4.7f)),
+        Spot(SOFA_X + 0.6f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X + 0.6f to AISLE, SOFA_X + 0.6f to 4.7f)),
     )
 
     /** The online corner: four stools round a table and two places to stand, for profiles online without a film. */
     private val onlineSpots = listOf(
-        Spot(1.75f, 5.0f, -HALF_PI, StaffPose.Stool, listOf(1.75f to AISLE)),
-        Spot(0.05f, 5.0f, HALF_PI, StaffPose.Stool, listOf(0.05f to AISLE)),
-        Spot(0.9f, 4.15f, 0f, StaffPose.Stool, listOf(0.9f to AISLE)),
-        Spot(0.9f, 5.85f, PI_F, StaffPose.Stool, listOf(2.15f to AISLE, 2.15f to 5.85f)),
-        Spot(2.75f, 4.1f, -0.7f, StaffPose.Phone, listOf(2.75f to AISLE)),
-        Spot(-0.95f, 6.0f, 0.9f, StaffPose.Phone, listOf(-0.95f to AISLE)),
+        Spot(OX + 0.85f, OZ, -HALF_PI, StaffPose.Stool, listOf(OX + 0.85f to AISLE)),
+        Spot(OX - 0.85f, OZ, HALF_PI, StaffPose.Stool, listOf(OX - 0.85f to AISLE)),
+        Spot(OX, OZ - 0.85f, 0f, StaffPose.Stool, listOf(OX + 1.25f to AISLE, OX + 1.25f to OZ - 0.85f)),
+        Spot(OX, OZ + 0.85f, PI_F, StaffPose.Stool, listOf(OX to AISLE)),
+        Spot(OX + 1.6f, OZ - 1.1f, -0.7f, StaffPose.Phone, listOf(OX + 1.6f to AISLE)),
+        Spot(OX - 1.6f, OZ + 1.0f, 2.3f, StaffPose.Phone, listOf(OX - 1.6f to AISLE)),
     )
 
     /** The numbered spots on the floor (number, x, z), set when the room is built. */
@@ -492,7 +501,7 @@ internal class OfficeWorld {
             val i = desks.size
             when {
                 s == null -> desks += Desk(info, Desk.Kind.Booth, 10.0f, -3.4f, PI_F, i)
-                s == OfficeApp.Seerr -> desks += Desk(info, Desk.Kind.Reception, -3.5f, 3.3f, 0f, i)
+                s == OfficeApp.Seerr -> desks += Desk(info, Desk.Kind.Reception, REQ_X, REQ_Z, 0f, i)
                 s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> {
                     desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
                 }
@@ -546,7 +555,7 @@ internal class OfficeWorld {
     }
     private val shelfSpot = Spot(SHELF_X, SHELF_Z + 1.15f, PI_F, StaffPose.Stand, listOf(SHELF_X to AISLE), shared = false)
     private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
-    private fun pileSpot(dk: Desk) = Spot(dk.x + 2.45f, dk.z + 1.85f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 2.45f to AISLE), shared = false)
+    private fun pileSpot(dk: Desk) = Spot(dk.x + 1.35f, dk.z + 2.25f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 1.35f to AISLE), shared = false)
 
     /**
      * The way a film goes, from what changed since a moment ago: a request said yes to goes from Seerr's pile to
@@ -764,14 +773,14 @@ internal class OfficeWorld {
         b.ground(-RW, -RD, 3f, RD, FLOOR)
         b.ground(3f, -RD, RW, RD, WOOD)
         b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
-        b.ground(-8.1f, 4.4f, -4.9f, 6.75f, RUG_B, 0.004f)
-        b.ground(-1.4f, 3.4f, 3.3f, 6.8f, c(0xFF22303A), 0.004f)
-        // windows: three over the back desks, three on the left wall
-        for (i in 0 until 3) {
-            val x0 = -8.55f + i * 2.4f
-            b.panel(x0, 2.7f, -RD + 0.01f, 1.9f, 0f, 0f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + i, 190f, 110f, 0)
-            val z0 = -2.6f + i * 2.0f
-            b.panel(-RW + 0.01f, 2.7f, z0 + 1.6f, 0f, 0f, -1.6f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + 3 + i, 160f, 110f, 0)
+        b.ground(-1.2f, 4.4f, 2.8f, 6.75f, RUG_B, 0.004f)
+        b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
+        // the requests window on the front wall, where requests come in, with the front desk behind it
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
+            val wz = RD - 0.08f
+            for (side in floatArrayOf(-0.95f, 0.88f)) b.box(dk.x + side, 0f, wz, dk.x + side + 0.07f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
+            b.box(dk.x - 0.95f, 1.88f, wz, dk.x + 0.95f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
+            b.panel(dk.x - 0.7f, 1.82f, wz + 0.085f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, GLOW)
         }
         // the whiteboard (on the left wall, past the internet's hatch) and the clock (over the two doors)
         b.panel(-RW + 0.02f, 2.15f, 6.9f, 0f, 0f, -1.1f, 0f, -0.85f, 0f, WHITE, D_BOARD, 360f, 278f, 0)
@@ -790,8 +799,8 @@ internal class OfficeWorld {
         stations.clear()
         fun station(n: Int, x: Float, z: Float) { stations += Triple(n, x, z); b.ground(x - 1.05f, z - 0.31f, x + 1.05f, z + 0.31f, 0, 0.006f, D_STATION + n, 420f, 124f) }
         val sv = desks.mapNotNull { it.info.service }.toSet()
-        // (beside the front desk, where it isn't hidden behind it)
-        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x - 2.2f, it.z + 0.3f) }
+        // (behind the front desk's chair, where it isn't hidden behind it)
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x, it.z - 1.25f) }
         desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(2, -7.55f, it.z) }
         desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.takeIf { it.isNotEmpty() }?.let { l -> station(3, -7.55f, l.map { it.z }.average().toFloat()) }
         station(4, 6.0f, -0.75f)
@@ -813,30 +822,28 @@ internal class OfficeWorld {
         b.cyl(4.4f, 0f, -4.0f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.6f, 0f, -4.0f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
         // the staff sofa, facing the room
         for (i in 0 until 2) {
-            val x0 = -7.7f + i * 1.2f
+            val x0 = SOFA_X - 1.2f + i * 1.2f
             b.box(x0, 0f, 5.1f, x0 + 1.2f, 0.2f, 6.1f, c(0xFF22202A))
             b.box(x0, 0.2f, 5.1f, x0 + 1.2f, 0.44f, 5.85f, c(0xFF3D4A5E), c(0xFF4A5970))
             b.box(x0, 0.2f, 5.85f, x0 + 1.2f, 0.96f, 6.1f, c(0xFF3D4A5E))
         }
-        b.box(-7.9f, 0f, 5.1f, -7.7f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(-5.3f, 0f, 5.1f, -5.1f, 0.64f, 6.1f, c(0xFF3D4A5E))
-        b.cyl(-8.5f, 0f, 6.4f, 0.16f, 0.05f, METAL); b.box(-8.53f, 0.05f, 6.37f, -8.47f, 1.7f, 6.43f, METAL)
-        b.flags = OUTLINE or GLOW; b.cyl(-8.5f, 1.62f, 6.4f, 0.24f, 0.26f, c(0xFFF3D9A6), 8, rTop = 0.16f); b.flags = OUTLINE
+        b.box(SOFA_X - 1.4f, 0f, 5.1f, SOFA_X - 1.2f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(SOFA_X + 1.2f, 0f, 5.1f, SOFA_X + 1.4f, 0.64f, 6.1f, c(0xFF3D4A5E))
+        b.cyl(SOFA_X - 1.95f, 0f, 6.4f, 0.16f, 0.05f, METAL); b.box(SOFA_X - 1.98f, 0.05f, 6.37f, SOFA_X - 1.92f, 1.7f, 6.43f, METAL)
+        b.flags = OUTLINE or GLOW; b.cyl(SOFA_X - 1.95f, 1.62f, 6.4f, 0.24f, 0.26f, c(0xFFF3D9A6), 8, rTop = 0.16f); b.flags = OUTLINE
         // the online corner: a rug, a round table with four stools, and its sign
-        b.cyl(0.9f, 0f, 5.0f, 0.28f, 0.04f, METAL, 10); b.cyl(0.9f, 0.04f, 5.0f, 0.05f, 0.7f, METAL, 6)
-        b.cyl(0.9f, 0.74f, 5.0f, 0.5f, 0.05f, c(0xFF2C4A5A), 12, topColor = c(0xFF3D6275))
+        b.cyl(OX, 0f, OZ, 0.28f, 0.04f, METAL, 10); b.cyl(OX, 0.04f, OZ, 0.05f, 0.7f, METAL, 6)
+        b.cyl(OX, 0.74f, OZ, 0.5f, 0.05f, c(0xFF2C4A5A), 12, topColor = c(0xFF3D6275))
         for (s in onlineSpots) if (s.pose == StaffPose.Stool) {
             b.cyl(s.x, 0f, s.z, 0.17f, 0.03f, METAL, 8); b.cyl(s.x, 0.03f, s.z, 0.035f, 0.55f, METAL, 6)
             b.cyl(s.x, 0.58f, s.z, 0.2f, 0.06f, c(0xFF7A3E4A), 10, topColor = c(0xFF8E4A58))
         }
-        b.box(-1.55f, 0f, 3.55f, -1.5f, 1.15f, 3.6f, METAL)
-        b.panel(-1.85f, 1.45f, 3.62f, 0.7f, 0f, 0f, 0f, -0.5f, 0f, c(0xFF1A1820), D_ONLINE, 140f, 100f, OUTLINE)
-        // the kitchen corner: counter with the coffee machine, a fridge, the water cooler
+        b.box(OX - 1.68f, 0f, OZ + 1.35f, OX - 1.63f, 1.15f, OZ + 1.4f, METAL)
+        b.panel(OX - 2.0f, 1.45f, OZ + 1.42f, 0.7f, 0f, 0f, 0f, -0.5f, 0f, c(0xFF1A1820), D_ONLINE, 140f, 100f, OUTLINE)
+        // the kitchen corner: counter with the coffee machine, and the water cooler
         b.box(10.3f, 0f, 2.1f, RW, 0.94f, 3.9f, COUNTER, COUNTER_TOP)
         b.box(10.5f, 0.94f, 2.7f, 10.95f, 1.42f, 3.2f, MACHINE)
         b.flags = OUTLINE or GLOW; b.box(10.46f, 1.22f, 2.85f, 10.5f, 1.3f, 2.95f, c(0xFF7FCFA6)); b.flags = OUTLINE
         b.cyl(10.6f, 0.94f, 3.55f, 0.06f, 0.12f, MUG); b.cyl(10.75f, 0.94f, 3.7f, 0.06f, 0.12f, c(0xFF5A8FD8))
-        b.box(10.25f, 0f, 0.4f, RW, 1.95f, 1.6f, c(0xFFC9CCD2), c(0xFFDADDE2))
-        b.box(10.24f, 1.1f, 1.45f, 10.26f, 1.5f, 1.52f, METAL)
         b.box(10.3f, 0f, 5.1f, 10.75f, 0.95f, 5.55f, c(0xFFDADDE2))
         b.cyl(10.52f, 0.95f, 5.32f, 0.17f, 0.42f, c(0xFF7DB9E6), 8, rTop = 0.12f)
         // the ping-pong table, in two halves either side of the net
@@ -867,7 +874,7 @@ internal class OfficeWorld {
             b.box(-10.62f, 0.62f, dropZ - 0.05f, -10.5f, 2.86f, dropZ + 0.05f, METAL)
             b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
         }
-        // the library shelf, in front of the projectionist's corner and facing the room (low enough to see him over it):
+        // the library shelf, against the right wall in front of the kitchen corner, facing the room:
         // where finished films and shows go, and where the projectionist fetches a reel
         b.box(SHELF_X - 1.05f, 0f, SHELF_Z, SHELF_X + 1.05f, 2.2f, SHELF_Z + 0.06f, c(0xFF3A2C22))
         for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X + side, 0f, SHELF_Z, SHELF_X + side + 0.05f, 1.75f, SHELF_Z + 0.5f, c(0xFF5A4630), c(0xFF6E5A42))
@@ -904,9 +911,8 @@ internal class OfficeWorld {
                 val wide = if (dk.kind == Desk.Kind.Reception) 1.05f else 0.8f
                 b.box(-wide, 0.72f, 0.5f, wide, 0.78f, 1.3f, DESK_SIDE, DESK_TOP)
                 if (dk.kind == Desk.Kind.Reception) {
-                    // the front desk's tall front, with its sign
+                    // the front desk's tall front
                     b.box(-wide - 0.05f, 0f, 1.25f, wide + 0.05f, 1.05f, 1.36f, c(0xFF2F2C38), c(0xFF4A4558))
-                    b.panel(-0.7f, 0.95f, 1.365f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, 0)
                     b.box(0.32f, 0.78f, 0.7f, 0.72f, 0.82f, 1.0f, c(0xFF3A3640))
                 } else {
                     for ((lx, lz) in listOf(-wide + 0.05f to 0.55f, wide - 0.05f to 0.55f, -wide + 0.05f to 1.25f, wide - 0.05f to 1.25f))
@@ -958,15 +964,15 @@ internal class OfficeWorld {
                 }
             }
         }
-        // boxes waiting for a yes, stacked in front of the front desk beside its Requests sign, each with a yellow note
+        // boxes waiting for a yes, stacked between the front desk and the requests window, each with a yellow note
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
             val n = min(d?.pending ?: 0, 6)
             for (i in 0 until n) {
                 val row = if (i < 3) 0 else if (i < 5) 1 else 2
                 val col = if (row == 0) i else if (row == 1) i - 3 else 0
-                val bx = dk.x + 0.95f + col * 0.44f + row * 0.22f
+                val bx = dk.x - 0.44f + col * 0.44f + row * 0.22f
                 val by = row * 0.4f
-                val bz = dk.z + 1.85f
+                val bz = dk.z + 2.25f
                 b.at(bx, by, bz, ((i * 37) % 7 - 3) * 0.04f) {
                     b.box(-0.2f, 0f, -0.2f, 0.2f, 0.4f, 0.2f, CARDBOARD, c(0xFFD4AA72))
                     b.box(-0.205f, 0.32f, -0.03f, 0.205f, 0.4f, 0.03f, TAPE)
@@ -1618,7 +1624,7 @@ internal class OfficeWorld {
             while (gz < RD) { drawLine(line, r.at(-RW, 0f, gz), r.at(3f, 0f, gz), 1f); gz += 2f }
             val warm = Color(0xFFFFD9A0).copy(alpha = 0.13f)
             for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.7f, warm)
-            pool(-8.5f, 6.4f, 1.8f, warm)
+            pool(SOFA_X - 1.95f, 6.4f, 1.8f, warm)
             val playing = d?.watching?.any { it.film != null } == true
             pool(6.1f, -5.0f, 3.2f, (if (playing) Color(0xFF7FA8FF) else Color(0xFF9A8CFF)).copy(alpha = if (playing) 0.16f else 0.06f))
             for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down && (t * 2f).toInt() % 2 == 0) pool(dk.x + sin(dk.yaw) * 0.9f, dk.z + cos(dk.yaw) * 0.9f, 1.2f, Color(0x40FF4A5A))
@@ -1770,7 +1776,6 @@ internal class OfficeWorld {
     private fun DrawScope.paintDecal(id: Int, w: Float, h: Float) {
         when {
             id >= D_SCREEN -> desks.getOrNull(id - D_SCREEN)?.let { screen(it, w, h) }
-            id in D_WINDOW until D_WINDOW + 6 -> window(id - D_WINDOW, w, h)
             id == D_RACK -> rack(w, h)
             id == D_BOARD -> board(w, h)
             id == D_CLOCK -> clock(w, h)
@@ -1936,37 +1941,6 @@ internal class OfficeWorld {
         drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(w - 12f, top + 4f), Size(6f, h - top - 8f), CornerRadius(3f))
         drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(w - 12f, by), Size(6f, barH), CornerRadius(3f))
         info.rows.firstOrNull()?.first?.let { text(it, w - 18f, 6f, 13f, Color(0xFF101014).copy(alpha = 0.7f), align = 1f, maxW = w * 0.45f) }
-    }
-
-    private fun DrawScope.window(i: Int, w: Float, h: Float) {
-        val now = localTime()
-        val hour = now.hour + now.minute / 60f
-        val day = when { hour < 5f || hour > 21.5f -> 0f; hour < 7.5f -> (hour - 5f) / 2.5f; hour > 19f -> (21.5f - hour) / 2.5f; else -> 1f }
-        val dusk = (1f - abs(day - 0.5f) * 2f).coerceIn(0f, 1f) * if (hour > 3f) 1f else 0f
-        val topC = lerp(Color(0xFF070B1C), Color(0xFF5E9BE0), day)
-        val lowC = lerp(lerp(Color(0xFF141A33), Color(0xFFA9CDEE), day), Color(0xFFF0A060), dusk * 0.8f)
-        drawRect(Brush.verticalGradient(listOf(topC, lowC)))
-        if (day < 0.5f) for (s in 0 until 14) {
-            val sx = ((s * 37 + i * 53) % 100) / 100f * w; val sy = ((s * 61 + i * 17) % 70) / 100f * h
-            drawCircle(Color.White.copy(alpha = (1f - day * 2f) * (0.4f + 0.4f * sin(t * 1.5f + s))), 1.6f, Offset(sx, sy))
-        }
-        if (i == 1 || i == 4) {
-            val mx = w * 0.7f; val my = h * (0.32f + (1f - day) * 0.05f)
-            drawCircle(if (day > 0.5f) Color(0xFFFFF1C4) else Color(0xFFE8E6F2), 11f, Offset(mx, my))
-        }
-        // clouds drifting across, carried on from one window to the next
-        val cloud = Color.White.copy(alpha = 0.18f + day * 0.45f)
-        for (k in 0 until 3) {
-            val span = w + 120f
-            val cx = ((t * 6f + k * 110f + i * 70f) % span) - 60f
-            val cy = h * (0.22f + k * 0.2f)
-            drawOval(cloud, Offset(cx, cy), Size(54f, 15f)); drawOval(cloud, Offset(cx + 14f, cy - 8f), Size(30f, 16f))
-        }
-        // the frame
-        val frame = Color(0xFF3A3742)
-        drawRect(frame, style = Stroke(8f))
-        drawLine(frame, Offset(w / 2, 0f), Offset(w / 2, h), 5f)
-        drawLine(frame, Offset(0f, h * 0.55f), Offset(w, h * 0.55f), 4f)
     }
 
     private fun lerp(a: Color, b: Color, f: Float) = Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, 1f)
