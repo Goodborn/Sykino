@@ -230,6 +230,8 @@ internal class Person(var key: String, var look: StaffLook, var desk: Desk?, val
     var settled = false
     /** what they're carrying from one place to another, if anything */
     var carry: Item? = null
+    /** someone who came in to put a request on Seerr's desk, and goes again */
+    var visitor = false
     /** where they've been sent, in order: walk there, wait a moment, do the thing */
     val errands = ArrayDeque<Errand>()
     var errandAt = 0f
@@ -305,21 +307,26 @@ internal class Place(val x: Float, val z: Float, val yaw: Float)
  * corner's table, and how far in front of a desk its numbered floor spot is. Read when a room is laid out.
  */
 internal object OfficeLayout {
-    var seerr = Place(-7.6f, 8.0f, -HALF_PI)
-    /** how far in front of the front desk its requests window stands (here: on the left wall, under the internet's hatch) */
-    var window = 3.25f
-    /** Radarr and Sonarr next: they take the request, ask Prowlarr to find it, pick what it found and send it to download */
-    var radarr = Place(-7.6f, 4.7f, -HALF_PI)
-    var sonarr = Place(-7.6f, 1.4f, -HALF_PI)
-    var prowlarr = Place(-7.6f, -1.4f, -HALF_PI)
+    var seerr = Place(-10.0f, 8.0f, HALF_PI)
+    /** how far in front of the front desk a requests window stands (0: none; the sign is on the desk's front) */
+    var window = 0f
+    /** how far in front of the front desk the requests waiting for a yes are put down */
+    var pile = 2.0f
+    /** Radarr and Sonarr by the download desk: they take the request, ask Prowlarr (halfway along) to find it, pick what it
+     *  found and send it to download, and take the finished download to the library */
+    var radarr = Place(-7.6f, 0.6f, -HALF_PI)
+    var sonarr = Place(-7.6f, -2.8f, -HALF_PI)
+    var prowlarr = Place(-7.6f, 4.0f, -HALF_PI)
     /** the download program, round the corner on the far wall, where the rail brings the downloads in */
     var download = Place(-6.0f, -4.3f, PI.toFloat())
     /** FlareSolverr across Prowlarr's desk, between it and the wall (it gets Prowlarr past the "are you human?" checks) */
-    var flare = Place(-10.15f, -1.4f, HALF_PI)
+    var flare = Place(-10.15f, 4.0f, HALF_PI)
     /** the VPN across the download program's desk, under the rail, checking each download coming in (it keeps them private) */
     var vpn = Place(-6.0f, -6.4f, 0f)
     var online = -2.0f to 2.6f
     var stationGap = 1.45f
+    /** the download desk's numbered spot, nearer its desk */
+    var downloadGap = 1.05f
     var whiteboard = false
     /** how the VPN goes about it (0: its scanner; 1: inspects each download and stamps it; 2: holds a shield over the downloads) */
     var vpnStyle = 0
@@ -432,6 +439,9 @@ internal class OfficeWorld {
     private val reelReady = HashSet<String>()
     private val reelAsked = HashSet<String>()
     private var lastPending = -1
+    /** requests still being carried in to Seerr's desk (not on the pile yet) */
+    private var incoming = 0
+    private var visitors = 0
     private var lastFetch: Set<String>? = null
     private val tvOf = HashMap<String, Boolean>()
     // the camera: turned by a drag, following whoever is picked; it doesn't move by itself
@@ -647,8 +657,8 @@ internal class OfficeWorld {
     private fun at(dk: Desk, lx: Float, lz: Float) = (dk.x + lx * cos(dk.yaw) + lz * sin(dk.yaw)) to (dk.z - lx * sin(dk.yaw) + lz * cos(dk.yaw))
     private fun pileSpot(dk: Desk): Spot {
         // round the desk's end from behind the chair, so the way there doesn't cut through anything by the wall
-        val (wx, wz) = at(dk, 1.35f, -1.0f)
-        return at(dk, 1.35f, OfficeLayout.window * 0.75f).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(wx to AISLE, wx to wz), shared = false) }
+        val (wx, wz) = at(dk, 1.35f, 0f)
+        return at(dk, 1.35f, OfficeLayout.pile).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(wx to AISLE, wx to wz), shared = false) }
     }
 
     /** Where download box [i] stands on the floor by the download desk, in a row along the wall. */
@@ -791,6 +801,22 @@ internal class OfficeWorld {
     private fun flow(d: OfficeData) {
         val fresh = settling
         // requests said yes to
+        // a new request: whoever asked comes in with it and puts it in front of Seerr's desk
+        if (lastPending >= 0 && d.pending > lastPending && !fresh) desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
+            val asked = d.desks.firstOrNull { it.service == OfficeApp.Seerr }?.say.orEmpty().filter { ": " in it }.map { it.substringBefore(": ") }
+            repeat(min(d.pending - lastPending, 3)) { k ->
+                val name = asked.getOrNull(k) ?: OfficeHost.tr("Someone")
+                val id = d.watching.firstOrNull { it.user == name }?.userId ?: name
+                val v = Person("req:" + visitors++, guestLook(name, id), null, name, id)
+                v.visitor = true; v.via = homeDoor; v.carry = Item.Box; place(v, homeDoor); people += v
+                val (x, z) = at(dk, -0.5f + k * 0.5f, OfficeLayout.pile + 0.7f)
+                val (wx, wz) = at(dk, 0f, OfficeLayout.pile + 1.5f)
+                incoming++
+                v.errands += Errand(Spot(x, z, dk.yaw + PI_F, StaffPose.Stand, listOf(wx to AISLE, wx to wz), shared = false), 1.0f) {
+                    v.carry = null; incoming = (incoming - 1).coerceAtLeast(0)
+                }
+            }
+        }
         if (lastPending >= 0 && d.pending < lastPending && !fresh) repeat(min(lastPending - d.pending, 3)) {
             val seerr = staffOf(OfficeApp.Seerr); val prowlarr = desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }
             val front = desks.firstOrNull { it.kind == Desk.Kind.Reception }
@@ -898,7 +924,7 @@ internal class OfficeWorld {
             listOfNotNull(d.me?.takeIf { it !in watchingUsers }?.let { it to d.meName })).distinctBy { it.first }
         val viaUser = d.watching.associate { it.userId to viaOf(it.remote) } + listOfNotNull(d.me?.let { it to d.meVia })
         val want = films.map { it.sessionId }.toSet() + onl.map { "on:" + it.first }
-        val guests = people.filter { !it.staff && !it.leaving }
+        val guests = people.filter { !it.staff && !it.leaving && !it.visitor }
         // what's on, for those already on the sofa
         for (f in films) guests.firstOrNull { it.key == f.sessionId }?.let { it.film = f.film; it.paused = f.paused }
         for (f in films) {
@@ -914,17 +940,29 @@ internal class OfficeWorld {
             val key = "on:$id"
             if (people.any { it.key == key }) continue
             val spot = onlineSpots.firstOrNull { it.taken == null } ?: break
-            val g = people.firstOrNull { !it.staff && !it.leaving && !it.online && it.userId == id && it.key !in want }
+            val g = people.firstOrNull { !it.staff && !it.leaving && !it.visitor && !it.online && it.userId == id && it.key !in want }
                 ?: Person(key, guestLook(name, id), null, if (id == d.me) OfficeHost.tr("You") else name, id).also { n ->
                     n.via = doorFor(viaUser[id] ?: "home"); place(n, if (!settling) n.via!! else spot); people += n }
             g.key = key; g.online = true; g.film = null
             if (g.spot !== spot) go(g, spot)
         }
-        for (g in people) if (!g.staff && !g.leaving && g.key !in want) { g.leaving = true; go(g, g.via ?: homeDoor) }
+        for (g in people) if (!g.staff && !g.leaving && !g.visitor && g.key !in want) { g.leaving = true; go(g, g.via ?: homeDoor) }
     }
 
     private fun think(p: Person) {
-        if (!p.staff) { if (p.leaving && !p.walking && p.spot === (p.via ?: homeDoor)) p.gone = true; return }
+        if (!p.staff) {
+            if (p.visitor && !p.leaving) {
+                val e = p.errands.firstOrNull()
+                if (e == null) { p.leaving = true; go(p, p.via ?: homeDoor); return }
+                if (p.spot !== e.to) { go(p, e.to); p.errandAt = 0f; return }
+                if (p.walking) return
+                if (p.errandAt == 0f) p.errandAt = t + e.wait
+                if (t >= p.errandAt) { p.errands.removeFirst(); p.errandAt = 0f; e.done() }
+                return
+            }
+            if (p.leaving && !p.walking && p.spot === (p.via ?: homeDoor)) p.gone = true
+            return
+        }
         val dk = p.desk ?: return
         val info = byKey[p.key]
         p.mood = moodOf(dk, info?.mood ?: Mood.Unknown)
@@ -1049,9 +1087,10 @@ internal class OfficeWorld {
         // (behind the front desk's chair, where it isn't hidden behind it)
         val gap = OfficeLayout.stationGap
         fun front(dk: Desk, g: Float) = (dk.x - sin(dk.yaw) * g) to (dk.z - cos(dk.yaw) * g)
-        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { front(it, gap - 0.2f).let { (x, z) -> station(1, x, z) } }
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
+            (if (OfficeLayout.window <= 0f) at(dk, 0f, OfficeLayout.pile + 1.15f) else front(dk, gap - 0.2f)).let { (x, z) -> station(1, x, z) } }
         desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { front(it, gap).let { (x, z) -> station(2, x, z) } }
-        downloadDesk()?.let { front(it, gap).let { (x, z) -> station(3, x, z) } }
+        downloadDesk()?.let { front(it, OfficeLayout.downloadGap).let { (x, z) -> station(3, x, z) } }
         station(4, 6.0f, -0.75f)
         if (sv.isEmpty()) stations.removeAll { it.first != 4 }
         // the big screen, its cabinet and speakers
@@ -1168,6 +1207,7 @@ internal class OfficeWorld {
                 if (dk.kind == Desk.Kind.Reception) {
                     // the front desk's tall front
                     b.box(-wide - 0.05f, 0f, 1.25f, wide + 0.05f, 1.05f, 1.36f, c(0xFF2F2C38), c(0xFF4A4558))
+                    if (OfficeLayout.window <= 0f) b.panel(-0.7f, 0.95f, 1.365f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, GLOW)
                     b.box(0.32f, 0.78f, 0.7f, 0.72f, 0.82f, 1.0f, c(0xFF3A3640))
                 } else {
                     for ((lx, lz) in listOf(-wide + 0.05f to 0.55f, wide - 0.05f to 0.55f, -wide + 0.05f to 1.25f, wide - 0.05f to 1.25f))
@@ -1221,11 +1261,11 @@ internal class OfficeWorld {
         }
         // boxes waiting for a yes, stacked between the front desk and the requests window, each with a yellow note
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
-            val n = min(d?.pending ?: 0, 6)
+            val n = min((d?.pending ?: 0) - incoming, 6)
             for (i in 0 until n) {
                 val row = if (i < 3) 0 else if (i < 5) 1 else 2
                 val col = if (row == 0) i else if (row == 1) i - 3 else 0
-                val (bx, bz) = at(dk, -0.44f + col * 0.44f + row * 0.22f, OfficeLayout.window * 0.75f)
+                val (bx, bz) = at(dk, -0.44f + col * 0.44f + row * 0.22f, OfficeLayout.pile)
                 val by = row * 0.4f
                 b.at(bx, by, bz, dk.yaw + ((i * 37) % 7 - 3) * 0.04f) {
                     b.box(-0.2f, 0f, -0.2f, 0.2f, 0.4f, 0.2f, CARDBOARD, c(0xFFD4AA72))
