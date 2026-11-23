@@ -2012,7 +2012,8 @@ internal class OfficeWorld {
             flow.reset()
             pts.forEachIndexed { i, (x, z) -> val o = r.at(x, 0.01f, z); if (i == 0) flow.moveTo(o.x, o.y) else flow.lineTo(o.x, o.y) }
             val dash = 9f * density
-            val phase = ((1000f - t * 26f * density) % (dash * 2f) + dash * 2f) % (dash * 2f)
+            // still dashes: the way doesn't need to crawl along to be read
+            val phase = 0f
             drawPath(flow, OfficeStyle.accent.copy(alpha = 0.55f), style = Stroke(3.2f * density, cap = StrokeCap.Round,
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(dash, dash), phase)))
             // an arrow head where it arrives (stopping short of the spot's label)
