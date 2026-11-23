@@ -267,16 +267,16 @@ private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
-// the break corner, bottom left along the front wall: the staff sofa's middle and its front edge
-private const val SOFA_X = -8.2f
+// the break corner, in the bottom corner towards the library shelf, along the front wall: the staff sofa's middle and its front edge
+private const val SOFA_X = 5.0f
 private val SOFA_Z = RF - 1.4f
 // the coffee counter's middle, beside the sofa
-private const val KX = -5.0f
-// the water cooler, between the coffee and the ping-pong table
-private const val WX = -3.6f
+private const val KX = 8.3f
+// the water cooler, past the coffee
+private const val WX = 9.9f
 // the ping-pong table's middle
-private const val PX = -1.6f
-private val PZ = RF - 1.9f
+private const val PX = 6.0f
+private val PZ = RF - 3.5f
 // the online corner's table
 private val OX get() = OfficeLayout.online.first
 private val OZ get() = OfficeLayout.online.second
@@ -290,7 +290,7 @@ internal class Place(val x: Float, val z: Float, val yaw: Float)
  * corner's table, and how far in front of a desk its numbered floor spot is. Read when a room is laid out.
  */
 internal object OfficeLayout {
-    var seerr = Place(-7.6f, 4.9f, -HALF_PI)
+    var seerr = Place(-7.6f, 5.4f, -HALF_PI)
     /** how far in front of the front desk its requests window stands (here: on the left wall, under the internet's hatch) */
     var window = 3.25f
     var prowlarr = Place(-9.0f, 0.4f, -HALF_PI)
@@ -299,7 +299,7 @@ internal object OfficeLayout {
     var flare = Place(-9.2f, 2.0f, HALF_PI)
     /** the VPN in front of the download program, checking each download coming in (it keeps the downloads private) */
     var vpn = Place(-8.1f, -2.35f, HALF_PI)
-    var online = 3.4f to 6.6f
+    var online = -2.0f to 2.6f
     var stationGap = 1.45f
     var whiteboard = false
 }
@@ -343,9 +343,9 @@ internal class OfficeWorld {
         Spot(WX, RF - 1.15f, 0f, StaffPose.Sip),
         Spot(PX, PZ - 1.5f, 0f, StaffPose.Stand),
         pingA, pingB,
-        Spot(SOFA_X - 1.2f, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X + 1.6f to AISLE, SOFA_X + 1.6f to SOFA_Z - 0.4f, SOFA_X - 1.2f to SOFA_Z - 0.4f)),
-        Spot(SOFA_X, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X + 1.6f to AISLE, SOFA_X + 1.6f to SOFA_Z - 0.4f, SOFA_X to SOFA_Z - 0.4f)),
-        Spot(SOFA_X + 1.2f, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X + 1.6f to AISLE, SOFA_X + 1.6f to SOFA_Z - 0.4f, SOFA_X + 1.2f to SOFA_Z - 0.4f)),
+        Spot(SOFA_X - 1.2f, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X - 2.4f to AISLE, SOFA_X - 2.4f to SOFA_Z - 0.4f, SOFA_X - 1.2f to SOFA_Z - 0.4f)),
+        Spot(SOFA_X, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X - 2.4f to AISLE, SOFA_X - 2.4f to SOFA_Z - 0.4f, SOFA_X to SOFA_Z - 0.4f)),
+        Spot(SOFA_X + 1.2f, SOFA_Z + 0.35f, PI_F, StaffPose.Couch, listOf(SOFA_X - 2.4f to AISLE, SOFA_X - 2.4f to SOFA_Z - 0.4f, SOFA_X + 1.2f to SOFA_Z - 0.4f)),
     )
 
     /** The online corner: four stools round a table and two places to stand, for profiles online without a film. */
@@ -826,7 +826,7 @@ internal class OfficeWorld {
         b.ground(3f, -RB, RW, RF, WOOD)
         b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
         // the break corner's rug, under the sofa, the coffee, the water and the ping-pong table
-        b.ground(-RW + 0.1f, PZ - 0.85f, PX + 2.4f, RF - 0.05f, RUG_B, 0.004f)
+        b.ground(SOFA_X - 2.1f, PZ - 1.4f, RW - 0.05f, RF - 0.05f, RUG_B, 0.004f)
         b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
         // the requests window, where requests come in, with the front desk behind it
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk -> if (OfficeLayout.window > 0f) b.at(dk.x, 0f, dk.z, dk.yaw) {
@@ -905,7 +905,7 @@ internal class OfficeWorld {
         b.box(PX - 0.02f, 0.76f, PZ - 0.8f, PX + 0.02f, 0.92f, PZ + 0.8f, c(0xFFE8E8E8))
         for ((lx, lz) in listOf(-1.15f to -0.6f, 1.15f to -0.6f, -1.15f to 0.6f, 1.15f to 0.6f)) b.box(PX + lx - 0.04f, 0f, PZ + lz - 0.04f, PX + lx + 0.04f, 0.7f, PZ + lz + 0.04f, METAL)
         // plants
-        for ((px, pz) in listOf(10.4f to -6.4f, -10.55f to RF - 0.45f)) plant(b, px, pz)
+        for ((px, pz) in listOf(10.4f to -6.4f, 10.6f to RF - 0.45f)) plant(b, px, pz)
         // the Docker rack in the far corner
         b.box(-10.8f, 0f, -6.8f, -9.6f, 2.25f, -5.7f, RACK, c(0xFF1E1E24))
         b.panel(-10.72f, 2.16f, -5.69f, 1.04f, 0f, 0f, 0f, -2.06f, 0f, c(0xFF0A0A0D), D_RACK, 104f, 206f, GLOW)
