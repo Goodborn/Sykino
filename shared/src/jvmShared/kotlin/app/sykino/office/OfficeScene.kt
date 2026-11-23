@@ -193,7 +193,12 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
     val key get() = info.key
     val spot: Spot = run {
         val fx = sin(yaw); val fz = cos(yaw)
-        if (kind == Kind.Post) { val ax = x + fx * 0.9f; val az = z + fz * 0.9f; Spot(x, z, yaw, StaffPose.Guard, listOf(ax to AISLE, ax to az), shared = false) }
+        if (kind == Kind.Post) {
+            // in round the end of the desk they sit across: along beside it, then in from that side
+            val sx = x + cos(yaw) * 1.0f; val sz = z - sin(yaw) * 1.0f
+            val wx = sx + fx * 2.6f; val wz = sz + fz * 2.6f
+            Spot(x, z, yaw, StaffPose.Guard, listOf(wx to AISLE, wx to wz, sx to sz), shared = false)
+        }
         else { val dx = x - fx * 0.9f; val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(dx to AISLE, dx to dz), shared = false) }
     }
 }
@@ -269,7 +274,7 @@ private const val D_SCREEN = 100
 
 // the break corner, in the bottom corner towards the library shelf, along the front wall: the staff sofa's middle and its front edge
 // the cinema sofa's front edge, close to the big screen (the beanbags behind it)
-private const val CZ = -4.65f
+private const val CZ = -3.8f
 private const val SOFA_X = 5.0f
 private val SOFA_Z = RF - 1.4f
 // the coffee counter's middle, beside the sofa
@@ -295,12 +300,16 @@ internal object OfficeLayout {
     var seerr = Place(-7.6f, 7.6f, -HALF_PI)
     /** how far in front of the front desk its requests window stands (here: on the left wall, under the internet's hatch) */
     var window = 3.25f
-    var prowlarr = Place(-7.6f, 3.6f, -HALF_PI)
-    var download = Place(-7.6f, -0.6f, -HALF_PI)
+    /** Radarr and Sonarr next: they take the request, ask Prowlarr to find it, pick what it found and send it to download */
+    var radarr = Place(-7.6f, 4.9f, -HALF_PI)
+    var sonarr = Place(-7.6f, 2.4f, -HALF_PI)
+    var prowlarr = Place(-7.6f, -0.6f, -HALF_PI)
+    /** the download program, round the corner on the far wall, where the rail brings the downloads in */
+    var download = Place(-7.6f, -4.0f, PI.toFloat())
     /** FlareSolverr across Prowlarr's desk, between it and the wall (it gets Prowlarr past the "are you human?" checks) */
-    var flare = Place(-10.15f, 3.6f, HALF_PI)
+    var flare = Place(-10.15f, -0.6f, HALF_PI)
     /** the VPN across the download program's desk, under the rail, checking each download coming in (it keeps them private) */
-    var vpn = Place(-10.15f, -0.9f, HALF_PI)
+    var vpn = Place(-7.6f, -6.2f, 0f)
     var online = -2.0f to 2.6f
     var stationGap = 1.45f
     var whiteboard = false
@@ -323,8 +332,8 @@ internal class OfficeWorld {
         Spot(5.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 5.0f to CZ - 0.5f)),
         Spot(6.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 6.0f to CZ - 0.5f)),
         Spot(7.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 7.0f to CZ - 0.5f)),
-        Spot(4.6f, CZ + 2.05f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.65f, 4.6f to CZ + 2.65f)),
-        Spot(7.4f, CZ + 2.05f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.65f, 7.4f to CZ + 2.65f)),
+        Spot(4.6f, CZ + 1.9f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.5f, 4.6f to CZ + 2.5f)),
+        Spot(7.4f, CZ + 1.9f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.5f, 7.4f to CZ + 2.5f)),
     )
     
     /**
@@ -380,12 +389,20 @@ internal class OfficeWorld {
     private var railPhase = 0f
     private var hasRail = false
     /** where boxes drop off the rail, beside the download desk (x, z), when there is one */
-    private var dropZ = 0f
+    /** the rail the downloads ride: from the internet's hatch ([railA]) to where they drop down by the download desk ([railB]) */
+    private var railA = 0f to 0f
+    private var railB = 0f to 0f
+    /** the rail runs along the far wall (else the left wall) */
+    private var railBack = false
+    /** where a finished download waits on the floor */
+    private val basket get() = if (railBack) railB.first to railB.second + 0.26f else railB.first + 0.26f to railB.second
     // the way a film goes, as it happens: boxes Prowlarr is searching for, pages Bazarr is writing, films on the
     // shelf added since the server last said how many it has, boxes in the basket, and films waiting for their reel
     private var searching = 0
     /** boxes on their way to Prowlarr (it goes back to its desk to wait for them) */
     private var expecting = 0
+    /** of those, how many were already downloading before they reached Prowlarr */
+    private var early = 0
     private var searchSince = 0f
     private var pages = 0
     private var pageUntil = 0f
@@ -523,13 +540,16 @@ internal class OfficeWorld {
         desks.clear()
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
-        // the way a film goes round the room: searched for at the front desk, found by Prowlarr at the front of the left
-        // wall, downloaded further along it, then along the far wall (Radarr, Sonarr, Bazarr's subtitles) to the screen
-        val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 2)
+        // the way a film goes round the room, in the real order: asked for at the front desk (Seerr), taken on by Radarr or
+        // Sonarr next to it, found by Prowlarr further along the left wall, sent round the corner to the download program on
+        // the far wall, then Bazarr's subtitles and the screen
+        val wantsBack = mapOf(OfficeApp.Bazarr to 2)
         val usedLeft = BooleanArray(LEFT_SLOTS.size)
         fun nextLeft(): Int? = usedLeft.indexOfFirst { !it }.takeIf { it >= 0 }?.also { usedLeft[it] = true }
         val L = OfficeLayout
-        for ((k, z) in LEFT_SLOTS.withIndex()) if (listOf(L.prowlarr, L.download, L.flare, L.vpn).any { it.x < -7f && abs(it.z - z) < 1.7f }) usedLeft[k] = true
+        val placed = listOf(L.radarr, L.sonarr, L.prowlarr, L.download, L.flare, L.vpn)
+        for ((k, z) in LEFT_SLOTS.withIndex()) if (placed.any { it.x < -7f && it.z > -5.5f && abs(it.z - z) < 1.7f }) usedLeft[k] = true
+        for ((k, x) in BACK_SLOTS.withIndex()) if (placed.any { it.z < -3.5f && abs(it.x - x) < 1.7f }) usedBack[k] = true
         // the download program first along the left wall (furthest back), then Prowlarr just in front of it
         val firstDl = d.desks.firstOrNull { it.service != null && downloadsDesk(it.service) }?.key
         val later = ArrayList<DeskInfo>()
@@ -543,6 +563,8 @@ internal class OfficeWorld {
                     desks += Desk(info, Desk.Kind.Post, it.x, it.z, it.yaw, i)
                 }
                 s == OfficeApp.Prowlarr -> L.prowlarr.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
+                s == OfficeApp.Radarr -> L.radarr.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
+                s == OfficeApp.Sonarr -> L.sonarr.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
                 info.key == firstDl -> L.download.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
                 s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
                 else -> nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, i) } ?: later.add(info)
@@ -555,7 +577,11 @@ internal class OfficeWorld {
         }
         val dl = downloadDesk()
         hasRail = dl != null
-        dropZ = (dl?.z ?: 0f) + 1.0f
+        if (dl != null) {
+            railBack = abs(abs(dl.yaw) - PI_F) < 0.2f
+            if (railBack) { railA = dl.x - 2.0f to -RB + 0.45f; railB = dl.x + 1.5f to -RB + 0.45f }
+            else { railA = -RW + 0.44f to HATCH_Z; railB = -RW + 0.44f to dl.z + 1.0f }
+        }
         // the staff: the same people where they were, new ones at their desks
         val old = people.filter { it.staff }.associateBy { it.key }
         people.removeAll { it.staff }
@@ -592,13 +618,31 @@ internal class OfficeWorld {
         Spot(x, z, dk.yaw, StaffPose.Stand, listOf(x to AISLE), shared = false)
     }
     private val shelfSpot = Spot(SHELF_X - 0.65f, SHELF_Z, HALF_PI, StaffPose.Stand, listOf(SHELF_X - 0.65f to AISLE), shared = false)
-    private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-6.6f to AISLE, -6.6f to dropZ), shared = false)
+    private val basketSpot get() = basket.let { (x, z) ->
+        if (railBack) Spot(x, z + 0.8f, PI_F, StaffPose.Stand, listOf(x to AISLE), shared = false)
+        else Spot(x + 0.75f, z, -HALF_PI, StaffPose.Stand, listOf(-6.6f to AISLE, -6.6f to z), shared = false)
+    }
     /** A point [lx] to the desk's right and [lz] in front of it, in the room. */
     private fun at(dk: Desk, lx: Float, lz: Float) = (dk.x + lx * cos(dk.yaw) + lz * sin(dk.yaw)) to (dk.z - lx * sin(dk.yaw) + lz * cos(dk.yaw))
     private fun pileSpot(dk: Desk): Spot {
         // round the desk's end from behind the chair, so the way there doesn't cut through anything by the wall
         val (wx, wz) = at(dk, 1.35f, -1.0f)
         return at(dk, 1.35f, OfficeLayout.window * 0.75f).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(wx to AISLE, wx to wz), shared = false) }
+    }
+
+    /** What Prowlarr found goes back to Radarr (Sonarr for a show), who picks it and takes it to the download program. */
+    private fun sendToDownload(tv: Boolean) {
+        val prowlarr = staffOf(OfficeApp.Prowlarr) ?: return
+        val dl = downloadDesk() ?: desks.firstOrNull { it.kind == Desk.Kind.Desk && downloadsDesk(it.info.service) } ?: return
+        val arr = staffOf(if (tv) OfficeApp.Sonarr else OfficeApp.Radarr) ?: staffOf(if (tv) OfficeApp.Radarr else OfficeApp.Sonarr)
+        prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.3f) { prowlarr.carry = Item.Box }
+        if (arr != null) prowlarr.errands += Errand(visitSpot(arr.desk!!), 0.8f) {
+            prowlarr.carry = null
+            arr.errands += Errand(arr.desk!!.spot, 0.3f) { arr.carry = Item.Box }
+            arr.errands += Errand(visitSpot(dl), 0.8f) { arr.carry = null }
+            arr.errands += Errand(arr.desk!!.spot, 0.1f)
+        } else prowlarr.errands += Errand(visitSpot(dl), 0.8f) { prowlarr.carry = null }
+        prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.1f)
     }
 
     /**
@@ -615,7 +659,11 @@ internal class OfficeWorld {
             val front = desks.firstOrNull { it.kind == Desk.Kind.Reception }
             // Radarr (or Sonarr) decides what to get and asks Prowlarr to search for it
             val arr = staffOf(OfficeApp.Radarr) ?: staffOf(OfficeApp.Sonarr)
-            val found = { expecting = (expecting - 1).coerceAtLeast(0); if (searching == 0) searchSince = t; searching++ }
+            val found = {
+                expecting = (expecting - 1).coerceAtLeast(0)
+                // already downloading by the time the request got here (searching is quick): straight on with what's found
+                if (early > 0) { early--; sendToDownload(false) } else { if (searching == 0) searchSince = t; searching++ }
+            }
             if (seerr != null && prowlarr != null && front != null) {
                 expecting++
                 seerr.errands += Errand(pileSpot(front), 0.6f) { seerr.carry = Item.Box }
@@ -636,15 +684,10 @@ internal class OfficeWorld {
         d.downloads.forEach { tvOf[it.key] = it.tv }
         val before = lastFetch
         if (before != null && !fresh) {
-            for (k in now.keys - before) if (searching > 0) {
-                searching--
-                val prowlarr = staffOf(OfficeApp.Prowlarr)
-                val dl = desks.firstOrNull { it.kind == Desk.Kind.Desk && downloadsDesk(it.info.service) }
-                if (prowlarr != null && dl != null) {
-                    prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.3f) { prowlarr.carry = Item.Box }
-                    prowlarr.errands += Errand(visitSpot(dl), 0.8f) { prowlarr.carry = null }
-                    prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.1f)
-                }
+            for (k in now.keys - before) {
+                if (searching > 0) { searching--; sendToDownload(now[k]?.tv == true) }
+                // the request is still on its way to Prowlarr: it goes on to the download as soon as it gets there
+                else if (expecting > early) early++
             }
             for (k in before - now.keys) if (hasRail) {
                 inBasket++
@@ -663,7 +706,7 @@ internal class OfficeWorld {
         if (searching > 0 && t - searchSince > 600f) { searching = 0 }
         // a box on its way to Prowlarr that never got there (someone stopped answering on the way) is let go
         if (expecting > 0 && people.none { p -> p.staff && p.desk?.info?.service.let { it == OfficeApp.Seerr || it == OfficeApp.Radarr || it == OfficeApp.Sonarr } &&
-                (p.carry == Item.Box || p.errands.isNotEmpty()) }) expecting = 0
+                (p.carry == Item.Box || p.errands.isNotEmpty()) }) { expecting = 0; early = 0 }
         // Bazarr's page written: off to the shelf to put it in with its film
         val bz = staffOf(OfficeApp.Bazarr)
         if (pages > 0 && t > pageUntil && bz != null && bz.errands.isEmpty() && !bz.walking) {
@@ -830,7 +873,7 @@ internal class OfficeWorld {
         val b = sb
         b.ground(-RW, -RB, 3f, RF, FLOOR)
         b.ground(3f, -RB, RW, RF, WOOD)
-        b.ground(3.9f, CZ - 0.7f, 8.1f, CZ + 2.75f, RUG_A, 0.004f)
+        b.ground(3.9f, CZ - 0.7f, 8.1f, CZ + 2.5f, RUG_A, 0.004f)
         // the break corner's rug, under the sofa, the coffee, the water and the ping-pong table
         b.ground(SOFA_X - 2.1f, PZ - 1.4f, RW - 0.05f, RF - 0.05f, RUG_B, 0.004f)
         b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
@@ -881,7 +924,7 @@ internal class OfficeWorld {
             b.box(x0, 0.2f, CZ + 0.7f, x0 + 1.0f, 0.98f, CZ + 0.95f, COUCH)
         }
         b.box(4.3f, 0f, CZ, 4.5f, 0.66f, CZ + 0.95f, COUCH); b.box(7.5f, 0f, CZ, 7.7f, 0.66f, CZ + 0.95f, COUCH)
-        b.cyl(4.6f, 0f, CZ + 2.05f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.4f, 0f, CZ + 2.05f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
+        b.cyl(4.6f, 0f, CZ + 1.9f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.4f, 0f, CZ + 1.9f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
         // the staff sofa, facing the room
         for (i in 0 until 3) {
             val x0 = SOFA_X - 1.8f + i * 1.2f
@@ -927,11 +970,17 @@ internal class OfficeWorld {
         // the rail downloads ride on: in at the internet door, past the download desks, round the corner and along the
         // far wall to Bazarr, where they drop into a basket for their subtitles (step 4 to step 5)
         if (hasRail) {
-            var z = HATCH_Z
-            while (z > dropZ) { val z1 = max(z - 1.0f, dropZ); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
-            for (bz in floatArrayOf(HATCH_Z - 0.3f, (HATCH_Z + dropZ) / 2f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
+            val (ax, az) = railA; val (bx, bz) = railB
+            if (railBack) b.box(min(ax, bx), 2.86f, az - 0.06f, max(ax, bx), 2.93f, az + 0.06f, METAL)
+            else b.box(ax - 0.06f, 2.86f, min(az, bz), ax + 0.06f, 2.93f, max(az, bz), METAL)
+            for (k in floatArrayOf(0.08f, 0.5f)) { val hx = ax + (bx - ax) * k; val hz = az + (bz - az) * k; b.box(hx - 0.03f, 2.93f, hz - 0.02f, hx + 0.03f, RH, hz + 0.02f, c(0xFF0E0E10)) }
             // the drop down to the download desk, where a finished download lands
-            b.box(-10.62f, 0.62f, dropZ - 0.05f, -10.5f, 2.86f, dropZ + 0.05f, METAL)
+            b.box(bx - 0.06f, 0.62f, bz - 0.05f, bx + 0.06f, 2.86f, bz + 0.05f, METAL)
+            // where the rail comes in on the far wall: a hatch of its own
+            if (railBack) {
+                b.box(ax - 0.58f, 2.28f, -RB, ax + 0.58f, 3.12f, -RB + 0.12f, c(0xFF24222A))
+                b.panel(ax - 0.52f, 3.06f, -RB + 0.125f, 1.04f, 0f, 0f, 0f, -0.72f, 0f, c(0xFF15141A), D_DOOR, 208f, 144f, GLOW)
+            }
         }
         // the library shelf, its back against the right wall and facing into the room: where finished films and shows go,
         // and where the projectionist fetches a reel. No back board (the wall is open on this side), so its films show
@@ -1050,9 +1099,9 @@ internal class OfficeWorld {
         // is: open while it fills, shut at 100%, then down into the basket for the download program to pick up
         if (hasRail) d?.downloads?.take(8)?.forEachIndexed { i, f ->
             val k = f.fraction.coerceIn(0f, 1f)
-            val z = HATCH_Z + (dropZ - HATCH_Z) * k
+            val x = railA.first + (railB.first - railA.first) * k; val z = railA.second + (railB.second - railA.second) * k
             val done = k >= 0.999f
-            b.at(-10.56f, 2.86f, z, sin(t * 1.5f + i) * 0.05f) {
+            b.at(x, 2.86f, z, (if (railBack) HALF_PI else 0f) + sin(t * 1.5f + i) * 0.05f) {
                 b.box(-0.01f, -0.06f, -0.01f, 0.01f, 0f, 0.01f, METAL)
                 b.box(-0.16f, -0.38f, -0.16f, 0.16f, -0.08f, 0.16f, CARDBOARD, c(0xFFD4AA72))
                 if (done) b.box(-0.165f, -0.1f, -0.03f, 0.165f, -0.06f, 0.03f, TAPE)
@@ -1067,8 +1116,9 @@ internal class OfficeWorld {
             }
         }
         // finished ones waiting in the basket (there only while one is in it)
-        if (hasRail && inBasket > 0) b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
-        if (hasRail) for (i in 0 until min(inBasket, 2)) b.at(-10.3f, 0.5f + i * 0.3f, dropZ, 0.2f * i) {
+        val (kx, kz) = basket
+        if (hasRail && inBasket > 0) b.box(kx - 0.27f, 0f, kz - 0.27f, kx + 0.27f, 0.5f, kz + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
+        if (hasRail) for (i in 0 until min(inBasket, 2)) b.at(kx, 0.5f + i * 0.3f, kz, 0.2f * i) {
             b.box(-0.15f, 0f, -0.15f, 0.15f, 0.3f, 0.15f, CARDBOARD, c(0xFFD4AA72)); b.box(-0.155f, 0.24f, -0.03f, 0.155f, 0.3f, 0.03f, TAPE)
         }
         // the library shelf's films and shows, a spine each (and the new ones just put there)
@@ -1751,7 +1801,8 @@ internal class OfficeWorld {
         val x3 = at[3]?.first ?: -7.55f
         if (2 !in at) seg(1, 3, x3 to 3.6f)
         // downloaded, then along the far wall (past Radarr, Sonarr and Bazarr's subtitles) round to the screen
-        val back = arrayOf(x3 to -3.9f, 2.6f to -3.9f, 2.6f to -0.75f)
+        val z3 = at[3]?.second
+        val back = if (z3 != null && z3 < -1.5f) arrayOf(2.6f to z3, 2.6f to -0.75f) else arrayOf(x3 to -3.9f, 2.6f to -3.9f, 2.6f to -0.75f)
         if (3 in at) seg(3, 4, *back) else if (2 in at) seg(2, 4, *back) else seg(1, 4, -1.2f to 2.2f, 2.6f to -0.75f)
     }
 
