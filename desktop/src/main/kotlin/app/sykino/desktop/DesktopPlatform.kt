@@ -422,6 +422,9 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     /** Full screen while a film plays (and F11 anywhere). */
     val fullscreen = mutableStateOf(false)
     override fun wholeScreen(on: Boolean) { fullscreen.value = on }
+    private val docker by lazy { DockerApp.find() }
+    override val dockerApp: String? get() = docker?.name
+    override fun openDocker(): Boolean = docker?.open() ?: false
 
     @Composable
     override fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit) =

@@ -150,8 +150,8 @@ private fun DrawScope.halo(size: Float, strength: Float) {
  * on the glass, the opening's last touch, and [glass] fades the whole lens in where it stands.
  */
 private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f, shine: Float = 1f, sky: Float = 1f, twinkle: Float = 0f,
-                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f, glass: Float = 1f) {
-    val k = size.minDimension / 100f
+                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f, glass: Float = 1f, side: Float = size.minDimension) {
+    val k = side / 100f
     scale(k, k, pivot = Offset.Zero) {
         val square = Path().apply {
             addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, 100f, 100f, androidx.compose.ui.geometry.CornerRadius(23f)))
@@ -773,6 +773,9 @@ fun LogoLoader(size: Dp = 64.dp, modifier: Modifier = Modifier, dim: Boolean = f
  * The logo standing still (what [LogoLoader] flickers from). With [halo], a warm glow spills out
  * behind it (for big, calm places like sign-in; it reaches past the mark's own edges).
  */
+/** The mark drawn [side] across from the top-left (the office's big screen). */
+internal fun DrawScope.sykinoMark(side: Float) = gaze(side = side)
+
 @Composable
 fun LogoMark(size: Dp = 64.dp, modifier: Modifier = Modifier, halo: Boolean = false) {
     Canvas(modifier.size(size)) { if (halo) halo(this.size.minDimension, 1f); gaze() }

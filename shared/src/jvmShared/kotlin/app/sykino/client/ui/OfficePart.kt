@@ -166,15 +166,29 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     val meVia = api.session.serverUrl.let { u -> when {
         app.sykino.client.data.isTailscale(u) -> "tailscale"; app.sykino.client.data.isHomeNetwork(u) -> "home"; else -> "internet" } }
     val moving = downloads.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
+    // how many films and shows the server has, for the library shelf (asked now and then)
+    var library by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            runCatching { api.library("Movie", 0, limit = 1).second + api.library("Series", 0, limit = 1).second }.getOrNull()?.let { library = it }
+            delay(60_000)
+        }
+    }
+    // the downloads still going, each by itself (one finished drops off the list: the room then carries it to the shelf)
+    val fetches = downloads.filter { it.state in ACTIVE }.map { app.sykino.office.Fetch(it.key, it.fraction, it.queue?.service == Service.Sonarr, it.title) }
     val data = OfficeData(desks, moving.size, moving.sumOf { it.speed }, pending.size,
         watching.orEmpty().map { Viewer(it.sessionId, it.user, it.userId, it.device, it.film, it.progress, it.paused, it.remote) }, sources?.count { it.enabled },
-        api.session.userId, api.session.userName, meVia)
+        api.session.userId, api.session.userName, meVia, fetches, library)
 
     // every pick brings the one picked to the middle of the room, again too; from the grid, the room scrolls into sight
     var pickTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // the library shelf opened from the room
+    var shelf by remember { mutableStateOf(false) }
     val room = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun pick(key: String?, show: Boolean = false) {
+        if (key == "shelf:library") { shelf = true; return }
         selected = key
         if (key != null) { pickTick++; if (show) scope.launch { room.bringIntoView() } }
     }
@@ -239,6 +253,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     .border(if (roomLit) 2.dp else 1.dp, if (roomLit) Jb.focus else hairline, shape)) {
                     // the office's words in the person's language, profiles in their own colours, Sykino's font
                     OfficeHost.tr = { Words.tr(it) }
+                    OfficeHost.logo = { side -> sykinoMark(side) }
                     OfficeHost.avatarColour = { id, name -> GenericAvatars.colourOf(GenericAvatars.slotFor(id, name)).first }
                     OfficeStyle.font = Jb.font
                     val pageTop = LocalPageTop.current
@@ -253,6 +268,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                         PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } } }
                     // the whole screen for it: a tablet on a stand, a spare screen
                     if (!tv) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) { RoundButton(JbIcons.fullscreen, "Full screen", size = 38.dp) { full = true } }
+                    if (shelf) LibraryShelfView(api) { shelf = false; selected = null }
                     if (full) FullOffice(slowDraw, canSee, onClose = { full = false }) {
                         OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), slow = slowDraw, active = canSee)
                         desks.firstOrNull { it.key == selected }?.let { d ->
@@ -334,7 +350,7 @@ private fun jellyfinDesk(films: List<Admin.Watching>, failed: Boolean, loading: 
         films.size == 1 -> "${films[0].user} · ${films[0].film}"
         else -> "${films.size} " + Words.tr("films playing")
     }
-    return DeskInfo("jellyfin", null, "Jellyfin", mood, status,
+    return DeskInfo("jellyfin", null, "Sykino", mood, status,
         rows = films.take(3).map { (it.film ?: "") to it.progress },
         say = films.map { "${it.user} " + Words.tr("is watching") + " ${it.film}" } + if (films.isNotEmpty()) listOf(Words.tr("Enjoy the film!")) else emptyList(),
         busy = films.size)
@@ -349,10 +365,13 @@ private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, ch
     }
     val active = mine.filter { it.state in ACTIVE }
     val anythingMoving = downloads.any { it.state in ACTIVE }
+    // Radarr and Sonarr are busy while they move what came in to the library; the download program while it downloads;
+    // Prowlarr's searching only the room knows (from a yes until the download starts)
+    val moved = mine.filter { it.state == TransferState.Done }
     val busy = when (s) {
         Service.Seerr -> pending.size
-        Service.Radarr, Service.Sonarr -> active.size
-        Service.Prowlarr -> if (anythingMoving || pending.isNotEmpty()) 1 else 0
+        Service.Radarr, Service.Sonarr -> moved.size
+        Service.Prowlarr -> 0
         Service.Bazarr -> downloads.count { it.state == TransferState.Done }
         Service.Vpn, Service.FlareSolverr -> 1
         else -> if (s.downloads) active.count { it.state == TransferState.Downloading || it.state == TransferState.Checking } else 0
@@ -378,8 +397,8 @@ private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, ch
         Mood.Idle -> Words.tr("All quiet")
         Mood.Working -> when (s) {
             Service.Seerr -> if (busy == 1) Words.tr("1 waiting for a yes") else "$busy " + Words.tr("waiting for a yes")
-            Service.Radarr, Service.Sonarr -> if (busy == 1) Words.tr("Getting") + " ${active[0].title}" else Words.tr("Getting") + " $busy"
-            Service.Prowlarr -> Words.tr("Searching")
+            Service.Radarr, Service.Sonarr -> if (busy == 1) Words.tr("Moving") + " ${moved[0].title} " + Words.tr("to the library") else Words.tr("Moving") + " $busy " + Words.tr("to the library")
+            Service.Prowlarr -> sources?.count { it.enabled }?.let { "$it " + Words.tr("sources ready") } ?: Words.tr("Ready")
             Service.Bazarr -> Words.tr("Adding subtitles")
             Service.Vpn -> Words.tr("Keeping downloads private")
             Service.FlareSolverr -> Words.tr("On the door")
@@ -388,6 +407,7 @@ private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, ch
     }
     val rows = when (s) {
         Service.Seerr -> pending.take(3).map { it.title.ifBlank { "…" } to null }
+        Service.Radarr, Service.Sonarr -> moved.take(3).map { it.title to null }
         else -> active.take(3).map { it.title to it.fraction }
     }
     val say = buildList {
@@ -396,14 +416,14 @@ private fun appDesk(l: app.sykino.client.data.ServiceLink, h: ServiceHealth?, ch
             Mood.Warning -> warn?.let { add(it) }
             Mood.Working -> when (s) {
                 Service.Seerr -> { add(status); pending.take(3).forEach { add("${it.who}: ${it.title}") } }
-                Service.Radarr, Service.Sonarr -> active.take(3).forEach { add(Words.tr("Getting") + " ${it.title}, ${(it.fraction * 100).toInt()}%") }
-                Service.Prowlarr -> add(sources?.count { it.enabled }?.let { Words.tr("Searching") + " $it " + Words.tr("sources") } ?: Words.tr("Searching"))
+                Service.Radarr, Service.Sonarr -> moved.take(3).forEach { add(Words.tr("Putting") + " ${it.title} " + Words.tr("on the shelf")) }
+                Service.Prowlarr -> {}
                 Service.Bazarr -> add(Words.tr("Adding subtitles"))
                 Service.Vpn -> add(Words.tr("Downloads go through the VPN."))
                 Service.FlareSolverr -> add(Words.tr("Getting past the site checks."))
                 else -> {
                     add(status)
-                    active.firstOrNull { it.etaSeconds != null }?.let { add("${it.title}: ${duration(it.etaSeconds!!)} " + Words.tr("to go")) }
+                    active.take(3).forEach { add("${it.title}: ${(it.fraction * 100).toInt()}%" + (it.etaSeconds?.let { e -> ", ${duration(e)} " + Words.tr("to go") } ?: "")) }
                 }
             }
             else -> {}
@@ -524,7 +544,7 @@ private fun Power(link: app.sykino.client.data.ServiceLink, mood: Mood, onDone: 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProcessLegend() {
-    val steps = listOf("Search" to "Seerr", "Find" to "Prowlarr", "Download" to "qBittorrent…", "Watch" to "Jellyfin")
+    val steps = listOf("Search" to "Seerr", "Find" to "Prowlarr", "Download" to "qBittorrent…", "Watch" to "Sykino")
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { i, (what, who) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -552,6 +572,22 @@ private fun PlaceCard(key: String, desks: List<DeskInfo>, home: String?, tailsca
     }
 }
 
+/** The library shelf over the whole window: every film and show as a DVD case, posters from the server. */
+@Composable
+private fun LibraryShelfView(api: Jellyfin, onClose: () -> Unit) {
+    val items by androidx.compose.runtime.produceState<List<app.sykino.office.ShelfItem>>(emptyList()) {
+        val films = runCatching { api.library("Movie", 0, limit = 400).first }.getOrDefault(emptyList())
+        val shows = runCatching { api.library("Series", 0, limit = 400).first }.getOrDefault(emptyList())
+        value = (films + shows).map { app.sykino.office.ShelfItem(it.name, it.year, it.type == "Series", api.poster(it, 300), it.id) }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = WholeWindow, onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) {
+        BackHandler(onBack = onClose)
+        app.sykino.office.LibraryShelf(items, poster = { it.poster?.let { url -> coil3.compose.rememberAsyncImagePainter(url) } }, onClose = onClose,
+            modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) { onClose(); true } else false })
+    }
+}
+
 /** Docker: what runs the apps, each in a box of its own, with a light for each one as on the rack. */
 @Composable
 private fun DockerCard(desks: List<DeskInfo>, onClose: () -> Unit) {
@@ -567,6 +603,18 @@ private fun DockerCard(desks: List<DeskInfo>, onClose: () -> Unit) {
         val apps = desks.filter { it.service != null }
         val up = apps.count { it.mood == Mood.Working || it.mood == Mood.Idle }
         Text("$up of ${apps.size} answering", fontSize = 13.sp, color = Jb.textFaint)
+        // the Docker app on this PC (Docker Desktop in the tray, say): opened from here
+        val platform = app.sykino.client.LocalPlatform.current
+        val dockerApp by androidx.compose.runtime.produceState<String?>(null) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { platform.dockerApp } }
+        var said by remember { mutableStateOf<String?>(null) }
+        if (platform.isPc) {
+            val name = dockerApp
+            if (name != null) GlassButton("Open $name", JbIcons.server, {
+                said = if (platform.openDocker()) null else "Couldn't open $name"
+            }, small = true)
+            else Text("No Docker app found on this PC (Docker Desktop shows them in a window).", fontSize = 12.5.sp, color = Jb.textFaint)
+            said?.let { Text(it, fontSize = 12.5.sp, color = bad) }
+        }
         apps.forEach { d ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val col = when (d.mood) { Mood.Working, Mood.Idle -> Color(0xFF4ADE80); Mood.Warning, Mood.Updating -> Color(0xFFFFB547); Mood.Down -> bad; else -> Jb.textFaint }

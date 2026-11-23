@@ -84,7 +84,14 @@ class OfficeData(
     val me: String? = null, val meName: String = "",
     /** how the admin's own device reaches the server: "home", "tailscale" or "internet" */
     val meVia: String = "home",
+    /** each download by itself: its own key, how far along (0..1), a show's or a film's, and its name */
+    val downloads: List<Fetch> = emptyList(),
+    /** how many films and shows are on the server (the library shelf fills up with them) */
+    val library: Int = 0,
 )
+
+/** One download as the Office shows it: a box riding the rail from the internet's hatch to the download desk. */
+class Fetch(val key: String, val fraction: Float, val tv: Boolean, val title: String)
 
 /** Which door someone comes in by, from the address they reach the server from: home network, Tailscale or the internet. */
 fun viaOf(address: String): String {
@@ -169,6 +176,12 @@ internal class Spot(val x: Float, val z: Float, val yaw: Float, val pose: StaffP
     var taken: Person? = null
 }
 
+/** Things carried round the office: a request's box, a finished film (a DVD), a page of subtitles, a film reel. */
+internal enum class Item { Box, Dvd, Paper, Reel }
+
+/** Somewhere to go with what one carries: [to], a little while there ([wait] seconds), then [done]. */
+internal class Errand(val to: Spot, val wait: Float = 0.7f, val done: () -> Unit = {})
+
 internal enum class StaffPose { Sit, Couch, Low, Stand, Sip, Ping, Guard, Board, Stool, Phone }
 
 /** Where an app sits: a desk along a wall, the front desk, the projection booth or a post by the door. */
@@ -205,6 +218,11 @@ internal class Person(var key: String, var look: StaffLook, var desk: Desk?, val
     var mood = Mood.Unknown
     /** put where their first known mood says (at the desk, or on a break) without walking there */
     var settled = false
+    /** what they're carrying from one place to another, if anything */
+    var carry: Item? = null
+    /** where they've been sent, in order: walk there, wait a moment, do the thing */
+    val errands = ArrayDeque<Errand>()
+    var errandAt = 0f
     val seed = Random(key.hashCode()).nextFloat() * 100f
     // where they were drawn, for taps and for their name tag
     var sx = 0f; var sy = 0f; var tagY = 0f
@@ -218,9 +236,11 @@ private class PoseP {
     var shL = 0f; var shR = 0f; var elL = 0f; var elR = 0f; var outL = 0f; var outR = 0f
     var mug = false; var paddle = false; var blink = false
     var phone = false; var popcorn = false; var paper = false
+    /** what's carried in front of them (between both hands, or in one) */
+    var held: Item? = null
     var remote = false; var binoculars = false; var scanner = false; var clipboard = false; var pen = false
     fun reset() {
-        phone = false; popcorn = false; paper = false; remote = false; binoculars = false; scanner = false; clipboard = false; pen = false
+        held = null; phone = false; popcorn = false; paper = false; remote = false; binoculars = false; scanner = false; clipboard = false; pen = false
         lift = 0f; lean = 0f; headYaw = 0f; headPitch = 0f; thighL = 0f; thighR = 0f; kneeL = 0f; kneeR = 0f
         shL = 0f; shR = 0f; elL = -0.12f; elR = -0.12f; outL = 0.05f; outR = 0.05f; mug = false; paddle = false; blink = false
     }
@@ -237,9 +257,9 @@ private const val D_ONLINE = 9
 private const val D_DOOR_HOME = 40
 private const val D_DOOR_TS = 41
 private const val D_STATION = 50
-// where the download rail runs along the far wall, and where it ends (over Bazarr's basket)
-private const val RAIL_Z = -6.75f
-private const val RAIL_END = 0.72f
+// the library shelf on the far wall (back slot 2) and the panels over it
+private const val SHELF_X = -2.8f
+private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
@@ -314,6 +334,24 @@ internal class OfficeWorld {
     private var nextChat = 3f
     private var railPhase = 0f
     private var hasRail = false
+    /** where boxes drop off the rail, beside the download desk (x, z), when there is one */
+    private var dropZ = 0f
+    // the way a film goes, as it happens: boxes Prowlarr is searching for, pages Bazarr is writing, films on the
+    // shelf added since the server last said how many it has, boxes in the basket, and films waiting for their reel
+    private var searching = 0
+    /** boxes on their way to Prowlarr (it goes back to its desk to wait for them) */
+    private var expecting = 0
+    private var searchSince = 0f
+    private var pages = 0
+    private var pageUntil = 0f
+    private var shelfExtra = 0
+    private var lastLibrary = -1
+    private var inBasket = 0
+    private val reelReady = HashSet<String>()
+    private val reelAsked = HashSet<String>()
+    private var lastPending = -1
+    private var lastFetch: Set<String>? = null
+    private val tvOf = HashMap<String, Boolean>()
     // the camera: turned by a drag, swaying a little by itself, following whoever is picked
     var userYaw = 0f
     var selected: String? = null
@@ -404,6 +442,7 @@ internal class OfficeWorld {
         byKey.clear(); d.desks.forEach { byKey[it.key] = it }
         syncLayout(d)
         syncGuests(d)
+        flow(d)
         for (p in people) { think(p); move(p, dt) }
         people.removeAll { it.gone }
         chatter()
@@ -439,6 +478,8 @@ internal class OfficeWorld {
         desks.clear()
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
+        // the library shelf stands where the third desk along the far wall would be
+        usedBack[2] = true
         // the way a film goes round the room: searched for at the front desk, found by Prowlarr at the front of the left
         // wall, downloaded further along it, then along the far wall (Radarr, Sonarr, Bazarr's subtitles) to the screen
         val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 3)
@@ -466,7 +507,9 @@ internal class OfficeWorld {
             if (free >= 0) { usedBack[free] = true; desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[free], -5.0f, PI_F, desks.size) }
             else nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, desks.size) }
         }
-        hasRail = desks.any { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }
+        val dl = desks.firstOrNull { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }
+        hasRail = dl != null
+        dropZ = (dl?.z ?: 0f) + 1.0f
         // the staff: the same people where they were, new ones at their desks
         val old = people.filter { it.staff }.associateBy { it.key }
         people.removeAll { it.staff }
@@ -481,6 +524,101 @@ internal class OfficeWorld {
         }
         people.filter { !it.staff }.forEach { g -> g.spot?.takeIf { it in seats }?.taken = g }
         buildStatic()
+    }
+
+    /** How an app looks busy: Prowlarr while it searches for a box it was given, Bazarr while it writes its pages. */
+    private fun moodOf(dk: Desk, m: Mood): Mood {
+        if (m == Mood.Down || m == Mood.Away || m == Mood.Unknown || m == Mood.Updating) return m
+        return when (dk.info.service) {
+            OfficeApp.Prowlarr -> if (searching > 0 || expecting > 0) Mood.Working else if (m == Mood.Working) Mood.Idle else m
+            OfficeApp.Bazarr -> if (pages > 0) Mood.Working else m
+            else -> m
+        }
+    }
+
+    private fun staffOf(s: OfficeApp?) = people.firstOrNull { it.staff && it.desk?.info?.service == s && byKey[it.key]?.mood.let { m -> m != Mood.Down && m != Mood.Away } }
+    private val booth get() = people.firstOrNull { it.staff && it.desk?.kind == Desk.Kind.Booth }
+
+    /** Where someone stands to bring something to [dk]: just behind its chair, from the aisle. */
+    private val visit = HashMap<String, Spot>()
+    private fun visitSpot(dk: Desk): Spot = visit.getOrPut(dk.key + "@" + dk.x + "," + dk.z) {
+        val x = dk.x - sin(dk.yaw) * 1.0f; val z = dk.z - cos(dk.yaw) * 1.0f
+        Spot(x, z, dk.yaw, StaffPose.Stand, listOf(x to AISLE), shared = false)
+    }
+    private val shelfSpot = Spot(SHELF_X, -5.75f, PI_F, StaffPose.Stand, listOf(SHELF_X to AISLE), shared = false)
+    private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
+    private fun pileSpot(dk: Desk) = Spot(dk.x + 2.45f, dk.z + 1.85f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 2.45f to AISLE), shared = false)
+
+    /**
+     * The way a film goes, from what changed since a moment ago: a request said yes to goes from Seerr's pile to
+     * Prowlarr, a download that starts takes Prowlarr's box to the download desk, one that finishes lands in the basket
+     * and Radarr (a show: Sonarr) carries it to the shelf as a DVD, giving Bazarr a page for its subtitles, and a film
+     * that starts playing has the projectionist fetch its reel from the shelf first.
+     */
+    private fun flow(d: OfficeData) {
+        val fresh = settling
+        // requests said yes to
+        if (lastPending >= 0 && d.pending < lastPending && !fresh) repeat(min(lastPending - d.pending, 3)) {
+            val seerr = staffOf(OfficeApp.Seerr); val prowlarr = desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }
+            val front = desks.firstOrNull { it.kind == Desk.Kind.Reception }
+            if (seerr != null && prowlarr != null && front != null) {
+                expecting++
+                seerr.errands += Errand(pileSpot(front), 0.6f) { seerr.carry = Item.Box }
+                seerr.errands += Errand(visitSpot(prowlarr), 0.8f) { seerr.carry = null; expecting = (expecting - 1).coerceAtLeast(0); if (searching == 0) searchSince = t; searching++ }
+                seerr.errands += Errand(seerr.desk!!.spot, 0.1f)
+            } else if (prowlarr != null) { if (searching == 0) searchSince = t; searching++ }
+        }
+        lastPending = d.pending
+        // downloads starting and finishing
+        val now = d.downloads.associateBy { it.key }
+        d.downloads.forEach { tvOf[it.key] = it.tv }
+        val before = lastFetch
+        if (before != null && !fresh) {
+            for (k in now.keys - before) if (searching > 0) {
+                searching--
+                val prowlarr = staffOf(OfficeApp.Prowlarr)
+                val dl = desks.firstOrNull { it.kind == Desk.Kind.Desk && downloadsDesk(it.info.service) }
+                if (prowlarr != null && dl != null) {
+                    prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.3f) { prowlarr.carry = Item.Box }
+                    prowlarr.errands += Errand(visitSpot(dl), 0.8f) { prowlarr.carry = null }
+                    prowlarr.errands += Errand(prowlarr.desk!!.spot, 0.1f)
+                }
+            }
+            for (k in before - now.keys) if (hasRail) {
+                inBasket++
+                val tv = tvOf.remove(k) == true
+                val mover = staffOf(if (tv) OfficeApp.Sonarr else OfficeApp.Radarr) ?: staffOf(if (tv) OfficeApp.Radarr else OfficeApp.Sonarr)
+                val bazarr = desks.firstOrNull { it.info.service == OfficeApp.Bazarr }
+                if (mover == null) { inBasket--; shelfExtra++; continue }
+                mover.errands += Errand(basketSpot, 0.9f) { inBasket = (inBasket - 1).coerceAtLeast(0); mover.carry = Item.Dvd }
+                mover.errands += Errand(shelfSpot, 0.9f) { mover.carry = if (bazarr != null) Item.Paper else null; shelfExtra++ }
+                if (bazarr != null) mover.errands += Errand(visitSpot(bazarr), 0.8f) { mover.carry = null; if (pages == 0) pageUntil = t + 12f; pages++ }
+                mover.errands += Errand(mover.desk!!.spot, 0.1f)
+            }
+        }
+        lastFetch = now.keys
+        // a box Prowlarr never found anything for is let go after a while
+        if (searching > 0 && t - searchSince > 600f) { searching = 0 }
+        if (expecting > 0 && people.none { it.carry == Item.Box && it.desk?.info?.service == OfficeApp.Seerr } && staffOf(OfficeApp.Seerr)?.errands?.isEmpty() != false) expecting = 0
+        // Bazarr's page written: off to the shelf to put it in with its film
+        val bz = staffOf(OfficeApp.Bazarr)
+        if (pages > 0 && t > pageUntil && bz != null && bz.errands.isEmpty() && !bz.walking) {
+            bz.errands += Errand(bz.desk!!.spot, 0.1f) { bz.carry = Item.Paper }
+            bz.errands += Errand(shelfSpot, 1.6f) { bz.carry = null; pages--; pageUntil = t + 12f }
+            bz.errands += Errand(bz.desk!!.spot, 0.1f)
+        } else if (pages > 0 && bz == null) pages = 0
+        // the server's own count caught up with the films just put on the shelf
+        if (d.library != lastLibrary) { if (lastLibrary >= 0 && d.library > lastLibrary) shelfExtra = (shelfExtra - (d.library - lastLibrary)).coerceAtLeast(0); lastLibrary = d.library }
+        // films starting: their reel first (or straight on, while the room is only opening, or with no projectionist)
+        val sessions = d.watching.filter { it.film != null }.map { it.sessionId }.toSet()
+        reelReady.retainAll(sessions); reelAsked.retainAll(sessions)
+        for (sid in sessions) if (sid !in reelReady && sid !in reelAsked) {
+            val pj = booth
+            if (fresh || pj == null || byKey[pj.key]?.mood == Mood.Down) { reelReady += sid; continue }
+            reelAsked += sid
+            pj.errands += Errand(shelfSpot, 1.0f) { pj.carry = Item.Reel }
+            pj.errands += Errand(pj.desk!!.spot, 1.0f) { pj.carry = null; reelReady += sid }
+        }
     }
 
     private fun place(p: Person, s: Spot) { p.spot = s; if (s.shared) s.taken = p; p.x = s.x; p.z = s.z; p.yaw = s.yaw }
@@ -538,7 +676,15 @@ internal class OfficeWorld {
         if (!p.staff) { if (p.leaving && !p.walking && p.spot === (p.via ?: homeDoor)) p.gone = true; return }
         val dk = p.desk ?: return
         val info = byKey[p.key]
-        p.mood = info?.mood ?: Mood.Unknown
+        p.mood = moodOf(dk, info?.mood ?: Mood.Unknown)
+        // sent somewhere with something: that comes before the desk or a break
+        p.errands.firstOrNull()?.let { e ->
+            if (p.spot !== e.to) { go(p, e.to); p.errandAt = 0f; return }
+            if (p.walking) return
+            if (p.errandAt == 0f) p.errandAt = t + e.wait
+            if (t >= p.errandAt) { p.errands.removeFirst(); p.errandAt = 0f; e.done() }
+            return
+        }
         val busy = info?.busy ?: 0
         if (p.lastBusy >= 0 && busy < p.lastBusy && !p.walking && p.spot === dk.spot) p.cheerUntil = t + 2.4f
         p.lastBusy = busy
@@ -572,7 +718,8 @@ internal class OfficeWorld {
             val tgt = p.path[0]
             val dx = tgt[0] - p.x; val dz = tgt[1] - p.z
             val dist = sqrt(dx * dx + dz * dz)
-            val stepLen = 1.75f * dt
+            // a little quicker with something to bring somewhere
+            val stepLen = (if (p.errands.isNotEmpty()) 2.4f else 1.75f) * dt
             if (dist <= stepLen) { p.x = tgt[0]; p.z = tgt[1]; p.path.removeAt(0) }
             else { p.x += dx / dist * stepLen; p.z += dz / dist * stepLen }
             if (dist > 0.001f) p.yaw = turn(p.yaw, atan2(dx, dz), dt * 10f)
@@ -591,15 +738,23 @@ internal class OfficeWorld {
         for (p in people) if (p.say != null && t > p.sayUntil) p.say = null
         if (t < nextChat) return
         nextChat = t + 4.5f + rnd.nextFloat() * 4f
-        val can = people.filter { it.staff && it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away && byKey[it.key]?.say?.isNotEmpty() == true }
+        val can = people.filter { it.staff && it.say == null && !it.walking && it.mood != Mood.Down && it.mood != Mood.Away && linesOf(it).isNotEmpty() }
         if (can.isEmpty()) return
         // Seerr with requests waiting speaks up more often than the rest
         val seerr = can.firstOrNull { it.desk?.kind == Desk.Kind.Reception && it.mood == Mood.Working }
         val p = if (seerr != null && rnd.nextFloat() < 0.4f) seerr else can[rnd.nextInt(can.size)]
         // only real news: what an app is busy with, a warning, an update (no small talk)
-        val lines = if (p.staff) byKey[p.key]?.say.orEmpty() else emptyList()
+        val lines = if (p.staff) linesOf(p) else emptyList()
         if (lines.isEmpty()) return
         p.say = lines[rnd.nextInt(lines.size)]; p.sayUntil = t + 4.6f
+    }
+
+    /** What someone may say: the host's news, except Prowlarr's searching and Bazarr's pages, which only the room knows. */
+    private fun linesOf(p: Person): List<String> = when (p.desk?.info?.service) {
+        OfficeApp.Prowlarr -> if (searching > 0) listOf(data?.sources?.let { OfficeHost.tr("Looking for it in") + " $it " + OfficeHost.tr("sources") } ?: OfficeHost.tr("Looking for it"))
+            else byKey[p.key]?.say.orEmpty().filterNot { it.contains("earch") }
+        OfficeApp.Bazarr -> if (pages > 0) listOf(OfficeHost.tr("Writing the subtitles")) else byKey[p.key]?.say.orEmpty()
+        else -> byKey[p.key]?.say.orEmpty()
     }
 
     // ---- the room, built once per set of apps ------------------------------------------------------
@@ -707,14 +862,17 @@ internal class OfficeWorld {
         // far wall to Bazarr, where they drop into a basket for their subtitles (step 4 to step 5)
         if (hasRail) {
             var z = 4.3f
-            while (z > RAIL_Z) { val z1 = max(z - 1.0f, RAIL_Z); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
-            var x = -10.62f
-            while (x < RAIL_END) { val x1 = min(x + 1.0f, RAIL_END); b.box(x, 2.86f, RAIL_Z - 0.06f, x1, 2.93f, RAIL_Z + 0.06f, METAL); x = x1 }
-            for (bz in floatArrayOf(4.0f, 0.2f, -3.8f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
-            for (bx in floatArrayOf(-7.0f, -3.0f, 0.0f)) b.box(bx - 0.02f, 2.93f, RAIL_Z - 0.03f, bx + 0.02f, 3.6f, RAIL_Z + 0.03f, c(0xFF0E0E10))
-            b.box(RAIL_END - 0.06f, 0.62f, RAIL_Z - 0.05f, RAIL_END + 0.06f, 2.86f, RAIL_Z + 0.05f, METAL)
-            b.box(RAIL_END - 0.25f, 0f, RAIL_Z - 0.1f, RAIL_END + 0.25f, 0.5f, RAIL_Z + 0.4f, c(0xFF5A4630), c(0xFF2A2016))
+            while (z > dropZ) { val z1 = max(z - 1.0f, dropZ); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
+            for (bz in floatArrayOf(4.0f, (4.3f + dropZ) / 2f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
+            // the drop down to the download desk's basket, where a finished download lands
+            b.box(-10.62f, 0.62f, dropZ - 0.05f, -10.5f, 2.86f, dropZ + 0.05f, METAL)
+            b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
         }
+        // the library shelf: where finished films and shows go, and where the projectionist fetches a reel
+        b.box(SHELF_X - 1.05f, 0f, -RD, SHELF_X + 1.05f, 2.3f, -RD + 0.06f, c(0xFF3A2C22))
+        for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X + side, 0f, -RD, SHELF_X + side + 0.05f, 2.3f, -RD + 0.5f, c(0xFF5A4630), c(0xFF6E5A42))
+        for (i in 0 until 5) { val y = 0.08f + i * 0.52f; b.box(SHELF_X - 1.0f, y, -RD, SHELF_X + 1.0f, y + 0.05f, -RD + 0.5f, c(0xFF6E5A42), c(0xFF8A7458)) }
+        b.panel(SHELF_X - 0.6f, 2.72f, -RD + 0.02f, 1.2f, 0f, 0f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
         for (dk in desks) furniture(b, dk)
     }
 
@@ -800,15 +958,15 @@ internal class OfficeWorld {
                 }
             }
         }
-        // boxes waiting for approval beside the front desk, one per request, each with a yellow note
+        // boxes waiting for a yes, stacked in front of the front desk beside its Requests sign, each with a yellow note
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
             val n = min(d?.pending ?: 0, 6)
             for (i in 0 until n) {
                 val row = if (i < 3) 0 else if (i < 5) 1 else 2
                 val col = if (row == 0) i else if (row == 1) i - 3 else 0
-                val bx = dk.x + 1.65f + col * 0.44f + row * 0.22f
+                val bx = dk.x + 0.95f + col * 0.44f + row * 0.22f
                 val by = row * 0.4f
-                val bz = dk.z + 0.75f
+                val bz = dk.z + 1.85f
                 b.at(bx, by, bz, ((i * 37) % 7 - 3) * 0.04f) {
                     b.box(-0.2f, 0f, -0.2f, 0.2f, 0.4f, 0.2f, CARDBOARD, c(0xFFD4AA72))
                     b.box(-0.205f, 0.32f, -0.03f, 0.205f, 0.4f, 0.03f, TAPE)
@@ -824,21 +982,42 @@ internal class OfficeWorld {
             else b.cyl(-0.62f, 0.78f, 0.95f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
             b.flags = OUTLINE
         }
-        // parcels on the rail, one per download (up to seven)
-        val moving = min(d?.moving ?: 0, 7)
-        if (hasRail && moving > 0) for (i in 0 until moving) {
-            val u = ((railPhase + i.toFloat() / moving) % 1f + 1f) % 1f
-            val legA = 4.3f - RAIL_Z; val legB = RAIL_END + 10.56f
-            val x: Float; val z: Float; val y: Float
-            if (u < 0.9f) {
-                val along = u / 0.9f * (legA + legB)
-                if (along < legA) { x = -10.56f; z = 4.3f - along } else { x = -10.56f + (along - legA); z = RAIL_Z }
-                y = 2.86f
-            } else { x = RAIL_END; z = RAIL_Z; val f = (u - 0.9f) / 0.1f; y = 2.86f - f * f * 2.2f }
-            b.at(x, y, z, sin(t * 2f + i) * 0.08f) {
+        // one box per download on the rail, as far along from the internet's hatch to the download desk as the download
+        // is: open while it fills, shut at 100%, then down into the basket for the download program to pick up
+        if (hasRail) d?.downloads?.take(8)?.forEachIndexed { i, f ->
+            val k = f.fraction.coerceIn(0f, 1f)
+            val z = 4.3f + (dropZ - 4.3f) * k
+            val done = k >= 0.999f
+            b.at(-10.56f, 2.86f, z, sin(t * 1.5f + i) * 0.05f) {
                 b.box(-0.01f, -0.06f, -0.01f, 0.01f, 0f, 0.01f, METAL)
-                b.box(-0.16f, -0.38f, -0.16f, 0.16f, -0.06f, 0.16f, CARDBOARD, c(0xFFD4AA72))
-                b.box(-0.165f, -0.25f, -0.03f, 0.165f, -0.06f, 0.03f, TAPE)
+                b.box(-0.16f, -0.38f, -0.16f, 0.16f, -0.08f, 0.16f, CARDBOARD, c(0xFFD4AA72))
+                if (done) b.box(-0.165f, -0.1f, -0.03f, 0.165f, -0.06f, 0.03f, TAPE)
+                else {
+                    // its flaps open, and how full it is showing at its side
+                    b.push(); b.mat.translate(0f, -0.08f, 0.16f).rotX(-0.9f); b.box(-0.16f, 0f, 0f, 0.16f, 0.008f, 0.14f, CARDBOARD); b.pop()
+                    b.push(); b.mat.translate(0f, -0.08f, -0.16f).rotX(0.9f); b.box(-0.16f, 0f, -0.14f, 0.16f, 0.008f, 0f, CARDBOARD); b.pop()
+                    val f0 = b.flags; b.flags = GLOW
+                    b.box(0.162f, -0.36f, -0.12f, 0.168f, -0.36f + 0.26f * k, -0.08f, c(0xFF4ADE80))
+                    b.flags = f0
+                }
+            }
+        }
+        // finished ones waiting in the basket
+        if (hasRail) for (i in 0 until min(inBasket, 2)) b.at(-10.3f, 0.5f + i * 0.3f, dropZ, 0.2f * i) {
+            b.box(-0.15f, 0f, -0.15f, 0.15f, 0.3f, 0.15f, CARDBOARD, c(0xFFD4AA72)); b.box(-0.155f, 0.24f, -0.03f, 0.155f, 0.3f, 0.03f, TAPE)
+        }
+        // the library shelf's films and shows, a spine each (and the new ones just put there)
+        run {
+            val n = min((d?.library ?: 0).coerceAtLeast(10) + shelfExtra, 150)
+            val per = 30
+            for (i in 0 until n) {
+                val row = i / per; val col = i % per
+                if (row > 4) break
+                val x = SHELF_X - 0.96f + col * 0.064f
+                val y = 0.13f + row * 0.52f
+                val hgt = 0.34f + ((i * 37) % 5) * 0.012f
+                val col2 = SPINES[(i * 7 + row) % SPINES.size]
+                b.box(x, y, -RD + 0.08f, x + 0.052f, y + hgt, -RD + 0.42f, shadeInt(col2, 0.7f), col2)
             }
         }
         // the ping-pong ball, when two are playing
@@ -900,6 +1079,7 @@ internal class OfficeWorld {
                 handProps(b, left)
                 b.pop()
             }
+            heldItem(b)
             b.push(); b.mat.translate(0f, 0.52f, 0f)
             b.cyl(0f, 0f, 0f, 0.07f, 0.09f, L.skin, 8)
             b.mat.translate(0f, 0.06f, 0f).rotY(q.headYaw).rotX(q.headPitch)
@@ -908,6 +1088,23 @@ internal class OfficeWorld {
             b.pop()
         }
         b.flags = OUTLINE
+    }
+
+    /** What's carried in front of the body (in the body's own frame, at the hands). */
+    private fun heldItem(b: Builder) {
+        val f = b.flags
+        b.flags = OUTLINE
+        when (q.held) {
+            Item.Box -> { b.box(-0.18f, 0.12f, 0.24f, 0.18f, 0.44f, 0.56f, CARDBOARD, c(0xFFD4AA72)); b.box(-0.185f, 0.38f, 0.37f, 0.185f, 0.445f, 0.43f, TAPE) }
+            Item.Dvd -> { b.box(-0.24f, 0.1f, 0.3f, -0.05f, 0.37f, 0.335f, c(0xFF1C2A55)); b.box(-0.225f, 0.12f, 0.336f, -0.065f, 0.35f, 0.34f, c(0xFF5E9BE0))
+                b.flags = GLOW; b.box(-0.2f, 0.3f, 0.341f, -0.09f, 0.33f, 0.343f, c(0xFFE8C27E)) }
+            Item.Paper -> { b.box(0.06f, 0.16f, 0.3f, 0.26f, 0.44f, 0.31f, PAPER)
+                for (i in 0 until 4) b.box(0.08f, 0.2f + i * 0.055f, 0.311f, 0.24f - (i % 2) * 0.05f, 0.215f + i * 0.055f, 0.313f, c(0xFF4CB27A)) }
+            Item.Reel -> { b.push(); b.mat.translate(0f, 0.3f, 0.42f).rotX(HALF_PI)
+                b.cyl(0f, -0.03f, 0f, 0.17f, 0.06f, c(0xFF2A2A30), 12); b.cyl(0f, -0.032f, 0f, 0.13f, 0.064f, c(0xFF5A4A3A), 12); b.cyl(0f, -0.035f, 0f, 0.035f, 0.07f, METAL, 8); b.pop() }
+            null -> {}
+        }
+        b.flags = f
     }
 
     /** What a hand holds: a phone (right), a request on paper (left). */
@@ -1076,8 +1273,9 @@ internal class OfficeWorld {
                     b.push(); b.mat.translate(-0.6f, 0.78f, 1.0f).rotY(1.07f)
                     b.box(-0.11f, 0f, -0.16f, 0.11f, 0.18f, 0.16f, c(0xFF2A2A30), c(0xFF383840))
                     b.push(); b.mat.translate(0f, 0.09f, 0.16f).rotX(HALF_PI); b.cyl(0f, 0f, 0f, 0.05f, 0.08f, c(0xFF141416), 8); b.pop()
-                    val spin = if (working) t * 4f else 0f
-                    for (rz in floatArrayOf(-0.1f, 0.1f)) {
+                    val reeled = reelReady.isNotEmpty()
+                    val spin = if (working && reeled) t * 4f else 0f
+                    if (reeled) for (rz in floatArrayOf(-0.1f, 0.1f)) {
                         b.push(); b.mat.translate(0f, 0.3f, rz).rotX(spin)
                         b.push(); b.mat.rotZ(HALF_PI); b.cyl(0f, -0.012f, 0f, 0.11f, 0.024f, c(0xFF55555F), 12, topColor = c(0xFF6A6A75)); b.pop()
                         b.box(-0.016f, -0.1f, -0.012f, 0.016f, 0.1f, 0.012f, c(0xFF2A2A30)); b.box(-0.016f, -0.012f, -0.1f, 0.016f, 0.012f, 0.1f, c(0xFF2A2A30))
@@ -1089,7 +1287,7 @@ internal class OfficeWorld {
             }
         }
         // the projector's light across the room to the screen
-        if (s == null && dk.kind == Desk.Kind.Booth && working) {
+        if (s == null && dk.kind == Desk.Kind.Booth && working && reelReady.isNotEmpty()) {
             val f = b.flags
             val a = (0x1A + (sin(t * 23f) * 4f).toInt()).coerceIn(0, 255)
             val col = (a shl 24) or 0xFFF0CC
@@ -1200,8 +1398,10 @@ internal class OfficeWorld {
             q.shL = -s * 0.45f; q.shR = s * 0.45f; q.elL = -0.3f; q.elR = -0.3f
             q.lift = abs(cos(p.phase)) * 0.035f
             if (p.leaving || !p.staff) q.headYaw = 0f
+            carrying(p, q)
             return
         }
+        if (p.errands.isNotEmpty()) { q.shL = -0.2f; q.shR = -0.2f; carrying(p, q); return }
         val s = p.spot ?: return
         val cheer = t < p.cheerUntil
         when (s.pose) {
@@ -1274,6 +1474,17 @@ internal class OfficeWorld {
                 }
             }
             StaffPose.Board -> { q.shR = -2.1f + sin(tt * 3f) * 0.12f; q.elR = -0.25f; q.headPitch = -0.15f; q.headYaw = sin(tt * 0.6f) * 0.08f }
+        }
+    }
+
+    /** Arms out in front for a box, a DVD or a reel; a page held up in one hand. */
+    private fun carrying(p: Person, q: PoseP) {
+        q.held = p.carry
+        when (p.carry) {
+            Item.Box, Item.Reel -> { q.shL = -1.2f; q.shR = -1.2f; q.elL = -0.55f; q.elR = -0.55f; q.outL = -0.22f; q.outR = -0.22f }
+            Item.Dvd -> { q.shR = -1.05f; q.elR = -0.75f; q.outR = -0.15f }
+            Item.Paper -> { q.shL = -1.0f; q.elL = -0.8f; q.outL = -0.1f }
+            null -> {}
         }
     }
 
@@ -1565,6 +1776,12 @@ internal class OfficeWorld {
             id == D_CLOCK -> clock(w, h)
             id == D_CINEMA -> cinema(w, h)
             id == D_DOOR -> hatchPic(w, h)
+            id == D_SHELF -> {
+                drawRoundRect(Color(0xFF1A1820), cornerRadius = CornerRadius(10f))
+                drawRoundRect(Color(0xFFE8C27E).copy(alpha = 0.8f), cornerRadius = CornerRadius(10f), style = Stroke(3f))
+                text(OfficeHost.tr("Library"), 16f, 12f, 30f, Color(0xFFE8C27E), bold = true)
+                text("${data?.library ?: 0}", w - 16f, 14f, 26f, Color(0xFFD9D4E8), align = 1f)
+            }
             id == D_DOOR_HOME -> doorPic(w, h, OfficeHost.tr("Home"), OfficeHost.tr("home network"), Color(0xFFE8C27E))
             id == D_DOOR_TS -> doorPic(w, h, OfficeHost.tr("Away"), "Tailscale", Color(0xFF8EA6FF))
             id in D_STATION..D_STATION + 6 -> stationPic(id - D_STATION, w, h)
@@ -1577,7 +1794,7 @@ internal class OfficeWorld {
 
     private fun DrawScope.screen(dk: Desk, w: Float, h: Float) {
         val info = byKey[dk.key] ?: dk.info
-        val mood = info.mood
+        val mood = moodOf(dk, info.mood)
         if (mood == Mood.Down || mood == Mood.Unknown) {
             drawRect(Color(0xFF040405))
             drawLine(Color.White.copy(alpha = 0.05f), Offset(w * 0.1f, h), Offset(w * 0.5f, 0f), w * 0.18f)
@@ -1812,12 +2029,13 @@ internal class OfficeWorld {
     }
 
     private fun DrawScope.cinema(w: Float, h: Float) {
-        val films = data?.watching?.filter { it.film != null }.orEmpty()
+        val films = data?.watching?.filter { it.film != null && it.sessionId in reelReady }.orEmpty()
         if (films.isEmpty()) {
-            drawRect(Brush.radialGradient(listOf(Color(0xFF1A1430), Color(0xFF050507)), Offset(w / 2, h / 2), w * 0.6f))
-            val glow = 0.35f + 0.15f * sin(t * 0.8f)
-            text("Jellyfin", w / 2, h / 2 - 36f, 40f, Color(0xFFAA5CC3).copy(alpha = glow + 0.3f), bold = true, align = 0.5f)
-            text(OfficeHost.tr("Nothing playing"), w / 2, h / 2 + 14f, 20f, Color(0xFF8A86A0).copy(alpha = 0.8f), align = 0.5f)
+            drawRect(Brush.radialGradient(listOf(Color(0xFF141A38), Color(0xFF050507)), Offset(w / 2, h / 2), w * 0.6f))
+            val side = h * 0.56f
+            val x0 = w / 2 - side / 2 - side * 0.9f
+            sykinoLogo(x0, h / 2 - side / 2, side)
+            text("Sykino", x0 + side * 1.18f, h / 2 - side * 0.34f, side * 0.5f, Color(0xFFF2EEE6), bold = true)
             return
         }
         val s = films[((t / 8f).toInt()) % films.size]
@@ -1832,6 +2050,18 @@ internal class OfficeWorld {
         drawRoundRect(Color.White.copy(alpha = 0.2f), Offset(22f, h - 22f), Size(w - 44f, 6f), CornerRadius(3f))
         drawRoundRect(Color(0xFFE8C27E), Offset(22f, h - 22f), Size((w - 44f) * s.progress.coerceIn(0f, 1f), 6f), CornerRadius(3f))
         if (s.paused) text("❚❚", w - 30f, 16f, 22f, Color.White, bold = true, align = 1f)
+        sykinoLogo(w - 52f, 12f, 34f)
+    }
+
+    /** The Sykino mark at ([x], [y]), [side] across: the host's own drawing when it gives one, else a plain lens and beam. */
+    private fun DrawScope.sykinoLogo(x: Float, y: Float, side: Float) {
+        val own = OfficeHost.logo
+        if (own != null) { translate(x, y) { own(side) }; return }
+        drawRoundRect(Brush.linearGradient(listOf(Color(0xFF070B22), Color(0xFF22306E)), Offset(x, y + side), Offset(x + side, y)), Offset(x, y), Size(side, side), CornerRadius(side * 0.23f))
+        val beam = Path().apply { moveTo(x + side * 0.32f, y + side * 0.66f); lineTo(x + side, y + side * 0.05f); lineTo(x + side, y + side * 0.62f); close() }
+        drawPath(beam, Brush.linearGradient(listOf(Color(0xFFFFF4D6), Color(0xFFFFB547).copy(alpha = 0.2f)), Offset(x + side * 0.32f, y + side * 0.66f), Offset(x + side, y + side * 0.3f)))
+        drawCircle(Color(0xFF3D5BD9), side * 0.17f, Offset(x + side * 0.32f, y + side * 0.66f))
+        drawCircle(Color(0xFFFFF1C7), side * 0.17f, Offset(x + side * 0.32f, y + side * 0.66f), style = Stroke(side * 0.035f))
     }
 
     private fun DrawScope.doorPic(w: Float, h: Float, label: String, under: String, colour: Color) {
@@ -1906,11 +2136,14 @@ internal class OfficeWorld {
             "door:home" to Triple(1.47f, -RD, 0f),
             "door:tailscale" to Triple(2.46f, -RD, 0f),
             "rack:docker" to Triple(-10.2f, -5.7f, 0f),
+            "shelf:library" to Triple(SHELF_X, -RD + 0.3f, 0f),
         )
-        val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f)
+        val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f, "shelf:library" to 1.2f)
         /** How long FlareSolverr's round on its screen takes: the human check, then the puzzle. */
         const val FLARE_CYCLE = 7f
         val STEP_WORDS = listOf("", "Search", "Find", "Download", "Watch")
+        /** The colours of the films' spines on the library shelf. */
+        val SPINES = intArrayOf(c(0xFF3D5BD9), c(0xFFB23A48), c(0xFF2E7D5B), c(0xFFE0A33D), c(0xFF6A4FB3), c(0xFF2F8FAE), c(0xFFD06A3A), c(0xFF8A8F99), c(0xFF1F2A44))
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
         val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's OfficeStyle.good.")

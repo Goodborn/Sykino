@@ -51,6 +51,8 @@ object OfficeStyle {
 /** What the office asks of the app it lives in: its words in the person's language, and each profile's colour. */
 object OfficeHost {
     var tr: (String) -> String = { it }
+    /** The Sykino mark, drawn [side] across from the top-left corner (Sykino gives its own; without it a plain one is drawn). */
+    var logo: (androidx.compose.ui.graphics.drawscope.DrawScope.(side: Float) -> Unit)? = null
     var avatarColour: (id: String, name: String) -> Color = { id, name -> FACE_COLOURS[(id + name).hashCode().mod(FACE_COLOURS.size)] }
     private val FACE_COLOURS = listOf(Color(0xFF2D7BF0), Color(0xFF12A86E), Color(0xFF8B5CF6), Color(0xFFEF4A2B),
         Color(0xFFE23C8C), Color(0xFF0E9FA0), Color(0xFFD99A06), Color(0xFF5B5BD6))

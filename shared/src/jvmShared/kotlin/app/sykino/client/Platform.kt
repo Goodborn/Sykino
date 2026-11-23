@@ -62,6 +62,12 @@ interface Platform {
 
     /** The whole screen for this window (bars and frame hidden), or back as it was: the 3D office's full view. */
     fun wholeScreen(on: Boolean) {}
+
+    /** The app on this PC that shows Docker's containers ("Docker Desktop"), if there is one, found once. */
+    val dockerApp: String? get() = null
+
+    /** Brings [dockerApp] up (out of the tray too); false when it couldn't. */
+    fun openDocker(): Boolean = false
     /** Choosing a picture file from this computer (the PC app): its bytes and type, null if none was chosen. */
     val canPickPicture: Boolean get() = false
     suspend fun pickPicture(): Pair<ByteArray, String>? = null
