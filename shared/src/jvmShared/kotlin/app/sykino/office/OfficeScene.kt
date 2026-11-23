@@ -290,15 +290,15 @@ internal class Place(val x: Float, val z: Float, val yaw: Float)
  * corner's table, and how far in front of a desk its numbered floor spot is. Read when a room is laid out.
  */
 internal object OfficeLayout {
-    var seerr = Place(-7.6f, 5.4f, -HALF_PI)
+    var seerr = Place(-7.6f, 7.6f, -HALF_PI)
     /** how far in front of the front desk its requests window stands (here: on the left wall, under the internet's hatch) */
     var window = 3.25f
-    var prowlarr = Place(-9.0f, 0.4f, -HALF_PI)
-    var download = Place(-9.0f, -3.6f, -HALF_PI)
-    /** FlareSolverr beside Prowlarr (it gets Prowlarr past the "are you human?" checks) */
-    var flare = Place(-9.2f, 2.0f, HALF_PI)
-    /** the VPN in front of the download program, checking each download coming in (it keeps the downloads private) */
-    var vpn = Place(-8.1f, -2.35f, HALF_PI)
+    var prowlarr = Place(-7.6f, 3.6f, -HALF_PI)
+    var download = Place(-7.6f, -0.6f, -HALF_PI)
+    /** FlareSolverr across Prowlarr's desk, between it and the wall (it gets Prowlarr past the "are you human?" checks) */
+    var flare = Place(-10.15f, 3.6f, HALF_PI)
+    /** the VPN across the download program's desk, under the rail, checking each download coming in (it keeps them private) */
+    var vpn = Place(-10.15f, -0.9f, HALF_PI)
     var online = -2.0f to 2.6f
     var stationGap = 1.45f
     var whiteboard = false
@@ -527,7 +527,7 @@ internal class OfficeWorld {
         val usedLeft = BooleanArray(LEFT_SLOTS.size)
         fun nextLeft(): Int? = usedLeft.indexOfFirst { !it }.takeIf { it >= 0 }?.also { usedLeft[it] = true }
         val L = OfficeLayout
-        for ((k, z) in LEFT_SLOTS.withIndex()) if (listOf(L.prowlarr, L.download, L.flare, L.vpn).any { it.x < -8f && abs(it.z - z) < 1.7f }) usedLeft[k] = true
+        for ((k, z) in LEFT_SLOTS.withIndex()) if (listOf(L.prowlarr, L.download, L.flare, L.vpn).any { it.x < -7f && abs(it.z - z) < 1.7f }) usedLeft[k] = true
         // the download program first along the left wall (furthest back), then Prowlarr just in front of it
         val firstDl = d.desks.firstOrNull { it.service != null && downloadsDesk(it.service) }?.key
         val later = ArrayList<DeskInfo>()
@@ -551,7 +551,7 @@ internal class OfficeWorld {
             if (free >= 0) { usedBack[free] = true; desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[free], -5.0f, PI_F, desks.size) }
             else nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, desks.size) }
         }
-        val dl = desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.minByOrNull { it.z }
+        val dl = downloadDesk()
         hasRail = dl != null
         dropZ = (dl?.z ?: 0f) + 1.0f
         // the staff: the same people where they were, new ones at their desks
@@ -590,10 +590,14 @@ internal class OfficeWorld {
         Spot(x, z, dk.yaw, StaffPose.Stand, listOf(x to AISLE), shared = false)
     }
     private val shelfSpot = Spot(SHELF_X - 0.65f, SHELF_Z, HALF_PI, StaffPose.Stand, listOf(SHELF_X - 0.65f to AISLE), shared = false)
-    private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
+    private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-6.6f to AISLE, -6.6f to dropZ), shared = false)
     /** A point [lx] to the desk's right and [lz] in front of it, in the room. */
     private fun at(dk: Desk, lx: Float, lz: Float) = (dk.x + lx * cos(dk.yaw) + lz * sin(dk.yaw)) to (dk.z - lx * sin(dk.yaw) + lz * cos(dk.yaw))
-    private fun pileSpot(dk: Desk) = at(dk, 1.35f, OfficeLayout.window * 0.75f).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(x to AISLE), shared = false) }
+    private fun pileSpot(dk: Desk): Spot {
+        // round the desk's end from behind the chair, so the way there doesn't cut through anything by the wall
+        val (wx, wz) = at(dk, 1.35f, -1.0f)
+        return at(dk, 1.35f, OfficeLayout.window * 0.75f).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(wx to AISLE, wx to wz), shared = false) }
+    }
 
     /**
      * The way a film goes, from what changed since a moment ago: a request said yes to goes from Seerr's pile to
@@ -858,7 +862,7 @@ internal class OfficeWorld {
         fun front(dk: Desk, g: Float) = (dk.x - sin(dk.yaw) * g) to (dk.z - cos(dk.yaw) * g)
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { front(it, gap - 0.2f).let { (x, z) -> station(1, x, z) } }
         desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { front(it, gap).let { (x, z) -> station(2, x, z) } }
-        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.minByOrNull { it.z }?.let { front(it, gap).let { (x, z) -> station(3, x, z) } }
+        downloadDesk()?.let { front(it, gap).let { (x, z) -> station(3, x, z) } }
         station(4, 6.0f, -0.75f)
         if (sv.isEmpty()) stations.removeAll { it.first != 4 }
         // the big screen, its cabinet and speakers
@@ -937,6 +941,10 @@ internal class OfficeWorld {
         b.panel(RW - 0.015f, 2.27f, SHELF_Z + 0.6f, 0f, 0f, -1.2f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
         for (dk in desks) furniture(b, dk)
     }
+
+    /** The download program's desk by the left wall, where the rail brings the downloads down (the layout's one first). */
+    private fun downloadDesk() = desks.filter { it.kind == Desk.Kind.Desk && it.x < -7f && downloadsDesk(it.info.service) }
+        .minByOrNull { abs(it.x - OfficeLayout.download.x) + abs(it.z - OfficeLayout.download.z) }
 
     private fun downloadsDesk(s: OfficeApp?) = s != null && (s.downloads || s == OfficeApp.Downarr || s == OfficeApp.JDownloader)
 
