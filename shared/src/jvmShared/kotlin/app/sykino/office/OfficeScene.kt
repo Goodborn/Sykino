@@ -191,8 +191,6 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
     val spot: Spot = run {
         val fx = sin(yaw); val fz = cos(yaw)
         if (kind == Kind.Post) Spot(x, z, yaw, StaffPose.Guard, listOf(x + 0.9f to AISLE, x + 0.9f to z), shared = false)
-        // the booth: round the library shelf in front of it
-        else if (kind == Kind.Booth) { val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(x - 1.7f to AISLE, x - 1.7f to dz, x to dz), shared = false) }
         else { val dx = x - fx * 0.9f; val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(dx to AISLE, dx to dz), shared = false) }
     }
 }
@@ -259,9 +257,9 @@ private const val D_ONLINE = 9
 private const val D_DOOR_HOME = 40
 private const val D_DOOR_TS = 41
 private const val D_STATION = 50
-// the library shelf, against the right wall in front of the kitchen corner and facing the room: its middle, and its back
-private const val SHELF_X = 9.85f
-private const val SHELF_Z = 0.15f
+// the library shelf, its back against the right wall, facing into the room: its front, and its middle along the wall
+private const val SHELF_X = RW - 0.5f
+private const val SHELF_Z = 1.6f
 private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
@@ -270,6 +268,8 @@ private const val D_SCREEN = 100
 private const val REQ_X = -6.5f
 // the staff sofa's middle (by the front wall), and the online corner's table, in the middle of the room
 private const val SOFA_X = 0.8f
+// the kitchen counter's middle, along the front wall between the requests window and the sofa
+private const val KX = -3.6f
 private const val OX = -1.6f
 private const val OZ = -1.6f
 private const val REQ_Z = 3.9f
@@ -307,8 +307,8 @@ internal class OfficeWorld {
     
     /** Where staff with nothing to do go: coffee, the water cooler, ping-pong, the sofa, the beanbags, the whiteboard. */
     private val idle = listOf(
-        Spot(9.35f, 3.0f, HALF_PI, StaffPose.Sip),
-        Spot(9.4f, 5.35f, HALF_PI, StaffPose.Sip),
+        Spot(KX - 0.3f, RD - 1.25f, 0f, StaffPose.Sip),
+        Spot(KX + 1.47f, RD - 1.2f, 0f, StaffPose.Sip),
         Spot(8.35f, 4.75f, 1.1f, StaffPose.Stand, listOf(8.35f to AISLE)),
         pingA, pingB,
         Spot(SOFA_X - 0.6f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X - 0.6f to AISLE, SOFA_X - 0.6f to 4.7f)),
@@ -493,7 +493,9 @@ internal class OfficeWorld {
         val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 3)
         val usedLeft = BooleanArray(LEFT_SLOTS.size)
         fun nextLeft(): Int? = usedLeft.indexOfFirst { !it }.takeIf { it >= 0 }?.also { usedLeft[it] = true }
-        if (d.desks.any { it.service == OfficeApp.Prowlarr }) usedLeft[2] = true
+        if (d.desks.any { it.service == OfficeApp.Prowlarr }) usedLeft[1] = true
+        // the download program first along the left wall (furthest back), then Prowlarr just in front of it
+        val firstDl = d.desks.firstOrNull { it.service != null && downloadsDesk(it.service) }?.key
         var post = 0
         val later = ArrayList<DeskInfo>()
         for (info in d.desks) {
@@ -505,7 +507,8 @@ internal class OfficeWorld {
                 s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> {
                     desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
                 }
-                s == OfficeApp.Prowlarr -> desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[2], -HALF_PI, i)
+                s == OfficeApp.Prowlarr -> desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[1], -HALF_PI, i)
+                info.key == firstDl && !usedLeft[0] -> { usedLeft[0] = true; desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[0], -HALF_PI, i) }
                 s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
                 else -> nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, i) } ?: later.add(info)
             }
@@ -515,7 +518,7 @@ internal class OfficeWorld {
             if (free >= 0) { usedBack[free] = true; desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[free], -5.0f, PI_F, desks.size) }
             else nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, desks.size) }
         }
-        val dl = desks.firstOrNull { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }
+        val dl = desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.minByOrNull { it.z }
         hasRail = dl != null
         dropZ = (dl?.z ?: 0f) + 1.0f
         // the staff: the same people where they were, new ones at their desks
@@ -553,7 +556,7 @@ internal class OfficeWorld {
         val x = dk.x - sin(dk.yaw) * 1.0f; val z = dk.z - cos(dk.yaw) * 1.0f
         Spot(x, z, dk.yaw, StaffPose.Stand, listOf(x to AISLE), shared = false)
     }
-    private val shelfSpot = Spot(SHELF_X, SHELF_Z + 1.15f, PI_F, StaffPose.Stand, listOf(SHELF_X to AISLE), shared = false)
+    private val shelfSpot = Spot(SHELF_X - 0.65f, SHELF_Z, HALF_PI, StaffPose.Stand, listOf(SHELF_X - 0.65f to AISLE), shared = false)
     private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
     private fun pileSpot(dk: Desk) = Spot(dk.x + 1.35f, dk.z + 2.25f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 1.35f to AISLE), shared = false)
 
@@ -802,7 +805,7 @@ internal class OfficeWorld {
         // (behind the front desk's chair, where it isn't hidden behind it)
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x, it.z - 1.25f) }
         desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(2, -7.55f, it.z) }
-        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.takeIf { it.isNotEmpty() }?.let { l -> station(3, -7.55f, l.map { it.z }.average().toFloat()) }
+        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.takeIf { it.isNotEmpty() }?.let { l -> station(3, -7.55f, l.minOf { it.z }) }
         station(4, 6.0f, -0.75f)
         if (sv.isEmpty()) stations.removeAll { it.first != 4 }
         // the big screen, its cabinet and speakers
@@ -839,13 +842,13 @@ internal class OfficeWorld {
         }
         b.box(OX - 1.68f, 0f, OZ + 1.35f, OX - 1.63f, 1.15f, OZ + 1.4f, METAL)
         b.panel(OX - 2.0f, 1.45f, OZ + 1.42f, 0.7f, 0f, 0f, 0f, -0.5f, 0f, c(0xFF1A1820), D_ONLINE, 140f, 100f, OUTLINE)
-        // the kitchen corner: counter with the coffee machine, and the water cooler
-        b.box(10.3f, 0f, 2.1f, RW, 0.94f, 3.9f, COUNTER, COUNTER_TOP)
-        b.box(10.5f, 0.94f, 2.7f, 10.95f, 1.42f, 3.2f, MACHINE)
-        b.flags = OUTLINE or GLOW; b.box(10.46f, 1.22f, 2.85f, 10.5f, 1.3f, 2.95f, c(0xFF7FCFA6)); b.flags = OUTLINE
-        b.cyl(10.6f, 0.94f, 3.55f, 0.06f, 0.12f, MUG); b.cyl(10.75f, 0.94f, 3.7f, 0.06f, 0.12f, c(0xFF5A8FD8))
-        b.box(10.3f, 0f, 5.1f, 10.75f, 0.95f, 5.55f, c(0xFFDADDE2))
-        b.cyl(10.52f, 0.95f, 5.32f, 0.17f, 0.42f, c(0xFF7DB9E6), 8, rTop = 0.12f)
+        // the kitchen corner, on the left by the front wall: counter with the coffee machine, and the water cooler
+        b.box(KX - 0.9f, 0f, RD - 0.7f, KX + 0.9f, 0.94f, RD, COUNTER, COUNTER_TOP)
+        b.box(KX - 0.25f, 0.94f, RD - 0.5f, KX + 0.25f, 1.42f, RD - 0.05f, MACHINE)
+        b.flags = OUTLINE or GLOW; b.box(KX - 0.1f, 1.22f, RD - 0.54f, KX, 1.3f, RD - 0.5f, c(0xFF7FCFA6)); b.flags = OUTLINE
+        b.cyl(KX + 0.5f, 0.94f, RD - 0.4f, 0.06f, 0.12f, MUG); b.cyl(KX + 0.68f, 0.94f, RD - 0.25f, 0.06f, 0.12f, c(0xFF5A8FD8))
+        b.box(KX + 1.25f, 0f, RD - 0.6f, KX + 1.7f, 0.95f, RD - 0.15f, c(0xFFDADDE2))
+        b.cyl(KX + 1.47f, 0.95f, RD - 0.38f, 0.17f, 0.42f, c(0xFF7DB9E6), 8, rTop = 0.12f)
         // the ping-pong table, in two halves either side of the net
         b.box(4.2f, 0.7f, 3.85f, 5.5f, 0.76f, 5.35f, TABLE_GREEN); b.box(5.5f, 0.7f, 3.85f, 6.8f, 0.76f, 5.35f, TABLE_GREEN)
         b.box(5.48f, 0.76f, 3.8f, 5.52f, 0.92f, 5.4f, c(0xFFE8E8E8))
@@ -870,16 +873,17 @@ internal class OfficeWorld {
             var z = 4.3f
             while (z > dropZ) { val z1 = max(z - 1.0f, dropZ); b.box(-10.62f, 2.86f, z1, -10.5f, 2.93f, z, METAL); z = z1 }
             for (bz in floatArrayOf(4.0f, (4.3f + dropZ) / 2f)) b.box(-10.59f, 2.93f, bz - 0.02f, -10.53f, 3.6f, bz + 0.02f, c(0xFF0E0E10))
-            // the drop down to the download desk's basket, where a finished download lands
+            // the drop down to the download desk, where a finished download lands
             b.box(-10.62f, 0.62f, dropZ - 0.05f, -10.5f, 2.86f, dropZ + 0.05f, METAL)
-            b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
         }
-        // the library shelf, against the right wall in front of the kitchen corner, facing the room:
-        // where finished films and shows go, and where the projectionist fetches a reel
-        b.box(SHELF_X - 1.05f, 0f, SHELF_Z, SHELF_X + 1.05f, 2.2f, SHELF_Z + 0.06f, c(0xFF3A2C22))
-        for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X + side, 0f, SHELF_Z, SHELF_X + side + 0.05f, 1.75f, SHELF_Z + 0.5f, c(0xFF5A4630), c(0xFF6E5A42))
-        for (i in 0 until 4) { val y = 0.08f + i * 0.52f; b.box(SHELF_X - 1.0f, y, SHELF_Z, SHELF_X + 1.0f, y + 0.05f, SHELF_Z + 0.5f, c(0xFF6E5A42), c(0xFF8A7458)) }
-        b.panel(SHELF_X - 0.6f, 2.17f, SHELF_Z + 0.065f, 1.2f, 0f, 0f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
+        // the library shelf, its back against the right wall and facing into the room: where finished films and shows go,
+        // and where the projectionist fetches a reel. No back board (the wall is open on this side), so its films show
+        // from the room's open side too; the Library sign is on a board along its top, on both faces.
+        for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X, 0f, SHELF_Z + side, RW, 1.95f, SHELF_Z + side + 0.05f, c(0xFF5A4630), c(0xFF6E5A42))
+        for (i in 0 until 4) { val y = 0.08f + i * 0.52f; b.box(SHELF_X, y, SHELF_Z - 1.0f, RW, y + 0.05f, SHELF_Z + 1.0f, c(0xFF6E5A42), c(0xFF8A7458)) }
+        b.box(RW - 0.08f, 1.9f, SHELF_Z - 1.05f, RW - 0.02f, 2.3f, SHELF_Z + 1.05f, c(0xFF3A2C22))
+        b.panel(RW - 0.085f, 2.27f, SHELF_Z - 0.6f, 0f, 0f, 1.2f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
+        b.panel(RW - 0.015f, 2.27f, SHELF_Z + 0.6f, 0f, 0f, -1.2f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
         for (dk in desks) furniture(b, dk)
     }
 
@@ -1008,7 +1012,8 @@ internal class OfficeWorld {
                 }
             }
         }
-        // finished ones waiting in the basket
+        // finished ones waiting in the basket (there only while one is in it)
+        if (hasRail && inBasket > 0) b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
         if (hasRail) for (i in 0 until min(inBasket, 2)) b.at(-10.3f, 0.5f + i * 0.3f, dropZ, 0.2f * i) {
             b.box(-0.15f, 0f, -0.15f, 0.15f, 0.3f, 0.15f, CARDBOARD, c(0xFFD4AA72)); b.box(-0.155f, 0.24f, -0.03f, 0.155f, 0.3f, 0.03f, TAPE)
         }
@@ -1019,11 +1024,11 @@ internal class OfficeWorld {
             for (i in 0 until n) {
                 val row = i / per; val col = i % per
                 if (row > 2) break
-                val x = SHELF_X - 0.96f + col * 0.064f
+                val z = SHELF_Z - 0.96f + col * 0.064f
                 val y = 0.13f + row * 0.52f
                 val hgt = 0.34f + ((i * 37) % 5) * 0.012f
                 val col2 = SPINES[(i * 7 + row) % SPINES.size]
-                b.box(x, y, SHELF_Z + 0.08f, x + 0.052f, y + hgt, SHELF_Z + 0.42f, shadeInt(col2, 0.7f), col2)
+                b.box(SHELF_X + 0.08f, y, z, SHELF_X + 0.42f, y + hgt, z + 0.052f, shadeInt(col2, 0.7f), col2)
             }
         }
         // the ping-pong ball, when two are playing
@@ -1260,7 +1265,8 @@ internal class OfficeWorld {
                     b.flags = f
                 }
                 downloadsDesk(s) -> {
-                    val n = if (working) info.busy.coerceIn(1, 3) else 0
+                    // (with the rail, each download is its own box riding in; without it, boxes on the desk being unpacked)
+                    val n = if (working && !hasRail) info.busy.coerceIn(1, 3) else 0
                     for (i in 0 until n) {
                         val top = i == n - 1
                         b.push(); b.mat.translate(0.48f, 0.78f + i * 0.2f, 0.86f).rotY(i * 0.25f - 0.2f)
@@ -2110,7 +2116,7 @@ internal class OfficeWorld {
             "door:home" to Triple(1.47f, -RD, 0f),
             "door:tailscale" to Triple(2.46f, -RD, 0f),
             "rack:docker" to Triple(-10.2f, -5.7f, 0f),
-            "shelf:library" to Triple(SHELF_X, SHELF_Z + 0.4f, 0f),
+            "shelf:library" to Triple(SHELF_X + 0.25f, SHELF_Z, -1f),
         )
         val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f, "shelf:library" to 0.95f)
         /** How long FlareSolverr's round on its screen takes: the human check, then the puzzle. */
