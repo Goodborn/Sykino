@@ -137,7 +137,7 @@ private val BEAN2 = c(0xFF3F5A63); private val DARK = c(0xFF1A1A1F)
 /** How someone looks: clothes, hair and one thing of their own. */
 internal class StaffLook(val shirt: Int, val pants: Int, val hair: Int, val skin: Int, val hairStyle: Int, val extra: StaffExtra, val accent: Int, val shoe: Int = DARK)
 
-internal enum class StaffExtra { None, Glasses, Headphones, Headset, Cap, Beanie, Bowtie, Vest, Shades }
+internal enum class StaffExtra { None, Glasses, Headphones, Headset, Cap, Beanie, Bowtie, Vest, Shades, Fedora, Tie }
 
 /** Each app's own person, dressed in the main colour of its logo. */
 private fun lookFor(s: OfficeApp?): StaffLook = when (s) {
@@ -154,8 +154,10 @@ private fun lookFor(s: OfficeApp?): StaffLook = when (s) {
     OfficeApp.Sabnzbd -> StaffLook(c(0xFFFFB300), c(0xFF22201C), c(0xFF2A1A10), c(0xFFDDA47C), 1, StaffExtra.Headphones, c(0xFF2A2A30))
     OfficeApp.Downarr -> StaffLook(c(0xFF9B59B6), c(0xFF2B2232), c(0xFF151515), c(0xFFC98E66), 3, StaffExtra.Cap, c(0xFF5A2E6E))
     OfficeApp.JDownloader -> StaffLook(c(0xFFD8A800), c(0xFF003030), c(0xFF603818), c(0xFFF0C8A0), 0, StaffExtra.Glasses, c(0xFF003030))
-    OfficeApp.Vpn -> StaffLook(c(0xFF2CA02C), c(0xFF1B1F27), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Shades, c(0xFF2CA02C))
-    OfficeApp.FlareSolverr -> StaffLook(c(0xFF90C0F0), c(0xFF22252C), c(0xFF111111), c(0xFFD9A07A), 4, StaffExtra.Vest, c(0xFF4D4D4D))
+    // the VPN: a sneaky inspector in a grey trench coat, fedora and dark glasses
+    OfficeApp.Vpn -> StaffLook(c(0xFF8C8F96), c(0xFF3A3C42), c(0xFF111111), c(0xFFA86B4A), 0, StaffExtra.Fedora, c(0xFF4A4C53))
+    // FlareSolverr: an office worker in a charcoal suit and tie
+    OfficeApp.FlareSolverr -> StaffLook(c(0xFF3B3E45), c(0xFF26282D), c(0xFF2A1C14), c(0xFFD9A07A), 0, StaffExtra.Tie, c(0xFFE8743A))
 }
 
 /** A guest on the sofa, in the colours of the face they have on Who's watching. */
@@ -190,7 +192,7 @@ internal class Desk(val info: DeskInfo, val kind: Kind, val x: Float, val z: Flo
     val key get() = info.key
     val spot: Spot = run {
         val fx = sin(yaw); val fz = cos(yaw)
-        if (kind == Kind.Post) Spot(x, z, yaw, StaffPose.Guard, listOf(x + 0.9f to AISLE, x + 0.9f to z), shared = false)
+        if (kind == Kind.Post) { val ax = x + fx * 0.9f; val az = z + fz * 0.9f; Spot(x, z, yaw, StaffPose.Guard, listOf(ax to AISLE, ax to az), shared = false) }
         else { val dx = x - fx * 0.9f; val dz = z - fz * 0.9f; Spot(x, z, yaw, StaffPose.Sit, listOf(dx to AISLE, dx to dz), shared = false) }
     }
 }
@@ -264,17 +266,38 @@ private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
-// the front desk (Seerr's), with the requests window in front of it
-private const val REQ_X = -6.5f
-// the staff sofa's middle (by the front wall), and the online corner's table, in the middle of the room
+// the staff sofa's middle (by the front wall)
 private const val SOFA_X = 0.8f
 // the coffee counter's middle, along the front wall in the break corner, beside the sofa
 private const val KX = 4.1f
 // the water cooler, between the ping-pong table and the front wall
 private const val WX = 5.6f
-private const val OX = -1.6f
-private const val OZ = -1.6f
-private const val REQ_Z = 3.0f
+// the online corner's table
+private val OX get() = OfficeLayout.online.first
+private val OZ get() = OfficeLayout.online.second
+
+/** Where a desk stands (its middle) and which way it faces (0: towards the front of the room). */
+internal class Place(val x: Float, val z: Float, val yaw: Float)
+
+/**
+ * Where the first steps of a film's way stand: the front desk (Seerr) with its requests window, Prowlarr, the download
+ * program (on the left wall, where the rail from the internet's hatch comes down), FlareSolverr and the VPN, the online
+ * corner's table, and how far in front of a desk its numbered floor spot is. Read when a room is laid out.
+ */
+internal object OfficeLayout {
+    var seerr = Place(-7.6f, 4.3f, -HALF_PI)
+    /** how far in front of the front desk its requests window stands (here: on the left wall, under the internet's hatch) */
+    var window = 3.25f
+    var prowlarr = Place(-9.0f, 0.0f, -HALF_PI)
+    var download = Place(-9.0f, -3.6f, -HALF_PI)
+    /** FlareSolverr beside Prowlarr (it gets Prowlarr past the "are you human?" checks) */
+    var flare = Place(-9.2f, 1.45f, HALF_PI)
+    /** the VPN in front of the download program, checking each download coming in (it keeps the downloads private) */
+    var vpn = Place(-8.1f, -2.45f, HALF_PI)
+    var online = 0.6f to -1.8f
+    var stationGap = 1.45f
+    var whiteboard = false
+}
 private val BACK_SLOTS = floatArrayOf(-7.6f, -4.0f, -0.4f)
 private val LEFT_SLOTS = floatArrayOf(-3.4f, -1.1f, 0.9f, 2.7f)
 
@@ -496,22 +519,22 @@ internal class OfficeWorld {
         val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 2)
         val usedLeft = BooleanArray(LEFT_SLOTS.size)
         fun nextLeft(): Int? = usedLeft.indexOfFirst { !it }.takeIf { it >= 0 }?.also { usedLeft[it] = true }
-        if (d.desks.any { it.service == OfficeApp.Prowlarr }) usedLeft[1] = true
+        val L = OfficeLayout
+        for ((k, z) in LEFT_SLOTS.withIndex()) if (listOf(L.prowlarr, L.download, L.flare, L.vpn).any { it.x < -8f && abs(it.z - z) < 1.7f }) usedLeft[k] = true
         // the download program first along the left wall (furthest back), then Prowlarr just in front of it
         val firstDl = d.desks.firstOrNull { it.service != null && downloadsDesk(it.service) }?.key
-        var post = 0
         val later = ArrayList<DeskInfo>()
         for (info in d.desks) {
             val s = info.service
             val i = desks.size
             when {
                 s == null -> desks += Desk(info, Desk.Kind.Booth, 10.0f, -3.4f, PI_F, i)
-                s == OfficeApp.Seerr -> desks += Desk(info, Desk.Kind.Reception, REQ_X, REQ_Z, 0f, i)
-                s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> {
-                    desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
+                s == OfficeApp.Seerr -> L.seerr.let { desks += Desk(info, Desk.Kind.Reception, it.x, it.z, it.yaw, i) }
+                s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> (if (s == OfficeApp.Vpn) L.vpn else L.flare).let {
+                    desks += Desk(info, Desk.Kind.Post, it.x, it.z, it.yaw, i)
                 }
-                s == OfficeApp.Prowlarr -> desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[1], -HALF_PI, i)
-                info.key == firstDl && !usedLeft[0] -> { usedLeft[0] = true; desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[0], -HALF_PI, i) }
+                s == OfficeApp.Prowlarr -> L.prowlarr.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
+                info.key == firstDl -> L.download.let { desks += Desk(info, Desk.Kind.Desk, it.x, it.z, it.yaw, i) }
                 s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
                 else -> nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, i) } ?: later.add(info)
             }
@@ -561,11 +584,13 @@ internal class OfficeWorld {
     }
     private val shelfSpot = Spot(SHELF_X - 0.65f, SHELF_Z, HALF_PI, StaffPose.Stand, listOf(SHELF_X - 0.65f to AISLE), shared = false)
     private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
-    private fun pileSpot(dk: Desk) = Spot(dk.x + 1.35f, dk.z + 2.25f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 1.35f to AISLE), shared = false)
+    /** A point [lx] to the desk's right and [lz] in front of it, in the room. */
+    private fun at(dk: Desk, lx: Float, lz: Float) = (dk.x + lx * cos(dk.yaw) + lz * sin(dk.yaw)) to (dk.z - lx * sin(dk.yaw) + lz * cos(dk.yaw))
+    private fun pileSpot(dk: Desk) = at(dk, 1.35f, OfficeLayout.window * 0.75f).let { (x, z) -> Spot(x, z, dk.yaw - HALF_PI, StaffPose.Stand, listOf(x to AISLE), shared = false) }
 
     /**
      * The way a film goes, from what changed since a moment ago: a request said yes to goes from Seerr's pile to
-     * Prowlarr, a download that starts takes Prowlarr's box to the download desk, one that finishes lands in the basket
+     * Radarr (or Sonarr), who takes it to Prowlarr to search for, a download that starts takes Prowlarr's box to the download desk, one that finishes lands in the basket
      * and Radarr (a show: Sonarr) carries it to the shelf as a DVD, giving Bazarr a page for its subtitles, and a film
      * that starts playing has the projectionist fetch its reel from the shelf first.
      */
@@ -575,10 +600,20 @@ internal class OfficeWorld {
         if (lastPending >= 0 && d.pending < lastPending && !fresh) repeat(min(lastPending - d.pending, 3)) {
             val seerr = staffOf(OfficeApp.Seerr); val prowlarr = desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }
             val front = desks.firstOrNull { it.kind == Desk.Kind.Reception }
+            // Radarr (or Sonarr) decides what to get and asks Prowlarr to search for it
+            val arr = staffOf(OfficeApp.Radarr) ?: staffOf(OfficeApp.Sonarr)
+            val found = { expecting = (expecting - 1).coerceAtLeast(0); if (searching == 0) searchSince = t; searching++ }
             if (seerr != null && prowlarr != null && front != null) {
                 expecting++
                 seerr.errands += Errand(pileSpot(front), 0.6f) { seerr.carry = Item.Box }
-                seerr.errands += Errand(visitSpot(prowlarr), 0.8f) { seerr.carry = null; expecting = (expecting - 1).coerceAtLeast(0); if (searching == 0) searchSince = t; searching++ }
+                if (arr != null) {
+                    seerr.errands += Errand(visitSpot(arr.desk!!), 0.8f) {
+                        seerr.carry = null
+                        arr.errands += Errand(arr.desk!!.spot, 0.4f) { arr.carry = Item.Box }
+                        arr.errands += Errand(visitSpot(prowlarr), 0.8f) { arr.carry = null; found() }
+                        arr.errands += Errand(arr.desk!!.spot, 0.1f)
+                    }
+                } else seerr.errands += Errand(visitSpot(prowlarr), 0.8f) { seerr.carry = null; found() }
                 seerr.errands += Errand(seerr.desk!!.spot, 0.1f)
             } else if (prowlarr != null) { if (searching == 0) searchSince = t; searching++ }
         }
@@ -613,7 +648,9 @@ internal class OfficeWorld {
         lastFetch = now.keys
         // a box Prowlarr never found anything for is let go after a while
         if (searching > 0 && t - searchSince > 600f) { searching = 0 }
-        if (expecting > 0 && people.none { it.carry == Item.Box && it.desk?.info?.service == OfficeApp.Seerr } && staffOf(OfficeApp.Seerr)?.errands?.isEmpty() != false) expecting = 0
+        // a box on its way to Prowlarr that never got there (someone stopped answering on the way) is let go
+        if (expecting > 0 && people.none { p -> p.staff && p.desk?.info?.service.let { it == OfficeApp.Seerr || it == OfficeApp.Radarr || it == OfficeApp.Sonarr } &&
+                (p.carry == Item.Box || p.errands.isNotEmpty()) }) expecting = 0
         // Bazarr's page written: off to the shelf to put it in with its film
         val bz = staffOf(OfficeApp.Bazarr)
         if (pages > 0 && t > pageUntil && bz != null && bz.errands.isEmpty() && !bz.walking) {
@@ -785,14 +822,15 @@ internal class OfficeWorld {
         b.ground(-1.5f, 3.0f, 7.7f, 6.95f, RUG_B, 0.004f)
         b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
         // the requests window, where requests come in, with the front desk behind it
-        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
-            val wz = dk.z + 3.0f
-            for (side in floatArrayOf(-0.95f, 0.88f)) b.box(dk.x + side, 0f, wz, dk.x + side + 0.07f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
-            b.box(dk.x - 0.95f, 1.88f, wz, dk.x + 0.95f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
-            b.panel(dk.x - 0.7f, 1.82f, wz + 0.085f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, GLOW)
-        }
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk -> if (OfficeLayout.window > 0f) b.at(dk.x, 0f, dk.z, dk.yaw) {
+            val wz = OfficeLayout.window
+            for (side in floatArrayOf(-0.95f, 0.88f)) b.box(side, 0f, wz, side + 0.07f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
+            b.box(-0.95f, 1.88f, wz, 0.95f, 1.95f, wz + 0.08f, c(0xFF2F2C38), c(0xFF4A4558))
+            b.panel(-0.7f, 1.82f, wz + 0.085f, 1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, GLOW)
+            b.panel(0.7f, 1.82f, wz - 0.005f, -1.4f, 0f, 0f, 0f, -0.6f, 0f, c(0xFF2F2C38), D_SIGN, 280f, 120f, GLOW)
+        } }
         // the whiteboard (on the left wall, past the internet's hatch) and the clock (over the two doors)
-        b.panel(-RW + 0.02f, 2.15f, 6.9f, 0f, 0f, -1.1f, 0f, -0.85f, 0f, WHITE, D_BOARD, 360f, 278f, 0)
+        if (OfficeLayout.whiteboard) b.panel(-RW + 0.02f, 2.15f, 6.9f, 0f, 0f, -1.1f, 0f, -0.85f, 0f, WHITE, D_BOARD, 360f, 278f, 0)
         b.panel(1.78f, 3.08f, -RD + 0.02f, 0.36f, 0f, 0f, 0f, -0.36f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
         // the two ways in for people: Home (the home network) and Away (Tailscale), lit, each with a mat in its colour
         for ((x0, id, col) in listOf(Triple(1.02f, D_DOOR_HOME, c(0xFFE8C27E)), Triple(2.01f, D_DOOR_TS, c(0xFF8EA6FF)))) {
@@ -809,9 +847,11 @@ internal class OfficeWorld {
         fun station(n: Int, x: Float, z: Float) { stations += Triple(n, x, z); b.ground(x - 1.05f, z - 0.31f, x + 1.05f, z + 0.31f, 0, 0.006f, D_STATION + n, 420f, 124f) }
         val sv = desks.mapNotNull { it.info.service }.toSet()
         // (behind the front desk's chair, where it isn't hidden behind it)
-        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x, it.z - 1.25f) }
-        desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(2, -7.55f, it.z) }
-        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.takeIf { it.isNotEmpty() }?.let { l -> station(3, -7.55f, l.minOf { it.z }) }
+        val gap = OfficeLayout.stationGap
+        fun front(dk: Desk, g: Float) = (dk.x - sin(dk.yaw) * g) to (dk.z - cos(dk.yaw) * g)
+        desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { front(it, gap - 0.2f).let { (x, z) -> station(1, x, z) } }
+        desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { front(it, gap).let { (x, z) -> station(2, x, z) } }
+        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.minByOrNull { it.z }?.let { front(it, gap).let { (x, z) -> station(3, x, z) } }
         station(4, 6.0f, -0.75f)
         if (sv.isEmpty()) stations.removeAll { it.first != 4 }
         // the big screen, its cabinet and speakers
@@ -905,15 +945,9 @@ internal class OfficeWorld {
     private fun furniture(b: Builder, dk: Desk) = b.at(dk.x, 0f, dk.z, dk.yaw) {
         when (dk.kind) {
             Desk.Kind.Post -> {
-                // a small stand by the door, with a lamp that turns red when this app isn't answering
-                b.box(-0.28f, 0f, 0.45f, 0.28f, 1.0f, 0.75f, c(0xFF2A2730), c(0xFF3A3640))
-                b.cyl(-0.5f, 0f, -0.1f, 0.18f, 0.5f, METAL, 8)
-                // FlareSolverr's screen on its stand, where it gets past the "are you human?" checks for Prowlarr
-                if (dk.info.service == OfficeApp.FlareSolverr) {
-                    b.box(-0.04f, 1.0f, 0.55f, 0.04f, 1.08f, 0.62f, METAL)
-                    b.box(-0.3f, 1.06f, 0.5f, 0.3f, 1.48f, 0.56f, BEZEL)
-                    b.panel(0.27f, 1.45f, 0.495f, -0.54f, 0f, 0f, 0f, -0.36f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 173f, GLOW)
-                }
+                // a helper beside the app it helps: just a stool to sit on
+                b.cyl(0f, 0f, 0f, 0.17f, 0.03f, METAL, 8); b.cyl(0f, 0.03f, 0f, 0.035f, 0.55f, METAL, 6)
+                b.cyl(0f, 0.58f, 0f, 0.2f, 0.06f, c(0xFF34323C), 10, topColor = c(0xFF44414C))
             }
             else -> {
                 val wide = if (dk.kind == Desk.Kind.Reception) 1.05f else 0.8f
@@ -978,10 +1012,9 @@ internal class OfficeWorld {
             for (i in 0 until n) {
                 val row = if (i < 3) 0 else if (i < 5) 1 else 2
                 val col = if (row == 0) i else if (row == 1) i - 3 else 0
-                val bx = dk.x - 0.44f + col * 0.44f + row * 0.22f
+                val (bx, bz) = at(dk, -0.44f + col * 0.44f + row * 0.22f, OfficeLayout.window * 0.75f)
                 val by = row * 0.4f
-                val bz = dk.z + 2.25f
-                b.at(bx, by, bz, ((i * 37) % 7 - 3) * 0.04f) {
+                b.at(bx, by, bz, dk.yaw + ((i * 37) % 7 - 3) * 0.04f) {
                     b.box(-0.2f, 0f, -0.2f, 0.2f, 0.4f, 0.2f, CARDBOARD, c(0xFFD4AA72))
                     b.box(-0.205f, 0.32f, -0.03f, 0.205f, 0.4f, 0.03f, TAPE)
                     b.box(-0.09f, 0.1f, 0.2f, 0.09f, 0.26f, 0.21f, c(0xFFFFD84A))
@@ -992,7 +1025,7 @@ internal class OfficeWorld {
         // a red light on the desk of each app that isn't answering
         for (dk in desks) if (byKey[dk.key]?.mood == Mood.Down) b.at(dk.x, 0f, dk.z, dk.yaw) {
             b.flags = OUTLINE or GLOW
-            if (dk.kind == Desk.Kind.Post) b.cyl(0f, 1.0f, 0.6f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
+            if (dk.kind == Desk.Kind.Post) b.cyl(0.4f, 0f, 0.1f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
             else b.cyl(-0.62f, 0.78f, 0.95f, 0.07f, 0.14f, if ((t * 2f).toInt() % 2 == 0) RED else c(0xFF8A2A30))
             b.flags = OUTLINE
         }
@@ -1078,6 +1111,14 @@ internal class OfficeWorld {
                 b.cyl(0f, 0.2f, 0f, 0.243f, 0.06f, c(0xFFE8E2C0), 12, rz = 0.183f)
             }
             if (L.extra == StaffExtra.Bowtie) { b.ball(-0.045f, 0.55f, 0.13f, 0.045f, 0.03f, 0.022f, L.accent, 2, 6); b.ball(0.045f, 0.55f, 0.13f, 0.045f, 0.03f, 0.022f, L.accent, 2, 6) }
+            if (L.extra == StaffExtra.Fedora) {
+                b.cyl(0f, 0.12f, 0f, 0.24f, 0.05f, L.accent, 12, rz = 0.18f)
+                b.ball(0f, 0.53f, 0f, 0.19f, 0.07f, 0.15f, shadeInt(L.shirt, 0.82f), 3, 10)
+            }
+            if (L.extra == StaffExtra.Tie) {
+                b.box(-0.06f, 0.5f, 0.14f, 0.06f, 0.56f, 0.168f, c(0xFFE8E4DA))
+                b.box(-0.022f, 0.24f, 0.16f, 0.022f, 0.52f, 0.182f, L.accent)
+            }
             for (side in 0..1) {
                 val left = side == 0
                 b.push(); b.mat.translate(if (left) 0.215f else -0.215f, 0.45f, 0f)
@@ -1173,11 +1214,11 @@ internal class OfficeWorld {
         when (L.extra) {
             StaffExtra.Glasses -> { b.disc(-ex, ey, ez + 0.003f, 0.066f, 0.054f, c(0xFF2B2E3A), 10, 0.03f); b.disc(ex, ey, ez + 0.003f, 0.066f, 0.054f, c(0xFF2B2E3A), 10, 0.03f)
                 b.disc(-ex, ey, ez + 0.005f, 0.052f, 0.042f, c(0xFFC9D6E8), 10, 0.035f); b.disc(ex, ey, ez + 0.005f, 0.052f, 0.042f, c(0xFFC9D6E8), 10, 0.035f) }
-            StaffExtra.Shades -> { b.disc(-ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f); b.disc(ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f)
+            StaffExtra.Shades, StaffExtra.Fedora -> { b.disc(-ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f); b.disc(ex, ey, ez + 0.003f, 0.07f, 0.05f, c(0xFF09090B), 10, 0.03f)
                 b.box(-0.02f, ey, ez - 0.01f, 0.02f, ey + 0.016f, ez + 0.006f, c(0xFF09090B)) }
             else -> {}
         }
-        if (L.extra != StaffExtra.Shades) {
+        if (L.extra != StaffExtra.Shades && L.extra != StaffExtra.Fedora) {
             val eh = if (blink) 0.007f else 0.043f
             b.disc(-ex, ey, ez + 0.008f, 0.03f, eh, EYE, 10, 0.045f); b.disc(ex, ey, ez + 0.008f, 0.03f, eh, EYE, 10, 0.045f)
             if (!blink) { b.disc(-ex + 0.01f, ey + 0.016f, ez + 0.01f, 0.01f, 0.01f, c(0xFFFFFFFF), 6, 0.05f); b.disc(ex + 0.01f, ey + 0.016f, ez + 0.01f, 0.01f, 0.01f, c(0xFFFFFFFF), 6, 0.05f) }
@@ -1185,7 +1226,7 @@ internal class OfficeWorld {
         b.disc(-0.13f, HC - 0.07f, 0.172f, 0.035f, 0.022f, c(0x55FF8A8A), 8, 0.03f); b.disc(0.13f, HC - 0.07f, 0.172f, 0.035f, 0.022f, c(0x55FF8A8A), 8, 0.03f)
         b.disc(0f, HC - 0.1f, 0.2f, 0.045f, 0.014f, shadeInt(L.skin, 0.6f), 8, 0.03f)
         val h = L.hair
-        val hat = L.extra == StaffExtra.Cap || L.extra == StaffExtra.Beanie
+        val hat = L.extra == StaffExtra.Cap || L.extra == StaffExtra.Beanie || L.extra == StaffExtra.Fedora
         // hair (and hats) as shells just outside the head, facet over facet, so they never cut through it
         if (L.hairStyle != 4 && !hat) b.ball(0f, HC, 0f, HX + 0.013f, HY + 0.013f, HZ + 0.013f, h, 3, 12, top = 0.5f)
         when (L.hairStyle) {
@@ -1204,6 +1245,12 @@ internal class OfficeWorld {
                 b.ball(HX + 0.01f, HC, 0f, 0.045f, 0.075f, 0.07f, L.accent, 3, 8); b.box(HX - 0.02f, HC - 0.12f, 0.03f, HX, HC - 0.1f, 0.22f, L.accent)
             }
             StaffExtra.Cap -> { b.ball(0f, HC, 0f, HX + 0.016f, HY + 0.016f, HZ + 0.016f, L.accent, 3, 12, top = 0.5f); b.box(-0.16f, HC, 0.15f, 0.16f, HC + 0.026f, 0.39f, L.accent) }
+            StaffExtra.Fedora -> {
+                b.ball(0f, HC, 0f, HX + 0.013f, HY + 0.013f, HZ + 0.013f, L.hair, 3, 12, top = 0.5f)
+                b.cyl(0f, HC + 0.13f, 0f, 0.36f, 0.025f, L.accent, 14, rz = 0.33f)
+                b.cyl(0f, HC + 0.15f, 0f, 0.235f, 0.2f, L.accent, 12, rTop = 0.2f, rz = 0.215f)
+                b.cyl(0f, HC + 0.155f, 0f, 0.24f, 0.05f, c(0xFF1C1D21), 12, rz = 0.22f)
+            }
             StaffExtra.Beanie -> {
                 b.ball(0f, HC, 0f, HX + 0.017f, HY + 0.06f, HZ + 0.017f, L.accent, 3, 12, top = 0.5f)
                 b.ball(0f, HC + 0.3f, 0f, 0.05f, 0.05f, 0.05f, shadeInt(L.accent, 0.8f), 3, 6)
@@ -1343,6 +1390,8 @@ internal class OfficeWorld {
             b.box(-0.23f, 0f, -0.13f, 0.23f, 0.56f, 0.13f, L.shirt)
             if (L.extra == StaffExtra.Vest) { b.box(-0.235f, 0.04f, -0.135f, 0.235f, 0.5f, 0.135f, L.accent); b.box(-0.24f, 0.2f, -0.14f, 0.24f, 0.27f, 0.14f, c(0xFFE8E2C0)) }
             if (L.extra == StaffExtra.Bowtie) { b.box(-0.09f, 0.48f, 0.13f, -0.01f, 0.55f, 0.16f, L.accent); b.box(0.01f, 0.48f, 0.13f, 0.09f, 0.55f, 0.16f, L.accent) }
+            if (L.extra == StaffExtra.Fedora) { b.box(-0.235f, 0.1f, -0.135f, 0.235f, 0.16f, 0.135f, L.accent); b.box(-0.2f, 0.5f, -0.14f, 0.2f, 0.58f, 0.14f, shadeInt(L.shirt, 0.82f)) }
+            if (L.extra == StaffExtra.Tie) { b.box(-0.02f, 0.2f, 0.13f, 0.02f, 0.54f, 0.15f, L.accent) }
             for (side in 0..1) {
                 val left = side == 0
                 b.push(); b.mat.translate(if (left) 0.295f else -0.295f, 0.53f, 0f)
@@ -1371,10 +1420,10 @@ internal class OfficeWorld {
         val front = if (L.extra == StaffExtra.Glasses) 0.19f else 0.17f
         when (L.extra) {
             StaffExtra.Glasses -> b.box(-0.16f, 0.14f, 0.17f, 0.16f, 0.23f, 0.188f, c(0xFF33384A))
-            StaffExtra.Shades -> b.box(-0.17f, 0.14f, 0.17f, 0.17f, 0.23f, 0.19f, c(0xFF09090B))
+            StaffExtra.Shades, StaffExtra.Fedora -> b.box(-0.17f, 0.14f, 0.17f, 0.17f, 0.23f, 0.19f, c(0xFF09090B))
             else -> {}
         }
-        if (L.extra != StaffExtra.Shades) {
+        if (L.extra != StaffExtra.Shades && L.extra != StaffExtra.Fedora) {
             b.box(-0.12f, ey, front, -0.055f, ey + eh, front + 0.015f, EYE)
             b.box(0.055f, ey, front, 0.12f, ey + eh, front + 0.015f, EYE)
         }
@@ -1398,6 +1447,7 @@ internal class OfficeWorld {
                 b.box(0.18f, 0.12f, -0.06f, 0.23f, 0.28f, 0.06f, L.accent); b.box(0.19f, 0.07f, 0.04f, 0.21f, 0.1f, 0.2f, L.accent)
             }
             StaffExtra.Cap -> { b.box(-0.2f, 0.32f, -0.19f, 0.2f, 0.45f, 0.19f, L.accent); b.box(-0.16f, 0.32f, 0.19f, 0.16f, 0.35f, 0.33f, L.accent) }
+            StaffExtra.Fedora -> { b.box(-0.3f, 0.4f, -0.29f, 0.3f, 0.43f, 0.29f, L.accent); b.box(-0.19f, 0.43f, -0.18f, 0.19f, 0.6f, 0.18f, L.accent); b.box(-0.195f, 0.43f, -0.185f, 0.195f, 0.48f, 0.185f, c(0xFF1C1D21)) }
             StaffExtra.Beanie -> { b.box(-0.2f, 0.27f, -0.19f, 0.2f, 0.5f, 0.19f, L.accent); b.box(-0.21f, 0.27f, -0.2f, 0.21f, 0.32f, 0.2f, shadeInt(L.accent, 0.75f)) }
             else -> {}
         }
@@ -1474,6 +1524,7 @@ internal class OfficeWorld {
                 q.shL = -0.4f; q.elL = -0.8f
             }
             StaffPose.Guard -> {
+                q.lift = -0.14f; q.thighL = -1.35f; q.thighR = -1.3f; q.kneeL = 1.7f; q.kneeR = 1.6f
                 if (p.mood == Mood.Down) { q.headPitch = 0.55f; q.lean = 0.18f; q.shL = -0.1f; q.shR = -0.1f }
                 else when (p.desk?.info?.service) {
                     // the VPN checks every parcel coming in with a scanner, its light green as each one passes
@@ -1481,11 +1532,10 @@ internal class OfficeWorld {
                         q.headYaw = -0.6f + sin(tt * 0.9f) * 0.35f; q.headPitch = 0.05f }
                     // FlareSolverr: the bouncer at the velvet ropes, ticking names off on a clipboard
                     // FlareSolverr: ticks "I'm human" and slides the puzzle piece home on its screen ([flareScreen])
+                    // FlareSolverr: on its phone, ticking "I'm human" and sliding the puzzle piece home for Prowlarr
                     OfficeApp.FlareSolverr -> { val c = tt % FLARE_CYCLE
-                        q.shL = -0.25f; q.elL = -1.1f; q.outL = 0.45f; q.headPitch = 0.3f
-                        q.shR = -1.2f; q.elR = -0.35f
-                        q.outR = when { c < 3.5f -> 0.05f + if (c in 1.5f..1.8f) 0.0f else 0.08f; c < 4.3f -> 0.22f; c < 5.6f -> 0.22f - (c - 4.3f) / 1.3f * 0.3f; else -> -0.08f }
-                        if (c in 1.5f..1.75f) q.elR = -0.2f }
+                        q.phone = true; q.shR = -0.55f; q.elR = -1.3f; q.shL = -0.5f; q.elL = -1.35f; q.outL = -0.3f; q.outR = -0.05f; q.headPitch = 0.4f
+                        if (c in 1.5f..1.8f || c in 4.3f..5.0f) q.elR = -1.18f }
                     else -> { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
                 }
             }
@@ -1681,9 +1731,10 @@ internal class OfficeWorld {
         }
         seg(1, 2); seg(2, 3)
         // without a Prowlarr: straight from the front desk to downloading
-        if (2 !in at) seg(1, 3, -7.55f to 3.6f)
+        val x3 = at[3]?.first ?: -7.55f
+        if (2 !in at) seg(1, 3, x3 to 3.6f)
         // downloaded, then along the far wall (past Radarr, Sonarr and Bazarr's subtitles) round to the screen
-        val back = arrayOf(-7.55f to -3.9f, 2.6f to -3.9f, 2.6f to -0.75f)
+        val back = arrayOf(x3 to -3.9f, 2.6f to -3.9f, 2.6f to -0.75f)
         if (3 in at) seg(3, 4, *back) else if (2 in at) seg(2, 4, *back) else seg(1, 4, -1.2f to 2.2f, 2.6f to -0.75f)
     }
 
@@ -2141,7 +2192,7 @@ private fun shadeInt(argb: Int, k: Float): Int {
 }
 
 /** The room as it was last shown, so opening it again finds everyone where they were. */
-private var keptWorld: OfficeWorld? = null
+internal var keptWorld: OfficeWorld? = null
 
 /**
  * The Office drawn and moving: [data] as it is now, [selected] the app picked (the camera follows it), [onPick]
