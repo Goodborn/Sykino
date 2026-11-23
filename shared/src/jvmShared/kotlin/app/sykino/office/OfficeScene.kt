@@ -257,8 +257,9 @@ private const val D_ONLINE = 9
 private const val D_DOOR_HOME = 40
 private const val D_DOOR_TS = 41
 private const val D_STATION = 50
-// the library shelf on the far wall (back slot 2) and the panels over it
-private const val SHELF_X = -2.8f
+// the library shelf, standing in front of the projectionist's corner and facing the room: its middle, and its back
+private const val SHELF_X = 8.95f
+private const val SHELF_Z = -0.65f
 private const val D_SHELF = 60
 private const val D_WINDOW = 10
 private const val D_SCREEN = 100
@@ -451,7 +452,7 @@ internal class OfficeWorld {
         // so a move between two people on a TV starts gently and settles gently instead of jumping
         val sel = people.firstOrNull { it.key == selected }
         // a door picked: the camera goes to a spot just in front of it
-        val doorAt = DOORS[selected]?.let { (x, z, nx) -> if (nx != 0f) (x + 1.6f) to z else x to (z + 1.6f) }
+        val doorAt = DOORS[selected]?.let { (x, z, nx) -> if (nx != 0f) (x + 1.6f * nx) to z else x to (z + 1.6f) }
         val aimX = sel?.x ?: doorAt?.first; val aimZ = sel?.z ?: doorAt?.second
         // someone newly picked: closer only if the hand-made zoom isn't already that close, and the room slid back so
         // they end up in the middle however it was zoomed or moved before
@@ -478,8 +479,6 @@ internal class OfficeWorld {
         desks.clear()
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
-        // the library shelf stands where the third desk along the far wall would be
-        usedBack[2] = true
         // the way a film goes round the room: searched for at the front desk, found by Prowlarr at the front of the left
         // wall, downloaded further along it, then along the far wall (Radarr, Sonarr, Bazarr's subtitles) to the screen
         val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 3)
@@ -545,7 +544,7 @@ internal class OfficeWorld {
         val x = dk.x - sin(dk.yaw) * 1.0f; val z = dk.z - cos(dk.yaw) * 1.0f
         Spot(x, z, dk.yaw, StaffPose.Stand, listOf(x to AISLE), shared = false)
     }
-    private val shelfSpot = Spot(SHELF_X, -5.75f, PI_F, StaffPose.Stand, listOf(SHELF_X to AISLE), shared = false)
+    private val shelfSpot = Spot(SHELF_X, SHELF_Z + 1.15f, PI_F, StaffPose.Stand, listOf(SHELF_X to AISLE), shared = false)
     private val basketSpot get() = Spot(-9.55f, dropZ, -HALF_PI, StaffPose.Stand, listOf(-8.2f to AISLE, -8.2f to dropZ), shared = false)
     private fun pileSpot(dk: Desk) = Spot(dk.x + 2.45f, dk.z + 1.85f, -HALF_PI, StaffPose.Stand, listOf(dk.x + 2.45f to AISLE), shared = false)
 
@@ -868,11 +867,12 @@ internal class OfficeWorld {
             b.box(-10.62f, 0.62f, dropZ - 0.05f, -10.5f, 2.86f, dropZ + 0.05f, METAL)
             b.box(-10.55f, 0f, dropZ - 0.27f, -10.05f, 0.5f, dropZ + 0.27f, c(0xFF5A4630), c(0xFF2A2016))
         }
-        // the library shelf: where finished films and shows go, and where the projectionist fetches a reel
-        b.box(SHELF_X - 1.05f, 0f, -RD, SHELF_X + 1.05f, 2.3f, -RD + 0.06f, c(0xFF3A2C22))
-        for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X + side, 0f, -RD, SHELF_X + side + 0.05f, 2.3f, -RD + 0.5f, c(0xFF5A4630), c(0xFF6E5A42))
-        for (i in 0 until 5) { val y = 0.08f + i * 0.52f; b.box(SHELF_X - 1.0f, y, -RD, SHELF_X + 1.0f, y + 0.05f, -RD + 0.5f, c(0xFF6E5A42), c(0xFF8A7458)) }
-        b.panel(SHELF_X - 0.6f, 2.72f, -RD + 0.02f, 1.2f, 0f, 0f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
+        // the library shelf, in front of the projectionist's corner and facing the room (low enough to see him over it):
+        // where finished films and shows go, and where the projectionist fetches a reel
+        b.box(SHELF_X - 1.05f, 0f, SHELF_Z, SHELF_X + 1.05f, 2.2f, SHELF_Z + 0.06f, c(0xFF3A2C22))
+        for (side in floatArrayOf(-1.05f, 1.0f)) b.box(SHELF_X + side, 0f, SHELF_Z, SHELF_X + side + 0.05f, 1.75f, SHELF_Z + 0.5f, c(0xFF5A4630), c(0xFF6E5A42))
+        for (i in 0 until 4) { val y = 0.08f + i * 0.52f; b.box(SHELF_X - 1.0f, y, SHELF_Z, SHELF_X + 1.0f, y + 0.05f, SHELF_Z + 0.5f, c(0xFF6E5A42), c(0xFF8A7458)) }
+        b.panel(SHELF_X - 0.6f, 2.17f, SHELF_Z + 0.065f, 1.2f, 0f, 0f, 0f, -0.34f, 0f, c(0xFF1A1820), D_SHELF, 240f, 68f, GLOW)
         for (dk in desks) furniture(b, dk)
     }
 
@@ -1012,12 +1012,12 @@ internal class OfficeWorld {
             val per = 30
             for (i in 0 until n) {
                 val row = i / per; val col = i % per
-                if (row > 4) break
+                if (row > 2) break
                 val x = SHELF_X - 0.96f + col * 0.064f
                 val y = 0.13f + row * 0.52f
                 val hgt = 0.34f + ((i * 37) % 5) * 0.012f
                 val col2 = SPINES[(i * 7 + row) % SPINES.size]
-                b.box(x, y, -RD + 0.08f, x + 0.052f, y + hgt, -RD + 0.42f, shadeInt(col2, 0.7f), col2)
+                b.box(x, y, SHELF_Z + 0.08f, x + 0.052f, y + hgt, SHELF_Z + 0.42f, shadeInt(col2, 0.7f), col2)
             }
         }
         // the ping-pong ball, when two are playing
@@ -2136,9 +2136,9 @@ internal class OfficeWorld {
             "door:home" to Triple(1.47f, -RD, 0f),
             "door:tailscale" to Triple(2.46f, -RD, 0f),
             "rack:docker" to Triple(-10.2f, -5.7f, 0f),
-            "shelf:library" to Triple(SHELF_X, -RD + 0.3f, 0f),
+            "shelf:library" to Triple(SHELF_X, SHELF_Z + 0.4f, 0f),
         )
-        val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f, "shelf:library" to 1.2f)
+        val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f, "shelf:library" to 0.95f)
         /** How long FlareSolverr's round on its screen takes: the human check, then the puzzle. */
         const val FLARE_CYCLE = 7f
         val STEP_WORDS = listOf("", "Search", "Find", "Download", "Watch")
