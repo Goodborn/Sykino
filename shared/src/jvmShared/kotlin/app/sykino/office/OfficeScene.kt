@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -202,6 +203,8 @@ internal class Person(var key: String, var look: StaffLook, var desk: Desk?, val
     var say: String? = null
     var sayUntil = 0f
     var mood = Mood.Unknown
+    /** put where their first known mood says (at the desk, or on a break) without walking there */
+    var settled = false
     val seed = Random(key.hashCode()).nextFloat() * 100f
     // where they were drawn, for taps and for their name tag
     var sx = 0f; var sy = 0f; var tagY = 0f
@@ -260,12 +263,14 @@ internal class OfficeWorld {
         Spot(7.6f, -4.0f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to -3.4f, 7.6f to -3.4f)),
     )
     
-    /** The way in and out for guests: the door to the internet, on the left wall. */
-    private val door = Spot(-10.3f, 4.9f, -HALF_PI, StaffPose.Stand, listOf(-8.4f to AISLE, -8.4f to 4.9f), shared = false)
-    /** The home network's door and Tailscale's, side by side on the far wall. */
-    private val homeDoor = Spot(1.6f, -6.5f, PI_F, StaffPose.Stand, listOf(1.6f to AISLE, 1.6f to -5.4f), shared = false)
-    private val tailscaleDoor = Spot(2.5f, -6.5f, PI_F, StaffPose.Stand, listOf(2.5f to AISLE, 2.5f to -5.4f), shared = false)
-    private fun doorFor(via: String) = when (via) { "tailscale" -> tailscaleDoor; "internet" -> door; else -> homeDoor }
+    /**
+     * The two ways in for people, side by side on the far wall: Home (the home network) and Away (Tailscale, or the
+     * internet for someone away from home without it). The internet itself is no door: it's the hatch up on the left
+     * wall where downloads come in.
+     */
+    private val homeDoor = Spot(1.47f, -6.5f, PI_F, StaffPose.Stand, listOf(1.47f to AISLE, 1.47f to -5.3f), shared = false)
+    private val tailscaleDoor = Spot(2.46f, -6.5f, PI_F, StaffPose.Stand, listOf(2.46f to AISLE, 2.46f to -5.3f), shared = false)
+    private fun doorFor(via: String) = when (via) { "tailscale", "internet" -> tailscaleDoor; else -> homeDoor }
     
     private val pingA = Spot(3.75f, 4.6f, HALF_PI, StaffPose.Ping)
     private val pingB = Spot(7.25f, 4.6f, -HALF_PI, StaffPose.Ping)
@@ -301,7 +306,8 @@ internal class OfficeWorld {
     val desks = ArrayList<Desk>()
     val people = ArrayList<Person>()
     private val byKey = HashMap<String, DeskInfo>()
-    private var seenFirst = false
+    /** the first moments of a new room: everyone is put where they belong instead of walking there */
+    private val settling get() = t < 4f
     var data: OfficeData? = null
     var t = 0f
     private var rnd = Random(7)
@@ -424,7 +430,6 @@ internal class OfficeWorld {
         follow = glide(follow, if (aimX != null) 1f else 0f, 4, st, dt)
         zoom = glide(zoom, if (aimX != null) followZoom else 1f, 5, st, dt)
         cameraBusy = recentre || vel.any { abs(it) > 0.02f }
-        seenFirst = true
     }
 
     private fun syncLayout(d: OfficeData) {
@@ -432,11 +437,14 @@ internal class OfficeWorld {
         if (keys == layout) return
         layout = keys
         desks.clear()
-        var left = 0
         val usedBack = BooleanArray(BACK_SLOTS.size)
         fun backSlot(i: Int): Int? = if (i in BACK_SLOTS.indices && !usedBack[i]) i.also { usedBack[it] = true } else null
-        // along the far wall in the order things happen after a request: find it (Prowlarr), pick it (Radarr, Sonarr), subtitles (Bazarr)
-        val wantsBack = mapOf(OfficeApp.Prowlarr to 0, OfficeApp.Radarr to 1, OfficeApp.Sonarr to 2, OfficeApp.Bazarr to 3)
+        // the way a film goes round the room: searched for at the front desk, found by Prowlarr at the front of the left
+        // wall, downloaded further along it, then along the far wall (Radarr, Sonarr, Bazarr's subtitles) to the screen
+        val wantsBack = mapOf(OfficeApp.Radarr to 0, OfficeApp.Sonarr to 1, OfficeApp.Bazarr to 3)
+        val usedLeft = BooleanArray(LEFT_SLOTS.size)
+        fun nextLeft(): Int? = usedLeft.indexOfFirst { !it }.takeIf { it >= 0 }?.also { usedLeft[it] = true }
+        if (d.desks.any { it.service == OfficeApp.Prowlarr }) usedLeft[2] = true
         var post = 0
         val later = ArrayList<DeskInfo>()
         for (info in d.desks) {
@@ -448,16 +456,17 @@ internal class OfficeWorld {
                 s == OfficeApp.Vpn || s == OfficeApp.FlareSolverr -> {
                     desks += Desk(info, Desk.Kind.Post, -9.55f, if (post++ == 0) 3.85f else 6.05f, HALF_PI, i)
                 }
+                s == OfficeApp.Prowlarr -> desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[2], -HALF_PI, i)
                 s in wantsBack -> backSlot(wantsBack.getValue(s))?.let { desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[it], -5.0f, PI_F, i) } ?: later.add(info)
-                else -> if (left < LEFT_SLOTS.size) desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[left++], -HALF_PI, i) else later.add(info)
+                else -> nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, i) } ?: later.add(info)
             }
         }
         for (info in later) {
             val free = usedBack.indexOfFirst { !it }
             if (free >= 0) { usedBack[free] = true; desks += Desk(info, Desk.Kind.Desk, BACK_SLOTS[free], -5.0f, PI_F, desks.size) }
-            else if (left < LEFT_SLOTS.size) desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[left++], -HALF_PI, desks.size)
+            else nextLeft()?.let { desks += Desk(info, Desk.Kind.Desk, -9.0f, LEFT_SLOTS[it], -HALF_PI, desks.size) }
         }
-        hasRail = desks.any { it.kind == Desk.Kind.Desk && it.x < -8f }
+        hasRail = desks.any { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }
         // the staff: the same people where they were, new ones at their desks
         val old = people.filter { it.staff }.associateBy { it.key }
         people.removeAll { it.staff }
@@ -508,7 +517,7 @@ internal class OfficeWorld {
             val seat = seats.firstOrNull { it.taken == null } ?: break
             val g = guests.firstOrNull { it.online && it.userId == f.userId && it.key !in want }
                 ?: Person(f.sessionId, guestLook(f.user, f.userId), null, f.user, f.userId).also { n ->
-                    n.via = doorFor(viaOf(f.remote)); place(n, if (seenFirst) n.via!! else seat); people += n }
+                    n.via = doorFor(viaOf(f.remote)); place(n, if (!settling) n.via!! else seat); people += n }
             g.key = f.sessionId; g.online = false; g.film = f.film; g.paused = f.paused
             if (g.spot !== seat) go(g, seat)
         }
@@ -518,7 +527,7 @@ internal class OfficeWorld {
             val spot = onlineSpots.firstOrNull { it.taken == null } ?: break
             val g = people.firstOrNull { !it.staff && !it.leaving && !it.online && it.userId == id && it.key !in want }
                 ?: Person(key, guestLook(name, id), null, if (id == d.me) OfficeHost.tr("You") else name, id).also { n ->
-                    n.via = doorFor(viaUser[id] ?: "home"); place(n, if (seenFirst) n.via!! else spot); people += n }
+                    n.via = doorFor(viaUser[id] ?: "home"); place(n, if (!settling) n.via!! else spot); people += n }
             g.key = key; g.online = true; g.film = null
             if (g.spot !== spot) go(g, spot)
         }
@@ -534,6 +543,15 @@ internal class OfficeWorld {
         if (p.lastBusy >= 0 && busy < p.lastBusy && !p.walking && p.spot === dk.spot) p.cheerUntil = t + 2.4f
         p.lastBusy = busy
         val atDesk = dk.kind == Desk.Kind.Post || p.mood != Mood.Idle
+        // the first real news of them: already where it puts them, not walking off while the room opens
+        if (!p.settled && info != null && p.mood != Mood.Unknown) {
+            p.settled = true
+            if (!atDesk && settling) {
+                idle.filter { it.taken == null }.takeIf { it.isNotEmpty() }?.let { free ->
+                    place(p, free[rnd.nextInt(free.size)]); p.path.clear(); p.idleUntil = t + 10f + rnd.nextFloat() * 30f; return
+                }
+            }
+        }
         if (atDesk) { if (p.spot !== dk.spot) go(p, dk.spot); return }
         if (p.walking || t < p.idleUntil) return
         // on a break: somewhere free (a ping-pong partner waiting counts double), now and then back at the desk
@@ -601,24 +619,29 @@ internal class OfficeWorld {
             val z0 = -2.6f + i * 2.0f
             b.panel(-RW + 0.01f, 2.7f, z0 + 1.6f, 0f, 0f, -1.6f, 0f, -1.1f, 0f, c(0xFF0D1220), D_WINDOW + 3 + i, 160f, 110f, 0)
         }
-        // the whiteboard (on the left wall, past the internet door) and the clock (over the two doors)
+        // the whiteboard (on the left wall, past the internet's hatch) and the clock (over the two doors)
         b.panel(-RW + 0.02f, 2.15f, 6.9f, 0f, 0f, -1.1f, 0f, -0.85f, 0f, WHITE, D_BOARD, 360f, 278f, 0)
-        b.panel(1.82f, 2.88f, -RD + 0.02f, 0.36f, 0f, 0f, 0f, -0.36f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
-        // the home network's door and Tailscale's: how phones, TVs and computers reach the server, at home and away
-        b.panel(1.2f, 2.55f, -RD + 0.02f, 0.8f, 0f, 0f, 0f, -2.55f, 0f, c(0xFF2E2B33), D_DOOR_HOME, 120f, 382f, 0)
-        b.panel(2.1f, 2.55f, -RD + 0.02f, 0.8f, 0f, 0f, 0f, -2.55f, 0f, c(0xFF2E2B33), D_DOOR_TS, 120f, 382f, 0)
+        b.panel(1.78f, 3.08f, -RD + 0.02f, 0.36f, 0f, 0f, 0f, -0.36f, 0f, WHITE, D_CLOCK, 100f, 100f, 0)
+        // the two ways in for people: Home (the home network) and Away (Tailscale), lit, each with a mat in its colour
+        for ((x0, id, col) in listOf(Triple(1.02f, D_DOOR_HOME, c(0xFFE8C27E)), Triple(2.01f, D_DOOR_TS, c(0xFF8EA6FF)))) {
+            b.flags = OUTLINE or GLOW
+            b.box(x0 - 0.06f, 0f, -RD, x0, 2.62f, -RD + 0.06f, col)
+            b.box(x0 + 0.9f, 0f, -RD, x0 + 0.96f, 2.62f, -RD + 0.06f, col)
+            b.box(x0 - 0.06f, 2.56f, -RD, x0 + 0.96f, 2.62f, -RD + 0.06f, col)
+            b.panel(x0, 2.56f, -RD + 0.03f, 0.9f, 0f, 0f, 0f, -2.56f, 0f, c(0xFF2E2B33), id, 140f, 398f, GLOW)
+            b.flags = OUTLINE
+            b.ground(x0 - 0.05f, -RD + 0.08f, x0 + 0.95f, -RD + 0.95f, (col and 0x00FFFFFF) or 0x66000000, 0.005f)
+        }
         // the numbered spots on the floor, in the order a film goes through them
         stations.clear()
         fun station(n: Int, x: Float, z: Float) { stations += Triple(n, x, z); b.ground(x - 1.05f, z - 0.31f, x + 1.05f, z + 0.31f, 0, 0.006f, D_STATION + n, 420f, 124f) }
         val sv = desks.mapNotNull { it.info.service }.toSet()
         // (beside the front desk, where it isn't hidden behind it)
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { station(1, it.x - 2.2f, it.z + 0.3f) }
-        desks.filter { it.info.service == OfficeApp.Radarr || it.info.service == OfficeApp.Sonarr }.takeIf { it.isNotEmpty() }?.let { l -> station(2, l.map { it.x }.average().toFloat(), -3.85f) }
-        desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(3, it.x, -3.85f) }
-        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f }.takeIf { it.isNotEmpty() }?.let { l -> station(4, -7.55f, l.map { it.z }.average().toFloat().coerceAtLeast(-1.9f)) }
-        desks.firstOrNull { it.info.service == OfficeApp.Bazarr }?.let { station(5, it.x, -3.85f) }
-        station(6, 6.0f, -0.75f)
-        if (sv.isEmpty()) stations.removeAll { it.first != 6 }
+        desks.firstOrNull { it.info.service == OfficeApp.Prowlarr }?.let { station(2, -7.55f, it.z) }
+        desks.filter { it.kind == Desk.Kind.Desk && it.x < -8f && downloadsDesk(it.info.service) }.takeIf { it.isNotEmpty() }?.let { l -> station(3, -7.55f, l.map { it.z }.average().toFloat()) }
+        station(4, 6.0f, -0.75f)
+        if (sv.isEmpty()) stations.removeAll { it.first != 4 }
         // the big screen, its cabinet and speakers
         b.box(3.3f, 0.78f, -RD, 8.9f, 2.82f, -RD + 0.1f, BEZEL)
         b.panel(3.4f, 2.74f, -RD + 0.105f, 5.3f, 0f, 0f, 0f, -1.88f, 0f, c(0xFF050507), D_CINEMA, 530f, 188f, GLOW)
@@ -671,8 +694,9 @@ internal class OfficeWorld {
         // the Docker rack in the far corner
         b.box(-10.8f, 0f, -6.8f, -9.6f, 2.25f, -5.7f, RACK, c(0xFF1E1E24))
         b.panel(-10.72f, 2.16f, -5.69f, 1.04f, 0f, 0f, 0f, -2.06f, 0f, c(0xFF0A0A0D), D_RACK, 104f, 206f, GLOW)
-        // the door to the internet (on the left wall) and its sign
-        b.panel(-RW + 0.02f, 2.62f, 5.55f, 0f, 0f, -1.3f, 0f, -2.62f, 0f, c(0xFF2E2B33), D_DOOR, 130f, 262f, 0)
+        // the internet: no door for people, a hatch up on the left wall where downloads come in onto the rail
+        b.box(-RW, 2.28f, 3.72f, -RW + 0.12f, 3.12f, 4.88f, c(0xFF24222A))
+        b.panel(-RW + 0.125f, 3.06f, 4.82f, 0f, 0f, -1.04f, 0f, -0.72f, 0f, c(0xFF15141A), D_DOOR, 208f, 144f, GLOW)
         // lamps over the desks
         for (dk in desks) if (dk.kind == Desk.Kind.Desk || dk.kind == Desk.Kind.Booth) {
             val lx = dk.x + sin(dk.yaw) * 0.9f; val lz = dk.z + cos(dk.yaw) * 0.9f
@@ -692,11 +716,6 @@ internal class OfficeWorld {
             b.box(RAIL_END - 0.25f, 0f, RAIL_Z - 0.1f, RAIL_END + 0.25f, 0.5f, RAIL_Z + 0.4f, c(0xFF5A4630), c(0xFF2A2016))
         }
         for (dk in desks) furniture(b, dk)
-        // FlareSolverr's velvet ropes: a lane in to the internet door
-        if (desks.any { it.info.service == OfficeApp.FlareSolverr }) for (rz in floatArrayOf(4.3f, 5.5f)) {
-            for (rx in floatArrayOf(-9.75f, -8.75f)) { b.cyl(rx, 0f, rz, 0.13f, 0.04f, c(0xFFC9A54A), 8); b.cyl(rx, 0.04f, rz, 0.035f, 0.85f, c(0xFFC9A54A), 6); b.ball(rx, 0.92f, rz, 0.06f, 0.06f, 0.06f, c(0xFFE0BC5C), 3, 6) }
-            b.box(-9.72f, 0.78f, rz - 0.025f, -8.78f, 0.84f, rz + 0.025f, c(0xFF9E1B32))
-        }
     }
 
     private fun downloadsDesk(s: OfficeApp?) = s != null && (s.downloads || s == OfficeApp.Downarr || s == OfficeApp.JDownloader)
@@ -716,6 +735,12 @@ internal class OfficeWorld {
                 // a small stand by the door, with a lamp that turns red when this app isn't answering
                 b.box(-0.28f, 0f, 0.45f, 0.28f, 1.0f, 0.75f, c(0xFF2A2730), c(0xFF3A3640))
                 b.cyl(-0.5f, 0f, -0.1f, 0.18f, 0.5f, METAL, 8)
+                // FlareSolverr's screen on its stand, where it gets past the "are you human?" checks for Prowlarr
+                if (dk.info.service == OfficeApp.FlareSolverr) {
+                    b.box(-0.04f, 1.0f, 0.55f, 0.04f, 1.08f, 0.62f, METAL)
+                    b.box(-0.3f, 1.06f, 0.5f, 0.3f, 1.48f, 0.56f, BEZEL)
+                    b.panel(0.27f, 1.45f, 0.495f, -0.54f, 0f, 0f, 0f, -0.36f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 173f, GLOW)
+                }
             }
             else -> {
                 val wide = if (dk.kind == Desk.Kind.Reception) 1.05f else 0.8f
@@ -736,7 +761,7 @@ internal class OfficeWorld {
                 b.box(-0.44f, 0.9f, 1.12f, 0.44f, 1.4f, 1.17f, BEZEL)
                 b.panel(0.4f, 1.37f, 1.115f, -0.8f, 0f, 0f, 0f, -0.44f, 0f, c(0xFF050507), D_SCREEN + dk.index, 260f, 143f, GLOW)
                 val sv = dk.info.service
-                if (sv != OfficeApp.Bazarr) {
+                run {
                     b.box(-0.26f, 0.78f, 0.62f, 0.26f, 0.8f, 0.8f, c(0xFF3A3A44), c(0xFF4A4A56))
                     b.box(0.35f, 0.78f, 0.64f, 0.45f, 0.8f, 0.78f, c(0xFF3A3A44))
                 }
@@ -1022,21 +1047,14 @@ internal class OfficeWorld {
                     b.box(-0.008f, 0.02f, -0.008f, 0.008f, 0.16f, 0.008f, METAL)
                     b.pop()
                 }
-                s == OfficeApp.Bazarr -> {
-                    b.box(-0.22f, 0.78f, 0.6f, 0.22f, 0.88f, 0.86f, c(0xFF2E3A33), c(0xFF3C4A42))
-                    b.box(-0.18f, 0.88f, 0.62f, 0.18f, 0.9f, 0.74f, c(0xFF1C1C1F))
-                    b.box(-0.24f, 0.88f, 0.8f, 0.24f, 0.94f, 0.86f, c(0xFF141416))
-                    // the page coming up out of it, line by line, and finished subtitles floating off
-                    val ph = if (working) (tt * 0.05f) % 0.24f else 0.08f
-                    b.box(-0.1f, 0.9f, 0.835f, 0.1f, 0.94f + ph, 0.84f, PAPER)
-                    if (working) {
-                        val k = (tt % 2.6f) / 2.6f
-                        val a = ((1f - k) * 230).toInt().coerceIn(0, 255)
-                        val f = b.flags; b.flags = GLOW
-                        b.box(-0.08f, 1.15f + k * 0.7f, 0.8f, 0.08f, 1.21f + k * 0.7f, 0.81f, (a shl 24) or 0xF6F1E6)
-                        b.box(-0.06f, 1.17f + k * 0.7f, 0.811f, 0.04f, 1.18f + k * 0.7f, 0.813f, (a shl 24) or 0x4CB27A)
-                        b.flags = f
-                    }
+                s == OfficeApp.Bazarr -> if (working) {
+                    // a subtitle it just found, floating up off the screen
+                    val k = (tt % 2.6f) / 2.6f
+                    val a = ((1f - k) * 230).toInt().coerceIn(0, 255)
+                    val f = b.flags; b.flags = GLOW
+                    b.box(-0.1f, 1.46f + k * 0.6f, 1.12f, 0.1f, 1.52f + k * 0.6f, 1.13f, (a shl 24) or 0xF6F1E6)
+                    b.box(-0.07f, 1.48f + k * 0.6f, 1.111f, 0.05f, 1.49f + k * 0.6f, 1.113f, (a shl 24) or 0x4CB27A)
+                    b.flags = f
                 }
                 downloadsDesk(s) -> {
                     val n = if (working) info.busy.coerceIn(1, 3) else 0
@@ -1246,9 +1264,12 @@ internal class OfficeWorld {
                     OfficeApp.Vpn -> { q.shR = -1.3f; q.elR = -0.25f; q.outR = -0.1f; q.scanner = true; q.shL = -0.3f; q.elL = -0.6f
                         q.headYaw = -0.6f + sin(tt * 0.9f) * 0.35f; q.headPitch = 0.05f }
                     // FlareSolverr: the bouncer at the velvet ropes, ticking names off on a clipboard
-                    OfficeApp.FlareSolverr -> { q.shL = -0.95f; q.elL = -1.2f; q.outL = -0.15f; q.clipboard = true
-                        q.shR = -0.95f + sin(tt * 6f) * 0.06f; q.elR = -1.3f; q.outR = -0.28f; q.pen = true
-                        q.headPitch = if (tt % 5f < 1.5f) -0.05f else 0.32f; q.headYaw = if (tt % 5f < 1.5f) -0.5f else 0f }
+                    // FlareSolverr: ticks "I'm human" and slides the puzzle piece home on its screen ([flareScreen])
+                    OfficeApp.FlareSolverr -> { val c = tt % FLARE_CYCLE
+                        q.shL = -0.25f; q.elL = -1.1f; q.outL = 0.45f; q.headPitch = 0.3f
+                        q.shR = -1.2f; q.elR = -0.35f
+                        q.outR = when { c < 3.5f -> 0.05f + if (c in 1.5f..1.8f) 0.0f else 0.08f; c < 4.3f -> 0.22f; c < 5.6f -> 0.22f - (c - 4.3f) / 1.3f * 0.3f; else -> -0.08f }
+                        if (c in 1.5f..1.75f) q.elR = -0.2f }
                     else -> { q.shL = -1.15f; q.shR = -1.15f; q.elL = -1.55f; q.elR = -1.55f; q.outL = -0.4f; q.outR = -0.4f; q.headYaw = sin(tt * 0.45f) * 0.6f }
                 }
             }
@@ -1271,8 +1292,9 @@ internal class OfficeWorld {
             s == OfficeApp.Prowlarr -> if (tt % 7f < 2.6f) { q.shL = -2.05f; q.shR = -2.05f; q.elL = -1.75f; q.elR = -1.75f; q.outL = -0.3f; q.outR = -0.3f
                 q.binoculars = true; q.headPitch = -0.08f; q.headYaw = sin(tt * 1.8f) * 0.5f; q.lean = -0.05f }
             // Bazarr: types the subtitles out on its typewriter, a carriage return now and then
-            s == OfficeApp.Bazarr -> { q.elL = -0.72f + sin(tt * 26f) * 0.11f; q.elR = -0.72f + sin(tt * 23f + 1f) * 0.11f; q.headPitch = 0.22f
-                if (tt % 2.5f < 0.3f) { q.shR = -1.0f; q.elR = -0.9f; q.outR = 0.45f } }
+            s == OfficeApp.Bazarr -> { q.shR = -0.95f; q.elR = -0.42f + sin(tt * 7f) * 0.03f; q.outR = 0.42f; q.headPitch = 0.08f
+                q.headYaw = sin(tt * 0.7f) * 0.08f
+                if (tt % 4f < 1.1f) q.elL = -0.72f + sin(tt * 26f) * 0.11f }
             // the download programs: unpack the parcels that come in
             downloadsDesk(s) -> { q.lean = 0.18f; q.headPitch = 0.35f; q.headYaw = 0.3f
                 q.shL = -1.05f + sin(tt * 3f) * 0.15f; q.elL = -0.35f; q.outL = 0.25f; q.shR = -1.0f + sin(tt * 3f + 1.5f) * 0.12f; q.elR = -0.5f; q.outR = -0.32f }
@@ -1404,8 +1426,8 @@ internal class OfficeWorld {
     private val flow = Path()
 
     /**
-     * The way a film goes, as a dotted line on the floor from one numbered spot to the next, its dots running along it;
-     * from Download (4) to Subtitles (5) it rides the rail along the walls instead.
+     * The way a film goes, as a dotted line on the floor from one numbered spot to the next, its dots running along it:
+     * Search, Find, Download and Watch, round the room in that order.
      */
     private fun DrawScope.flowPath() {
         val at = stations.associate { it.first to (it.second to it.third) }
@@ -1431,9 +1453,12 @@ internal class OfficeWorld {
             val head = Path().apply { moveTo(tip.x, tip.y); lineTo(tail.x + nx, tail.y + ny); lineTo(tail.x - nx, tail.y - ny); close() }
             drawPath(head, OfficeStyle.accent.copy(alpha = 0.8f))
         }
-        seg(1, 2); seg(2, 3); seg(3, 4); seg(5, 6, 2.6f to -0.75f)
-        // without a Prowlarr the films go straight from picking to downloading
-        if (3 !in at) seg(2, 4, -7.55f to -3.85f)
+        seg(1, 2); seg(2, 3)
+        // without a Prowlarr: straight from the front desk to downloading
+        if (2 !in at) seg(1, 3, -7.55f to 3.6f)
+        // downloaded, then along the far wall (past Radarr, Sonarr and Bazarr's subtitles) round to the screen
+        val back = arrayOf(-7.55f to -3.9f, 2.6f to -3.9f, 2.6f to -0.75f)
+        if (3 in at) seg(3, 4, *back) else if (2 in at) seg(2, 4, *back) else seg(1, 4, -1.2f to 2.2f, 2.6f to -0.75f)
     }
 
     private val placed = ArrayList<androidx.compose.ui.geometry.Rect>()
@@ -1512,7 +1537,7 @@ internal class OfficeWorld {
         drawText(bl, Color(0xFF17151C).copy(alpha = fade), Offset(bx + 10f * density, by + 6f * density))
     }
 
-    /** Whoever is drawn nearest a tap on the screen, among the staff, else a door ("door:home"…); null when the tap hit nothing. */
+    /** Whoever is drawn nearest a tap on the screen, among the staff, else a door ("door:home"…), the hatch or the rack ("rack:docker"); null when the tap hit nothing. */
     fun pick(at: Offset): String? {
         val reach = 0.75f * r.scale
         people.filter { it.staff }.minByOrNull { (it.sx - at.x) * (it.sx - at.x) + (it.sy - at.y) * (it.sy - at.y) }
@@ -1520,8 +1545,9 @@ internal class OfficeWorld {
         for ((key, pos) in DOORS) {
             val (x, z, nx) = pos
             if (!r.facing(nx, 0f, if (nx == 0f) 1f else 0f)) continue
-            val c0 = r.at(x, 1.2f, z)
-            if (abs(c0.x - at.x) < 0.5f * r.scale && abs(c0.y - at.y) < 1.3f * r.scale) return key
+            val y = HEIGHT[key] ?: 1.3f
+            val c0 = r.at(x, y, z)
+            if (abs(c0.x - at.x) < 0.6f * r.scale && abs(c0.y - at.y) < (if (key == "door:internet") 0.5f else 1.25f) * r.scale) return key
         }
         return null
     }
@@ -1538,9 +1564,9 @@ internal class OfficeWorld {
             id == D_BOARD -> board(w, h)
             id == D_CLOCK -> clock(w, h)
             id == D_CINEMA -> cinema(w, h)
-            id == D_DOOR -> doorPic(w, h, OfficeHost.tr("Internet"), Color(0xFF7FCFA6))
-            id == D_DOOR_HOME -> doorPic(w, h, OfficeHost.tr("Home"), Color(0xFFE8C27E))
-            id == D_DOOR_TS -> doorPic(w, h, "Tailscale", Color(0xFF8EA6FF))
+            id == D_DOOR -> hatchPic(w, h)
+            id == D_DOOR_HOME -> doorPic(w, h, OfficeHost.tr("Home"), OfficeHost.tr("home network"), Color(0xFFE8C27E))
+            id == D_DOOR_TS -> doorPic(w, h, OfficeHost.tr("Away"), "Tailscale", Color(0xFF8EA6FF))
             id in D_STATION..D_STATION + 6 -> stationPic(id - D_STATION, w, h)
             id == D_SIGN -> sign(w, h)
             id == D_ONLINE -> onlineSign(w, h)
@@ -1570,6 +1596,8 @@ internal class OfficeWorld {
                 drawRoundRect(Color.White.copy(alpha = 0.1f), Offset(12f, 90f), Size(w - 24f, 14f), CornerRadius(7f))
                 drawRoundRect(OfficeStyle.warn, Offset(12f, 90f), Size((w - 24f) * f, 14f), CornerRadius(7f))
             }
+            info.service == OfficeApp.FlareSolverr && mood != Mood.Down -> flareScreen(w, h)
+            info.service == OfficeApp.Bazarr && mood != Mood.Down -> bazarrScreen(info, mood, w, h)
             info.service == OfficeApp.Prowlarr -> {
                 // a radar, sweeping while there's searching to do
                 val cx = w * 0.27f; val cy = h * 0.6f; val rad = h * 0.34f
@@ -1601,6 +1629,96 @@ internal class OfficeWorld {
                 text(OfficeHost.tr("All quiet"), w / 2, 102f, 18f, Color(0xFF8A90A6), align = 0.5f)
             }
         }
+    }
+
+    /**
+     * FlareSolverr's screen, over and over: a pointer goes to "Verify you are human", ticks it (a moment's spin, then a
+     * green tick), then a slider puzzle whose piece is dragged into its gap.
+     */
+    private fun DrawScope.flareScreen(w: Float, h: Float) {
+        val c = t % FLARE_CYCLE
+        val top = 34f
+        val card = Color(0xFFF4F4F6); val ink = Color(0xFF2A2C33); val green = Color(0xFF2E9E5B)
+        if (c < 3.5f) {
+            // the "are you human?" box
+            drawRoundRect(card, Offset(12f, top + 8f), Size(w - 24f, h - top - 22f), CornerRadius(6f))
+            val bx = 26f; val by = top + (h - top) / 2 - 16f
+            drawRoundRect(Color.White, Offset(bx, by), Size(30f, 30f), CornerRadius(4f))
+            drawRoundRect(Color(0xFF9AA0AE), Offset(bx, by), Size(30f, 30f), CornerRadius(4f), style = Stroke(2f))
+            when {
+                c > 1.6f && c < 2.3f -> rotate((c - 1.6f) * 720f, Offset(bx + 15f, by + 15f)) {
+                    drawArc(green, 0f, 270f, false, Offset(bx + 5f, by + 5f), Size(20f, 20f), style = Stroke(3f, cap = StrokeCap.Round)) }
+                c >= 2.3f -> { val tick = Path().apply { moveTo(bx + 6f, by + 16f); lineTo(bx + 13f, by + 23f); lineTo(bx + 25f, by + 7f) }
+                    drawPath(tick, green, style = Stroke(4f, cap = StrokeCap.Round)) }
+            }
+            text(OfficeHost.tr(if (c >= 2.3f) "Success!" else "Verify you are human"), bx + 42f, by + 5f, 17f, if (c >= 2.3f) green else ink, bold = true, maxW = w - bx - 54f)
+            // the pointer gliding in to the box
+            val k = (c / 1.5f).coerceAtMost(1f)
+            val px = w * 0.8f + (bx + 15f - w * 0.8f) * k; val py = h - 10f + (by + 18f - (h - 10f)) * k
+            pointer(px, py, c in 1.5f..1.75f)
+        } else {
+            // the slider puzzle: a picture with a gap, the piece dragged along under it into place
+            val px0 = 14f; val pw = w - 28f; val ph = h - top - 48f
+            drawRect(Brush.linearGradient(listOf(Color(0xFF5E9BE0), Color(0xFF8E6AD8), Color(0xFFE0A060)), Offset(px0, top + 6f), Offset(px0 + pw, top + 6f + ph)), Offset(px0, top + 6f), Size(pw, ph))
+            drawCircle(Color(0xFFFFF1C4).copy(alpha = 0.8f), 12f, Offset(px0 + pw * 0.25f, top + 6f + ph * 0.35f))
+            val gap = 34f; val gx = px0 + pw * 0.66f; val gy = top + 6f + ph / 2 - gap / 2
+            val k = ((c - 4.3f) / 1.3f).coerceIn(0f, 1f)
+            val pieceX = px0 + 6f + (gx - px0 - 6f) * k
+            val done = c > 5.7f
+            if (!done) drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(gx, gy), Size(gap, gap), CornerRadius(5f))
+            drawRoundRect(Color(0xFFF4F4F6).copy(alpha = if (done) 0.35f else 0.95f), Offset(pieceX, gy), Size(gap, gap), CornerRadius(5f))
+            drawRoundRect(if (done) green else Color(0xFF2A2C33), Offset(pieceX, gy), Size(gap, gap), CornerRadius(5f), style = Stroke(2.5f))
+            // the slider
+            val sy = h - 30f
+            drawRoundRect(Color(0xFFDADCE2), Offset(px0, sy), Size(pw, 18f), CornerRadius(9f))
+            drawRoundRect(if (done) green else Color(0xFF5E9BE0), Offset(px0, sy), Size((pieceX - px0) + gap, 18f), CornerRadius(9f))
+            drawCircle(Color.White, 12f, Offset(pieceX + gap / 2, sy + 9f))
+            if (done) text("✓", w - 30f, top + 8f, 26f, green, bold = true, align = 0.5f)
+            else pointer(pieceX + gap / 2 + 2f, sy + 12f, c >= 4.3f)
+        }
+    }
+
+    /** A mouse pointer, a little smaller while it's pressed. */
+    private fun DrawScope.pointer(x: Float, y: Float, down: Boolean) {
+        val s = if (down) 0.85f else 1f
+        val p = Path().apply { moveTo(x, y); lineTo(x, y + 22f * s); lineTo(x + 6f * s, y + 17f * s); lineTo(x + 11f * s, y + 26f * s)
+            lineTo(x + 15f * s, y + 24f * s); lineTo(x + 10f * s, y + 15f * s); lineTo(x + 17f * s, y + 15f * s); close() }
+        drawPath(p, Color.White); drawPath(p, Color(0xFF1A1A1F), style = Stroke(2f))
+    }
+
+    /**
+     * Bazarr's screen: a list of subtitles scrolling past (time, language, the line), one picked out and ticked now and
+     * then; slower while it has nothing to look for.
+     */
+    private fun DrawScope.bazarrScreen(info: DeskInfo, mood: Mood, w: Float, h: Float) {
+        val top = 34f
+        val rowH = 24f
+        val speed = if (mood == Mood.Working) 34f else 9f
+        val off = (t * speed) % rowH
+        val first = (t * speed / rowH).toInt()
+        val langs = listOf("EN", "SQ", "DE", "FR", "ES", "IT", "NL", "PT")
+        clipRect(0f, top, w, h) {
+            var i = -1
+            while (top + i * rowH - off < h) {
+                val y = top + 4f + i * rowH - off
+                val n = first + i
+                val picked = mood == Mood.Working && n % 6 == 3
+                if (picked) drawRoundRect(Color(0xFF4CB27A).copy(alpha = 0.25f), Offset(6f, y - 2f), Size(w - 26f, rowH - 2f), CornerRadius(4f))
+                val sec = (n * 7) % 3600
+                text("${(sec / 60).toString().padStart(2, '0')}:${(sec % 60).toString().padStart(2, '0')}", 10f, y + 2f, 13f, Color(0xFF8A90A6))
+                drawRoundRect(Color(0xFF2E3A58), Offset(58f, y + 2f), Size(26f, 16f), CornerRadius(4f))
+                text(langs[((n % langs.size) + langs.size) % langs.size], 71f, y + 2f, 11f, Color(0xFFB8C4E8), bold = true, align = 0.5f)
+                drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(92f, y + 6f), Size((w - 130f) * (0.45f + 0.5f * (((n * 37) % 10) / 10f)), 7f), CornerRadius(3.5f))
+                if (picked) text("✓", w - 34f, y, 17f, Color(0xFF4CB27A), bold = true, align = 0.5f)
+                i++
+            }
+        }
+        // the scroll bar, moving down the list
+        val barH = 28f
+        val by = top + 4f + ((t * speed * 0.6f) % (h - top - barH - 8f))
+        drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(w - 12f, top + 4f), Size(6f, h - top - 8f), CornerRadius(3f))
+        drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(w - 12f, by), Size(6f, barH), CornerRadius(3f))
+        info.rows.firstOrNull()?.first?.let { text(it, w - 18f, 6f, 13f, Color(0xFF101014).copy(alpha = 0.7f), align = 1f, maxW = w * 0.45f) }
     }
 
     private fun DrawScope.window(i: Int, w: Float, h: Float) {
@@ -1716,15 +1834,40 @@ internal class OfficeWorld {
         if (s.paused) text("❚❚", w - 30f, 16f, 22f, Color.White, bold = true, align = 1f)
     }
 
-    private fun DrawScope.doorPic(w: Float, h: Float, label: String, colour: Color) {
-        // the sign over the door, then the door
-        drawRoundRect(Color(0xFF1A1820), Offset(8f, 6f), Size(w - 16f, 34f), CornerRadius(6f))
-        text(label, w / 2, 12f, 17f, colour, bold = true, align = 0.5f, maxW = w - 20f)
-        val top = 52f
-        drawRect(Color(0xFF3B3644), Offset(4f, top), Size(w - 8f, h - top))
-        drawRect(Color(0xFF4A4454), Offset(16f, top + 12f), Size(w - 32f, h - top - 12f))
-        drawRect(Color(0xFF8FB8E8).copy(alpha = 0.35f), Offset(30f, top + 26f), Size(w - 60f, 50f))
-        drawCircle(Color(0xFFE8C27E), 5f, Offset(w - 30f, top + (h - top) * 0.55f))
+    private fun DrawScope.doorPic(w: Float, h: Float, label: String, under: String, colour: Color) {
+        // a lit sign over the door in its colour, then the door, with light from beyond through its glass
+        drawRect(Color(0xFF14131A))
+        val glow = 0.85f + 0.15f * sin(t * 1.6f)
+        drawRoundRect(colour.copy(alpha = 0.22f * glow), Offset(4f, 4f), Size(w - 8f, 70f), CornerRadius(10f))
+        drawRoundRect(colour.copy(alpha = glow), Offset(4f, 4f), Size(w - 8f, 70f), CornerRadius(10f), style = Stroke(3f))
+        text(label, w / 2, 10f, 30f, colour, bold = true, align = 0.5f, maxW = w - 16f)
+        text(under, w / 2, 46f, 17f, colour.copy(alpha = 0.8f), align = 0.5f, maxW = w - 16f)
+        val top = 84f
+        drawRect(Color(0xFF3B3644), Offset(6f, top), Size(w - 12f, h - top))
+        drawRect(Color(0xFF4A4454), Offset(18f, top + 12f), Size(w - 36f, h - top - 12f))
+        drawRect(colour.copy(alpha = 0.4f), Offset(30f, top + 26f), Size(w - 60f, 70f))
+        drawRect(colour.copy(alpha = 0.18f), Offset(18f, h - 30f), Size(w - 36f, 30f))
+        drawCircle(Color(0xFFE8C27E), 6f, Offset(w - 32f, top + (h - top) * 0.55f))
+    }
+
+    /** The internet's hatch: where downloads come in onto the rail (people come in by the doors). */
+    private fun DrawScope.hatchPic(w: Float, h: Float) {
+        val col = Color(0xFF7FCFA6)
+        drawRect(Color(0xFF15141A))
+        drawRoundRect(col.copy(alpha = 0.8f), Offset(3f, 3f), Size(w - 6f, h - 6f), CornerRadius(8f), style = Stroke(3f))
+        // a globe
+        val gc = Offset(30f, 36f); val gr = 18f
+        drawCircle(col, gr, gc, style = Stroke(2.5f))
+        drawOval(col, Offset(gc.x - gr * 0.45f, gc.y - gr), Size(gr * 0.9f, gr * 2f), style = Stroke(2f))
+        drawLine(col, Offset(gc.x - gr, gc.y), Offset(gc.x + gr, gc.y), 2f)
+        text(OfficeHost.tr("Internet"), 58f, 14f, 24f, col, bold = true, maxW = w - 64f)
+        text(OfficeHost.tr("downloads come in"), 58f, 42f, 15f, col.copy(alpha = 0.75f), maxW = w - 64f)
+        // the flap, swinging a little when something is coming in
+        val moving = (data?.moving ?: 0) > 0
+        val sw = if (moving) (sin(t * 5f) * 0.5f + 0.5f) * 10f else 0f
+        drawRoundRect(Color(0xFF2A2833), Offset(14f, 72f + sw * 0.3f), Size(w - 28f, h - 86f), CornerRadius(4f))
+        for (i in 0 until 4) drawLine(Color(0xFF3A3844), Offset(20f, 82f + i * 12f + sw * 0.3f), Offset(w - 20f, 82f + i * 12f + sw * 0.3f), 3f)
+        if (moving) text("→", w - 30f, 74f, 28f, col, bold = true, align = 0.5f)
     }
 
     /** A numbered spot on the floor: its number in a gold ring, and the step in a word. */
@@ -1754,13 +1897,20 @@ internal class OfficeWorld {
     }
 
     private companion object {
-        /** The three doors: where each stands (x, z) and which way its wall faces (1: the left wall, 0: the far wall). */
+        /**
+         * What can be tapped besides people: the two doors, the internet's hatch and the Docker rack; where each is
+         * (x, z), which way its wall faces (1: the left wall, 0: the far wall) and how high its middle is.
+         */
         val DOORS = mapOf(
-            "door:internet" to Triple(-RW, 4.9f, 1f),
-            "door:home" to Triple(1.6f, -RD, 0f),
-            "door:tailscale" to Triple(2.5f, -RD, 0f),
+            "door:internet" to Triple(-RW, 4.3f, 1f),
+            "door:home" to Triple(1.47f, -RD, 0f),
+            "door:tailscale" to Triple(2.46f, -RD, 0f),
+            "rack:docker" to Triple(-10.2f, -5.7f, 0f),
         )
-        val STEP_WORDS = listOf("", "Ask", "Pick", "Find", "Download", "Subtitles", "Watch")
+        val HEIGHT = mapOf("door:internet" to 2.7f, "rack:docker" to 1.15f)
+        /** How long FlareSolverr's round on its screen takes: the human check, then the puzzle. */
+        const val FLARE_CYCLE = 7f
+        val STEP_WORDS = listOf("", "Search", "Find", "Download", "Watch")
         val IDLE_LINES = listOf("All quiet.", "Coffee, anyone?", "Nothing to do. Lovely.", "Back in a minute.", "Has anyone seen my mug?", "Ping-pong later?")
         val PING_LINES = listOf("Your serve!", "That was in!", "Best of five?")
         val GUEST_LINES = listOf("Pass the popcorn.", "No spoilers!", "This bit's OfficeStyle.good.")
@@ -1774,6 +1924,9 @@ private fun shadeInt(argb: Int, k: Float): Int {
     return (argb and c(0xFF000000)) or (r shl 16) or (g shl 8) or b
 }
 
+/** The room as it was last shown, so opening it again finds everyone where they were. */
+private var keptWorld: OfficeWorld? = null
+
 /**
  * The Office drawn and moving: [data] as it is now, [selected] the app picked (the camera follows it), [onPick]
  * a tap on someone (null: on nobody). A drag turns the room. A slow device draws it plainer and less often.
@@ -1781,7 +1934,8 @@ private fun shadeInt(argb: Int, k: Float): Int {
 @Composable
 fun OfficeView(data: OfficeData, selected: String?, pickTick: Int, onPick: (String?) -> Unit, modifier: Modifier = Modifier,
                remoteZoom: Pair<Int, Float> = 0 to 1f, slow: Boolean = false, active: Boolean = true) {
-    val world = remember { OfficeWorld() }
+    // the same room every time it's opened while the app runs: everyone stays where they were
+    val world = remember { keptWorld ?: OfficeWorld().also { keptWorld = it } }
     // the TV remote's zoom (up and down in the room), about the middle of the room's view; 0 goes back to the whole room
     LaunchedEffect(remoteZoom.first) {
         if (remoteZoom.first == 0) return@LaunchedEffect

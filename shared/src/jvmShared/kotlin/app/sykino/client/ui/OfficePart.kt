@@ -180,6 +180,8 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     }
     val tv = LocalIsTv.current
     var roomLit by remember { mutableStateOf(false) }
+    // the room over the whole screen
+    var full by remember { mutableStateOf(false) }
     // the remote's zoom: by how much (0: back to the whole room), counted so the same press twice still zooms
     var zoomStep by remember { mutableStateOf(1f) }
     var zoomTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -240,18 +242,28 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     OfficeHost.avatarColour = { id, name -> GenericAvatars.colourOf(GenericAvatars.slotFor(id, name)).first }
                     OfficeStyle.font = Jb.font
                     val pageTop = LocalPageTop.current
+                    val slowDraw = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low
+                    val canSee = pageTop.value && app.sykino.client.AppVisibility.visible && !app.sykino.client.AppVisibility.playing
                     OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep,
-                        slow = DrawSpeed.slow || app.sykino.client.data.DeviceClass.tier == app.sykino.client.data.DeviceClass.Tier.Low,
-                        active = pageTop.value && app.sykino.client.AppVisibility.visible && !app.sykino.client.AppVisibility.playing)
+                        slow = slowDraw, active = canSee && !full)
                     if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
                         Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources, { powered++ }) { selected = null } }
                     }
-                    if (!compact) selected?.takeIf { it.startsWith("door:") }?.let { key ->
-                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+                    if (!compact) selected?.let { key -> Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                        PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } } }
+                    // the whole screen for it: a tablet on a stand, a spare screen
+                    if (!tv) Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) { RoundButton(JbIcons.fullscreen, "Full screen", size = 38.dp) { full = true } }
+                    if (full) FullOffice(slowDraw, canSee, onClose = { full = false }) {
+                        OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), slow = slowDraw, active = canSee)
+                        desks.firstOrNull { it.key == selected }?.let { d ->
+                            Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) { DeskCard(d, health, sources, { powered++ }) { selected = null } }
+                        }
+                        selected?.let { key -> Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                            PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } } }
                     }
                 }
             }
-            if (compact) selected?.takeIf { it.startsWith("door:") }?.let { key -> DoorCard(key, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
+            if (compact) selected?.let { key -> PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } }
             TextLink("Hide the 3D office") { settings?.office = app.sykino.client.data.Settings.OfficeMode.Off }
         }
         StaffGrid(desks, selected, health, sources, shortAddress(api.session.serverUrl), onPowered = { powered++ }) { key, focused -> pick(key, show = !focused) }
@@ -508,12 +520,11 @@ private fun Power(link: app.sykino.client.data.ServiceLink, mood: Mood, onDone: 
     said?.let { Text(it, fontSize = 12.sp, color = Jb.textFaint) }
 }
 
-/** The six steps a film goes through, matching the numbered spots on the office floor. */
+/** The four steps a film goes through, matching the numbered spots on the office floor, round the room in that order. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProcessLegend() {
-    val steps = listOf("Asked for" to "Seerr", "Picked" to "Radarr, Sonarr", "Found" to "Prowlarr", "Downloaded" to "qBittorrent…",
-        "Subtitles" to "Bazarr", "On screen" to "Jellyfin")
+    val steps = listOf("Search" to "Seerr", "Find" to "Prowlarr", "Download" to "qBittorrent…", "Watch" to "Jellyfin")
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { i, (what, who) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -532,15 +543,79 @@ private fun ProcessLegend() {
  * A door picked in the room: what it's for in plain words, how many came in by it, and its address (hidden until
  * asked, with Copy). The internet door has no address of its own to show.
  */
+/** What a tap on the room's doors, the internet's hatch or the Docker rack shows (people show their own [DeskCard]). */
+@Composable
+private fun PlaceCard(key: String, desks: List<DeskInfo>, home: String?, tailscale: String?, watching: List<Admin.Watching>, meVia: String, onClose: () -> Unit) {
+    when {
+        key.startsWith("door:") -> DoorCard(key, home, tailscale, watching, meVia, onClose)
+        key == "rack:docker" -> DockerCard(desks, onClose)
+    }
+}
+
+/** Docker: what runs the apps, each in a box of its own, with a light for each one as on the rack. */
+@Composable
+private fun DockerCard(desks: List<DeskInfo>, onClose: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Docker", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            RoundButton(JbIcons.close, "Close", size = 32.dp, onClick = onClose)
+        }
+        Text("Runs your apps on the server, each in a box of its own. A light for each: green answering, amber needs a look, red not answering.",
+            fontSize = 13.sp, color = Jb.textDim)
+        val apps = desks.filter { it.service != null }
+        val up = apps.count { it.mood == Mood.Working || it.mood == Mood.Idle }
+        Text("$up of ${apps.size} answering", fontSize = 13.sp, color = Jb.textFaint)
+        apps.forEach { d ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val col = when (d.mood) { Mood.Working, Mood.Idle -> Color(0xFF4ADE80); Mood.Warning, Mood.Updating -> Color(0xFFFFB547); Mood.Down -> bad; else -> Jb.textFaint }
+                Box(Modifier.size(8.dp).clip(CircleShape).background(col))
+                Spacer(Modifier.width(9.dp))
+                Text(d.label, fontSize = 13.sp, color = Jb.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(when (d.mood) { Mood.Working -> "Working"; Mood.Idle -> "On a break"; Mood.Warning -> "Needs a look"; Mood.Updating -> "Updating"
+                    Mood.Down -> "Not answering"; Mood.Away -> "On the server"; else -> "Checking" }, fontSize = 12.sp, color = Jb.textFaint)
+            }
+        }
+    }
+}
+
+/**
+ * The 3D office over the whole screen (on a PC the window goes full screen too; on a phone or tablet the bars
+ * hide and the screen stays on), with a button and Back to come out of it again.
+ */
+@Composable
+private fun FullOffice(slow: Boolean, active: Boolean, onClose: () -> Unit, room: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val platform = app.sykino.client.LocalPlatform.current
+    androidx.compose.runtime.DisposableEffect(Unit) { platform.wholeScreen(true); onDispose { platform.wholeScreen(false) } }
+    androidx.compose.ui.window.Popup(popupPositionProvider = WholeWindow, onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false)) {
+        BackHandler(onBack = onClose)
+        Box(Modifier.fillMaxSize().background(Color(0xFF07070A))
+            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) { onClose(); true } else false }) {
+            room()
+            Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { RoundButton(JbIcons.close, "Leave full screen", size = 42.dp, onClick = onClose) }
+        }
+    }
+}
+
+private object WholeWindow : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                                   layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
+        androidx.compose.ui.unit.IntOffset.Zero
+}
+
 @Composable
 private fun DoorCard(key: String, home: String?, tailscale: String?, watching: List<Admin.Watching>, meVia: String, onClose: () -> Unit) {
     val via = key.removePrefix("door:")
     val (title, line) = when (via) {
         "home" -> "Home network" to "How phones, TVs and computers at home reach your server."
-        "tailscale" -> "Tailscale" to "How your devices reach your server when you're away from home, privately through Tailscale."
-        else -> "Internet" to "Where downloads come in from (through your VPN when you have one), and anyone watching from outside home without Tailscale."
+        "tailscale" -> "Away from home" to "How your devices reach your server when you're out: privately through Tailscale (or the internet, without it)."
+        else -> "Internet" to "Not a way in for people: where downloads come in from, through your VPN when you have one. Anyone away from home comes in by the Away door."
     }
-    val here = watching.map { it.userId to viaOf(it.remote) }.distinctBy { it.first }.count { it.second == via } + if (meVia == via) 1 else 0
+    // the Away door is also how someone gets in from the internet without Tailscale
+    fun door(v: String) = if (v == "internet") "tailscale" else v
+    val here = if (via == "internet") 0 else watching.map { it.userId to door(viaOf(it.remote)) }.distinctBy { it.first }.count { it.second == via } + if (door(meVia) == via) 1 else 0
     val address = when (via) { "home" -> home; "tailscale" -> tailscale; else -> null }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
@@ -550,7 +625,7 @@ private fun DoorCard(key: String, home: String?, tailscale: String?, watching: L
             RoundButton(JbIcons.close, "Close", size = 32.dp, onClick = onClose)
         }
         Text(line, fontSize = 13.sp, color = Jb.textDim)
-        Text(when (here) { 0 -> "Nobody came in this way right now"; 1 -> "1 person came in this way"; else -> "$here people came in this way" },
+        if (via != "internet") Text(when (here) { 0 -> "Nobody came in this way right now"; 1 -> "1 person came in this way"; else -> "$here people came in this way" },
             fontSize = 13.sp, color = Jb.textFaint)
         if (via != "internet") {
             if (address == null) Text(if (via == "tailscale") "No Tailscale address known for this server yet." else "No home-network address known yet.",

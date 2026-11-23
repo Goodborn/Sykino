@@ -59,6 +59,9 @@ interface Platform {
     /** The device's own recent log lines for this app, for a problem report (Android: logcat). */
     fun recentLog(): String = ""
     fun openUrl(url: String)
+
+    /** The whole screen for this window (bars and frame hidden), or back as it was: the 3D office's full view. */
+    fun wholeScreen(on: Boolean) {}
     /** Choosing a picture file from this computer (the PC app): its bytes and type, null if none was chosen. */
     val canPickPicture: Boolean get() = false
     suspend fun pickPicture(): Pair<ByteArray, String>? = null

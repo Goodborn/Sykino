@@ -421,6 +421,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     /** Full screen while a film plays (and F11 anywhere). */
     val fullscreen = mutableStateOf(false)
+    override fun wholeScreen(on: Boolean) { fullscreen.value = on }
 
     @Composable
     override fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit) =
