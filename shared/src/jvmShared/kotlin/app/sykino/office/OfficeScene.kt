@@ -268,6 +268,8 @@ private const val D_WINDOW = 10
 private const val D_SCREEN = 100
 
 // the break corner, in the bottom corner towards the library shelf, along the front wall: the staff sofa's middle and its front edge
+// the cinema sofa's front edge, close to the big screen (the beanbags behind it)
+private const val CZ = -4.65f
 private const val SOFA_X = 5.0f
 private val SOFA_Z = RF - 1.4f
 // the coffee counter's middle, beside the sofa
@@ -318,11 +320,11 @@ internal class OfficeWorld {
     val r = Renderer()
 
     private val seats = listOf(
-        Spot(5.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 5.0f to -3.25f)),
-        Spot(6.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 6.0f to -3.25f)),
-        Spot(7.0f, -2.35f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to -3.25f, 7.0f to -3.25f)),
-        Spot(4.4f, -4.0f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to -3.4f, 4.4f to -3.4f)),
-        Spot(7.6f, -4.0f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to -3.4f, 7.6f to -3.4f)),
+        Spot(5.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 5.0f to CZ - 0.5f)),
+        Spot(6.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 6.0f to CZ - 0.5f)),
+        Spot(7.0f, CZ + 0.4f, PI_F, StaffPose.Couch, listOf(3.4f to AISLE, 3.4f to CZ - 0.5f, 7.0f to CZ - 0.5f)),
+        Spot(4.6f, CZ + 2.05f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.65f, 4.6f to CZ + 2.65f)),
+        Spot(7.4f, CZ + 2.05f, PI_F, StaffPose.Low, listOf(3.4f to AISLE, 3.4f to CZ + 2.65f, 7.4f to CZ + 2.65f)),
     )
     
     /**
@@ -828,7 +830,7 @@ internal class OfficeWorld {
         val b = sb
         b.ground(-RW, -RB, 3f, RF, FLOOR)
         b.ground(3f, -RB, RW, RF, WOOD)
-        b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
+        b.ground(3.9f, CZ - 0.7f, 8.1f, CZ + 2.75f, RUG_A, 0.004f)
         // the break corner's rug, under the sofa, the coffee, the water and the ping-pong table
         b.ground(SOFA_X - 2.1f, PZ - 1.4f, RW - 0.05f, RF - 0.05f, RUG_B, 0.004f)
         b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
@@ -871,15 +873,15 @@ internal class OfficeWorld {
         b.box(4.0f, 0f, -RB, 8.2f, 0.42f, -RB + 0.5f, c(0xFF1E1C22), c(0xFF2A2730))
         b.box(2.95f, 0f, -RB + 0.05f, 3.25f, 1.25f, -RB + 0.35f, DARK)
         b.box(8.95f, 0f, -RB + 0.05f, 9.25f, 1.25f, -RB + 0.35f, DARK)
-        // the cinema sofa (three seats, so the ones on it stand in the right order) and beanbags in front
+        // the cinema sofa (three seats, so the ones on it stand in the right order) near the screen, and beanbags behind it
         for (i in 0 until 3) {
             val x0 = 4.5f + i * 1.0f
-            b.box(x0, 0f, -2.75f, x0 + 1.0f, 0.2f, -1.8f, c(0xFF3A2A1E))
-            b.box(x0, 0.2f, -2.75f, x0 + 1.0f, 0.44f, -2.05f, COUCH, COUCH_SEAT)
-            b.box(x0, 0.2f, -2.05f, x0 + 1.0f, 0.98f, -1.8f, COUCH)
+            b.box(x0, 0f, CZ, x0 + 1.0f, 0.2f, CZ + 0.95f, c(0xFF3A2A1E))
+            b.box(x0, 0.2f, CZ, x0 + 1.0f, 0.44f, CZ + 0.7f, COUCH, COUCH_SEAT)
+            b.box(x0, 0.2f, CZ + 0.7f, x0 + 1.0f, 0.98f, CZ + 0.95f, COUCH)
         }
-        b.box(4.3f, 0f, -2.75f, 4.5f, 0.66f, -1.8f, COUCH); b.box(7.5f, 0f, -2.75f, 7.7f, 0.66f, -1.8f, COUCH)
-        b.cyl(4.4f, 0f, -4.0f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.6f, 0f, -4.0f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
+        b.box(4.3f, 0f, CZ, 4.5f, 0.66f, CZ + 0.95f, COUCH); b.box(7.5f, 0f, CZ, 7.7f, 0.66f, CZ + 0.95f, COUCH)
+        b.cyl(4.6f, 0f, CZ + 2.05f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.4f, 0f, CZ + 2.05f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
         // the staff sofa, facing the room
         for (i in 0 until 3) {
             val x0 = SOFA_X - 1.8f + i * 1.2f
