@@ -268,10 +268,10 @@ private const val D_SCREEN = 100
 private const val REQ_X = -6.5f
 // the staff sofa's middle (by the front wall), and the online corner's table, in the middle of the room
 private const val SOFA_X = 0.8f
-// the kitchen counter's middle, along the front wall between the requests window and the sofa
-private const val KX = -3.6f
+// the coffee counter's middle, along the front wall in the break corner, beside the sofa
+private const val KX = 4.1f
 // the water cooler, between the ping-pong table and the front wall
-private const val WX = 5.5f
+private const val WX = 5.6f
 private const val OX = -1.6f
 private const val OZ = -1.6f
 private const val REQ_Z = 3.0f
@@ -307,14 +307,15 @@ internal class OfficeWorld {
     private val pingA = Spot(3.75f, 4.6f, HALF_PI, StaffPose.Ping)
     private val pingB = Spot(7.25f, 4.6f, -HALF_PI, StaffPose.Ping)
     
-    /** Where staff with nothing to do go: coffee, the water cooler, ping-pong, the sofa, the beanbags, the whiteboard. */
+    /** The break corner, where staff with nothing to do rest: coffee, the water cooler, ping-pong (and watching it), the sofa. */
     private val idle = listOf(
         Spot(KX - 0.3f, RD - 1.25f, 0f, StaffPose.Sip),
         Spot(WX, RD - 1.15f, 0f, StaffPose.Sip),
-        Spot(8.35f, 4.75f, 1.1f, StaffPose.Stand, listOf(8.35f to AISLE)),
+        Spot(5.5f, 3.25f, 0f, StaffPose.Stand),
         pingA, pingB,
-        Spot(SOFA_X - 0.6f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X - 0.6f to AISLE, SOFA_X - 0.6f to 4.7f)),
-        Spot(SOFA_X + 0.6f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X + 0.6f to AISLE, SOFA_X + 0.6f to 4.7f)),
+        Spot(SOFA_X - 1.2f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X - 1.2f to AISLE, SOFA_X - 1.2f to 4.7f)),
+        Spot(SOFA_X, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X to AISLE, SOFA_X to 4.7f)),
+        Spot(SOFA_X + 1.2f, 5.45f, PI_F, StaffPose.Couch, listOf(SOFA_X + 1.2f to AISLE, SOFA_X + 1.2f to 4.7f)),
     )
 
     /** The online corner: four stools round a table and two places to stand, for profiles online without a film. */
@@ -713,16 +714,18 @@ internal class OfficeWorld {
         }
         if (atDesk) { if (p.spot !== dk.spot) go(p, dk.spot); return }
         if (p.walking || t < p.idleUntil) return
-        // on a break: somewhere free (a ping-pong partner waiting counts double), now and then back at the desk
+        // nothing to do: rest in the break corner, somewhere free (a ping-pong partner waiting counts double), changing
+        // spot now and then; the desk only when the corner is full
         val free = idle.filter { it.taken == null || it.taken === p }
         val partner = (pingA.taken != null && pingA.taken !== p && pingB.taken == null) || (pingB.taken != null && pingB.taken !== p && pingA.taken == null)
         val pick = when {
             partner && rnd.nextFloat() < 0.6f -> if (pingA.taken == null) pingA else pingB
-            free.isEmpty() || rnd.nextFloat() < 0.2f -> dk.spot
+            free.isEmpty() -> dk.spot
+            p.spot in idle && rnd.nextFloat() < 0.5f -> p.spot!!
             else -> free[rnd.nextInt(free.size)]
         }
         go(p, pick)
-        p.idleUntil = t + 22f + rnd.nextFloat() * 26f
+        p.idleUntil = t + 45f + rnd.nextFloat() * 45f
     }
 
     private fun move(p: Person, dt: Float) {
@@ -778,7 +781,8 @@ internal class OfficeWorld {
         b.ground(-RW, -RD, 3f, RD, FLOOR)
         b.ground(3f, -RD, RW, RD, WOOD)
         b.ground(3.9f, -4.7f, 8.1f, -1.25f, RUG_A, 0.004f)
-        b.ground(-1.2f, 4.4f, 2.8f, 6.75f, RUG_B, 0.004f)
+        // the break corner's rug, under the sofa, the coffee, the water and the ping-pong table
+        b.ground(-1.5f, 3.0f, 7.7f, 6.95f, RUG_B, 0.004f)
         b.ground(OX - 2.0f, OZ - 1.7f, OX + 2.0f, OZ + 1.6f, c(0xFF22303A), 0.004f)
         // the requests window, where requests come in, with the front desk behind it
         desks.firstOrNull { it.kind == Desk.Kind.Reception }?.let { dk ->
@@ -826,13 +830,13 @@ internal class OfficeWorld {
         b.box(4.3f, 0f, -2.75f, 4.5f, 0.66f, -1.8f, COUCH); b.box(7.5f, 0f, -2.75f, 7.7f, 0.66f, -1.8f, COUCH)
         b.cyl(4.4f, 0f, -4.0f, 0.42f, 0.24f, BEAN, 10, rTop = 0.36f); b.cyl(7.6f, 0f, -4.0f, 0.42f, 0.24f, BEAN2, 10, rTop = 0.36f)
         // the staff sofa, facing the room
-        for (i in 0 until 2) {
-            val x0 = SOFA_X - 1.2f + i * 1.2f
+        for (i in 0 until 3) {
+            val x0 = SOFA_X - 1.8f + i * 1.2f
             b.box(x0, 0f, 5.1f, x0 + 1.2f, 0.2f, 6.1f, c(0xFF22202A))
             b.box(x0, 0.2f, 5.1f, x0 + 1.2f, 0.44f, 5.85f, c(0xFF3D4A5E), c(0xFF4A5970))
             b.box(x0, 0.2f, 5.85f, x0 + 1.2f, 0.96f, 6.1f, c(0xFF3D4A5E))
         }
-        b.box(SOFA_X - 1.4f, 0f, 5.1f, SOFA_X - 1.2f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(SOFA_X + 1.2f, 0f, 5.1f, SOFA_X + 1.4f, 0.64f, 6.1f, c(0xFF3D4A5E))
+        b.box(SOFA_X - 2.0f, 0f, 5.1f, SOFA_X - 1.8f, 0.64f, 6.1f, c(0xFF3D4A5E)); b.box(SOFA_X + 1.8f, 0f, 5.1f, SOFA_X + 2.0f, 0.64f, 6.1f, c(0xFF3D4A5E))
         // the online corner: a rug, a round table with four stools, and its sign
         b.cyl(OX, 0f, OZ, 0.28f, 0.04f, METAL, 10); b.cyl(OX, 0.04f, OZ, 0.05f, 0.7f, METAL, 6)
         b.cyl(OX, 0.74f, OZ, 0.5f, 0.05f, c(0xFF2C4A5A), 12, topColor = c(0xFF3D6275))
