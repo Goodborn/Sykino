@@ -544,6 +544,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // admins: someone asked for a film. The device's own notification with Yes and No where it has one (phones also
     // look every 15 minutes while Sykino is closed), else a card here; a look every minute while the app is open
     val diskGuard = remember(session.serverId) { app.sykino.client.data.DiskGuard(platform.prefs("ready"), session.serverId) }
+    val deadDownloads = remember(session.serverId) { app.sykino.client.data.DeadDownloads(platform.prefs("ready"), session.serverId) }
     var disk by remember { mutableStateOf<app.sykino.client.data.DiskGuard.State?>(null) }
     // Later: not again until the next start (or until downloads pause)
     var diskLater by remember { mutableStateOf<Boolean?>(null) }
@@ -584,6 +585,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             val keys = runCatching { api.automationKeys() }.getOrNull()
             if (keys == null) app.sykino.client.data.HealthLight.now = null
             else app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk))
+            // dead downloads (nothing for hours, or failed): dropped, and Radarr or Sonarr look for another copy
+            if (keys != null) runCatching { deadDownloads.look(app.sykino.client.data.Board(keys)) }
             // once a day: Sonarr looks again for episodes that aired this week but never came in
             if (keys != null) runCatching { app.sykino.client.data.Board(keys).dailyLateSearch(platform.prefs("ready"), session.serverId) }
             // once a day: Sonarr watches for the next seasons of shows someone follows, so they show under Missing

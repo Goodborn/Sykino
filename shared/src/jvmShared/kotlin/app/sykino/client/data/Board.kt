@@ -230,6 +230,21 @@ class Board(val keys: AutomationKeys) {
         return (rootFolder?.let { r -> folders.firstOrNull { it.path.trimEnd('/') == r.trimEnd('/') } } ?: folders.minByOrNull { it.free })?.free ?: freeBytes()
     }
 
+    /** Dead download [d] ([DeadDownloads]): its queue entries [ids] go, that copy is blocklisted, and another is looked for. */
+    suspend fun dropDead(d: Fetching, ids: List<Int>) {
+        val q = d.queue ?: return
+        ((if (q.service == Service.Radarr) radarr else sonarr) ?: return).dropDead(ids)
+    }
+
+    /** Whether the internet answers: the VPN (when there is one) is connected, or else Prowlarr's sources answer. Null: can't tell. */
+    suspend fun online(): Boolean? {
+        keys[Service.Vpn]?.let { l ->
+            val h = object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+            return runCatching { h.obj("/v1/publicip/ip").optString("public_ip").isNotBlank() }.getOrNull()
+        }
+        return prowlarr?.let { runCatching { it.sourcesAnswer() }.getOrNull() }
+    }
+
     /** Every transfer in the download programs, for pausing and resuming them all at once. */
     suspend fun transfers(): List<Transfer> = downloaders.flatMap { runCatching { it.transfers() }.getOrDefault(emptyList()) }
     suspend fun pause(t: Transfer) { program(t)?.pause(t.id) }

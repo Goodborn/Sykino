@@ -150,6 +150,27 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
         ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=true&skipRedownload=${!findAnother}")
     }
 
+    /**
+     * A dead download ([DeadDownloads]): queue entries [ids] (a season pack is several, one download) leave the queue
+     * and the download program, that copy is blocklisted, and the service looks for a different one at once.
+     */
+    suspend fun dropDead(ids: List<Int>) {
+        if (ids.size == 1) return removeFromQueue(ids[0], findAnother = true)
+        ok("DELETE", "$api/queue/bulk?removeFromClient=true&blocklist=true&skipRedownload=false", JSONObject().put("ids", JSONArray(ids)))
+    }
+
+    /**
+     * Prowlarr: the internet answers here, as far as it can tell: some source is on and hasn't failed in the last half
+     * hour. Throws when it can't be asked.
+     */
+    suspend fun sourcesAnswer(): Boolean {
+        val recent = Instant.now().minusSeconds(30 * 60)
+        val failing = arr("$api/indexerstatus").objects().filter { st ->
+            st.optString("mostRecentFailure").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }?.isAfter(recent) == true
+        }.map { it.optInt("indexerId") }.toSet()
+        return arr("$api/indexer").objects().any { it.optBoolean("enable") && it.optInt("id") !in failing }
+    }
+
     /** The name of the quality profile [q]'s film (or show) downloads with; null when it can't be read. */
     suspend fun profileOf(q: QueueEntry): String? {
         val id = (if (films) q.movieId?.let { obj("$api/movie/$it") } else q.seriesId?.let { obj("$api/series/$it") })
