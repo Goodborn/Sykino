@@ -227,11 +227,9 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
         val groups = if (!(phoneLayout && maxWidth < 600.dp)) wide else wide.flatMap { it.settings }.associateBy { it.name }.let { by ->
             fun pick(vararg names: String) = names.mapNotNull { by[it] }
             val sorted = listOf(
-                Group("Home & browsing", JbIcons.rows, pick("Home posters", "Film names", "Home rows")),
-                Group("Film pages", JbIcons.film, pick("Quality labels")),
-                Group("Player", JbIcons.playLine, pick("Play buttons")),
-                Group("Watch party", JbIcons.peopleLine, pick("Party chat", "Chat over the film", "Chat corner", "Chat size")),
-                Group("App & alerts", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Notifications may come late")),
+                Group("How it looks", JbIcons.rows, pick("Home posters", "Film names", "Home rows", "Quality labels", "Hide spoilers")),
+                Group("Watching", JbIcons.playLine, pick("Play buttons", "Party chat", "Chat over the film", "Chat corner", "Chat size")),
+                Group("This phone", JbIcons.spark, pick("Language", "Beautify", "New episode alerts", "Notifications may come late")),
             )
             val rest = by.values.filter { x -> sorted.none { x in it.settings } }
             (sorted + Group("More", JbIcons.gear, rest)).filter { it.settings.isNotEmpty() }
@@ -494,94 +492,82 @@ private fun WideSettings(p: Page) {
 }
 
 /**
- * A phone's settings, the way a phone's own Settings app is: a short list of topics, each with what's in it.
- * Picking one opens its own page (its picture at the top, its few settings under it); Back returns to the list.
+ * A phone's settings as one calm list: a search box, then a few groups of rows, each row a setting with what it's
+ * set to at its end. A yes / no setting switches right there; any other opens a sheet with its live picture on a
+ * film and its answers, so a choice is seen before it's kept.
  */
 @Composable
 private fun PhoneSettings(p: Page) {
-    var topic by remember { mutableStateOf(-1) }
-    BackHandler(enabled = topic >= 0) { topic = -1 }
+    var sheet by remember { mutableStateOf(-1) }
+    var query by remember { mutableStateOf("") }
     val start = p.groups.runningFold(0) { n, g -> n + g.settings.size }
-    val ms = fadeMs()
-    AnimatedContent(topic, Modifier.fillMaxSize(), label = "topic", transitionSpec = {
-        fadeIn(tween(ms)) togetherWith fadeOut(tween(ms / 2))
-    }) { t ->
-        if (t < 0 || t > p.groups.lastIndex) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Head(p)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                val card = RoundedCornerShape(18.dp)
-                Column(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, hairline2, card)) {
-                    p.groups.forEachIndexed { g, group ->
-                        if (g > 0) Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(hairline))
-                        Hit({ p.onShow(start[g]); topic = g }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconTile(group.icon, size = 38.dp)
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text(group.settings.joinToString(", ") { it.name }, fontSize = 12.sp, color = Jb.textFaint,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Chevron()
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(22.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ResetButton(p) }
-                Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CalmHead("Settings", "${p.who} · on this phone", p.onBack)
+                CalmSearch(query, { query = it }, "Search settings")
             }
-        } else {
-            val group = p.groups[t]
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundButton(JbIcons.back, "Back", size = 38.dp) { topic = -1 }
-                    Spacer(Modifier.width(12.dp))
-                    Text(group.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
-                }
-                // what the setting last touched looks like, kept in view while its answers are picked below
-                PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val open = p.shown.coerceIn(0, p.all.lastIndex)
-                    group.settings.forEachIndexed { k, x ->
-                        val i = start[t] + k
-                        val card = RoundedCornerShape(16.dp)
-                        Box(Modifier.fillMaxWidth().clip(card).background(Color(0xD8101014)).border(1.dp, if (i == open) Color(0x55F6E4BD) else hairline2, card)) {
-                            PhoneRow(x, i == open) { p.onShow(i) }
+            val q = query.trim().lowercase()
+            fun matches(x: Setting) = q.isEmpty() || listOf(x.name, x.help, Words.tr(x.name), Words.tr(x.help)).any { q in it.lowercase() }
+            var any = false
+            p.groups.forEachIndexed { g, group ->
+                val shown = group.settings.withIndex().filter { matches(it.value) }
+                if (shown.isEmpty()) return@forEachIndexed
+                any = true
+                CalmSection(group.name) {
+                    shown.forEachIndexed { n, (k, x) ->
+                        if (n > 0) CalmLine()
+                        val i = start[g] + k
+                        val open = { p.onShow(i); sheet = i }
+                        when {
+                            x.switch -> CalmRow(x.icon, x.name, on = x.current == 1) { x.set(1 - x.current); p.onShow(i) }
+                            x.answers.isEmpty() -> CalmRow(x.icon, x.name, "Fix", opens = true, warn = true, onClick = open)
+                            x.answering != null -> CalmRow(x.icon, x.name, "${x.answers.first()} first", opens = true, onClick = open)
+                            else -> CalmRow(x.icon, x.name, x.answer, opens = true, onClick = open)
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
                 }
+            }
+            if (!any) Text("Nothing matches \u201c${query.trim()}\u201d", fontSize = 14.sp, color = calmLabel, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Tap a row to see it on a film before you pick", fontSize = 13.sp, color = calmLabel, textAlign = TextAlign.Center)
+                ResetButton(p)
             }
         }
+        // drawn over the whole page, not inside the list that scrolls
+        Leaving(sheet.takeIf { it in p.all.indices }) { i -> SettingSheet(p, p.all[i]) { sheet = -1 } }
     }
 }
 
-/**
- * One setting on a phone's topic page, all of it in view: its name, what it does, and its switch or answers.
- * Touching any of it puts its picture at the top.
- */
+/** A setting opened on a phone: its picture on a film at the top, its name and what it does, then its answers. */
 @Composable
-private fun PhoneRow(x: Setting, on: Boolean, onOpen: () -> Unit) {
-    val tint by animateColorAsState(if (on) Color(0xFFF6E4BD) else Jb.textDim, tween(200), label = "tint")
-    Hit(onOpen, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(x.icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(x.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Jb.text else Jb.textDim,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(x.help, fontSize = 11.5.sp, lineHeight = 15.sp, color = Jb.textFaint)
-                }
-                if (x.switch) {
-                    Spacer(Modifier.width(10.dp))
-                    Hit({ x.set(1 - x.current); onOpen() }, CircleShape, Modifier.padding(2.dp)) { RailSwitch(x.current == 1) }
-                }
-            }
-            if (!x.switch) Box(Modifier.fillMaxWidth().padding(start = 30.dp)) {
-                if (x.answering != null) x.answering.invoke() else Answers(x, onPick = onOpen)
-            }
+private fun SettingSheet(p: Page, x: Setting, onDone: () -> Unit) = CalmSheet(onDone) {
+    PictureStack(p, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).border(1.dp, hairline2, RoundedCornerShape(16.dp)))
+    Spacer(Modifier.height(16.dp))
+    Text(x.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+    Spacer(Modifier.height(4.dp))
+    Text(x.help, fontSize = 14.sp, lineHeight = 20.sp, color = Jb.textDim)
+    Spacer(Modifier.height(18.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (x.answering != null) x.answering.invoke() else BigAnswers(x)
+    }
+    Spacer(Modifier.height(20.dp))
+    GradientButton("Done", onDone, Modifier.fillMaxWidth())
+}
+
+/** A phone's answers: one big pill each, wide enough for a thumb, the picked one cream. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BigAnswers(x: Setting) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    x.answers.forEachIndexed { i, a ->
+        val on = i == x.current
+        Hit({ x.set(i) }, CircleShape, Modifier.heightIn(min = 44.dp).background(if (on) Color(0xFFF6E4BD) else Color.White.copy(alpha = 0.07f))) { lit ->
+            Text(a, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                color = if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 18.dp, vertical = 12.dp))
         }
     }
 }
@@ -602,8 +588,8 @@ private fun RailLayout(p: Page) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) { CalmGlow() }
         if (!p.phone) WideSettings(p)
-        // a phone: a list of topics, each opening its own short page
-        else Box(Modifier.fillMaxSize().padding(16.dp)) { PhoneSettings(p) }
+        // a phone: one calm list, each setting opening a sheet with its picture
+        else PhoneSettings(p)
     }
 }
 

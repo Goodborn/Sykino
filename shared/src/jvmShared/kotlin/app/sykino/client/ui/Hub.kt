@@ -13,6 +13,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.sykino.client.tapToClose
+import app.sykino.client.swallowsTaps
+import app.sykino.client.keepsFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -111,39 +119,104 @@ internal fun AdminRail(parts: List<AdminPart>, groups: List<Pair<String, List<In
     }
 }
 
-/** A phone's pages: a strip of tiles under their groups' names, as Settings' strip; the open one cream with a bar under it. */
+/* ------------------------------------------------------------------ a phone's calm list (User settings and Server admin) */
+
+/** A phone page's head: Back on its own line, then the page's name large and a line under it. */
 @Composable
-internal fun AdminStrip(parts: List<AdminPart>, groups: List<Pair<String, List<Int>>>, open: Int, onOpen: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        groups.forEach { (name, pages) ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Words.tr(name).uppercase(), fontSize = 10.5.sp, color = Jb.textFaint, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
-                    maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pages.forEach { i ->
-                        val on = i == open
-                        val t = parts[i]
-                        val fill by animateColorAsState(if (on) cream else glass, tween(200), label = "fill")
-                        val shape = RoundedCornerShape(14.dp)
-                        Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Hit({ onOpen(i) }, shape, Modifier.fillMaxWidth().height(74.dp)
-                                .drawBehind { drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())) }
-                                .border(1.dp, if (on) Color.Transparent else hairline, shape)) { lit ->
-                                val ink by animateColorAsState(if (on) Jb.onAccent else if (lit) Jb.text else Jb.textDim, tween(200), label = "ink")
-                                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
-                                    Image(t.icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink))
-                                    Text(t.name, fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink,
-                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            val bar by animateFloatAsState(if (on) 1f else 0f, tween(220, easing = FastOutSlowInEasing), label = "bar")
-                            Box(Modifier.padding(top = 5.dp).width(28.dp).height(3.dp).graphicsLayer { alpha = bar; scaleX = bar }
-                                .clip(CircleShape).background(cream))
-                        }
-                    }
-                }
+internal fun CalmHead(title: String, line: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) =
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(JbIcons.back, "Back", size = 44.dp, onClick = onBack)
+            HomeNextToBack(44.dp)
+            Spacer(Modifier.weight(1f))
+            end()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, fontSize = 14.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+/** A few rows that belong together: their name in small capitals over one rounded card, the rows split by hairlines. */
+@Composable
+internal fun CalmSection(name: String, content: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(Words.tr(name).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = calmLabel,
+        maxLines = 1, modifier = Modifier.padding(start = 14.dp))
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Jb.surface).border(1.dp, hairline, shape), content = content)
+}
+
+/** The hairline between two [CalmRow]s, from the name onwards. */
+@Composable
+internal fun CalmLine() = Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+
+/**
+ * One row: its icon on a soft cream square, its name, and at the end what it's set to ([value]), a switch ([on]),
+ * or both missing. [opens]: a › after it, as it opens something. The whole row is one target.
+ */
+@Composable
+internal fun CalmRow(icon: ImageVector, name: String, value: String? = null, on: Boolean? = null, opens: Boolean = false,
+                     warn: Boolean = false, onClick: () -> Unit) =
+    Hit(onClick, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) { lit ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).background(if (lit) Color.White.copy(alpha = 0.03f) else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tint = if (warn) Jb.gold else cream
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+                Image(icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
             }
+            Spacer(Modifier.width(14.dp))
+            Text(name, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (value != null) {
+                Spacer(Modifier.width(10.dp))
+                Text(value, fontSize = 14.sp, color = Jb.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp))
+            }
+            if (on != null) { Spacer(Modifier.width(10.dp)); RailSwitch(on) }
+            if (opens) { Spacer(Modifier.width(8.dp)); Chevron() }
+        }
+    }
+
+/** A search box at the top of a calm list. */
+@Composable
+internal fun CalmSearch(value: String, onChange: (String) -> Unit, hint: String) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().height(48.dp).clip(shape).background(Jb.surface).border(1.dp, hairline, shape).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Image(JbIcons.search, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(calmLabel))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(hint, fontSize = 15.sp, color = calmLabel, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(value, onChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Jb.font, color = Jb.text, fontSize = 15.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(cream))
+        }
+        if (value.isNotEmpty()) RoundButton(JbIcons.close, "Clear", size = 30.dp) { onChange("") }
+    }
+}
+
+/**
+ * A sheet up from the bottom over a phone page: the page behind dims, and a tap on it, Back or the bar at the top
+ * closes it. Draw it at the screen's root, never inside a page that scrolls.
+ */
+@Composable
+internal fun CalmSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, tween(280, easing = FastOutSlowInEasing)) }
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = appear.value }.background(Color.Black.copy(alpha = 0.6f))
+        .tapToClose(onDismiss), contentAlignment = Alignment.BottomCenter) {
+        val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.92f)
+            .graphicsLayer { translationY = (1f - appear.value) * 60.dp.toPx() }
+            .clip(shape).background(sheetFill).border(1.dp, hairline2, shape).swallowsTaps().keepsFocus()
+            .navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(40.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)))
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = content)
         }
     }
 }
+
+/** The small grey of section names and hints: dim enough to step back, still easy to read on the dark. */
+internal val calmLabel = Color(0xFF9E9CA6)

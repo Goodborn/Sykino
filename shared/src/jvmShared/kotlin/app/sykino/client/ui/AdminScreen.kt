@@ -206,7 +206,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     }
     // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 office; 3 was App features,
     // gone now every feature is on for everyone); Watching now first
-    var open by remember { mutableStateOf((AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab).coerceIn(0, 7)) }
+    // a page asked for by name (the health light's Fix, a test) opens straight on it; otherwise a phone starts on its list
+    val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
+    var open by remember { mutableStateOf((asked ?: 0).coerceIn(0, 7)) }
+    var phoneList by remember { mutableStateOf(asked == null) }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
     val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
@@ -262,13 +265,36 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 page(Modifier.fillMaxSize(), compact = maxWidth < 760.dp, pad = if (narrow) 16.dp else 26.dp)
             }
         }
-        // a phone: the pages as tiles in a strip under the heading, the open one below them
-        else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // a phone: one calm list of the pages, each with its number; a row opens its page, Back comes back to the list
+        else if (phoneList) Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            CalmHead("Server admin", status, onBack)
+            groups.forEach { (name, pages) ->
+                CalmSection(name) {
+                    pages.forEachIndexed { n, i ->
+                        if (n > 0) CalmLine()
+                        val t = parts[i]
+                        val value = when (i) {
+                            2 -> t.count?.let { "$it on" }
+                            5 -> t.count?.let { "$it waiting" }
+                            else -> t.count
+                        }
+                        CalmRow(t.icon, t.name, value, opens = true) { open = i; phoneList = false }
+                    }
+                }
+            }
+        }
+        else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            BackHandler { phoneList = true }
             Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { AdminHead(status, onBack) }
+                RoundButton(JbIcons.back, "Back", size = 44.dp) { phoneList = true }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(parts[open].name, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(parts[open].about, fontSize = 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 actions(true)
             }
-            AdminStrip(parts, groups, open) { open = it }
             page(Modifier.weight(1f).fillMaxWidth(), compact = true, pad = 16.dp)
         }
     }
