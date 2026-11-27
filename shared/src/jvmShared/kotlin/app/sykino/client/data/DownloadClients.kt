@@ -94,6 +94,21 @@ class QBittorrent(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : 
     /** Changes only the given preferences (seeding limits, save path…). */
     suspend fun setPreferences(prefs: JSONObject) { signed { ok("POST", "/api/v2/app/setPreferences", form = mapOf("json" to prefs.toString())) } }
 
+    /** All its preferences, as it keeps them. */
+    suspend fun preferences(): JSONObject = signed { JSONObject(ok("GET", "/api/v2/app/preferences")) }
+
+    /**
+     * "Append .!qB extension to incomplete files": a file still downloading is called "Film.mkv.!qB", so Jellyfin
+     * doesn't list it (it only looks at video names) until it's whole and gets its real name back.
+     */
+    suspend fun unfinishedHidden(): Boolean = preferences().optBoolean(INCOMPLETE_EXT, false)
+
+    /** Sets [unfinishedHidden], then reads it back: true only when qBittorrent kept it. */
+    suspend fun hideUnfinished(on: Boolean): Boolean {
+        setPreferences(JSONObject().put(INCOMPLETE_EXT, on))
+        return unfinishedHidden() == on
+    }
+
     override suspend fun transfers(): List<Transfer> = signed {
         JSONArray(ok("GET", "/api/v2/torrents/info")).objects().map { t ->
             Transfer(t.optString("hash"), service, t.optString("name"), t.optDouble("progress", 0.0).toFloat(), t.optLong("dlspeed"),
@@ -115,6 +130,8 @@ class QBittorrent(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : 
     }
 
     companion object {
+        const val INCOMPLETE_EXT = "incomplete_files_ext"
+
         internal fun state(s: String) = when (s) {
             "downloading", "forcedDL", "metaDL", "forcedMetaDL", "allocating" -> TransferState.Downloading
             "queuedDL", "queuedUP" -> TransferState.Waiting

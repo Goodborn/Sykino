@@ -255,6 +255,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     val appSettings = LocalSettings.current
     var office by remember { mutableStateOf(app.sykino.client.data.Settings.OfficeMode.Off) }
     var openFirewall by remember { mutableStateOf(false) }
+    // with automation, under Advanced: qBittorrent keeps unfinished downloads out of Jellyfin (on unless they untick it)
+    var hideUnfinished by remember { mutableStateOf(true) }
     // what went in, said on the last page
     var found by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(phase) { if (phase == Phase.Done) found = runCatching { foundWords(api) }.getOrNull() }
@@ -288,7 +290,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             if (asksAuto && automate && autoInstaller != null) {
                 work.step(SetupStep.Automation)
                 autoProblem = runCatching {
-                    app.sykino.client.data.AutomationSetup(api, autoInstaller, installer).run(name.trim(), password, openFirewall, work)
+                    app.sykino.client.data.AutomationSetup(api, autoInstaller, installer).run(name.trim(), password, openFirewall, work, hideUnfinished = hideUnfinished)
                 }.getOrElse { it.message ?: "it stopped" }
                 autoProblem?.let { work.log("Automation: $it") }
                 work.step(SetupStep.Connect)
@@ -352,6 +354,10 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                         if (asksAuto) Question(++n, "New films by themselves?", true, last = true, Modifier.rise(5)) {
                             Automate(automate) { automate = it }
                             if (automate) OfficeChoice(office) { office = it }
+                            if (automate) AdvancedFold {
+                                ToggleRow("Hide films until they've downloaded", hideUnfinished) { hideUnfinished = it }
+                                Text(UNFINISHED_ABOUT, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+                            }
                         }
                         Column(Modifier.rise(6).padding(start = if (compact) 0.dp else 46.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             // a firewall on this PC: what to open for the house is asked first, on its own page

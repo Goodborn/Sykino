@@ -139,6 +139,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     val server = api.session.serverName.ifEmpty { "Your server" }
     // (the admin looking at this page counts too: their own card says "You · online", the number said 0)
     val online = (w.map { it.userId } + api.session.userId).toSet().size
+    // Automation's "Open Advanced" (the open page is decided further down)
+    var toAdvanced by remember { mutableStateOf(false) }
     // each part of the page; Features always as a list that opens in place (it sits in half the width)
     @Composable
     fun part(tab: Int, compact: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -198,18 +200,23 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
             7 -> OfficePart(api, watching, failed, compact)
             6 -> LeavingSoonPart(api, compact) { t, bad -> tell(t, bad) }
+            8 -> AdvancedPart(api, admin, ::tell, onConnect = { connecting = true }, askChapters = { yes ->
+                ask = Ask("Make chapter pictures?", "The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or " +
+                    "an older computer it can take days and slow films down meanwhile. You can turn it off again here.", "Turn on") { yes() }
+            })
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ },
+                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ }, onAdvanced = { toAdvanced = true },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }
     }
-    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 office; 3 was App features,
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 office, 8 advanced (last, out of the way); 3 was App features,
     // gone now every feature is on for everyone); Watching now first
     // a page asked for by name (the health light's Fix, a test) opens straight on it; otherwise a phone starts on its list
     val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
-    var open by remember { mutableStateOf((asked ?: 0).coerceIn(0, 7)) }
+    var open by remember { mutableStateOf((asked ?: 0).coerceIn(0, 8)) }
     var phoneList by remember { mutableStateOf(asked == null) }
+    LaunchedEffect(toAdvanced) { if (toAdvanced) { open = 8; phoneList = false; toAdvanced = false } }
     val connected = devices.orEmpty().count { d -> w.any { it.deviceId in d.ids } }
     val folders = libraries?.sumOf { it.folders.size }
     val parts = listOf(
@@ -222,9 +229,10 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
         AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
         AdminPart("Leaving soon", "Films nobody watches make room, after a warning on everyone's Home", JbIcons.trash, null),
         AdminPart("Office", "Your apps at work, live: who's busy, who's on a break, who isn't answering", JbIcons.server, null),
+        AdminPart("Advanced", "Settings most people never need", JbIcons.gear, null),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5, 7))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5, 7), "Advanced" to listOf(8))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"

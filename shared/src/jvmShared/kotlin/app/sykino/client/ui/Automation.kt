@@ -129,7 +129,7 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
  */
 @Composable
 internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
-                            onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, count: (Int?) -> Unit) {
+                            onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, onAdvanced: (() -> Unit)? = null, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     // read again after a VPN, Usenet or direct downloads is switched on or off here: the health list shows it at once
@@ -175,7 +175,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     if (k == null || k.empty) {
         count(null)
         AutomationOff(compact, onSetUp, onConnect)
-    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ })
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ }, onAdvanced = onAdvanced)
 }
 
 /**
@@ -241,7 +241,7 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
 
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
-                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit, onKeysChanged: () -> Unit = {}) {
+                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit, onKeysChanged: () -> Unit = {}, onAdvanced: (() -> Unit)? = null) {
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -342,22 +342,27 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             }, places = places, picked = picked, onYes = { r, place ->
                 scope.launch { approve(board, r, place, tell) { refresh++ } }
             }) { refresh++ }
-            Tab.Downloads -> DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
+            Tab.Downloads -> {
+                DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
                 onFindAnother = { d -> if (d.key !in finding) scope.launch {
                     // the quality it downloads in now is ticked first
                     val now = board.qualityOf(d)
                     swap = Swap(d, now, now)
                 } }) { scope.launch { downloads = board.downloads() } }
+                AdvancedFold(Modifier.padding(top = 6.dp)) {
+                    UnfinishedSwitch(keys)
+                    if (onAdvanced != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("More settings like this are in Advanced, at the bottom of Server admin.", fontSize = 12.5.sp, color = Jb.textFaint,
+                            lineHeight = 18.sp, modifier = Modifier.weight(1f))
+                        GlassButton("Open Advanced", null, onAdvanced, small = true)
+                    }
+                }
+            }
             Tab.Coming -> ComingCalendar(board, compact)
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
-                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ }, onLink = {
-                    val problems = runCatching { linkServices(keys, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them") }
-                    if (problems.isEmpty()) tell("Connected to each other", false) else tell(problems.first(), true)
-                    refresh++
-                    problems.isEmpty()
-                })
+                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ })
                 if (keys.installed) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
             }
         }
@@ -1143,7 +1148,7 @@ private fun FlareSolverrCard(keys: AutomationKeys) {
 
 @Composable
 private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources: List<Indexer>?, onEdit: () -> Unit, onSources: () -> Unit,
-                      onChanged: () -> Unit, onLink: suspend () -> Boolean) {
+                      onChanged: () -> Unit) {
     if (list == null) { Waiting(); return }
     // what Radarr and Sonarr can't do without, in plain steps
     val needs = buildList {
@@ -1155,7 +1160,10 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("To finish setting up", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             needs.forEach { Text("• $it", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp) }
-            if (keys[Service.Prowlarr] != null && sources?.isEmpty() == true) GlassButton("Add a source", JbIcons.plus, onSources, small = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (keys[Service.Prowlarr] == null || (keys.downloader == null && keys.usenet == null)) GlassButton("Change connections", JbIcons.gear, onEdit, small = true)
+                if (keys[Service.Prowlarr] != null && sources?.isEmpty() == true) GlassButton("Add a source", JbIcons.plus, onSources, small = true)
+            }
         }
     }
     keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
@@ -1199,18 +1207,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
             }
         }
     }
-    // Link them together: turns while it works, then a tick for a moment
-    var linking by remember { mutableStateOf(false) }
-    var linked by remember { mutableStateOf(false) }
-    LaunchedEffect(linked) { if (linked) { delay(3000); linked = false } }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassButton("Change connections", JbIcons.gear, onEdit)
-        if (keys[Service.Radarr] != null || keys[Service.Sonarr] != null) {
-            JbButton(if (linking) "Linking…" else if (linked) "Linked" else "Link them together", {
-                if (!linking) { linking = true; linked = false; scope.launch { linked = runCatching { onLink() }.getOrDefault(false); linking = false } }
-            }, busy = linking, icon = if (linked) JbIcons.check else null, tint = if (linked) Color(0xFF8FD2B0) else null)
-        }
-    }
+    // Change connections and Link them together are in Server admin → Advanced
 }
 
 /** Each app's sign on its Health tile: what it's for. */
@@ -1385,7 +1382,7 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
     }
     UsenetCard(api, tell, onChanged)
     VpnCard(api, tell, onChanged)
-    DownarrCard(api, tell, onChanged)
+    // direct downloads (experimental) are in Server admin → Advanced
     Leaving(removing) {
         ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
             "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
@@ -1555,7 +1552,7 @@ private fun VpnCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: (
  * choice, set in Downarr's page (Sykino comes with no sources).
  */
 @Composable
-private fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
+internal fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit) {
     val platform = LocalPlatform.current
     val installer = platform.automationInstaller ?: return
     val scope = rememberActionScope()

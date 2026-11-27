@@ -39,7 +39,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
      */
     suspend fun run(owner: String, password: String, openFirewall: Boolean, progress: SetupProgress, where: AutoFolders? = null,
                     /** Bazarr's subtitle languages, first one first ([SubtitleLanguages]). */
-                    subtitles: List<String>? = null): String? {
+                    subtitles: List<String>? = null,
+                    /** qBittorrent keeps downloads out of Jellyfin until they're whole ([QBittorrent.hideUnfinished]); null leaves it. */
+                    hideUnfinished: Boolean? = null): String? {
         val folders = where ?: folders()
         val (keys, problem) = installer.install(folders, openFirewall, progress)
         if (keys == null) return problem ?: "The automation apps couldn't be installed."
@@ -52,6 +54,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         val jellyfinKey = runCatching { serviceKey() }.getOrElse { return "Jellyfin didn't make a key for the automation apps." }
         val problems = wiring(keys, folders, jellyfinKey, owner, password, progress, subtitles).all()
         problems.forEach(progress::log)
+        if (hideUnfinished != null) keys.downloader?.takeIf { it.service == Service.QBittorrent }?.let { q ->
+            runCatching { QBittorrent(q).hideUnfinished(hideUnfinished) }.onFailure { progress.log("qBittorrent: ${it.message}") }
+        }
         runCatching { api.saveAutomationKeys(keys) }.onFailure { return "Installed, but the keys couldn't be saved on the server." }
         runCatching { kidsOff() }
         return problems.firstOrNull()?.let { "Installed, but not everything connected. $it" }

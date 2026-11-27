@@ -69,6 +69,8 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
     var subtitles by remember { mutableStateOf(app.sykino.client.data.SubtitleLanguages.defaults()) }
     var phase by remember { mutableStateOf(AutoPhase.Ask) }
     var openFirewall by remember { mutableStateOf(false) }
+    // under Advanced: qBittorrent keeps unfinished downloads out of Jellyfin (on unless they untick it)
+    var hideUnfinished by remember { mutableStateOf(true) }
     val work = remember { SetupWork { f -> scope.launch { f() } } }
     LaunchedEffect(Unit) {
         val f = setup.folders()
@@ -80,7 +82,7 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
         work.reset(buildList { if (c.password || openFirewall) add(SetupStep.Prepare); add(SetupStep.Automation); add(SetupStep.Connect) })
         phase = AutoPhase.Work
         scope.launch {
-            val problem = setup.run(api.session.userName, password, openFirewall, work, folders, subtitles)
+            val problem = setup.run(api.session.userName, password, openFirewall, work, folders, subtitles, hideUnfinished)
             // Windows has to restart first: a screen of its own with Restart now (Sykino comes back here by itself)
             if (problem != null && installer.restartPending) { phase = AutoPhase.Restart; return@launch }
             if (problem != null) { work.fail(problem); return@launch }
@@ -127,6 +129,10 @@ internal fun AutomationSetUp(api: Jellyfin, onDone: () -> Unit, onConnect: () ->
                                 }
                                 Where(f, c.freeGb)
                                 SubtitleQuestion(subtitles) { subtitles = it }
+                                AdvancedFold {
+                                    ToggleRow("Hide films until they've downloaded", hideUnfinished) { hideUnfinished = it }
+                                    Text(UNFINISHED_ABOUT, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Your password", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text("Seerr, which takes the requests, signs in to your Jellyfin with it once.", fontSize = 13.5.sp, color = Jb.textDim)
