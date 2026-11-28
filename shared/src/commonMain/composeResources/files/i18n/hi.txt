@@ -1933,3 +1933,4 @@ busiest month	सबसे व्यस्त महीना
 My top five	मेरी टॉप पाँच
 Watched on Sykino, my own cinema	Sykino पर देखा, मेरा अपना सिनेमा
 film	फ़िल्म
+episode	एपिसोड

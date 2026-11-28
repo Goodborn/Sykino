@@ -552,13 +552,12 @@ private fun ShareCard(api: Jellyfin, i: Jellyfin.ProfileInfo, name: String) {
             }
             if (y != null) Outlined(y.year.toString(), 96.sp, 1.5.dp)
             // four big numbers, two by two
-            val locale = java.util.Locale.forLanguageTag(Words.language.code)
             val facts = if (y != null) listOfNotNull(
                 y.films.toString() to Words.tr(if (y.films == 1) "film" else "films"), hoursText(y.hours, true) to Words.tr("watched"),
-                y.genre?.let { it to Words.tr("top genre") }, y.month?.let { it.getDisplayName(java.time.format.TextStyle.FULL, locale) to Words.tr("busiest month") },
+                y.genre?.let { it to Words.tr("top genre") }, y.episodes.toString() to Words.tr(if (y.episodes == 1) "episode" else "episodes"),
             ) else listOfNotNull(
                 i.films.toString() to Words.tr("films"), hoursText(i.hours, i.films + i.episodes > 0) to Words.tr("watched"),
-                i.genres.firstOrNull()?.let { it.first to Words.tr("top genre") }, i.episodes.takeIf { it > 0 }?.let { it.toString() to Words.tr("episodes") },
+                i.genres.firstOrNull()?.let { it.first to Words.tr("top genre") }, i.episodes.toString() to Words.tr(if (i.episodes == 1) "episode" else "episodes"),
             )
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (pair in facts.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

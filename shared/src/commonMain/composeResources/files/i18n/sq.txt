@@ -1933,3 +1933,4 @@ busiest month	muaji më i ngarkuar
 My top five	Pesëshja ime
 Watched on Sykino, my own cinema	Parë në Sykino, kinemaja ime
 film	film
+episode	episod

@@ -1933,3 +1933,4 @@ busiest month	самый активный месяц
 My top five	Моя пятёрка
 Watched on Sykino, my own cinema	Смотрю в Sykino, моём собственном кинотеатре
 film	фильм
+episode	серия

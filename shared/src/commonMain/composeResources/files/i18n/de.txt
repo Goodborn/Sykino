@@ -1933,3 +1933,4 @@ busiest month	stärkster Monat
 My top five	Meine Top 5
 Watched on Sykino, my own cinema	Geschaut auf Sykino, meinem eigenen Kino
 film	Film
+episode	Folge
