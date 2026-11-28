@@ -1102,24 +1102,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 else itemsOf("/Items$u&Ids=${days.entries.sortedBy { it.value }.take(48).joinToString(",") { it.key }}$f").sortedBy { days[it.id] }
             }.getOrDefault(emptyList())
         }
-        // "Because you watched …" / "Because you liked …": Jellyfin's own suggestions from what this profile watched
-        // lately and liked, without what they've seen or said they're not interested in, each film in one row only
-        // "Because you watched …" (the two films finished last) and "Because you liked …" (a favourite): Jellyfin's own
-        // suggestions for this profile, without films they've already seen, each film in one row only
+        // "Suggested for you": one row of films like the last film this profile watched (Jellyfin's own likeness of genre,
+        // people and studio), without films they've already seen
         val because = async {
             runCatching {
-                val seen = mutableSetOf<String>()
-                val all = getArr("/Movies/Recommendations$u&categoryLimit=6&itemLimit=16$f").objects()
-                (all.filter { it.optString("RecommendationType") == "SimilarToRecentlyPlayed" }.take(2) +
-                    all.filter { it.optString("RecommendationType") == "SimilarToLikedItem" }.take(1))
-                    .mapNotNull { c ->
-                        val films = c.optJSONArray("Items").objects().parsedOff().filter { !it.played && it.id !in seen }
-                        val name = c.optString("BaselineItemName").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        if (films.size < 3) return@mapNotNull null
-                        seen += films.map { it.id }
-                        HomeRow("because-" + c.optString("CategoryId"),
-                            (if (c.optString("RecommendationType") == "SimilarToLikedItem") "Because you liked " else "Because you watched ") + name, films)
-                    }
+                val last = itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending" +
+                    "&Limit=1&EnableImages=false&EnableTotalRecordCount=false").firstOrNull() ?: return@runCatching emptyList()
+                val films = itemsOf("/Items/${last.id}/Similar$u&Limit=30$f").filter { it.type == "Movie" && !it.played && it.id != last.id }.take(20)
+                if (films.size < 3) emptyList() else listOf(HomeRow("because-similar", "Suggested for you", films))
             }.getOrDefault(emptyList())
         }
         val libs = latest.awaitAll()

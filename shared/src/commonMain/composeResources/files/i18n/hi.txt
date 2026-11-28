@@ -1904,3 +1904,4 @@ watched twice	दो बार देखी
 a favourite	पसंदीदा
 watched in {}	{} में देखी
 < 1 h	< 1 घंटा
+Suggested for you	आपके लिए सुझाव

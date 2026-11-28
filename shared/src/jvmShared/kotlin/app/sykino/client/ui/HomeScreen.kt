@@ -1047,7 +1047,7 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
 internal fun HomeRow.kind(): Settings.HomeRowKind = when {
     key == "resume" -> Settings.HomeRowKind.Resume
     key == "top-new" -> Settings.HomeRowKind.TopNew
-    // "Because you watched …" sits right under Top new releases, wherever that row is put
+    // "Suggested for you" sits right under Top new releases, wherever that row is put
     key.startsWith("because-") -> Settings.HomeRowKind.TopNew
     key.startsWith("recent-") -> Settings.HomeRowKind.Recent
     key.startsWith("genre-") -> Settings.HomeRowKind.Genres
