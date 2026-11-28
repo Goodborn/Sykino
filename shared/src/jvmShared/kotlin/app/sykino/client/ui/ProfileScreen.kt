@@ -3,29 +3,21 @@
 
 package app.sykino.client.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,56 +32,407 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sykino.client.LocalPlatform
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val calm = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)
-
-/** The page's two lights: Sykino's champagne and its paler glow, the same for everyone, like the night sky behind them. */
+/** Sykino's champagne and its paler glow (the night sky's lights, used on About and the device pages too). */
 private val champagne = Jb.accent
 private val champagnePale = Color(0xFFF5DFB2)
-private val champagneDeep = Color(0xFFB8914F)
+/** Hairlines between the numbers and under sections. */
+private val profileLine = Color(0xFF1F1F24)
+/** Small labels: dim enough to sit back, still easy to read on the dark. */
+private val label = Color(0xFF8A8893)
+
+/**
+ * "View profile": calm and plain, the same on a TV, a phone and a PC. Their face and name, four numbers, their
+ * year in films when there is one, films each month this year, what they watch, and what they watched lately.
+ * Nothing moves but a single fade as it arrives; the remote goes down the page one part at a time.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ProfileScreen(api: Jellyfin, onLogout: () -> Unit, onOpen: (Item) -> Unit, onBack: () -> Unit) {
+    var info by remember { mutableStateOf<Jellyfin.ProfileInfo?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var showYear by remember { mutableStateOf(false) }
+    BackHandler(onBack = { if (showYear) showYear = false else onBack() })
+    LaunchedEffect(Unit) { info = api.profileInfo(); failed = info == null }
+    val i = info
+    val tv = LocalIsTv.current
+    val back = rememberStartFocus(tv)
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
+        val wide = maxWidth >= 900.dp
+        // the remote's stop always comes fully into view, with room above and below it
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val keep = remember(density) { with(density) { KeepVisible(48.dp.toPx(), 64.dp.toPx()) } }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides keep) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = if (wide) 64.dp else 20.dp, vertical = if (wide) 28.dp else 14.dp)) {
+                Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack); HomeNextToBack() }
+                Spacer(Modifier.height(if (wide) 22.dp else 16.dp))
+                Header(api, i, wide, onLogout)
+                AnimatedVisibility(i != null, enter = fadeIn(tween(450))) {
+                    if (i != null) Body(api, i, wide, onOpen, onYear = { showYear = true })
+                }
+                if (i == null) Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                    if (failed) Text("Can't reach the server right now.", color = Jb.textDim, fontSize = 15.sp) else LogoLoader(48.dp)
+                }
+                if (!wide) {
+                    Spacer(Modifier.height(28.dp))
+                    JbButton("Log out", onLogout, icon = JbIcons.logout, modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+                Spacer(Modifier.height(40.dp))
+            }
+        }
+        // their year, over the page (Back returns to it)
+        val year = i?.year
+        AnimatedVisibility(showYear && year != null, enter = fadeIn(tween(350)), exit = fadeOut(tween(250))) {
+            if (year != null) YearScreen(api, api.session.userName, year, i.byHour, wide, onClose = { showYear = false })
+        }
+    }
+}
+
+/** Their face, their name, when they last signed in, and Log out beside it on a wide screen. */
+@Composable
+private fun Header(api: Jellyfin, i: Jellyfin.ProfileInfo?, wide: Boolean, onLogout: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 14.dp)) {
+        ProfileFace(if (wide) 64.dp else 52.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.Text(api.session.userName, fontSize = if (wide) 34.sp else 26.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.6).sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (i != null) {
+                val role = when { i.admin -> Words.tr("Administrator"); i.maxRating != null -> Words.tr("Family films"); else -> null }
+                val seen = i.lastLogin?.let { Words.tr("Last signed in $it") }
+                listOfNotNull(role, seen).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                    androidx.compose.material3.Text(it, fontSize = if (wide) 15.sp else 13.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (wide) JbButton("Log out", onLogout, icon = JbIcons.logout)
+    }
+}
+
+@Composable
+private fun Body(api: Jellyfin, i: Jellyfin.ProfileInfo, wide: Boolean, onOpen: (Item) -> Unit, onYear: () -> Unit) {
+    Column(Modifier.padding(top = if (wide) 30.dp else 22.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 34.dp else 26.dp)) {
+        Numbers(i, wide)
+        val thisYear = java.time.LocalDate.now().year
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) {
+            Column(Modifier.weight(1f).tvStop("Films each month")) { MonthBars(i.filmDays, thisYear, 120.dp) }
+            Column(Modifier.weight(1f).tvStop("What you watch")) { Genres(i.genres.take(4)) }
+        } else {
+            i.year?.let { YearCard(it, wide = false, onYear) }
+            Column(Modifier.tvStop("What you watch")) { Genres(i.genres.take(3)) }
+            Column(Modifier.tvStop("Films each month")) { MonthBars(i.filmDays, thisYear, 80.dp) }
+        }
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
+            if (i.recent.isNotEmpty()) Column(Modifier.weight(1f)) { Recent(api, i.recent, onOpen, 108.dp) }
+            else Spacer(Modifier.weight(1f))
+            i.year?.let { YearCard(it, wide = true, onYear) }
+        } else if (i.recent.isNotEmpty()) Recent(api, i.recent, onOpen, 92.dp)
+    }
+}
+
+/** Films, hours, episodes and favourites, side by side between thin lines (two by two on a phone). */
+@Composable
+private fun Numbers(i: Jellyfin.ProfileInfo, wide: Boolean) {
+    val all = listOf(i.films.toString() to "films", hoursText(i.hours, i.films + i.episodes > 0) to "watched", i.episodes.toString() to "episodes", i.favorites.toString() to "favourites")
+    @Composable
+    fun cell(n: Pair<String, String>, first: Boolean, modifier: Modifier) =
+        Row(modifier.fillMaxHeight()) {
+            if (!first) Box(Modifier.width(1.dp).fillMaxHeight().background(profileLine))
+            Column(Modifier.padding(start = if (first) 0.dp else if (wide) 28.dp else 18.dp, top = if (wide) 22.dp else 16.dp, bottom = if (wide) 22.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                androidx.compose.material3.Text(n.first, fontSize = if (wide) 40.sp else 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp, color = Jb.text, maxLines = 1)
+                Text(n.second, fontSize = if (wide) 14.sp else 13.sp, color = Jb.textDim, maxLines = 1)
+            }
+        }
+    Column(Modifier.tvStop("Your numbers")) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(profileLine))
+        for (row in if (wide) listOf(all) else all.chunked(2)) {
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) { row.forEachIndexed { n, it -> cell(it, n == 0, Modifier.weight(1f)) } }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(profileLine))
+        }
+    }
+}
+
+/** A section's name: small, quiet, above what it names. */
+@Composable
+private fun SectionName(name: String) = Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim,
+    modifier = Modifier.padding(bottom = 14.dp))
+
+/** Films watched each month of [year] (by when each was last watched): this month in champagne, the rest quiet. */
+@Composable
+private fun MonthBars(days: List<java.time.LocalDate>, year: Int, height: Dp) {
+    SectionName("Films each month")
+    val counts = remember(days, year) { IntArray(12).also { c -> days.filter { it.year == year }.forEach { c[it.monthValue - 1]++ } } }
+    val most = counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val now = java.time.LocalDate.now().let { if (it.year == year) it.monthValue - 1 else 11 }
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val gap = 8.dp.toPx()
+        val w = (size.width - gap * 11) / 12
+        for (m in 0 until 12) {
+            val h = (size.height * counts[m] / most).coerceAtLeast(3.dp.toPx())
+            drawRoundRect(if (m == now) champagne else Color(0xFF2A2A30), Offset(m * (w + gap), size.height - h),
+                androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+        }
+    }
+    val locale = java.util.Locale.forLanguageTag(Words.language.code)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        for (m in listOf(1, 4, 7, 10, 12)) androidx.compose.material3.Text(java.time.Month.of(m).getDisplayName(java.time.format.TextStyle.SHORT, locale),
+            fontSize = 12.sp, color = label)
+    }
+}
+
+/** Their top genres: the name, a thin bar in champagne (fading down the list) and how many films. */
+@Composable
+private fun Genres(genres: List<Pair<String, Int>>) {
+    SectionName("What you watch")
+    if (genres.isEmpty()) { Text("Nothing watched yet.", fontSize = 14.sp, color = Jb.textDim); return }
+    val most = genres.maxOf { it.second }.coerceAtLeast(1)
+    val tints = listOf(champagne, Color(0xFFCDB48A), Color(0xFFA9977A), Color(0xFF857B6A))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        genres.forEachIndexed { n, (g, count) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Text(g, fontSize = 15.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(120.dp))
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(profileLine)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat() / most).clip(RoundedCornerShape(3.dp)).background(tints[n.coerceAtMost(3)]))
+                }
+                androidx.compose.material3.Text("$count", fontSize = 14.sp, color = label, modifier = Modifier.width(40.dp).padding(start = 12.dp))
+            }
+        }
+    }
+}
+
+/** What they watched lately: posters in a row, each opens its page. */
+@Composable
+private fun Recent(api: Jellyfin, recent: List<Item>, onOpen: (Item) -> Unit, width: Dp) {
+    SectionName("Recently watched")
+    LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 2.dp)) {
+        items(recent, key = { it.id }, contentType = { "item" }) { item ->
+            val source = remember { MutableInteractionSource() }
+            val open = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
+            Box(Modifier.width(width).aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(8.dp)).background(Jb.surface)
+                .clickable(interactionSource = source, indication = null) { onOpen(open) }) {
+                api.poster(item, 300)?.let { AsyncImage(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+        }
+    }
+}
+
+/** "Your 2026 in films" (or "so far"): a quiet card that opens their year. */
+@Composable
+private fun YearCard(y: Jellyfin.YearInFilms, wide: Boolean, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.then(if (wide) Modifier.width(340.dp) else Modifier.fillMaxWidth()).clip(shape).border(1.dp, Color(0xFF2A2A30), shape)
+        .padding(if (wide) 22.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(Words.tr(if (y.complete) "Ready" else "So far").uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp, color = champagne)
+        Text(yearTitle(y), fontSize = if (wide) 22.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = Jb.text)
+        Text(if (y.films == 1) "1 film, and your top five" else "${y.films} films, your month, your genre and your top five",
+            fontSize = 14.sp, color = Jb.textDim)
+        // (the remote's Right stops here: past it lay Log out, a step too easy to take by mistake)
+        JbButton("See your year", onOpen, primary = true, modifier = Modifier.padding(top = 6.dp)
+            .focusProperties { right = androidx.compose.ui.focus.FocusRequester.Cancel })
+    }
+}
+
+/** "96 h", or "< 1 h" when something was watched but not yet an hour's worth. */
+private fun hoursText(hours: Int, any: Boolean) = Words.tr(if (hours == 0 && any) "< 1 h" else "$hours h")
+
+private fun yearTitle(y: Jellyfin.YearInFilms) = if (y.complete) "Your ${y.year} in films" else "Your ${y.year} so far"
+
+/** When they mostly watch, in words, from the hours of their plays ("Evenings, mostly between 8 and 10 pm"). */
+private fun watchTime(byHour: List<Int>): Pair<String, String>? {
+    if (byHour.sum() < 3) return null
+    // the busiest two hours together
+    val start = (0 until 24).maxByOrNull { byHour[it] + byHour[(it + 1) % 24] } ?: return null
+    val part = when (start) { in 5..11 -> "Mornings"; in 12..16 -> "Afternoons"; in 17..21 -> "Evenings"; else -> "Late nights" }
+    return part to "mostly between ${clockText(start * 60)} and ${clockText(((start + 2) % 24) * 60)}"
+}
+
+/**
+ * Their year in films over the page: the year in big outlined numerals, how many films and hours, their busiest
+ * month, their genre, when they watch and how many episodes, and their top five. A phone or PC can save it as a
+ * picture to share; Back (or the button) returns to the profile.
+ */
+@Composable
+private fun YearScreen(api: Jellyfin, name: String, y: Jellyfin.YearInFilms, byHour: List<Int>, wide: Boolean, onClose: () -> Unit) {
+    val platform = LocalPlatform.current
+    val scope = rememberCoroutineScope()
+    val layer = rememberGraphicsLayer()
+    var saved by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    // while the picture is taken the buttons step out of it
+    var capturing by remember { mutableStateOf(false) }
+    val start = rememberStartFocus(LocalIsTv.current)
+    val locale = java.util.Locale.forLanguageTag(Words.language.code)
+    val month = y.month?.getDisplayName(java.time.format.TextStyle.FULL, locale)
+    val time = watchTime(byHour)
+    Box(Modifier.fillMaxSize().background(Jb.bg)
+        // what's drawn here is kept, so Save as picture saves exactly what's on the screen (without the buttons)
+        .drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) {
+        y.top.firstOrNull()?.first?.let { api.backdrop(it, 1280) }?.let {
+            AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.18f)
+        }
+        Box(Modifier.fillMaxSize().background(if (wide) Brush.horizontalGradient(0.3f to Jb.bg, 0.7f to Jb.bg.copy(alpha = 0.75f), 1f to Jb.bg.copy(alpha = 0.5f))
+            else Brush.verticalGradient(0f to Jb.bg.copy(alpha = 0.6f), 0.55f to Jb.bg)))
+        val facts = listOfNotNull(
+            Triple(y.films.toString(), if (y.films == 1) "film watched" else "films watched", true),
+            Triple(hoursText(y.hours, true), "in front of the screen", true),
+            month?.let { Triple(it, if (y.monthFilms == 1) "your busiest month, 1 film" else "your busiest month, ${y.monthFilms} films", false) },
+            y.genre?.let { Triple(it, if (y.genreFilms == 1) "your genre, 1 film" else "your genre, ${y.genreFilms} films", false) },
+            time?.let { Triple(Words.tr(it.first), it.second, false) },
+            y.episodes.takeIf { it > 0 }?.let { Triple(Words.tr(if (it == 1) "1 episode" else "$it episodes"), if (y.shows == 1) "of 1 show" else "across ${y.shows} shows", false) },
+        )
+        @Composable
+        fun fact(f: Triple<String, String, Boolean>, short: Boolean = false) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            androidx.compose.material3.Text(f.first, fontSize = if (f.third) (if (short) 34.sp else if (wide) 44.sp else 32.sp) else (if (short) 21.sp else if (wide) 26.sp else 18.sp),
+                fontWeight = FontWeight.SemiBold, letterSpacing = if (f.third) (-1).sp else 0.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(f.second, fontSize = if (wide) 15.sp else 13.sp, color = Jb.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val buttons: @Composable () -> Unit = {
+            Row(Modifier.graphicsLayer { alpha = if (capturing) 0f else 1f }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (platform.canSavePicture) JbButton(if (saved != null) "Saved" else "Save as picture", {
+                    if (saving) return@JbButton
+                    saving = true
+                    scope.launch {
+                        capturing = true
+                        androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+                        val picture = runCatching { layer.toImageBitmap() }.getOrNull()
+                        capturing = false
+                        saved = picture?.let { runCatching { platform.savePicture(it, "sykino-${y.year}-${name.lowercase().filter { c -> c.isLetterOrDigit() }}") }.getOrNull() }
+                        saving = false
+                    }
+                }, primary = true, busy = saving, modifier = Modifier.startFocus(start))
+                JbButton("Back to profile", onClose, modifier = if (platform.canSavePicture) Modifier else Modifier.startFocus(start))
+            }
+        }
+        // wide: everything fits on one screen, a TV's short one too (smaller numerals, the top five sharing the height)
+        if (wide) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val short = maxHeight < 700.dp
+            Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = if (short) 32.dp else 48.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Column(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (short) 16.dp else 24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("$name's year in films", fontSize = 15.sp, color = Jb.textDim)
+                    Outlined(y.year.toString(), if (short) 92.sp else 140.sp, if (short) 1.5.dp else 2.dp)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(if (short) 12.dp else 20.dp)) {
+                    for (pair in facts.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                        pair.forEach { Box(Modifier.weight(1f)) { fact(it, short) } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                buttons()
+                saved?.takeIf { !capturing }?.let { Text("Saved to $it", fontSize = 13.sp, color = Jb.textDim) }
+            }
+            if (y.top.isNotEmpty()) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Your top five", fontSize = 15.sp, color = Jb.textDim, modifier = Modifier.padding(bottom = 4.dp))
+                y.top.forEachIndexed { n, (item, line) ->
+                    // each place gets a fifth of the height, at most a poster of 140 high
+                    Row(Modifier.weight(1f, fill = false).height(140.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.width(36.dp)) { Outlined("${n + 1}", if (short) 30.sp else 40.sp, 1.5.dp) }
+                        Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(6.dp)).background(Jb.surface)) {
+                            api.poster(item, 200)?.let { AsyncImage(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            androidx.compose.material3.Text(item.title, fontSize = if (short) 16.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(line, fontSize = if (short) 13.sp else 14.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            }
+        } else Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text("$name's year in films", fontSize = 14.sp, color = Jb.textDim)
+            Outlined(y.year.toString(), 88.sp, 1.5.dp)
+            for (pair in facts.take(4).chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                pair.forEach { Box(Modifier.weight(1f)) { fact(it) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+            if (y.top.isNotEmpty()) {
+                Text("Your top five", fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.padding(top = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    y.top.forEach { (item, _) ->
+                        Box(Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Jb.surface)) {
+                            api.poster(item, 200)?.let { AsyncImage(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        }
+                    }
+                    repeat(5 - y.top.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            buttons()
+            saved?.takeIf { !capturing }?.let { Text("Saved to $it", fontSize = 13.sp, color = Jb.textDim) }
+        }
+    }
+}
+
+/** Big champagne numerals drawn as an outline (the year, the top five's places), as on Home's Top new releases. */
+@Composable
+private fun Outlined(text: String, size: TextUnit, stroke: Dp) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { stroke.toPx() }
+    androidx.compose.material3.Text(text, style = TextStyle(fontSize = size, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04f * size.value).sp,
+        color = champagne, drawStyle = Stroke(px), lineHeight = size * 0.95f))
+}
+
+/**
+ * On a TV: a part of the page with nothing to press can still be landed on with the remote, so moving down
+ * scrolls it into view (a soft champagne ring shows where the remote is). Elsewhere it does nothing.
+ */
+@Composable
+private fun Modifier.tvStop(name: String): Modifier {
+    if (!LocalIsTv.current) return this
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(16.dp)
+    return this.focusRing(focused, shape, 1.5.dp, champagne.copy(alpha = 0.75f))
+        .padding(10.dp)
+        .semantics { contentDescription = name }
+        .focusable(interactionSource = source)
+}
+
+// ---- the night sky (About and the device pages) -------------------------------------------------------------------
 
 /** A four-pointed star with pinched sides, like the logo's sparkles. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.star(c: Offset, s: Float, color: Color, alpha: Float) {
@@ -102,140 +445,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.star(c: Offset, s: 
         quadraticTo(c.x - q, c.y - q, c.x, c.y - s)
         close()
     }, color, alpha = alpha.coerceIn(0f, 1f))
-}
-
-/** "Night-owl sci-fi fan": when they watch, and what. */
-private fun persona(i: Jellyfin.ProfileInfo): String {
-    val genre = i.genres.firstOrNull()?.first ?: return if (i.episodes > 0) "Show binger" else "Just getting started"
-    val what = when (genre) {
-        "Science Fiction", "Sci-Fi" -> "sci-fi fan"; "Horror" -> "horror fan"; "Comedy" -> "comedy lover"; "Drama" -> "drama buff"
-        "Action" -> "action hero"; "Animation" -> "animation fan"; "Thriller" -> "thrill seeker"; "Romance" -> "romantic"
-        "Documentary" -> "documentary nerd"; "Family" -> "family-film fan"; "Fantasy" -> "fantasy dreamer"; "Adventure" -> "adventurer"
-        "Crime" -> "crime-story sleuth"; "Mystery" -> "mystery solver"; else -> genre.lowercase() + " fan"
-    }
-    val peak = i.byHour.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index
-    val `when` = when {
-        i.plays >= 6 && i.weekendPlays * 10 >= i.plays * 6 -> "Weekend"
-        peak == null -> null
-        peak >= 22 || peak < 5 -> "Night-owl"
-        peak < 12 -> "Early-bird"
-        peak < 18 -> "Afternoon"
-        else -> "Evening"
-    }
-    return listOfNotNull(`when`, what).joinToString(" ").replaceFirstChar { it.uppercase() }
-}
-
-/** A milestone: its name, what it takes, and how far along this person is (0..1). */
-private class Badge(val name: String, val line: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val progress: Float)
-
-private fun badges(i: Jellyfin.ProfileInfo): List<Badge> {
-    fun of(have: Int, need: Int) = (have.toFloat() / need).coerceIn(0f, 1f)
-    return listOf(
-        Badge("First film", "Watch one film", JbIcons.playLine, of(i.films, 1)),
-        Badge("Film fan", "10 films", JbIcons.film, of(i.films, 10)),
-        Badge("Cinephile", "50 films", JbIcons.film, of(i.films, 50)),
-        Badge("Movie marathon", "100 hours of films", JbIcons.moon, of(i.hours, 100)),
-        Badge("Binge mode", "50 episodes", JbIcons.tv, of(i.episodes, 50)),
-        Badge("Explorer", "Films in 8 genres", JbIcons.search, of(i.genres.size, 8)),
-        Badge("Collector", "10 favourites", JbIcons.heart, of(i.favorites, 10)),
-    )
-}
-
-/**
- * "View profile": a page that's this person's own, under Sykino's champagne night sky: stars twinkle, champagne
- * sparkles drift down, a shooting star crosses now and then, and their recent films show faintly behind it. Their
- * face sits at the top in a champagne ring, and a title says what kind of watcher they are; then their numbers,
- * recent films, a graph of films over time, genres and badges, and things shine as they land.
- * The same on a TV, a phone and a PC; everything is drawn here, nothing extra to load.
- */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-fun ProfileScreen(api: Jellyfin, onLogout: () -> Unit, onOpen: (Item) -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    var info by remember { mutableStateOf<Jellyfin.ProfileInfo?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { info = api.profileInfo(); failed = info == null }
-    val i = info
-    val a = champagne
-    val b = champagnePale
-    val tv = LocalIsTv.current
-    // the remote starts on Back
-    val back = rememberStartFocus(tv)
-
-    BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bgDeep)) {
-        val wide = maxWidth >= 900.dp
-        // the face area fits the screen's height (a TV is short), never smaller than a phone's
-        val ring = (maxHeight * 0.36f).coerceIn(150.dp, 230.dp)
-        // a champagne night sky, their recent films faint behind it
-        Backdrops(api, i?.recent.orEmpty(), a, b)
-        // the remote's stop always comes fully into view, with room above and below it
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val keep = remember(density) { with(density) { KeepVisible(48.dp.toPx(), 64.dp.toPx()) } }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides keep) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            // the margins are inside the scrolling, so the page runs to the screen's edges instead of stopping short of them
-            if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-                Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 30.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack); HomeNextToBack() }
-                    Spacer(Modifier.height(10.dp))
-                    Identity(api, i, a, b, ring)
-                    Spacer(Modifier.height(26.dp))
-                    JbButton("Log out", onLogout, icon = JbIcons.logout)
-                }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 30.dp, bottom = 64.dp)) {
-                    Details(api, i, failed, a, b, onOpen)
-                }
-            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth()) { RoundButton(JbIcons.back, "Back", modifier = Modifier.startFocus(back), onClick = onBack); HomeNextToBack() }
-                Identity(api, i, a, b, 190.dp)
-                Spacer(Modifier.height(22.dp))
-                Details(api, i, failed, a, b, onOpen, twoByTwo = true)
-                Spacer(Modifier.height(22.dp))
-                JbButton("Log out", onLogout, icon = JbIcons.logout)
-                Spacer(Modifier.height(30.dp))
-            }
-        }
-        }
-    }
-}
-
-/** Fades and floats in, a beat after the one before it ([order]). */
-@Composable
-private fun Modifier.arrive(order: Int): Modifier {
-    val perf = LocalPerformance.current
-    val k = remember { Animatable(if (perf) 1f else 0f) }
-    LaunchedEffect(Unit) { k.animateTo(1f, tween(700, delayMillis = 120 + order * 110, easing = calm)) }
-    return graphicsLayer { alpha = k.value; translationY = (1f - k.value) * 26.dp.toPx() }
-}
-
-/** Their recent films' backdrops, one at a time, slowly drifting and crossfading, under a wash of their colours. */
-@Composable
-private fun Backdrops(api: Jellyfin, recent: List<Item>, a: Color, b: Color) {
-    val perf = LocalPerformance.current
-    val urls = remember(recent) { recent.mapNotNull { api.backdrop(it, 1280) }.take(8) }
-    var at by remember { mutableIntStateOf(0) }
-    // (not under another page: nobody sees the pictures change there)
-    val onTop = LocalPageOnTop.current
-    LaunchedEffect(urls, onTop) { if (urls.size > 1 && !perf && onTop) while (true) { delay(20_000); at = (at + 1) % urls.size } }
-    val t by endless(0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
-    Box(Modifier.fillMaxSize()) {
-        // Beautify off: no films behind, just the night
-        if (!perf) androidx.compose.animation.Crossfade(urls.getOrNull(at), animationSpec = tween(3000), label = "backdrop") { url ->
-            if (url != null) AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer {
-                val s = 1.06f + 0.03f * t; scaleX = s; scaleY = s
-                translationX = (t - 0.5f) * 16.dp.toPx(); alpha = 0.18f
-            }, contentScale = ContentScale.Crop)
-        }
-        // night falls over the films: dark, with a warm champagne glow along the top, the way the logo's beam lights the sky
-        Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(listOf(Jb.bgDeep.copy(alpha = 0.55f), Jb.bgDeep.copy(alpha = 0.85f), Jb.bgDeep)))
-            val glow = Offset(size.width * 0.72f, 0f)
-            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.16f), Color.Transparent), glow, size.maxDimension * 0.6f), size.maxDimension * 0.6f, glow)
-        })
-        NightSky(a, b, still = perf)
-    }
 }
 
 /** A star in the sky: where (0..1), how big, how bright, its twinkle beat and phase, and whether it's a champagne sparkle. */
@@ -274,7 +483,7 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
             // a slow, gentle twinkle
             val tw = if (still) 0.85f else 0.8f + 0.2f * sin((time * st.speed + st.phase) * tau)
             val p = Offset(st.x * size.width, st.y * size.height)
-            val c = if (st.warm) champagnePale else Color.White
+            val c = if (st.warm) b else Color.White
             if (st.glint) {
                 drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.22f * tw), Color.Transparent), p, st.r * 4f * unit), st.r * 4f * unit, p)
                 star(p, st.r * 1.8f * unit, c, st.alpha * tw)
@@ -293,250 +502,9 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
             val head = from + (to - from) * m
             val tail = from + (to - from) * (m - 0.35f).coerceAtLeast(0f)
             val fade = sin(m * PI.toFloat())
-            drawLine(Brush.linearGradient(listOf(Color.Transparent, champagnePale.copy(alpha = 0.45f * fade)), start = tail, end = head),
+            drawLine(Brush.linearGradient(listOf(Color.Transparent, b.copy(alpha = 0.45f * fade)), start = tail, end = head),
                 tail, head, strokeWidth = 1.2f * unit, cap = StrokeCap.Round)
             drawCircle(Color.White, 1.1f * unit, head, alpha = 0.6f * fade)
-        }
-    }
-}
-
-/** The face, the name, the watcher title and the role. */
-@Composable
-private fun Identity(api: Jellyfin, i: Jellyfin.ProfileInfo?, a: Color, b: Color, ring: Dp) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.arrive(0), contentAlignment = Alignment.Center) { FaceRing(ring * 0.62f, a, b) }
-        Spacer(Modifier.height(16.dp))
-        ShimmerName(api.session.userName, a, Modifier.arrive(1))
-        if (i != null) {
-            Text(persona(i), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                style = TextStyle(brush = Brush.linearGradient(listOf(a, b))), modifier = Modifier.arrive(2).padding(top = 4.dp))
-            Row(Modifier.arrive(3).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(when { i.admin -> "Administrator"; i.maxRating != null -> "Family films"; else -> "Profile" }, a)
-                i.decade?.let { Chip("Loves $it", b) }
-            }
-            i.lastLogin?.let { Text("Last signed in $it", color = Jb.textFaint, fontSize = 12.sp, modifier = Modifier.arrive(4).padding(top = 12.dp)) }
-        }
-    }
-}
-
-/** Their face in a thin champagne ring with a soft glow, a small sparkle slowly circling it. */
-@Composable
-private fun FaceRing(face: Dp, a: Color, b: Color) {
-    val turn by endless(0f, 1f, infiniteRepeatable(tween(14_000, easing = LinearEasing)), still = 0.125f, label = "turn")
-    val tw by endless(0.55f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), still = 1f, label = "tw")
-    val outer = face + 28.dp
-    Box(Modifier.size(outer), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c = center
-            val r = (face.toPx() / 2f) + 7.dp.toPx()
-            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.22f), Color.Transparent), c, size.minDimension / 2f), size.minDimension / 2f, c)
-            drawCircle(Brush.sweepGradient(listOf(champagneDeep, b, a, champagneDeep), c), r, c, style = Stroke(1.6.dp.toPx()))
-            val ang = turn * 2f * PI.toFloat() - PI.toFloat() / 2f
-            val p = Offset(c.x + r * kotlin.math.cos(ang), c.y + r * sin(ang))
-            drawCircle(Brush.radialGradient(listOf(b.copy(alpha = 0.5f * tw), Color.Transparent), p, 12.dp.toPx()), 12.dp.toPx(), p)
-            star(p, 6.dp.toPx(), b, tw)
-        }
-        ProfileFace(face)
-    }
-}
-
-/** Their name, with a champagne light sweeping across it now and then. */
-@Composable
-private fun ShimmerName(name: String, a: Color, modifier: Modifier) {
-    val perf = LocalPerformance.current
-    val x by endless(-1f, 2f, infiniteRepeatable(keyframes { durationMillis = 6500; -1f at 0; -1f at 1200; 2f at 3200 using calm; 2f at 6500 }), label = "x")
-    val glow = lerp(a, Color.White, 0.35f)
-    Text(name, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, textAlign = TextAlign.Center, modifier = modifier,
-        style = if (perf) TextStyle(color = Jb.text) else TextStyle(brush = object : androidx.compose.ui.graphics.ShaderBrush() {
-            override fun createShader(size: Size) = androidx.compose.ui.graphics.LinearGradientShader(
-                Offset(size.width * x - size.width * 0.35f, 0f), Offset(size.width * x + size.width * 0.35f, size.height * 0.4f),
-                listOf(Jb.text, glow, Jb.text), listOf(0.2f, 0.5f, 0.8f))
-        }))
-}
-
-@Composable
-private fun Chip(label: String, c: Color) = Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
-    modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.16f)).border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
-        .padding(horizontal = 12.dp, vertical = 5.dp))
-
-/** Their numbers, recent films, films over time, genres and badges. */
-@Composable
-private fun Details(api: Jellyfin, i: Jellyfin.ProfileInfo?, failed: Boolean, a: Color, b: Color, onOpen: (Item) -> Unit, twoByTwo: Boolean = false) {
-    if (i == null) {
-        Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-            if (failed) Text("Can't reach the server right now.", color = Jb.textDim, fontSize = 15.sp) else LogoLoader(48.dp)
-        }
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
-        // the numbers, counting up
-        val stats: List<@Composable (Modifier) -> Unit> = listOf(
-            { m -> Stat(i.films, "films", a, m) }, { m -> Stat(i.hours, "hours of films", b, m) },
-            { m -> Stat(i.episodes, "episodes", a, m) }, { m -> Stat(i.favorites, "favourites", b, m) })
-        Column(Modifier.arrive(1).tvStop("Your numbers"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (row in if (twoByTwo) stats.chunked(2) else listOf(stats)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { it(Modifier.weight(1f)) }
-            }
-        }
-        if (i.recent.isNotEmpty()) Section("Lately", Modifier.arrive(2), a, b) { Recent(api, i.recent, onOpen) }
-        Section("Films over time", Modifier.arrive(3), a, b) { WatchGraph(i.filmDays, a, b) }
-        // the remote lands on these too, so on a TV the page scrolls all the way down to them
-        if (i.genres.isNotEmpty()) Section("What you watch", Modifier.arrive(4).tvStop("What you watch"), a, b) { GenreBars(i.genres.take(5)) }
-        Section("Badges", Modifier.arrive(5).tvStop("Badges"), a, b) { Badges(badges(i), a, b) }
-    }
-}
-
-/**
- * On a TV: a part of the page with nothing to press can still be landed on with the remote, so moving down
- * scrolls it into view (a soft champagne ring shows where the remote is). Elsewhere it does nothing.
- */
-@Composable
-private fun Modifier.tvStop(name: String): Modifier {
-    if (!LocalIsTv.current) return this
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(22.dp)
-    return this.focusRing(focused, shape, 1.5.dp, champagne.copy(alpha = 0.75f))
-        .background(if (focused) champagne.copy(alpha = 0.05f) else Color.Transparent, shape)
-        .padding(12.dp)
-        .semantics { contentDescription = name }
-        .focusable(interactionSource = source)
-}
-
-@Composable
-private fun Section(title: String, modifier: Modifier, a: Color, b: Color, content: @Composable () -> Unit) {
-    Column(modifier) {
-        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(12.dp)) {
-                drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.4f), Color.Transparent), center, size.minDimension), size.minDimension, center)
-                star(center, size.minDimension / 2f, a, 1f)
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(Words.tr(title).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = a.copy(alpha = 0.8f))
-        }
-        content()
-    }
-}
-
-/** A big number that counts up when the page opens, in one of their colours. */
-@Composable
-private fun Stat(value: Int, label: String, c: Color, modifier: Modifier) {
-    val perf = LocalPerformance.current
-    val shown = remember { Animatable(if (perf) value.toFloat() else 0f) }
-    // when the count lands: a little pop, and a shine across the card
-    val pop = remember { Animatable(0f) }
-    val shine = remember { Animatable(if (perf) 1f else 0f) }
-    LaunchedEffect(value) {
-        shown.animateTo(value.toFloat(), tween(1400, easing = calm))
-        if (perf) return@LaunchedEffect
-        kotlinx.coroutines.coroutineScope {
-            launch { pop.animateTo(1f, tween(160)); pop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 300f)) }
-            launch { shine.snapTo(0f); shine.animateTo(1f, tween(900, easing = calm)) }
-        }
-    }
-    Column(modifier.graphicsLayer { val k = 1f + 0.05f * pop.value; scaleX = k; scaleY = k }
-        .clip(RoundedCornerShape(18.dp)).background(Color(0xB30D0B09))
-        .background(Brush.radialGradient(listOf(c.copy(alpha = 0.12f), Color.Transparent), Offset(0f, 0f), 260f))
-        .drawBehind { star(Offset(size.width - 14.dp.toPx(), 14.dp.toPx()), 4.dp.toPx(), c, 0.45f + 0.55f * shine.value) }
-        .drawWithContent {
-            drawContent()
-            if (shine.value in 0.001f..0.999f) {
-                val x = size.width * (shine.value * 1.6f - 0.3f)
-                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
-                    Offset(x - 60f, 0f), Offset(x + 60f, size.height)))
-            }
-        }
-        .border(1.dp, Brush.linearGradient(listOf(c.copy(alpha = 0.5f), c.copy(alpha = 0.08f))), RoundedCornerShape(18.dp))
-        .padding(vertical = 18.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("${shown.value.toInt()}", fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            style = TextStyle(brush = Brush.linearGradient(listOf(champagnePale, c))))
-        Text(label, fontSize = 12.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Their top genres as bars that fill in, each in its genre's colour. */
-@Composable
-private fun GenreBars(genres: List<Pair<String, Int>>) {
-    val most = genres.maxOf { it.second }.coerceAtLeast(1)
-    val perf = LocalPerformance.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        genres.forEachIndexed { n, (g, count) ->
-            val fill = remember { Animatable(if (perf) 1f else 0f) }
-            LaunchedEffect(Unit) { fill.animateTo(1f, tween(1100, delayMillis = 300 + n * 120, easing = calm)) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(g, fontSize = 14.sp, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(130.dp))
-                Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat() / most * fill.value).clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(champagneDeep, champagne, champagnePale))))
-                }
-                Text("$count", fontSize = 13.sp, color = Jb.textDim, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
-            }
-        }
-    }
-}
-
-/** What they watched lately: posters in a row, each one opens its page (the remote moves along them). */
-@Composable
-private fun Recent(api: Jellyfin, recent: List<Item>, onOpen: (Item) -> Unit) {
-    val tv = LocalIsTv.current
-    LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-        itemsIndexed(recent, key = { _, it -> it.id }, contentType = { _, _ -> "item" }) { n, item ->
-            val source = remember { MutableInteractionSource() }
-            val open = if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item
-            val perf = LocalPerformance.current
-            val k = remember { Animatable(if (perf) 1f else 0f) }
-            LaunchedEffect(Unit) { k.animateTo(1f, tween(650, delayMillis = 350 + n.coerceAtMost(8) * 70, easing = calm)) }
-            Column(Modifier.width(if (tv) 130.dp else 112.dp)
-                .graphicsLayer { alpha = k.value; val sc = 0.86f + 0.14f * k.value; scaleX = sc; scaleY = sc; translationX = (1f - k.value) * 30.dp.toPx() }
-                .clickable(interactionSource = source, indication = null) { onOpen(open) }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).posterHover(source, RoundedCornerShape(12.dp)).background(Jb.surface)) {
-                    api.poster(item, 300)?.let { AsyncImage(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                }
-                Text(item.title, fontSize = 12.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-    }
-}
-
-/** Milestones: done ones lit in their colours, the rest faint with how far along they are. */
-@Composable
-private fun Badges(list: List<Badge>, a: Color, b: Color) {
-    val perf = LocalPerformance.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        list.forEachIndexed { n, x ->
-            val done = x.progress >= 1f
-            val c = if (n % 2 == 0) a else b
-            // read only while drawing its edge: the badges aren't built again on every frame of the pulse
-            val pulse = endless(0.5f, 1f, infiniteRepeatable(tween(2200 + n * 180), RepeatMode.Reverse), still = 1f, label = "pulse")
-            val glint by endless(0f, 1f, infiniteRepeatable(keyframes { durationMillis = 5200 + n * 400; 0f at 0; 0f at 1800 + n * 300; 1f at 2900 + n * 300 using calm }), label = "glint")
-            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(if (done) c.copy(alpha = 0.14f) else Color(0x990D0B09))
-                .drawWithContent {
-                    drawContent()
-                    if (done && !perf && glint in 0.001f..0.999f) {
-                        val x = size.width * (glint * 1.6f - 0.3f)
-                        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent), Offset(x - 40f, 0f), Offset(x + 40f, size.height)))
-                    }
-                    // the edge, over it all (as a border is)
-                    val w = 1.dp.toPx()
-                    drawRoundRect(if (done) c.copy(alpha = 0.35f + 0.3f * pulse.value) else Color.White.copy(alpha = 0.08f),
-                        Offset(w / 2, w / 2), Size(size.width - w, size.height - w),
-                        androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() - w / 2), style = Stroke(w))
-                }
-                .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                    // a small ring of how far along it is
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, style = Stroke(2.5.dp.toPx()))
-                        drawArc(if (done) c else c.copy(alpha = 0.7f), -90f, 360f * x.progress, false, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
-                    }
-                    Image(x.icon, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(if (done) c else Jb.textFaint))
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(x.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (done) Jb.text else Jb.textDim)
-                    Text(if (done) "Unlocked" else x.line, fontSize = 11.sp, color = Jb.textFaint)
-                }
-            }
         }
     }
 }

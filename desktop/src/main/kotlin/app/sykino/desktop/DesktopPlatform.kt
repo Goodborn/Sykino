@@ -3,6 +3,7 @@
 
 package app.sykino.desktop
 
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -424,6 +425,16 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     /** The film in a small window in a corner, over everything else (Main.kt shrinks the window, the player its controls). */
     val smallWindow = mutableStateOf(false)
     override fun wholeScreen(on: Boolean) { fullscreen.value = on }
+    // their year in films, saved in the Pictures folder (Pictures/Sykino)
+    override val canSavePicture: Boolean get() = true
+    override suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val png = org.jetbrains.skia.Image.makeFromBitmap(image.asSkiaBitmap())
+            .encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)?.bytes ?: return@withContext null
+        val pictures = java.io.File(System.getProperty("user.home"), "Pictures").takeIf { it.isDirectory } ?: java.io.File(System.getProperty("user.home"))
+        val dir = java.io.File(pictures, "Sykino").apply { mkdirs() }
+        java.io.File(dir, "$name.png").writeBytes(png)
+        dir.absolutePath.replace(System.getProperty("user.home"), "~")
+    }
     private val docker by lazy { DockerApp.find() }
     override val dockerApp: String? get() = docker?.name
     override fun openDocker(): Boolean = docker?.open() ?: false

@@ -1397,6 +1397,20 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val byHour: List<Int> = List(24) { 0 }, val weekendPlays: Int = 0, val plays: Int = 0,
         /** The day each watched film was last watched (Jellyfin keeps only the last time), for the graph over time. */
         val filmDays: List<java.time.LocalDate> = emptyList(),
+        /** Their year in films (this year; in January still the one just gone). */
+        val year: YearInFilms? = null,
+    )
+
+    /**
+     * A year in films, from what the server keeps: each film's and episode's last time watched, how often, and whether
+     * it's a favourite. [top]: up to five films, most watched first, each with a short line ("watched 3 times").
+     */
+    data class YearInFilms(
+        val year: Int, val films: Int, val hours: Int, val episodes: Int, val shows: Int,
+        val month: java.time.Month?, val monthFilms: Int, val genre: String?, val genreFilms: Int,
+        val top: List<Pair<Item, String>>,
+        /** The year is over (December, or January looking back): "in films" rather than "so far". */
+        val complete: Boolean,
     )
 
     /** What the "View profile" page shows. */
@@ -1427,7 +1441,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // when things are watched (the hour and the day), and what was watched lately
         val history = async {
             try {
-                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie,Episode&IsPlayed=true&SortBy=DatePlayed&SortOrder=Descending&Limit=400" +
+                getObj("/Items?$u&Recursive=true&IncludeItemTypes=Movie,Episode&IsPlayed=true&SortBy=DatePlayed&SortOrder=Descending&Limit=600" +
                     "&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1").optJSONArray("Items").objects()
             } catch (_: Exception) { emptyList() }
         }
@@ -1450,7 +1464,40 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 .count { it.dayOfWeek == java.time.DayOfWeek.SATURDAY || it.dayOfWeek == java.time.DayOfWeek.SUNDAY },
             plays = history.await().count { it.optJSONObject("UserData")?.str("LastPlayedDate") != null },
             filmDays = watchedRaw.await().mapNotNull { localTime(it.optJSONObject("UserData")?.str("LastPlayedDate"))?.toLocalDate() },
+            year = runCatching { yearInFilms(watchedRaw.await(), history.await()) }.getOrNull(),
         )
+    }
+
+    /** [YearInFilms] from every watched film ([films], with genres) and the latest plays ([plays], films and episodes with pictures). */
+    private fun yearInFilms(films: List<JSONObject>, plays: List<JSONObject>): YearInFilms? {
+        val today = java.time.LocalDate.now()
+        val year = if (today.monthValue == 1) today.year - 1 else today.year
+        fun whenOf(o: JSONObject) = localTime(o.optJSONObject("UserData")?.str("LastPlayedDate"))
+        val filmsThisYear = films.filter { whenOf(it)?.year == year }
+        if (filmsThisYear.isEmpty()) return null
+        val eps = plays.filter { it.optString("Type") == "Episode" && whenOf(it)?.year == year }
+        val byMonth = filmsThisYear.mapNotNull { whenOf(it)?.month }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+        val genre = filmsThisYear.flatMap { it.optJSONArray("Genres").strings() }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+        val ticks = filmsThisYear.sumOf { it.optLong("RunTimeTicks") } + eps.sumOf { it.optLong("RunTimeTicks") }
+        val top = plays.filter { it.optString("Type") == "Movie" && whenOf(it)?.year == year }
+            .sortedWith(compareByDescending<JSONObject> { it.optJSONObject("UserData")?.optInt("PlayCount") ?: 0 }
+                .thenByDescending { it.optJSONObject("UserData")?.optBoolean("IsFavorite") == true }
+                .thenByDescending { it.optJSONObject("UserData")?.str("LastPlayedDate").orEmpty() })
+            .take(5)
+            .mapNotNull { o ->
+                val item = runCatching { Item.from(o) }.getOrNull() ?: return@mapNotNull null
+                val count = o.optJSONObject("UserData")?.optInt("PlayCount") ?: 0
+                item to when {
+                    count >= 3 -> "watched $count times"
+                    count == 2 -> "watched twice"
+                    o.optJSONObject("UserData")?.optBoolean("IsFavorite") == true -> "a favourite"
+                    else -> "watched in " + (whenOf(o)?.month?.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag(app.sykino.client.ui.Words.language.code)) ?: "")
+                }
+            }
+        return YearInFilms(year, filmsThisYear.size, (ticks / 36_000_000_000L).toInt(), eps.size,
+            eps.mapNotNull { it.str("SeriesId") ?: it.str("SeriesName") }.distinct().size,
+            byMonth?.key, byMonth?.value ?: 0, genre?.key, genre?.value ?: 0, top,
+            complete = today.year != year || today.monthValue == 12)
     }
 
     /** A Jellyfin date as this device's local date and time. */

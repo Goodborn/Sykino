@@ -21,6 +21,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Settings
@@ -58,6 +59,29 @@ class AndroidPlatform(
     }
     // phones only: a TV has little storage and is always at home
     override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }
+
+    // a phone: their year in films saved with the phone's pictures (Pictures/Sykino), no permission needed
+    override val canSavePicture: Boolean get() = !isTv
+    override suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = withContext(Dispatchers.IO) {
+        var bmp = image.asAndroidBitmap()
+        // a picture drawn on the graphics chip can't be written out as it is
+        if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) bmp = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Sykino")
+            }
+            val cr = context.contentResolver
+            val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext null
+            cr.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } ?: return@withContext null
+            "Pictures/Sykino"
+        } else {
+            val dir = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "Sykino").apply { mkdirs() }
+            java.io.FileOutputStream(java.io.File(dir, "$name.png")).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            "Sykino's pictures folder"
+        }
+    }
 
     // a TV: Continue watching on the TV's own home screen too
     override fun continueWatching(api: Jellyfin, items: List<Item>) {

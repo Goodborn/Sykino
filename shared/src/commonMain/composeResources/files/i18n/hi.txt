@@ -1865,3 +1865,42 @@ That's all the watching for today. Your place is saved.	आज के लिए 
 {} min of watching left today	आज देखने के लिए {} मिनट बचे हैं
 That's all for today, {}	आज के लिए बस इतना, {}
 You've watched all your time for today. You can watch again {} 🙂	आज का आपका सारा समय पूरा हो गया। आप फिर से {} देख सकते हैं 🙂
+films	फ़िल्में
+watched	देखा
+episodes	एपिसोड
+favourites	पसंदीदा
+Films each month	हर महीने की फ़िल्में
+Recently watched	हाल ही में देखा
+Nothing watched yet.	अभी तक कुछ नहीं देखा।
+Ready	तैयार
+So far	अब तक
+Your {} in films	फ़िल्मों में आपका {}
+Your {} so far	अब तक आपका {}
+{} films, your month, your genre and your top five	{} फ़िल्में, आपका महीना, आपकी शैली और आपकी टॉप पाँच
+1 film, and your top five	1 फ़िल्म, और आपकी टॉप पाँच
+See your year	अपना साल देखें
+Mornings	सुबह
+Afternoons	दोपहर
+Evenings	शाम
+Late nights	देर रात
+mostly between {} and {}	ज़्यादातर {} से {} के बीच
+{}'s year in films	फ़िल्मों में {} का साल
+film watched	फ़िल्म देखी
+films watched	फ़िल्में देखीं
+in front of the screen	स्क्रीन के सामने
+your busiest month, 1 film	आपका सबसे व्यस्त महीना, 1 फ़िल्म
+your busiest month, {} films	आपका सबसे व्यस्त महीना, {} फ़िल्में
+your genre, 1 film	आपकी शैली, 1 फ़िल्म
+your genre, {} films	आपकी शैली, {} फ़िल्में
+of 1 show	1 शो के
+across {} shows	{} शो में
+Your top five	आपकी टॉप पाँच
+Save as picture	तस्वीर के रूप में सहेजें
+Saved	सहेजा गया
+Back to profile	प्रोफ़ाइल पर वापस
+Saved to {}	{} में सहेजा गया
+watched {} times	{} बार देखी
+watched twice	दो बार देखी
+a favourite	पसंदीदा
+watched in {}	{} में देखी
+< 1 h	< 1 घंटा

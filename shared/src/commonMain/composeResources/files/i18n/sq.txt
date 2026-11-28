@@ -1865,3 +1865,42 @@ That's all the watching for today. Your place is saved.	Kaq për sot me shikimin
 {} min of watching left today	Edhe {} min shikim për sot
 That's all for today, {}	Kaq për sot, {}
 You've watched all your time for today. You can watch again {} 🙂	E ke parë gjithë kohën tënde për sot. Mund të shikosh sërish {} 🙂
+films	filma
+watched	parë
+episodes	episode
+favourites	të preferuara
+Films each month	Filma çdo muaj
+Recently watched	Parë së fundmi
+Nothing watched yet.	Ende s'ke parë asgjë.
+Ready	Gati
+So far	Deri tani
+Your {} in films	Viti yt {} në filma
+Your {} so far	Viti yt {} deri tani
+{} films, your month, your genre and your top five	{} filma, muaji yt, zhanri yt dhe pesëshja jote
+1 film, and your top five	1 film dhe pesëshja jote
+See your year	Shiko vitin tënd
+Mornings	Mëngjeset
+Afternoons	Pasditet
+Evenings	Mbrëmjet
+Late nights	Natën vonë
+mostly between {} and {}	kryesisht mes {} dhe {}
+{}'s year in films	Viti i {} në filma
+film watched	film i parë
+films watched	filma të parë
+in front of the screen	para ekranit
+your busiest month, 1 film	muaji yt më i ngarkuar, 1 film
+your busiest month, {} films	muaji yt më i ngarkuar, {} filma
+your genre, 1 film	zhanri yt, 1 film
+your genre, {} films	zhanri yt, {} filma
+of 1 show	nga 1 serial
+across {} shows	nga {} seriale
+Your top five	Pesëshja jote
+Save as picture	Ruaje si foto
+Saved	U ruajt
+Back to profile	Kthehu te profili
+Saved to {}	U ruajt te {}
+watched {} times	parë {} herë
+watched twice	parë dy herë
+a favourite	e preferuar
+watched in {}	parë në {}
+< 1 h	< 1 orë

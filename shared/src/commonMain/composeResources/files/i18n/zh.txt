@@ -1865,3 +1865,42 @@ That's all the watching for today. Your place is saved.	今天的观看时间到
 {} min of watching left today	今天还能看 {} 分钟
 That's all for today, {}	今天就到这里，{}
 You've watched all your time for today. You can watch again {} 🙂	今天的时间已经用完了。{}可以再看 🙂
+films	部影片
+watched	已观看
+episodes	集
+favourites	收藏
+Films each month	每月影片
+Recently watched	最近观看
+Nothing watched yet.	还没有看过任何内容。
+Ready	已就绪
+So far	目前为止
+Your {} in films	你的 {} 观影回顾
+Your {} so far	你的 {} 至今
+{} films, your month, your genre and your top five	{} 部影片、你的月份、你的类型和你的前五名
+1 film, and your top five	1 部影片和你的前五名
+See your year	查看你的年度回顾
+Mornings	早上
+Afternoons	下午
+Evenings	晚上
+Late nights	深夜
+mostly between {} and {}	大多在 {} 到 {} 之间
+{}'s year in films	{} 的观影年度
+film watched	部影片已看
+films watched	部影片已看
+in front of the screen	在屏幕前
+your busiest month, 1 film	你看得最多的月份，1 部影片
+your busiest month, {} films	你看得最多的月份，{} 部影片
+your genre, 1 film	你的类型，1 部影片
+your genre, {} films	你的类型，{} 部影片
+of 1 show	来自 1 部剧
+across {} shows	来自 {} 部剧
+Your top five	你的前五名
+Save as picture	保存为图片
+Saved	已保存
+Back to profile	返回个人资料
+Saved to {}	已保存到 {}
+watched {} times	看了 {} 次
+watched twice	看了两次
+a favourite	收藏的
+watched in {}	于{}观看
+< 1 h	< 1 小时

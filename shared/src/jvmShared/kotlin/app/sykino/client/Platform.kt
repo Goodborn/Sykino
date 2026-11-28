@@ -148,6 +148,11 @@ interface Platform {
      */
     fun continueWatching(api: Jellyfin, items: List<Item>) {}
 
+    /** A phone or PC: a picture (their year in films) can be saved where the device keeps pictures. */
+    val canSavePicture: Boolean get() = false
+    /** Saves [image] as a PNG named [name]; where it went, in a few words ("Pictures/Sykino"), or null when it couldn't. */
+    suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = null
+
     fun restart() {}
     /** Closes the app completely, from the profile menu. */
     fun quit() {}

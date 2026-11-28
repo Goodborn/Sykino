@@ -1865,3 +1865,42 @@ That's all the watching for today. Your place is saved.	Für heute ist Schluss m
 {} min of watching left today	Heute noch {} Min. zum Schauen
 That's all for today, {}	Das war's für heute, {}
 You've watched all your time for today. You can watch again {} 🙂	Du hast deine Zeit für heute aufgebraucht. Du kannst {} wieder schauen 🙂
+films	Filme
+watched	geschaut
+episodes	Folgen
+favourites	Favoriten
+Films each month	Filme pro Monat
+Recently watched	Zuletzt geschaut
+Nothing watched yet.	Noch nichts geschaut.
+Ready	Fertig
+So far	Bisher
+Your {} in films	Dein {} in Filmen
+Your {} so far	Dein {} bisher
+{} films, your month, your genre and your top five	{} Filme, dein Monat, dein Genre und deine Top 5
+1 film, and your top five	1 Film und deine Top 5
+See your year	Dein Jahr ansehen
+Mornings	Morgens
+Afternoons	Nachmittags
+Evenings	Abends
+Late nights	Spät nachts
+mostly between {} and {}	meist zwischen {} und {}
+{}'s year in films	{}s Jahr in Filmen
+film watched	Film geschaut
+films watched	Filme geschaut
+in front of the screen	vor dem Bildschirm
+your busiest month, 1 film	dein stärkster Monat, 1 Film
+your busiest month, {} films	dein stärkster Monat, {} Filme
+your genre, 1 film	dein Genre, 1 Film
+your genre, {} films	dein Genre, {} Filme
+of 1 show	aus 1 Serie
+across {} shows	aus {} Serien
+Your top five	Deine Top 5
+Save as picture	Als Bild speichern
+Saved	Gespeichert
+Back to profile	Zurück zum Profil
+Saved to {}	Gespeichert in {}
+watched {} times	{}-mal geschaut
+watched twice	zweimal geschaut
+a favourite	ein Favorit
+watched in {}	geschaut im {}
+< 1 h	< 1 Std.

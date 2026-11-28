@@ -1865,3 +1865,42 @@ That's all the watching for today. Your place is saved.	На сегодня вс
 {} min of watching left today	На сегодня осталось {} мин
 That's all for today, {}	На сегодня всё, {}
 You've watched all your time for today. You can watch again {} 🙂	Время на сегодня закончилось. Смотреть снова можно {} 🙂
+films	фильмов
+watched	просмотрено
+episodes	серий
+favourites	избранное
+Films each month	Фильмы по месяцам
+Recently watched	Недавно просмотренные
+Nothing watched yet.	Пока ничего не просмотрено.
+Ready	Готово
+So far	Пока что
+Your {} in films	Ваш {} в фильмах
+Your {} so far	Ваш {} пока что
+{} films, your month, your genre and your top five	{} фильмов, ваш месяц, ваш жанр и ваша пятёрка
+1 film, and your top five	1 фильм и ваша пятёрка
+See your year	Посмотреть свой год
+Mornings	По утрам
+Afternoons	Днём
+Evenings	По вечерам
+Late nights	Поздно ночью
+mostly between {} and {}	чаще всего с {} до {}
+{}'s year in films	Год {} в фильмах
+film watched	фильм просмотрен
+films watched	фильмов просмотрено
+in front of the screen	перед экраном
+your busiest month, 1 film	ваш самый активный месяц, 1 фильм
+your busiest month, {} films	ваш самый активный месяц, {} фильмов
+your genre, 1 film	ваш жанр, 1 фильм
+your genre, {} films	ваш жанр, {} фильмов
+of 1 show	из 1 сериала
+across {} shows	из {} сериалов
+Your top five	Ваша пятёрка
+Save as picture	Сохранить как картинку
+Saved	Сохранено
+Back to profile	Назад в профиль
+Saved to {}	Сохранено в {}
+watched {} times	просмотрен {} раз
+watched twice	просмотрен дважды
+a favourite	в избранном
+watched in {}	просмотрен в {}
+< 1 h	< 1 ч
