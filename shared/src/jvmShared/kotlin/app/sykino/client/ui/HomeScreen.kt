@@ -359,6 +359,7 @@ fun HomeScreen(
     // only while Sykino is in front (in the background it asks nothing), and once at once when it comes back
     val inFront = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     var lastStamp by remember { mutableStateOf<String?>(null) }
+    val matchPrefs = app.sykino.client.LocalPlatform.current.let { p -> remember { p.prefs("autoMatch") } }
     LaunchedEffect(api.session.serverUrl, api.session.userId, inFront) {
         if (!inFront) return@LaunchedEffect
         while (true) {
@@ -366,6 +367,11 @@ fun HomeScreen(
             val now = api.libraryStamp()
             if (now != null) {
                 if (lastStamp != null && now != lastStamp) app.sykino.client.data.LibraryChanged.bump()
+                // an admin's device matches films Jellyfin couldn't (messy file names, a scan stopped half-way): at the
+                // start and after films came, in the background, once Jellyfin's own scan is over
+                if (now != lastStamp && api.session.isAdmin) app.sykino.client.data.Requests.background.launch {
+                    runCatching { app.sykino.client.data.AutoMatch.sweep(api, matchPrefs) }
+                }
                 lastStamp = now
             }
             kotlinx.coroutines.delay(45_000)
@@ -380,7 +386,7 @@ fun HomeScreen(
         // the server only notices films deleted or added on its disk when it looks (its "scan"): an admin's pull
         // asks it to look now, which is quick when nothing changed, and gives it a moment before the rows load
         if (api.session.isAdmin) {
-            runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+            runCatching { api.lookAtFolders() }
             kotlinx.coroutines.delay(6000)
             // and Seerr is put straight (films gone or no longer coming), in the background: Radarr's look at the
             // disk can take a minute, and the rows shouldn't wait for it

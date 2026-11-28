@@ -888,6 +888,18 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * How many films and shows this person sees, and the newest one: changes whenever one is added or deleted (on any
      * device, in Radarr, on the disk once Jellyfin noticed). Null when the server didn't answer.
      */
+    /** Jellyfin's library scan is running now (admins only; false when it can't be seen). */
+    suspend fun scanRunning(): Boolean = runCatching {
+        getArr("/ScheduledTasks?isHidden=false").objects().any { it.optString("Key") == "RefreshLibrary" && it.optString("State") == "Running" }
+    }.getOrDefault(false)
+
+    /**
+     * Asks Jellyfin to look at its folders (admins), unless it's looking already: asking again in the middle starts its
+     * look over, and films it was half-way through (a 4K film takes minutes) lose their match and posters until the
+     * next one gets that far.
+     */
+    suspend fun lookAtFolders() { if (!scanRunning()) post("/Library/Refresh", JSONObject()) }
+
     suspend fun libraryStamp(): String? = runCatching {
         val o = getObj("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=DateCreated" +
             "&SortOrder=Descending&Limit=1&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=true")

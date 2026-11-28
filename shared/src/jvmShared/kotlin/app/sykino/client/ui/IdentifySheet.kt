@@ -93,7 +93,11 @@ fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -
 private fun IdentifyTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
     val identify = remember { Identify(api) }
     val scope = rememberCoroutineScope()
-    var typed by remember { mutableStateOf(listOfNotNull(item.name, item.year).joinToString(" ")) }
+    // a name that's really the file's ("… Extended 4K 2002 UHD BluRay 2160p …") starts as the film's own
+    var typed by remember {
+        mutableStateOf(if (app.sykino.client.data.FilmName.messy(item.name)) app.sykino.client.data.FilmName.clean(item.name).let { listOfNotNull(it.name, it.year ?: item.year).joinToString(" ") }
+            else listOfNotNull(item.name, item.year).joinToString(" "))
+    }
     var matches by remember { mutableStateOf<List<Identify.Match>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var applying by remember { mutableStateOf(false) }

@@ -36,7 +36,7 @@ object LibraryChanged {
             runCatching { api.pickAddress() }
             bump()
             if (api.session.isAdmin) {
-                runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+                runCatching { api.lookAtFolders() }
                 delay(6000)
                 bump()
             }

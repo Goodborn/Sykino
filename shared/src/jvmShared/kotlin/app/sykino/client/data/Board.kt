@@ -347,7 +347,7 @@ class Board(val keys: AutomationKeys) {
         }
         if (!found) return "It isn't in Radarr, Jellyfin or Seerr"
         // Jellyfin looks at its folders now, and this device's lists load again without it
-        runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+        runCatching { api.lookAtFolders() }
         LibraryChanged.bump()
         return problems.firstOrNull()
     }
@@ -376,7 +376,7 @@ class Board(val keys: AutomationKeys) {
         if (tmdbId != null) seerr?.let { s ->
             runCatching { s.details(tmdbId, true)?.mediaId }.getOrNull()?.let { media -> if (!s.forget(media)) problems += "Seerr couldn't forget it" }
         }
-        runCatching { api.post("/Library/Refresh", org.json.JSONObject()) }
+        runCatching { api.lookAtFolders() }
         LibraryChanged.bump()
         return problems.firstOrNull()
     }
