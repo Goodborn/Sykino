@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
@@ -57,6 +60,24 @@ import coil3.request.crossfade
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * What kind of evening it is, picked above Spin (quietly: Anything is lit, the rest are small pills): the reel then
+ * spins only through films that fit.
+ */
+private enum class Mood(val label: String) {
+    Anything("Anything"), Short("Under 100 min"), Top("Top rated"), MyList("My list"), Animation("Animation");
+
+    /** Whether [i] fits; the server's filters do the rest (My list). */
+    fun fits(i: Item): Boolean = when (this) {
+        // a film that ends in time; a show is left out (its length is an episode's)
+        Short -> i.type == "Movie" && i.runTimeTicks in 1..100L * 60 * 10_000_000
+        Top -> (i.communityRating ?: 0.0) >= 7.5 || (i.criticRating ?: 0) >= 85
+        // the genre's name follows the server's language ("Animation", "Animación", "Zeichentrick", "Анимация"…)
+        Animation -> i.genres.any { g -> g.lowercase().let { it.startsWith("anima") || it.startsWith("анима") || it == "anime" || it == "zeichentrick" || it == "animatie" } }
+        else -> true
+    }
+}
+
 /** Picks something to watch from what the current filters show: posters whirl past on a reel and slow down onto the winner. */
 @Composable
 fun RandomPick(
@@ -68,17 +89,20 @@ fun RandomPick(
     var pool by remember { mutableStateOf<List<Item>?>(null) }
     // the box is for this spin only (a Watched filter on the page still holds when it is unticked)
     var skipSeen by remember { mutableStateOf(true) }
+    var mood by remember { mutableStateOf(Mood.Anything) }
     var started by remember { mutableStateOf(false) }
     // the films are fetched as soon as the window opens, so posters already stand on the reel before Spin is pressed
-    LaunchedEffect(skipSeen) {
+    LaunchedEffect(skipSeen, mood) {
         pool = null
-        val f = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
-        val got = api.library(types, 0, f, limit = 400, random = true).first
-        pool = got.shuffled()
+        val seen = when { skipSeen -> filter.copy(watched = Filter.Watched.Unwatched); filter.watched == Filter.Watched.Unwatched -> filter.copy(watched = Filter.Watched.Any); else -> filter }
+        val f = if (mood == Mood.MyList) seen.copy(favorites = true) else seen
+        val got = api.library(types, 0, f, limit = if (mood == Mood.Anything || mood == Mood.MyList) 400 else 1000, random = true).first
+        pool = got.filter(mood::fits).shuffled()
     }
     val gap = 14.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val cellW = minOf(150.dp, (maxWidth - 48.dp - gap * 2) / 2.7f)
+    val roomW = maxWidth
     val spin = remember { Animatable(0f) }
     var landed by remember { mutableStateOf(false) }
     // the winner is not the last poster: a few more films follow it, so the reel looks like it slowed down on one of many
@@ -102,7 +126,7 @@ fun RandomPick(
     val reelH = cellW * 1.5f * 1.28f + 8.dp
     // the remote stays inside the popup and sits on what to press next: Spin, then Open once it lands (Close while it loads or spins)
     val list = pool
-    val target = when { list == null -> "close"; list.isEmpty() -> if (skipSeen) "include" else "close"; !started -> "spin"; landed -> "open"; else -> "close" }
+    val target = when { list == null -> "close"; list.isEmpty() -> if (mood != Mood.Anything) "anything" else if (skipSeen) "include" else "close"; !started -> "spin"; landed -> "open"; else -> "close" }
     val start = rememberStartFocus(LocalIsTv.current, target)
     fun Modifier.startHere(name: String) = if (target == name) startFocus(start) else this
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear }.background(Color.Black.copy(alpha = 0.78f)).clickableQuiet(onDismiss),
@@ -112,10 +136,17 @@ fun RandomPick(
             Row(Modifier.width(windowW), horizontalArrangement = Arrangement.End) {
                 JbButton(null, onDismiss, icon = JbIcons.close, round = true, iconSize = 18.dp, description = "Close", modifier = Modifier.startHere("close").size(40.dp))
             }
+            // the moods, before the spin only; a show has no "under 100 min"
+            if (!started) androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = roomW - 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Mood.entries.filter { it != Mood.Short || "Movie" in types }.forEach { m -> MoodChip(m.label, m == mood) { mood = m } }
+            }
             when {
                 list == null -> Box(Modifier.width(windowW).height(reelH), contentAlignment = Alignment.Center) { LogoLoader(40.dp) }
-                list.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Nothing to pick from with these filters.", color = Jb.textDim)
+                list.isEmpty() -> Column(Modifier.width(windowW).height(reelH), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                    Text("Nothing to pick from with these filters.", color = Jb.textDim, textAlign = TextAlign.Center)
+                    if (mood != Mood.Anything) JbButton("Anything", { mood = Mood.Anything }, Modifier.startHere("anything"))
                     if (skipSeen) JbButton("Include seen ones", { skipSeen = false }, Modifier.startHere("include"))
                 }
                 else -> {
@@ -157,6 +188,21 @@ fun RandomPick(
             }
         }
     }
+    }
+}
+
+/** A small quiet pill for a mood: the chosen one in soft champagne, the rest just their words on a hairline. */
+@Composable
+private fun MoodChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val lit by source.collectIsHighlightedAsState()
+    val shape = RoundedCornerShape(50)
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Jb.accent.copy(alpha = 0.16f) else if (lit) glassLit else Color.Transparent, tween(200), label = "mood")
+    Box(Modifier.height(30.dp).clip(shape).background(bg).border(1.dp, if (on) Jb.accent.copy(alpha = 0.55f) else hairline2, shape).tvRing(lit, shape)
+        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (on) Jb.accent else if (lit) Jb.text else Jb.textDim, maxLines = 1, softWrap = false)
     }
 }
 

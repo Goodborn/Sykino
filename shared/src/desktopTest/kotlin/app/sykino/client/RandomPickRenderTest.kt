@@ -34,6 +34,8 @@ class RandomPickRenderTest {
             Jellyfin(Session(MemoryPrefs()).apply { setServer(server, "Test") }, "Test")
                 .also { assertNull(it.login(System.getenv("JB_TEST_ADMIN"), System.getenv("JB_TEST_ADMIN_PASS"))) }
         }
+        // the words' language is set up before anything draws, as the app does at its start
+        app.sykino.client.ui.Words.tr("Spin")
         val scene = ImageComposeScene(1600, 1000, Density(1.25f)) {
             CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(false)) {
                 SykinoTheme {
