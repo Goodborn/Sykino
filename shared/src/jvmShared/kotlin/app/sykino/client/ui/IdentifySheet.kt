@@ -49,8 +49,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 
 /**
- * Admin: fix a film or show. Identify (which film it really is), Poster (one from the databases, a link, or a file
- * on this computer) and Details (title and story, e.g. to say it is dubbed). [onDone] gets the item as the server now has it.
+ * Admin: fix a film or show. Identify (which film it really is), Poster and Backdrop (one from the databases, a link,
+ * or a file on this computer) and Details (title and story, e.g. to say it is dubbed). [onDone] gets the item as the server now has it.
  */
 @Composable
 fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -> Unit,
@@ -61,7 +61,7 @@ fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -
         Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Edit", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f)).padding(3.dp)) {
-                listOf("Identify", "Poster", "Details").forEachIndexed { i, label ->
+                listOf("Identify", "Poster", "Backdrop", "Details").forEachIndexed { i, label ->
                     val on = i == tab
                     Text(label, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         color = if (on) Jb.onAccent else Jb.textDim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
@@ -71,7 +71,8 @@ fun EditSheet(api: Jellyfin, item: Item, onDone: (Item) -> Unit, onDismiss: () -
             }
             when (tab) {
                 0 -> IdentifyTab(api, item, onDone)
-                1 -> PosterTab(api, item, onDone)
+                1 -> PictureTab(api, item, Identify.POSTER, onDone)
+                2 -> PictureTab(api, item, Identify.BACKDROP, onDone)
                 else -> DetailsTab(api, item, onDone)
             }
             if (onDelete != null) {
@@ -158,8 +159,11 @@ private fun MatchRow(m: Identify.Match, onPick: () -> Unit) {
     }
 }
 
+/** The poster, or the backdrop (the wide picture behind the film's page and on Home): [type] is [Identify.POSTER] or [Identify.BACKDROP]. */
 @Composable
-private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
+private fun PictureTab(api: Jellyfin, item: Item, type: String, onDone: (Item) -> Unit) {
+    val wide = type == Identify.BACKDROP
+    val what = if (wide) "backdrop" else "poster"
     val identify = remember { Identify(api) }
     val platform = LocalPlatform.current
     val scope = rememberCoroutineScope()
@@ -167,7 +171,10 @@ private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
     var link by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { pictures = runCatching { identify.pictures(item) }.getOrDefault(emptyList()) }
+    var now by remember { mutableStateOf<String?>(null) }
+    var round by remember { mutableStateOf(0) }
+    LaunchedEffect(type) { pictures = runCatching { identify.pictures(item, type) }.getOrDefault(emptyList()) }
+    LaunchedEffect(type, round) { now = identify.currentSize(item, type) }
 
     fun set(work: suspend () -> Unit) {
         if (busy) return
@@ -176,28 +183,33 @@ private fun PosterTab(api: Jellyfin, item: Item, onDone: (Item) -> Unit) {
             val ok = runCatching { work() }.isSuccess
             val fresh = if (ok) api.item(item.id) else null
             busy = false
+            round++
             if (fresh != null) onDone(fresh) else problem = "The server didn't take that picture."
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Use your own poster, or choose one the online databases have.", fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+        Text(if (wide) "The wide picture behind the film's page and on Home. Use your own (a sharp one is at least 1920 wide), or choose " +
+            "one the online databases have, sharpest first." else "Use your own poster, or choose one the online databases have.",
+            fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+        now?.let { Text("Now: $it", fontSize = 12.5.sp, color = Jb.textFaint) }
         if (platform.canPickPicture) GlassButton("Choose a file from this computer", JbIcons.folder, {
-            scope.launch { platform.pickPicture()?.let { (bytes, type) -> set { identify.uploadPicture(item, bytes, type) } } }
+            scope.launch { platform.pickPicture()?.let { (bytes, mime) -> set { identify.uploadPicture(item, bytes, mime, type) } } }
         }, Modifier.fillMaxWidth())
-        RailField(link, { link = it }, "…or paste a picture link (https://…)", onDone = { if (link.startsWith("http")) set { identify.usePicture(item, link.trim()) } })
-        GlassButton("Use this link", JbIcons.download, { if (link.startsWith("http")) set { identify.usePicture(item, link.trim()) } }, Modifier.fillMaxWidth())
+        RailField(link, { link = it }, "…or paste a picture link (https://…)", onDone = { if (link.startsWith("http")) set { identify.usePicture(item, link.trim(), type) } })
+        GlassButton("Use this link", JbIcons.download, { if (link.startsWith("http")) set { identify.usePicture(item, link.trim(), type) } }, Modifier.fillMaxWidth())
         problem?.let { Text(it, color = Jb.textDim, fontSize = 14.sp) }
         when {
             busy -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
             pictures == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Spinner(28.dp) }
-            pictures!!.isEmpty() -> Text("The databases have no other posters for this one.", color = Jb.textDim, fontSize = 14.sp)
+            pictures!!.isEmpty() -> Text("The databases have no other ${what}s for this one.", color = Jb.textDim, fontSize = 14.sp)
             else -> { val scroll = rememberScrollState(); Row(Modifier.wheelScroll(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pictures!!.forEach { p ->
-                    Column(Modifier.width(100.dp).clickableQuiet { set { identify.usePicture(item, p.url) } }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AsyncImage(p.thumb, null, Modifier.width(100.dp).height(150.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
+                    val w = if (wide) 178.dp else 100.dp
+                    Column(Modifier.width(w).clickableQuiet { set { identify.usePicture(item, p.url, type) } }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AsyncImage(p.thumb, null, Modifier.width(w).height(if (wide) 100.dp else 150.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
                             contentScale = ContentScale.Crop)
-                        Text(listOfNotNull(p.language?.uppercase(), p.provider.takeIf { it.isNotEmpty() }).joinToString("  ·  "),
+                        Text(listOfNotNull(p.size.takeIf { wide && it.isNotEmpty() }, p.language?.uppercase(), p.provider.takeIf { it.isNotEmpty() }).joinToString("  ·  "),
                             fontSize = 11.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

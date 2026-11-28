@@ -152,7 +152,11 @@ object AutoMatch {
                 asked++
                 tried += key
                 val m = runCatching { identify.bestFor(o.optString("Id"), path, o.optString("Name"), series) }.getOrNull() ?: continue
-                if (runCatching { identify.apply(o.optString("Id"), m) }.isSuccess) matched++
+                if (runCatching { identify.apply(o.optString("Id"), m, series) }.isSuccess) {
+                    matched++
+                    // and a backdrop sharp enough for a TV, when the one it got isn't
+                    runCatching { identify.sharpenBackdrop(o.optString("Id")) }
+                }
             }
             prefs.putStringSet(TRIED, tried.toList().takeLast(800).toSet())
             if (matched > 0) LibraryChanged.bump()
