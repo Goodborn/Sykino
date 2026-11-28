@@ -1905,3 +1905,31 @@ a favourite	e preferuar
 watched in {}	parë në {}
 < 1 h	< 1 orë
 Suggested for you	Sugjerime për ty
+the {}s	vitet {}
+Mostly films from {}	Kryesisht filma nga {}
+mostly from {}	kryesisht nga {}
+Your taste	Shija jote
+When you watch	Kur shikon
+about a day	rreth një ditë
+about {} days	rreth {} ditë
+none yet	asnjë ende
+1 film	1 film
+Watch a few more films to see when you watch.	Shiko edhe disa filma për të parë kur shikon.
+1 film this year	1 film këtë vit
+{} films this year	{} filma këtë vit
+My {} in films, on Sykino	Viti im {} në filma, në Sykino
+My films, on Sykino	Filmat e mi, në Sykino
+Couldn't make the picture	Fotoja nuk u krijua
+Share your profile	Ndaj profilin tënd
+A picture made for stories on Instagram, Facebook and WhatsApp.	Një foto për stories në Instagram, Facebook dhe WhatsApp.
+Copy picture	Kopjo foton
+Copied. Paste it into Instagram, Facebook or a chat	U kopjua. Ngjite në Instagram, Facebook ose në një bisedë
+Save picture	Ruaj foton
+My year in films	Viti im në filma
+My year so far	Viti im deri tani
+My films	Filmat e mi
+top genre	zhanri kryesor
+busiest month	muaji më i ngarkuar
+My top five	Pesëshja ime
+Watched on Sykino, my own cinema	Parë në Sykino, kinemaja ime
+film	film

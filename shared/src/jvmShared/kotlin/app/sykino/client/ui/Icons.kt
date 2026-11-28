@@ -78,6 +78,8 @@ object JbIcons {
     // PC: the film in a small window in a corner of the screen
     val smallWindow = icon("smallWindow", "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" to false,
         "M13 12h5v4h-5z" to false)
+    val share = icon("share", "M12 4v11" to false, "M8 8l4-4 4 4" to false, "M5 12v6.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12" to false)
+    val copy = icon("copy", "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z" to false, "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" to false)
     val refresh = icon("refresh", "M20 11a8 8 0 1 0-2.3 5.7" to false, "M20 4v7h-7" to false)
 
     // outline icons for side rails (settings, admin), the same as the website's

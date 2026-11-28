@@ -153,6 +153,11 @@ interface Platform {
     /** Saves [image] as a PNG named [name]; where it went, in a few words ("Pictures/Sykino"), or null when it couldn't. */
     suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = null
 
+    /** A phone: the share menu (Instagram, Facebook, WhatsApp…); a PC: the clipboard. */
+    val canSharePicture: Boolean get() = false
+    /** Shares [image] (a phone's share menu) or copies it (a PC); what happened in a few words, null when it couldn't. */
+    suspend fun sharePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String, text: String): String? = null
+
     fun restart() {}
     /** Closes the app completely, from the profile menu. */
     fun quit() {}

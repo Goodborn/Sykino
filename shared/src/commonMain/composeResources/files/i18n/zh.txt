@@ -1905,3 +1905,31 @@ a favourite	收藏的
 watched in {}	于{}观看
 < 1 h	< 1 小时
 Suggested for you	为你推荐
+the {}s	{} 年代
+Mostly films from {}	多为{}的影片
+mostly from {}	多为{}
+Your taste	你的口味
+When you watch	你何时观看
+about a day	大约一天
+about {} days	大约 {} 天
+none yet	还没有
+1 film	1 部影片
+Watch a few more films to see when you watch.	再看几部影片，就能看到你何时观看。
+1 film this year	今年 1 部影片
+{} films this year	今年 {} 部影片
+My {} in films, on Sykino	我在 Sykino 的 {} 观影回顾
+My films, on Sykino	我在 Sykino 的影片
+Couldn't make the picture	无法生成图片
+Share your profile	分享你的个人资料
+A picture made for stories on Instagram, Facebook and WhatsApp.	适合 Instagram、Facebook 和 WhatsApp 快拍的图片。
+Copy picture	复制图片
+Copied. Paste it into Instagram, Facebook or a chat	已复制。粘贴到 Instagram、Facebook 或聊天中
+Save picture	保存图片
+My year in films	我的观影年度
+My year so far	我的年度至今
+My films	我的影片
+top genre	最爱类型
+busiest month	观看最多的月份
+My top five	我的前五名
+Watched on Sykino, my own cinema	在 Sykino 观看，我自己的影院
+film	部影片

@@ -1905,3 +1905,31 @@ a favourite	в избранном
 watched in {}	просмотрен в {}
 < 1 h	< 1 ч
 Suggested for you	Рекомендуем вам
+the {}s	{}-е
+Mostly films from {}	В основном фильмы {}
+mostly from {}	в основном {}
+Your taste	Ваш вкус
+When you watch	Когда вы смотрите
+about a day	около суток
+about {} days	около {} дней
+none yet	пока нет
+1 film	1 фильм
+Watch a few more films to see when you watch.	Посмотрите ещё несколько фильмов, чтобы увидеть, когда вы смотрите.
+1 film this year	1 фильм в этом году
+{} films this year	{} фильмов в этом году
+My {} in films, on Sykino	Мой {} в фильмах, в Sykino
+My films, on Sykino	Мои фильмы в Sykino
+Couldn't make the picture	Не удалось создать картинку
+Share your profile	Поделиться профилем
+A picture made for stories on Instagram, Facebook and WhatsApp.	Картинка для историй в Instagram, Facebook и WhatsApp.
+Copy picture	Копировать картинку
+Copied. Paste it into Instagram, Facebook or a chat	Скопировано. Вставьте в Instagram, Facebook или чат
+Save picture	Сохранить картинку
+My year in films	Мой год в фильмах
+My year so far	Мой год пока что
+My films	Мои фильмы
+top genre	любимый жанр
+busiest month	самый активный месяц
+My top five	Моя пятёрка
+Watched on Sykino, my own cinema	Смотрю в Sykino, моём собственном кинотеатре
+film	фильм

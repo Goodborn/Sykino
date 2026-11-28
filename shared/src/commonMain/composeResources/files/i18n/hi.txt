@@ -1905,3 +1905,31 @@ a favourite	पसंदीदा
 watched in {}	{} में देखी
 < 1 h	< 1 घंटा
 Suggested for you	आपके लिए सुझाव
+the {}s	{} का दशक
+Mostly films from {}	ज़्यादातर {} की फ़िल्में
+mostly from {}	ज़्यादातर {} से
+Your taste	आपकी पसंद
+When you watch	आप कब देखते हैं
+about a day	लगभग एक दिन
+about {} days	लगभग {} दिन
+none yet	अभी कोई नहीं
+1 film	1 फ़िल्म
+Watch a few more films to see when you watch.	कुछ और फ़िल्में देखें, फिर दिखेगा कि आप कब देखते हैं।
+1 film this year	इस साल 1 फ़िल्म
+{} films this year	इस साल {} फ़िल्में
+My {} in films, on Sykino	Sykino पर फ़िल्मों में मेरा {}
+My films, on Sykino	Sykino पर मेरी फ़िल्में
+Couldn't make the picture	तस्वीर नहीं बन सकी
+Share your profile	अपनी प्रोफ़ाइल शेयर करें
+A picture made for stories on Instagram, Facebook and WhatsApp.	Instagram, Facebook और WhatsApp स्टोरी के लिए बनी तस्वीर।
+Copy picture	तस्वीर कॉपी करें
+Copied. Paste it into Instagram, Facebook or a chat	कॉपी हो गई। इसे Instagram, Facebook या किसी चैट में पेस्ट करें
+Save picture	तस्वीर सहेजें
+My year in films	फ़िल्मों में मेरा साल
+My year so far	अब तक मेरा साल
+My films	मेरी फ़िल्में
+top genre	पसंदीदा शैली
+busiest month	सबसे व्यस्त महीना
+My top five	मेरी टॉप पाँच
+Watched on Sykino, my own cinema	Sykino पर देखा, मेरा अपना सिनेमा
+film	फ़िल्म

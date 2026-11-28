@@ -3,6 +3,7 @@
 
 package app.sykino.desktop
 
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -425,6 +426,18 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     /** The film in a small window in a corner, over everything else (Main.kt shrinks the window, the player its controls). */
     val smallWindow = mutableStateOf(false)
     override fun wholeScreen(on: Boolean) { fullscreen.value = on }
+    // a PC: the picture onto the clipboard, to paste into Instagram, Facebook or a chat in the browser
+    override val canSharePicture: Boolean get() = true
+    override suspend fun sharePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String, text: String): String? = runCatching {
+        val awt = image.toAwtImage()
+        val picture = object : java.awt.datatransfer.Transferable {
+            override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor)
+            override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = f == java.awt.datatransfer.DataFlavor.imageFlavor
+            override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = awt
+        }
+        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(picture, null)
+        "copied"
+    }.getOrNull()
     // their year in films, saved in the Pictures folder (Pictures/Sykino)
     override val canSavePicture: Boolean get() = true
     override suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

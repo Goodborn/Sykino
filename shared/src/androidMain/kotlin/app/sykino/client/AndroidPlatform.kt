@@ -83,6 +83,24 @@ class AndroidPlatform(
         }
     }
 
+    // a phone: the share menu, with the picture (Instagram, Facebook, WhatsApp, Messages… whatever the phone has)
+    override val canSharePicture: Boolean get() = !isTv
+    override suspend fun sharePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String, text: String): String? {
+        val uri = withContext(Dispatchers.IO) {
+            var bmp = image.asAndroidBitmap()
+            if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) bmp = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+            val file = java.io.File(dir, "$name.png")
+            java.io.FileOutputStream(file).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".updates", file)
+        }
+        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, text)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uri)
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        return "shared"
+    }
+
     // a TV: Continue watching on the TV's own home screen too
     override fun continueWatching(api: Jellyfin, items: List<Item>) {
         if (!isTv) return

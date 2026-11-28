@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- a picture handed to the share menu (their year in films) -->
+    <cache-path name="share" path="share/" />
 </paths>

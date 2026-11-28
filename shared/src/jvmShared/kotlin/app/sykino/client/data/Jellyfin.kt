@@ -1389,6 +1389,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val filmDays: List<java.time.LocalDate> = emptyList(),
         /** Their year in films (this year; in January still the one just gone). */
         val year: YearInFilms? = null,
+        /** How many shows their latest watched episodes came from. */
+        val shows: Int = 0,
     )
 
     /**
@@ -1455,6 +1457,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             plays = history.await().count { it.optJSONObject("UserData")?.str("LastPlayedDate") != null },
             filmDays = watchedRaw.await().mapNotNull { localTime(it.optJSONObject("UserData")?.str("LastPlayedDate"))?.toLocalDate() },
             year = runCatching { yearInFilms(watchedRaw.await(), history.await()) }.getOrNull(),
+            shows = history.await().filter { it.optString("Type") == "Episode" }.mapNotNull { it.str("SeriesId") ?: it.str("SeriesName") }.distinct().size,
         )
     }
 

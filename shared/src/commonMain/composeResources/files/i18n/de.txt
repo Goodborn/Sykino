@@ -1905,3 +1905,31 @@ a favourite	ein Favorit
 watched in {}	geschaut im {}
 < 1 h	< 1 Std.
 Suggested for you	Vorschläge für dich
+the {}s	die {}er
+Mostly films from {}	Meist Filme aus {}
+mostly from {}	meist aus {}
+Your taste	Dein Geschmack
+When you watch	Wann du schaust
+about a day	etwa ein Tag
+about {} days	etwa {} Tage
+none yet	noch keine
+1 film	1 Film
+Watch a few more films to see when you watch.	Schau noch ein paar Filme, dann siehst du, wann du schaust.
+1 film this year	1 Film dieses Jahr
+{} films this year	{} Filme dieses Jahr
+My {} in films, on Sykino	Mein {} in Filmen, auf Sykino
+My films, on Sykino	Meine Filme, auf Sykino
+Couldn't make the picture	Das Bild ließ sich nicht erstellen
+Share your profile	Teile dein Profil
+A picture made for stories on Instagram, Facebook and WhatsApp.	Ein Bild für Stories auf Instagram, Facebook und WhatsApp.
+Copy picture	Bild kopieren
+Copied. Paste it into Instagram, Facebook or a chat	Kopiert. Füge es in Instagram, Facebook oder einen Chat ein
+Save picture	Bild speichern
+My year in films	Mein Jahr in Filmen
+My year so far	Mein Jahr bisher
+My films	Meine Filme
+top genre	Lieblingsgenre
+busiest month	stärkster Monat
+My top five	Meine Top 5
+Watched on Sykino, my own cinema	Geschaut auf Sykino, meinem eigenen Kino
+film	Film
