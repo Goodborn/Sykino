@@ -75,6 +75,7 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
 @Composable
 fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
     BackHandler(onBack = onBack)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { OfficeFull.on.value = false } }
     val admin = remember { Admin(api) }
     val scope = rememberActionScope()
     var watching by remember { mutableStateOf<List<Admin.Watching>?>(null) }

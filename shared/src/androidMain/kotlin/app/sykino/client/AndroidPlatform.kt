@@ -284,8 +284,23 @@ class AndroidPlatform(
     @Composable
     override fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 
+    /** How the screen was turned before [wholeScreen] turned it sideways; put back after. */
+    private var turnedFrom: Int? = null
+    private val turnBack = android.os.Handler(android.os.Looper.getMainLooper())
+
     override fun wholeScreen(on: Boolean) {
-        val window = (context as? android.app.Activity)?.window ?: return
+        val activity = context as? android.app.Activity ?: return
+        val window = activity.window ?: return
+        // like a video: a phone or tablet turns sideways (either way round, as it's held), and back afterwards
+        if (!isTv) {
+            // turning back waits a moment: the page built afresh for the new width asks for full screen again
+            // straight after, and the phone shouldn't swing upright and sideways again in between
+            turnBack.removeCallbacksAndMessages(null)
+            if (on && turnedFrom == null) {
+                turnedFrom = activity.requestedOrientation
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else if (!on) turnBack.postDelayed({ turnedFrom?.let { activity.requestedOrientation = it; turnedFrom = null } }, 300)
+        }
         val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (on) c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())

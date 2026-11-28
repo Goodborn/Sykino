@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import coil3.compose.AsyncImage
 import androidx.compose.ui.draw.drawWithContent
@@ -109,13 +110,13 @@ internal val AUTOMATION_SUMMARY = listOf(
 
 /** The Automation page's parts, in the order of its pills. */
 /** The tabs in the order things happen, each with the apps that do it ([apps]) and what it's for ([about]). */
-private enum class Tab(val label: String, val apps: List<Service>, val about: String) {
-    Requests("Requests", listOf(Service.Seerr), "Your family asks for films and shows. Say yes or no."),
-    Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on."),
-    Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now."),
-    Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes coming out, month by month. Pick a day to see what comes."),
-    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one."),
-    Health("Health", emptyList(), "Whether each app is working, and what it does.");
+private enum class Tab(val label: String, val apps: List<Service>, val about: String, val short: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Requests("Requests", listOf(Service.Seerr), "Your family asks for films and shows. Say yes or no.", "Say yes or no to what your family asks for", JbIcons.heart),
+    Sources("Sources", listOf(Service.Prowlarr), "The sites downloads are found on.", "Where downloads are found", JbIcons.search),
+    Downloads("Downloads", Service.DOWNLOADERS.toList(), "What's downloading right now.", "What's on its way right now", JbIcons.download),
+    Coming("Coming up", listOf(Service.Radarr, Service.Sonarr), "Films and episodes coming out, month by month. Pick a day to see what comes.", "New films and episodes, by date", JbIcons.bell),
+    Missing("Missing", listOf(Service.Radarr, Service.Sonarr), "Films missing from your franchises and episodes missing from your shows. Nothing downloads by itself: Get it fetches one.", "Gaps in your film series and shows", JbIcons.grid),
+    Health("Health", emptyList(), "Whether each app is working, and what it does.", "Whether every app is working", JbIcons.shield);
 
     /** The ones of [apps] this server has, by name ("Radarr · Sonarr", "qBittorrent"); null when it has none. */
     fun hint(keys: AutomationKeys) = apps.filter { keys[it] != null }.map { it.label }.ifEmpty { null }?.joinToString(" \u00b7 ")
@@ -245,8 +246,11 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
-    var tab by remember { mutableStateOf((AdminStart.automationTab.also { AdminStart.automationTab = null } ?: System.getProperty("sykino.automationTab"))
-        ?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.Requests) }
+    val askedTab = remember { (AdminStart.automationTab.also { AdminStart.automationTab = null } ?: System.getProperty("sykino.automationTab"))
+        ?.let { n -> Tab.entries.firstOrNull { it.name == n } } }
+    var tab by remember { mutableStateOf(askedTab ?: Tab.Requests) }
+    // a phone shows the parts as one calm list first; a row opens its part (straight in when one was asked for by name)
+    var phoneOpen by remember { mutableStateOf(askedTab != null) }
     var waiting by remember { mutableStateOf<List<FilmRequest>?>(null) }
     var recent by remember { mutableStateOf<List<FilmRequest>>(emptyList()) }
     var downloads by remember { mutableStateOf<List<Fetching>?>(null) }
@@ -294,6 +298,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             // the dot on Home says what this page just found
             health?.let { app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(it, app.sykino.client.data.HealthLight.disk)) }
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
+            // for the list's "2 now" (the open Downloads part follows them every few seconds itself)
+            if (tab != Tab.Downloads) runCatching { board.downloads() }.getOrNull()?.let { downloads = it }
             delay(60_000)
         }
     }
@@ -311,16 +317,58 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
 
     val problems = health.orEmpty().count { !it.ok && !it.onlyOnServer }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tab.entries.forEach { t ->
-                RailPill(t.label, t == tab, count = when (t) {
-                    Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
-                    Tab.Health -> problems; else -> null
-                }, hint = t.hint(keys)) { tab = t }
+    // a phone: the parts as one calm list, each with how it's doing; nothing to scroll sideways
+    if (compact && !phoneOpen) {
+        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            val active = downloads?.count { it.state == TransferState.Downloading }
+            fun value(t: Tab): Pair<String?, Boolean> = when (t) {
+                Tab.Requests -> waiting?.let { if (it.isEmpty()) "None waiting" else "${it.size} waiting" } to false
+                Tab.Downloads -> downloads?.let { l -> if (active!! > 0) "$active now" else if (l.isEmpty()) "Nothing now" else "${l.size} waiting" } to false
+                Tab.Sources -> sources?.let { if (it.isEmpty()) "None yet" else it.size.toString() } to (sources?.isEmpty() == true)
+                Tab.Health -> health?.let { if (problems == 0) "All working" else if (problems == 1) "1 needs a look" else "$problems need a look" } to (problems > 0)
+                else -> null to false
+            }
+            listOf("Every day" to listOf(Tab.Requests, Tab.Downloads, Tab.Coming), "Your library" to listOf(Tab.Missing),
+                "Behind the scenes" to listOf(Tab.Sources, Tab.Health)).forEach { (name, tabs) ->
+                CalmSection(name) {
+                    tabs.forEachIndexed { i, t ->
+                        if (i > 0) CalmLine()
+                        val (v, warn) = value(t)
+                        CalmRow(t.icon, t.label, v, opens = true, warn = warn, line = t.short) { tab = t; phoneOpen = true }
+                    }
+                }
             }
         }
-        Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (compact) {
+            // inside a part on a phone: where it is, and the way back to the list (Back does the same)
+            BackHandler { phoneOpen = false }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Hit({ phoneOpen = false }, RoundedCornerShape(50)) { _ ->
+                    Row(Modifier.padding(vertical = 4.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(JbIcons.chevron, null, Modifier.size(14.dp).rotate(180f), colorFilter = ColorFilter.tint(cream))
+                        Spacer(Modifier.width(6.dp))
+                        Text("All of Automation", fontSize = 14.sp, color = cream, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text(tab.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                Text(tab.about, fontSize = 13.sp, color = Jb.textFaint, lineHeight = 18.sp)
+            }
+        } else {
+            // a wider screen: the parts as pills that wrap onto a second line rather than scroll off the side
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tab.entries.forEach { t ->
+                    RailPill(t.label, t == tab, count = when (t) {
+                        Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
+                        Tab.Health -> problems; else -> null
+                    }, hint = t.hint(keys)) { tab = t }
+                }
+            }
+            Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
+        }
         // the VPN's kill switch at work: said first where downloads and the apps' health are looked at
         if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(health, busy = vpnOffBusy) { withoutVpn = true }
         when (tab) {

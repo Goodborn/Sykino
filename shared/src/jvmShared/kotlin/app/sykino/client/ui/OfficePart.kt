@@ -195,7 +195,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
     val tv = LocalIsTv.current
     var roomLit by remember { mutableStateOf(false) }
     // the room over the whole screen
-    var full by remember { mutableStateOf(false) }
+    var full by OfficeFull.on
     // the remote's zoom: by how much (0: back to the whole room), counted so the same press twice still zooms
     var zoomStep by remember { mutableStateOf(1f) }
     var zoomTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -629,8 +629,15 @@ private fun DockerCard(desks: List<DeskInfo>, onClose: () -> Unit) {
 }
 
 /**
+ * Whether the 3D office is over the whole screen. Kept outside the page: a phone turning sideways for it makes Server
+ * admin wide enough for its PC layout, which builds the page afresh, and full screen closed again at once.
+ * Server admin puts it back to false when it closes.
+ */
+internal object OfficeFull { val on = mutableStateOf(false) }
+
+/**
  * The 3D office over the whole screen (on a PC the window goes full screen too; on a phone or tablet the bars
- * hide and the screen stays on), with a button and Back to come out of it again.
+ * hide, the screen turns sideways like a video and stays on), with a button and Back to come out of it again.
  */
 @Composable
 private fun FullOffice(slow: Boolean, active: Boolean, onClose: () -> Unit, room: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {

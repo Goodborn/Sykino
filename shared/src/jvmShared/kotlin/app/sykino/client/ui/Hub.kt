@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 /** One of Server admin's pages: its name, a line about it, its icon and its number in the rail. */
 internal class AdminPart(val name: String, val about: String, val icon: ImageVector, val count: String?)
 
-private val cream = Color(0xFFF6E4BD)
+internal val cream = Color(0xFFF6E4BD)
 
 /** Back, then Server admin and which server, as Settings' head. */
 @Composable
@@ -156,7 +156,7 @@ internal fun CalmLine() = Box(Modifier.padding(start = 64.dp).fillMaxWidth().hei
  */
 @Composable
 internal fun CalmRow(icon: ImageVector, name: String, value: String? = null, on: Boolean? = null, opens: Boolean = false,
-                     warn: Boolean = false, onClick: () -> Unit) =
+                     warn: Boolean = false, line: String? = null, onClick: () -> Unit) =
     Hit(onClick, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) { lit ->
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).background(if (lit) Color.White.copy(alpha = 0.03f) else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +165,11 @@ internal fun CalmRow(icon: ImageVector, name: String, value: String? = null, on:
                 Image(icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint))
             }
             Spacer(Modifier.width(14.dp))
-            Text(name, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (line == null) Text(name, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, fontSize = 13.sp, color = calmLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+            }
             if (value != null) {
                 Spacer(Modifier.width(10.dp))
                 Text(value, fontSize = 14.sp, color = Jb.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
