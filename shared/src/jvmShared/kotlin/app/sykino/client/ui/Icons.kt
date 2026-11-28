@@ -75,6 +75,9 @@ object JbIcons {
     val trash = icon("trash", "M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2" to false, "M6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12" to false)
     val fullscreen = icon("fullscreen", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" to false)
     val exitFullscreen = icon("exitFullscreen", "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" to false)
+    // PC: the film in a small window in a corner of the screen
+    val smallWindow = icon("smallWindow", "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" to false,
+        "M13 12h5v4h-5z" to false)
     val refresh = icon("refresh", "M20 11a8 8 0 1 0-2.3 5.7" to false, "M20 4v7h-7" to false)
 
     // outline icons for side rails (settings, admin), the same as the website's

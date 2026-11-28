@@ -1841,3 +1841,27 @@ Couldn't turn them on. Try again in Server admin → People.	没能打开。请�
 Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	已下载的剧集会在这台设备上保留接下来的几集。看过的剧集会被删除以腾出空间。
 Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	这个个人资料不允许下载。管理员可以在“服务器管理 → 成员”里打开。
 Not enough free space on this computer for it.	这台电脑空间不够。
+Small window	小窗口
+Back to the big window	回到大窗口
+Screensaver	屏幕保护
+Left alone for three minutes, the TV shows films from your library with the time. Any button brings you back	三分钟无操作后，电视会显示你片库中的影片和时间。按任意键即可返回
+Daily limit	每日时长
+No limit	不限时
+{} a day	每天 {}
+{} h	{} 小时
+{} more today	今天多 {}
+{}'s daily limit	{} 的每日时长
+{} can watch as long as they like (within their watching hours).	{} 可以随意观看（在观看时间内）。
+Once {} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. They're told 5 minutes before.	当 {} 今天在所有设备上累计看了这么久，影片会停到明天（进度会保留）。结束前 5 分钟会提醒。
+Today: all {} watched	今天：{} 已全部看完
+Today: {} watched, {} left	今天：已看 {}，剩余 {}
+30 more minutes today	今天再加 30 分钟
+{} has no daily limit	{} 没有每日时长限制
+{} can watch {} a day	{} 每天可以看 {}
+{} has 30 more minutes today	{} 今天多了 30 分钟
+Couldn't save {}'s limit: {}	无法保存 {} 的时长：{}
+Couldn't give {} more time: {}	无法给 {} 增加时间：{}
+That's all the watching for today. Your place is saved.	今天的观看时间到了。进度已保存。
+{} min of watching left today	今天还能看 {} 分钟
+That's all for today, {}	今天就到这里，{}
+You've watched all your time for today. You can watch again {} 🙂	今天的时间已经用完了。{}可以再看 🙂

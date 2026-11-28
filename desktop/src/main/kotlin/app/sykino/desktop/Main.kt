@@ -97,6 +97,40 @@ fun main(args: Array<String>) {
             }
             PlayerLog.write("window: full screen $full ($how)")
         }
+        // the player's small window: the app window shrinks into a corner of its screen and stays over the other
+        // windows; back to how it was (place, size, maximised) when it grows again
+        val small = platform.smallWindow.value
+        val before = remember { arrayOfNulls<Any>(2) }
+        if (testSize == null) androidx.compose.runtime.LaunchedEffect(small, platform.window) {
+            val w = platform.window ?: return@LaunchedEffect
+            if (small) {
+                if (platform.fullscreen.value) { platform.fullscreen.value = false; kotlinx.coroutines.delay(350) }
+                before[0] = state.placement; before[1] = w.bounds
+                state.placement = WindowPlacement.Floating
+                kotlinx.coroutines.delay(150)
+                val gc = w.graphicsConfiguration
+                val screen = gc.bounds
+                val ins = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
+                val width = (screen.width * 0.28).toInt().coerceIn(400, 760)
+                val content = (w as? javax.swing.RootPaneContainer)?.contentPane
+                val frameExtra = if (content != null && content.height > 0) (w.height - content.height).coerceIn(0, 80) else 32
+                val height = width * 9 / 16 + frameExtra
+                val margin = 24
+                w.minimumSize = java.awt.Dimension(320, 180)
+                w.setBounds(screen.x + screen.width - ins.right - width - margin, screen.y + screen.height - ins.bottom - height - margin, width, height)
+                w.isAlwaysOnTop = true
+                Layers.keepAbove(true)
+                PlayerLog.write("window: small window ${w.bounds}")
+            } else if (before[0] != null) {
+                w.isAlwaysOnTop = false
+                Layers.keepAbove(false)
+                w.minimumSize = java.awt.Dimension(900, 600)
+                (before[1] as? java.awt.Rectangle)?.let { w.bounds = it }
+                state.placement = before[0] as WindowPlacement
+                before[0] = null
+                PlayerLog.write("window: small window closed")
+            }
+        }
         // closing the window quits the app at once (no tray, no goodbye screen)
         var leaving by remember { mutableStateOf(false) }
         platform.onQuit = { if (!leaving) { platform.closePlayer?.invoke(); leaving = true } }
@@ -113,7 +147,7 @@ fun main(args: Array<String>) {
                 }
             },
         ) {
-            window.minimumSize = if (testSize != null) java.awt.Dimension(320, 480) else java.awt.Dimension(900, 600)
+            window.minimumSize = if (testSize != null) java.awt.Dimension(320, 480) else if (platform.smallWindow.value) java.awt.Dimension(320, 180) else java.awt.Dimension(900, 600)
             // test runs: JB_TEST_QUIT=<seconds> closes the app like the window's close button
             System.getenv("JB_TEST_QUIT")?.toLongOrNull()?.let { s ->
                 androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(s * 1000); platform.closePlayer?.invoke(); leaving = true }

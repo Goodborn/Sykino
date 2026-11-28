@@ -36,6 +36,10 @@ class Admin(private val api: Jellyfin) {
         val requests: Boolean = true,
         /** May reach other profiles' devices (Jellyfin's "remote control of other users"), which watch party chat needs. */
         val chat: Boolean = false,
+        /** Minutes a day they may watch, on all devices together (see DailyLimit); null: no limit. */
+        val dailyLimit: Int? = null,
+        /** Minutes given on top for today. */
+        val moreToday: Int = 0,
     )
     /** One device; [ids] holds every sign-in it made (the newest first), as the same phone signed in again shows up once. */
     data class Device(val id: String, val name: String, val app: String, val user: String, val lastSeen: Long?, val ids: List<String> = listOf(id))
@@ -109,7 +113,8 @@ class Admin(private val api: Jellyfin) {
                 time(u.optString("LastActivityDate")), u.optString("PrimaryImageTag").ifEmpty { null },
                 policy.optBoolean("EnableContentDownloading"), Hours.from(policy.optJSONArray("AccessSchedules")),
                 Features.marker(Features.REQUESTS) !in policy.optJSONArray("BlockedTags").strings(),
-                policy.optBoolean("EnableRemoteControlOfOtherUsers"))
+                policy.optBoolean("EnableRemoteControlOfOtherUsers"),
+                DailyLimit.of(policy.optJSONArray("BlockedTags").strings()), DailyLimit.more(policy.optJSONArray("BlockedTags").strings()))
         }.sortedWith(compareBy({ it.paused }, { -(it.lastSeen ?: 0L) }))
     }
 
@@ -211,6 +216,19 @@ class Admin(private val api: Jellyfin) {
     }
 
     /** Pausing blocks sign-in and streaming for that account until it's allowed again. */
+    /** Their daily limit in minutes (0: none), kept with their policy so only an admin can change it. */
+    suspend fun setDailyLimit(userId: String, minutes: Int) {
+        api.changePolicy(userId) { p -> p.put("BlockedTags", org.json.JSONArray(DailyLimit.withLimit(p.optJSONArray("BlockedTags").strings(), minutes))) }
+    }
+
+    /** [minutes] more for them today, on top of their daily limit. */
+    suspend fun giveMoreToday(userId: String, minutes: Int) {
+        api.changePolicy(userId) { p -> p.put("BlockedTags", org.json.JSONArray(DailyLimit.withMore(p.optJSONArray("BlockedTags").strings(), minutes))) }
+    }
+
+    /** Minutes they watched today, all devices together; null when it can't be read. */
+    suspend fun watchedToday(userId: String): Int? = runCatching { (DailyLimit.watched(api, userId) / 60).toInt() }.getOrNull()
+
     /** Saves when someone may watch; the server blocks them outside those hours (sign-in, browsing, starting films). */
     suspend fun setHours(userId: String, hours: Hours) {
         api.changePolicy(userId) { it.put("AccessSchedules", hours.toSchedules(userId)) }

@@ -174,6 +174,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     /** Signed out (or on to another profile): Home forgets what it showed for this one, then "Who's watching?". */
     fun signOut() {
         scope.launch {
+            // their films off the TV's own home screen
+            platform.continueWatching(api, emptyList())
             api.logout()
             api.resting = null
             home.rows = null; home.featured = null; home.genres = null; home.loaded = null; home.lastFocus = null
@@ -643,6 +645,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 else notice = "Couldn't find “${t.name}” on the server."
                 return@launch
             }
+            // a film or episode on the TV's own home screen (its Continue watching): it plays on, its page under the player
+            if (id.startsWith("@play:")) {
+                val item = runCatching { api.item(id.removePrefix("@play:")) }.getOrNull()
+                if (item == null) { notice = "Couldn't find that on the server."; return@launch }
+                while (stack.last() is Screen.Player) back()
+                go(Screen.Details(item)); go(Screen.Player(item))
+                return@launch
+            }
             val item = runCatching { api.item(id) }.getOrNull()
             if (item != null) go(Screen.Details(item)) else notice = "Couldn't find that on the server."
         }
@@ -660,6 +670,20 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             message = app.sykino.client.data.SyncPlay.Message("Sykino",
                 if (paused) "Your Administrator has paused watching for now. Your place is saved." else "Watching time is over for now. Your place is saved.", 8000)
         }
+    }
+    // today's watching time ran out while a film played (a daily limit): it closes, its place kept, and the rest screen follows
+    LaunchedEffect(api) {
+        api.dayOver.collect {
+            if (stack.last() is Screen.Player) {
+                if (syncPlay.room != null) scope.launch { syncPlay.leave() }
+                back()
+                message = app.sykino.client.data.SyncPlay.Message("Sykino", "That's all the watching for today. Your place is saved.", 8000)
+            }
+            api.maybeShutOut.tryEmit(Unit)
+        }
+    }
+    LaunchedEffect(api) {
+        api.limitNote.collect { min -> message = app.sykino.client.data.SyncPlay.Message("Sykino", "$min min of watching left today", 6000) }
     }
     // shut out (paused, or outside the watching hours): checked now and then and whenever a request is
     // refused; the rest screen lifts by itself when watching opens, and Home loads afresh
@@ -1232,6 +1256,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             }, onLater = { asking.remove(shown) }, modifier = Modifier.padding(20.dp), lowSpace = disk?.takeIf { it.low }?.free)
         }
     }
+    // a TV left alone: its own films over everything, until a button is pressed
+    if (platform.isTv) app.sykino.client.ui.ScreensaverHost(api, settings.screensaver,
+        allowed = signedIn && !splash && api.resting == null && stack.last() !is Screen.Player && test == null)
     TourProbe.Frames()
     // the very first screen: the language (the device's own one picked already)
     if (languageShown && !splash) app.sykino.client.ui.LanguageFirst(settings.language) { l ->

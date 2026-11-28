@@ -328,6 +328,12 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         get() = _showTitles.value
         set(v) { _showTitles.value = v; prefs.putBoolean("showTitles", v) }
 
+    private val _screensaver = mutableStateOf(prefs.getBoolean("screensaver", true))
+    /** A TV: the library's films over the screen when it's been left alone for a few minutes (see Screensaver). */
+    var screensaver: Boolean
+        get() = _screensaver.value
+        set(v) { _screensaver.value = v; prefs.putBoolean("screensaver", v) }
+
     private val _tvScale = mutableStateOf(prefs.getInt("tvScale", 100))
     /** A TV: everything bigger or smaller, in percent ([TV_SCALES]); 100 is the size Sykino is laid out for. */
     var tvScale: Int

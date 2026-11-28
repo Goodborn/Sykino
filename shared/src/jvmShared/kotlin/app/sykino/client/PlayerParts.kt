@@ -280,6 +280,8 @@ fun Controls(
     // PC: full screen on and off
     fullscreen: Boolean = false,
     onFullscreen: (() -> Unit)? = null,
+    // PC: the film in a small window in a corner, over everything else
+    onSmallWindow: (() -> Unit)? = null,
     // a watch party: its button, first among the ones at the top right
     party: (@Composable () -> Unit)? = null,
     // play on a TV instead (phones and PCs)
@@ -357,6 +359,7 @@ fun Controls(
     }
     // PC: full screen on and off, at the far right of the bottom row
     val screenButton: @Composable () -> Unit = {
+        if (onSmallWindow != null) PlayerButton(JbIcons.smallWindow, "Small window", onSmallWindow)
         if (onFullscreen != null) PlayerButton(if (fullscreen) JbIcons.exitFullscreen else JbIcons.fullscreen,
             if (fullscreen) "Leave full screen" else "Full screen", onFullscreen)
     }

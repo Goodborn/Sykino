@@ -421,6 +421,8 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     /** Full screen while a film plays (and F11 anywhere). */
     val fullscreen = mutableStateOf(false)
+    /** The film in a small window in a corner, over everything else (Main.kt shrinks the window, the player its controls). */
+    val smallWindow = mutableStateOf(false)
     override fun wholeScreen(on: Boolean) { fullscreen.value = on }
     private val docker by lazy { DockerApp.find() }
     override val dockerApp: String? get() = docker?.name

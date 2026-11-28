@@ -222,6 +222,16 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                             SettingPicture(Look.HomePosters, 0, scene, Modifier.fillMaxSize().graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }, corner = 0.dp)
                         }
                     }) { settings.tvScale = TV_SCALES[it] } else null,
+                // a TV only: its own films over the screen when nobody has pressed anything for a few minutes
+                if (LocalIsTv.current) Setting("Screensaver", "Left alone for three minutes, the TV shows films from your library with the time. " +
+                    "Any button brings you back", JbIcons.sun, listOf("Off", "On"), yes(settings.screensaver), { i, m ->
+                        Box(m.background(Color.Black)) {
+                            if (i == 1) {
+                                scene.picture?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
+                                Text("21:40", fontSize = 18.sp, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(14.dp))
+                            }
+                        }
+                    }, switch = true) { settings.screensaver = it == 1 } else null,
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,

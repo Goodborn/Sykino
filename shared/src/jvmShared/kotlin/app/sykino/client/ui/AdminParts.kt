@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Admin
+import app.sykino.client.data.DailyLimit
 import app.sykino.client.data.Hours
 import app.sykino.client.data.Jellyfin
 import java.time.DayOfWeek
@@ -181,7 +182,8 @@ internal fun agoText(ms: Long): String {
  */
 @Composable
 internal fun PersonPanel(api: Jellyfin, p: Admin.Person, now: Admin.Watching?, online: Boolean, onDismiss: () -> Unit,
-                         onDownloads: (Boolean) -> Unit, onRequests: (Boolean) -> Unit, onPassword: () -> Unit, onHours: () -> Unit, onPause: () -> Unit, onRemove: () -> Unit) = PopupSheet(onDismiss) {
+                         onDownloads: (Boolean) -> Unit, onRequests: (Boolean) -> Unit, onPassword: () -> Unit, onHours: () -> Unit, onPause: () -> Unit, onRemove: () -> Unit,
+                         onLimit: () -> Unit = {}) = PopupSheet(onDismiss) {
     val isMe = p.id == api.session.userId
     val first = rememberStartFocus()
     val film = now?.takeIf { it.film != null }
@@ -226,6 +228,9 @@ internal fun PersonPanel(api: Jellyfin, p: Admin.Person, now: Admin.Watching?, o
             if (!isMe && !p.admin) {
                 RowLine()
                 GroupRow("Watching hours", hoursSummary(p.hours), JbIcons.moon, onClick = onHours) { Chevron() }
+                RowLine()
+                GroupRow("Daily limit", DailyLimit.text(p.dailyLimit) + (if (p.moreToday > 0) " · " + Words.tr("${DailyLimit.span(p.moreToday)} more today") else ""),
+                    JbIcons.sun, onClick = onLimit) { Chevron() }
             }
             if (!isMe) {
                 RowLine()
@@ -406,4 +411,40 @@ private fun Stepper(min: Int, onChange: (Int) -> Unit) = Row(verticalAlignment =
     Text(clockText(min), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(62.dp))
     RoundButton(JbIcons.plus, "Later", size = 28.dp) { onChange((min + 30) % 1440) }
+}
+
+/**
+ * A profile's daily limit: how long a day they may watch, on every device together, and a few more minutes for today.
+ * Today's count shows as it stands.
+ */
+@Composable
+internal fun LimitDialog(p: Admin.Person, watched: Int?, busy: Boolean, onSave: (Int) -> Unit, onMore: () -> Unit, onDismiss: () -> Unit) {
+    var pick by remember { mutableStateOf(p.dailyLimit ?: 0) }
+    RailDialog("${p.name}'s daily limit", if (pick == (p.dailyLimit ?: 0)) null else "Save",
+        onConfirm = { onSave(pick) }, onDismiss = onDismiss, busy = busy,
+        detail = if (pick == 0) "${p.name} can watch as long as they like (within their watching hours)."
+            else "Once ${p.name} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. " +
+                "They're told 5 minutes before.",
+    ) {
+        val first = rememberStartFocus()
+        GroupCard {
+            DailyLimit.CHOICES.forEachIndexed { i, m ->
+                if (i > 0) RowLine()
+                GroupRow(if (m == 0) "No limit" else DailyLimit.span(m) + " a day", null, null,
+                    if (i == 0) Modifier.startFocus(first) else Modifier, onClick = { pick = m }) {
+                    if (pick == m) androidx.compose.material3.Icon(JbIcons.check, null, Modifier.size(18.dp), tint = Jb.accent)
+                }
+            }
+        }
+        val limit = p.dailyLimit
+        if (limit != null && watched != null) {
+            val allowed = limit + p.moreToday
+            Text(if (watched >= allowed) "Today: all ${DailyLimit.span(allowed)} watched"
+                else "Today: ${DailyLimit.span(watched)} watched, ${DailyLimit.span(allowed - watched)} left",
+                fontSize = 13.5.sp, color = Jb.textDim)
+        }
+        if (limit != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            GlassButton("30 more minutes today", JbIcons.plus, onMore, small = true)
+        }
+    }
 }

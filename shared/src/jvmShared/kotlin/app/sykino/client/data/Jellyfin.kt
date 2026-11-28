@@ -808,9 +808,82 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                     /** Their watching hours, for the week shown on the screen (empty when not known). */
                     val hours: Hours = Hours(emptyMap()),
                     /** Outside its watching hours, but which hours this device hasn't seen yet. */
-                    val hoursUnknown: Boolean = false)
+                    val hoursUnknown: Boolean = false,
+                    /** Today's watching time is used up (its daily limit, see [DailyLimit]); [opens] is when it may watch again. */
+                    val dayDone: Boolean = false)
 
     var resting by mutableStateOf<Rest?>(null)
+
+    /** The signed-in profile's daily limit, as this device keeps to it (null: none, or not known yet). See [DailyLimit]. */
+    @Volatile internal var limit: LimitToday? = null
+    /** Today's watching time just ran out while playing: the player closes (App), and the rest screen follows. */
+    val dayOver = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** A few minutes of today's watching time left: said once, over the player. */
+    val limitNote = kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    private val watchLock = Any()
+    private var unsentSec = 0L
+    private var lastTick = 0L
+    private var lastPaused = true
+    private var lastSent = 0L
+
+    /**
+     * Counts what plays against the daily limit, from the player's reports (every few seconds while a film plays,
+     * on every device): the time between two reports counts when the first one wasn't paused.
+     */
+    private fun countWatching(kind: Report, paused: Boolean): Boolean {
+        val l = limit ?: return false
+        if (session.isAdmin) return false
+        val now = System.currentTimeMillis()
+        var send: Boolean
+        synchronized(watchLock) {
+            if (kind != Report.Start && !lastPaused && lastTick > 0) {
+                // a gap longer than a minute (the device slept, the report was late) isn't counted as watching
+                val step = (now - lastTick) / 1000
+                if (step in 1..60) { unsentSec += step; l.usedSec += step }
+            }
+            lastTick = if (kind == Report.Stop) 0 else now
+            lastPaused = paused || kind == Report.Stop
+            send = unsentSec > 0 && (kind == Report.Stop || now - lastSent > 60_000 || l.leftSec <= 0)
+            if (send) lastSent = now
+        }
+        if (l.day == DailyLimit.today()) when {
+            l.leftSec <= 0 -> dayOver.tryEmit(Unit)
+            l.leftSec <= 5 * 60 && !l.warned -> { l.warned = true; limitNote.tryEmit(((l.leftSec + 59) / 60).toInt().coerceAtLeast(1)) }
+        }
+        // a new day began while watching: the rest monitor starts the count afresh
+        else maybeShutOut.tryEmit(Unit)
+        return send
+    }
+
+    /** What this device played and the server doesn't know of yet, added to the profile's count there. */
+    private suspend fun sendWatched() {
+        val s = synchronized(watchLock) { unsentSec.also { unsentSec = 0 } }
+        if (s <= 0) return
+        runCatching { DailyLimit.add(this, session.userId, s) }
+            .onSuccess { total -> limit?.let { it.usedSec = maxOf(it.usedSec, total) } }
+            .onFailure { synchronized(watchLock) { unsentSec += s } }
+    }
+
+    /**
+     * The daily limit from the profile's policy (its blocked tags, [tags]) and today's count from the server: shows the
+     * rest screen when today's time is used up. True when they may watch.
+     */
+    private suspend fun keepToLimit(tags: List<String>, hours: Hours): Boolean {
+        val minutes = DailyLimit.of(tags)
+        if (minutes == null) { limit = null; return true }
+        val day = DailyLimit.today()
+        val old = limit?.takeIf { it.day == day }
+        val server = runCatching { DailyLimit.watched(this, session.userId, day) }.getOrNull()
+        val unsent = synchronized(watchLock) { unsentSec }
+        val used = maxOf((server ?: 0) + unsent, old?.usedSec ?: 0)
+        val l = LimitToday(minutes, DailyLimit.more(tags, day), used, day).also { it.warned = old?.warned == true && it.leftSec <= 5 * 60 }
+        limit = l
+        if (l.leftSec > 0) return true
+        val midnight = java.time.LocalDate.now().plusDays(1).atStartOfDay()
+        val opens = if (hours.anyTime || hours.allowsAt(midnight)) midnight else hours.nextStart(midnight) ?: midnight
+        resting = Rest(session.userName, opens, paused = false, signedIn = true, hours = hours, dayDone = true)
+        return false
+    }
 
     /** A request was refused (403, or 401): the rest monitor checks at once whether the profile is shut out. */
     val maybeShutOut = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -841,10 +914,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * keeps its hours up to date while it can, and shows or lifts the rest screen.
      */
     suspend fun checkRest(): Boolean? {
-        if (!session.signedIn || session.isAdmin) { resting = null; return true }
+        if (!session.signedIn || session.isAdmin) { resting = null; limit = null; return true }
         return try {
             val policy = getObj("/Users/Me").optJSONObject("Policy") ?: JSONObject()
-            session.rememberHours(session.userName, Hours.from(policy.optJSONArray("AccessSchedules")), policy.optBoolean("IsDisabled"))
+            val hours = Hours.from(policy.optJSONArray("AccessSchedules"))
+            session.rememberHours(session.userName, hours, policy.optBoolean("IsDisabled"))
+            // within the hours, but today's watching time may be used up
+            if (!keepToLimit(policy.optJSONArray("BlockedTags").strings(), hours)) return false
             resting = null
             true
         } catch (e: ApiException) {
@@ -1055,6 +1131,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             named + libs.filter { it.key.startsWith("latest-") } + HomeRow("leaving", "Leaving soon · watch them to keep them", leaving.await()))
             .filter { it.items.isNotEmpty() }
     }
+
+    /** Films and shows with a wide picture, in a new order each time, for a TV's screensaver (only what this profile may see). */
+    suspend fun screensaverFilms(): List<Item> = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series" +
+        "&SortBy=Random&Limit=40&ImageTypes=Backdrop&Fields=Genres,ProductionYear&ImageTypeLimit=1&EnableImageTypes=Backdrop,Logo&EnableUserData=false")
 
     /** Caches family-friendly posters for the sign-in screen (kids see it first). */
     suspend fun refreshWallPosters() {
@@ -1706,6 +1786,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun viewing(itemId: String) { runCatching { post("/Sessions/Viewing?itemId=$itemId", JSONObject()) } }
 
     suspend fun report(kind: Report, item: Item, info: PlayInfo, positionMs: Long, paused: Boolean) {
+        // a daily limit: what played since the last report counts (sent on to the server now and then)
+        if (countWatching(kind, paused)) sendWatched()
         // stopped in the first minutes: the server won't keep that, so this device does (anything later
         // is the server's to remember; 10% covers servers set to forget more than the usual 5%)
         if (kind == Report.Stop && item.runTimeTicks > 0)

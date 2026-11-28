@@ -1841,3 +1841,27 @@ Couldn't turn them on. Try again in Server admin → People.	चालू नह
 Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	डाउनलोड किए गए शो के अगले एपिसोड इस डिवाइस पर रहते हैं। देखे गए एपिसोड जगह बनाने के लिए हटा दिए जाते हैं।
 Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	इस प्रोफ़ाइल के लिए डाउनलोड की अनुमति नहीं है। कोई एडमिन इन्हें सर्वर एडमिन → लोग में चालू कर सकता है।
 Not enough free space on this computer for it.	इस कंप्यूटर पर इसके लिए पर्याप्त जगह नहीं है।
+Small window	छोटी विंडो
+Back to the big window	बड़ी विंडो पर वापस
+Screensaver	स्क्रीनसेवर
+Left alone for three minutes, the TV shows films from your library with the time. Any button brings you back	तीन मिनट तक कुछ न दबाने पर टीवी आपकी लाइब्रेरी की फ़िल्में और समय दिखाता है। कोई भी बटन आपको वापस ले आता है
+Daily limit	रोज़ की सीमा
+No limit	कोई सीमा नहीं
+{} a day	रोज़ {}
+{} h	{} घंटे
+{} more today	आज {} और
+{}'s daily limit	{} की रोज़ की सीमा
+{} can watch as long as they like (within their watching hours).	{} जितना चाहें देख सकते हैं (देखने के घंटों के भीतर)।
+Once {} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. They're told 5 minutes before.	जब {} आज सभी डिवाइस पर मिलाकर इतना देख लें, तो फ़िल्म कल तक रुक जाती है (जगह सहेजी रहती है)। 5 मिनट पहले बता दिया जाता है।
+Today: all {} watched	आज: पूरे {} देख लिए
+Today: {} watched, {} left	आज: {} देखा, {} बाकी
+30 more minutes today	आज 30 मिनट और
+{} has no daily limit	{} की कोई रोज़ की सीमा नहीं है
+{} can watch {} a day	{} रोज़ {} देख सकते हैं
+{} has 30 more minutes today	{} के पास आज 30 मिनट और हैं
+Couldn't save {}'s limit: {}	{} की सीमा सहेजी नहीं जा सकी: {}
+Couldn't give {} more time: {}	{} को और समय नहीं दिया जा सका: {}
+That's all the watching for today. Your place is saved.	आज के लिए देखना पूरा हुआ। आपकी जगह सहेज ली गई है।
+{} min of watching left today	आज देखने के लिए {} मिनट बचे हैं
+That's all for today, {}	आज के लिए बस इतना, {}
+You've watched all your time for today. You can watch again {} 🙂	आज का आपका सारा समय पूरा हो गया। आप फिर से {} देख सकते हैं 🙂

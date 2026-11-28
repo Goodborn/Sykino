@@ -50,6 +50,8 @@ object Arrivals {
     const val REQUESTS = "@requests"
     /** [open] set to this: a request's own page, for one approved that isn't on the server yet. */
     fun wanted(tv: Boolean, tmdbId: Int, title: String) = "@wanted:${if (tv) "tv" else "film"}:$tmdbId:$title"
+    /** [open] set to this: that film or episode plays on from where it stopped, its page under the player (the TV's home screen). */
+    fun play(itemId: String) = "@play:$itemId"
 }
 
 /**

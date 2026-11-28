@@ -235,6 +235,12 @@ fun HomeScreen(
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
     }
+    // a TV: Continue watching also on the TV's own home screen, kept as it changes here
+    val homePlatform = LocalPlatform.current
+    if (homePlatform.isTv) LaunchedEffect(api.session.serverId, api.session.userId) {
+        androidx.compose.runtime.snapshotFlow { state.rows?.let { rows -> rows.firstOrNull { it.key == "resume" }?.items.orEmpty() } }
+            .collect { items -> if (items != null) homePlatform.continueWatching(api, items) }
+    }
     // what Home showed last time, for each server and profile (see load)
     val kept = LocalPlatform.current.let { p -> remember { p.prefs("home-kept") } }
     val keptKey = "${api.session.serverId}|${api.session.userId}"

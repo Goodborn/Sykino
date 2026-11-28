@@ -1841,3 +1841,27 @@ Couldn't turn them on. Try again in Server admin → People.	Nuk u ndezën dot. 
 Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	Serialet që ke shkarkuar mbajnë episodet e radhës në këtë pajisje. Episodet që ke parë fshihen për të liruar vend.
 Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	Shkarkimet nuk lejohen për këtë profil. Një admin mund t'i ndezë te Administrimi i serverit → Njerëzit.
 Not enough free space on this computer for it.	Nuk ka vend të mjaftueshëm në këtë kompjuter.
+Small window	Dritare e vogël
+Back to the big window	Kthehu te dritarja e madhe
+Screensaver	Mbrojtësi i ekranit
+Left alone for three minutes, the TV shows films from your library with the time. Any button brings you back	Pas tri minutash pa prekur asgjë, televizori shfaq filma nga biblioteka jote me orën. Çdo buton të kthen mbrapsht
+Daily limit	Kufiri ditor
+No limit	Pa kufi
+{} a day	{} në ditë
+{} h	{} orë
+{} more today	{} më shumë sot
+{}'s daily limit	Kufiri ditor i {}
+{} can watch as long as they like (within their watching hours).	{} mund të shikojë sa të dojë (brenda orëve të shikimit).
+Once {} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. They're told 5 minutes before.	Kur {} ka parë kaq shumë sot, në të gjitha pajisjet bashkë, filmi ndalon (vendi ruhet) deri nesër. Njoftohet 5 minuta më parë.
+Today: all {} watched	Sot: të gjitha {} u panë
+Today: {} watched, {} left	Sot: {} parë, {} mbetur
+30 more minutes today	30 minuta më shumë sot
+{} has no daily limit	{} nuk ka kufi ditor
+{} can watch {} a day	{} mund të shikojë {} në ditë
+{} has 30 more minutes today	{} ka 30 minuta më shumë sot
+Couldn't save {}'s limit: {}	Nuk u ruajt kufiri i {}: {}
+Couldn't give {} more time: {}	Nuk iu dha {} më shumë kohë: {}
+That's all the watching for today. Your place is saved.	Kaq për sot me shikimin. Vendi yt u ruajt.
+{} min of watching left today	Edhe {} min shikim për sot
+That's all for today, {}	Kaq për sot, {}
+You've watched all your time for today. You can watch again {} 🙂	E ke parë gjithë kohën tënde për sot. Mund të shikosh sërish {} 🙂

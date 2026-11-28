@@ -1841,3 +1841,27 @@ Couldn't turn them on. Try again in Server admin → People.	Ließ sich nicht ei
 Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	Heruntergeladene Serien behalten ihre nächsten Folgen auf diesem Gerät. Gesehene Folgen werden gelöscht, um Platz zu schaffen.
 Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	Downloads sind für dieses Profil nicht erlaubt. Ein Admin kann sie unter Server-Admin → Personen einschalten.
 Not enough free space on this computer for it.	Auf diesem Computer ist nicht genug Platz dafür.
+Small window	Kleines Fenster
+Back to the big window	Zurück zum großen Fenster
+Screensaver	Bildschirmschoner
+Left alone for three minutes, the TV shows films from your library with the time. Any button brings you back	Nach drei Minuten ohne Tastendruck zeigt der Fernseher Filme aus deiner Mediathek mit der Uhrzeit. Jede Taste bringt dich zurück
+Daily limit	Tageslimit
+No limit	Kein Limit
+{} a day	{} am Tag
+{} h	{} Std.
+{} more today	heute {} mehr
+{}'s daily limit	Tageslimit von {}
+{} can watch as long as they like (within their watching hours).	{} kann beliebig lange schauen (innerhalb der Schauzeiten).
+Once {} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. They're told 5 minutes before.	Hat {} heute so viel geschaut, auf allen Geräten zusammen, stoppt der Film (die Stelle bleibt gespeichert) bis morgen. 5 Minuten vorher gibt es einen Hinweis.
+Today: all {} watched	Heute: alle {} geschaut
+Today: {} watched, {} left	Heute: {} geschaut, {} übrig
+30 more minutes today	Heute 30 Minuten mehr
+{} has no daily limit	{} hat kein Tageslimit
+{} can watch {} a day	{} kann {} am Tag schauen
+{} has 30 more minutes today	{} hat heute 30 Minuten mehr
+Couldn't save {}'s limit: {}	Konnte das Limit von {} nicht speichern: {}
+Couldn't give {} more time: {}	Konnte {} keine Zeit dazugeben: {}
+That's all the watching for today. Your place is saved.	Für heute ist Schluss mit Schauen. Deine Stelle ist gespeichert.
+{} min of watching left today	Heute noch {} Min. zum Schauen
+That's all for today, {}	Das war's für heute, {}
+You've watched all your time for today. You can watch again {} 🙂	Du hast deine Zeit für heute aufgebraucht. Du kannst {} wieder schauen 🙂

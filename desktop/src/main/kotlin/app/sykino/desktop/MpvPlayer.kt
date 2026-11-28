@@ -20,6 +20,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
@@ -363,6 +366,12 @@ private fun PlayerBody(
         else if (engine.flag("pause")) room!!.requestPlay() else room!!.requestPause()
     }
 
+    // full screen on or off; from the small window, it grows back first
+    fun bigScreen(on: Boolean) {
+        if (!platform.smallWindow.value) { platform.fullscreen.value = on; return }
+        platform.smallWindow.value = false
+        if (on) scope.launch { delay(400); platform.fullscreen.value = true }
+    }
     fun jump(ms: Long) {
         // not quite to the end (a clip under a second long has no room for that: coerceIn would throw)
         val target = (position + ms).let { if (duration > 0) it.coerceIn(0, (duration - 1000).coerceAtLeast(0)) else it.coerceAtLeast(0) }
@@ -758,9 +767,10 @@ private fun PlayerBody(
             Key.Z -> { subDelay -= 250; subDelayShownAt = System.currentTimeMillis(); true }
             Key.X -> { subDelay += 250; subDelayShownAt = System.currentTimeMillis(); true }
             Key.M -> { engine.command("cycle", "mute"); volumeShownAt = System.currentTimeMillis(); true }
-            Key.F -> { platform.fullscreen.value = !platform.fullscreen.value; true }
-            // full screen: Esc leaves full screen first; in a window it's Back as usual
-            Key.Escape -> if (platform.fullscreen.value) { platform.fullscreen.value = false; true } else false
+            Key.F -> { bigScreen(!platform.fullscreen.value); true }
+            // full screen: Esc leaves full screen first (the small window: grows back); in a window it's Back as usual
+            Key.Escape -> if (platform.smallWindow.value) { platform.smallWindow.value = false; true }
+                else if (platform.fullscreen.value) { platform.fullscreen.value = false; true } else false
             else -> false
         }
     }
@@ -801,6 +811,8 @@ private fun PlayerBody(
     }
 
     val lastMove = remember { longArrayOf(0L) }
+    // the small window goes with the player
+    DisposableEffect(Unit) { onDispose { platform.smallWindow.value = false } }
 
     Box(
         Modifier.fillMaxSize().then(if (native) Modifier else Modifier.background(Color.Black))
@@ -823,7 +835,7 @@ private fun PlayerBody(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { togglePause(); show() },
-                    onDoubleTap = { platform.fullscreen.value = !platform.fullscreen.value },
+                    onDoubleTap = { if (platform.smallWindow.value) platform.smallWindow.value = false else bigScreen(!platform.fullscreen.value) },
                 )
             },
     ) {
@@ -873,7 +885,12 @@ private fun PlayerBody(
             onPlay = if (inRoom) null else ({ n -> stopReport(); scope.launch { play(n) } }),
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp))
 
-        AnimatedVisibility(controls && error == null && !ended, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        val small = platform.smallWindow.value
+        if (small) AnimatedVisibility(controls && error == null && !ended, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            SmallWindowControls(isPlaying, position, duration, onPlayPause = { togglePause(); show() },
+                onGrow = { platform.smallWindow.value = false }, onClose = onClose)
+        }
+        AnimatedVisibility(controls && error == null && !ended && !small, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(
                 item = current ?: start,
                 isPlaying = isPlaying,
@@ -917,6 +934,7 @@ private fun PlayerBody(
                 onCast = if (room?.room == null) ({
                     app.sykino.client.ui.CastUi.request = app.sykino.client.ui.CastRequest(current ?: start, position, info?.mediaSourceId, fromPlayer = true)
                 }) else null,
+                onSmallWindow = { menu = null; showChapters = false; showEpisodes = false; platform.smallWindow.value = true },
                 onFullscreen = {
                     platform.fullscreen.value = !platform.fullscreen.value; poke++
                     PlayerLog.write("full screen button: full screen ${platform.fullscreen.value}")
@@ -1153,6 +1171,26 @@ private fun NoMpv(onClose: () -> Unit) {
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)).padding(12.dp))
             }
             JbButton("Back", onClose, primary = true)
+        }
+    }
+}
+
+/**
+ * The small window's controls, over the film while the mouse is on it: play/pause in the middle, back to the full
+ * window and close at the top, and how far in along the bottom. A double-click or Esc grows it back too.
+ */
+@Composable
+private fun SmallWindowControls(isPlaying: Boolean, position: Long, duration: Long, onPlayPause: () -> Unit, onGrow: () -> Unit, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+        Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            app.sykino.client.PlayerButton(JbIcons.fullscreen, "Back to the big window", onGrow, size = 36.dp, iconSize = 18.dp)
+            app.sykino.client.PlayerButton(JbIcons.close, "Stop", onClose, size = 36.dp, iconSize = 16.dp)
+        }
+        app.sykino.client.PlayerButton(if (isPlaying) JbIcons.pause else JbIcons.play, if (isPlaying) "Pause" else "Play", onPlayPause,
+            Modifier.align(Alignment.Center), size = 56.dp, iconSize = 26.dp)
+        if (duration > 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((position.toFloat() / duration).coerceIn(0f, 1f)).background(Jb.accent))
         }
     }
 }

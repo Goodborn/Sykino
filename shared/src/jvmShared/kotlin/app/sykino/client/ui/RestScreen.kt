@@ -150,6 +150,7 @@ fun RestScreen(rest: Jellyfin.Rest, api: Jellyfin? = null, updates: UpdateState?
                     })
                 val first = rest.name.substringBefore(' ')
                 val (title, line) = when {
+                    rest.dayDone && rest.opens != null -> "That's all for today, $first" to "You've watched all your time for today. You can watch again ${openText(rest.opens, now)} 🙂"
                     rest.paused -> "Taking a little break" to "Your Administrator has paused watching on this profile for now. It'll be back as soon as they switch it on again 🙂"
                     rest.opens != null -> "Time for a break, $first" to "You can watch movies and shows again ${openText(rest.opens, now)} 🙂"
                 // outside the watching hours, which this device hasn't learned yet (they show from the next time it can watch)

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Admin
+import app.sykino.client.data.DailyLimit
 import app.sykino.client.data.Features
 import app.sykino.client.data.setFeature
 import app.sykino.client.data.setPartyChat
@@ -100,6 +101,11 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     var passwordFor by remember { mutableStateOf<Admin.Person?>(null) }
     // whose watching hours are being set, and the server's clock (they follow it)
     var hoursFor by remember { mutableStateOf<Admin.Person?>(null) }
+    // a profile's daily limit being set, and how much they watched today (read when it opens)
+    var limitFor by remember { mutableStateOf<Admin.Person?>(null) }
+    var limitWatched by remember { mutableStateOf<Int?>(null) }
+    var savingLimit by remember { mutableStateOf(false) }
+    LaunchedEffect(limitFor?.id) { limitWatched = null; limitFor?.let { limitWatched = admin.watchedToday(it.id) } }
     var serverOffset by remember { mutableStateOf<Int?>(null) }
     var savingHours by remember { mutableStateOf(false) }
     LaunchedEffect(hoursFor != null) { if (hoursFor != null && serverOffset == null) serverOffset = admin.serverUtcOffsetMin() }
@@ -326,6 +332,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             onRequests = { on -> scope.launch { runCatching { api.setFeature(p.id, Features.REQUESTS, on) }; refresh++ } },
             onPassword = { passwordFor = p },
             onHours = { hoursFor = p },
+            onLimit = { limitFor = p },
             onPause = {
                 ask = if (p.paused) Ask("Allow ${p.name} again?", "They can sign in and watch again.", "Allow") { admin.setPaused(p.id, false) }
                 else Ask("Pause ${p.name}?", "They're blocked right away and can't sign in or watch until you allow them again.", "Pause", danger = true) {
@@ -335,6 +342,29 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
             onRemove = {
                 ask = Ask("Remove ${p.name}?", "Their profile, watch history and favourites are removed from the server. " +
                     "Films stay. This can't be undone.", "Remove", danger = true) { admin.deleteProfile(p.id); openPerson = null }
+            })
+    }
+    Leaving(limitFor) { p ->
+        LimitDialog(p, limitWatched, savingLimit, onDismiss = { limitFor = null },
+            onSave = { m ->
+                savingLimit = true
+                scope.launch {
+                    runCatching { admin.setDailyLimit(p.id, m) }
+                        .onSuccess { limitFor = null; tell(if (m == 0) "${p.name} has no daily limit" else "${p.name} can watch ${DailyLimit.span(m)} a day") }
+                        .onFailure { tell("Couldn't save ${p.name}'s limit: ${whyFailed(it)}", bad = true) }
+                    savingLimit = false
+                    refresh++
+                }
+            },
+            onMore = {
+                savingLimit = true
+                scope.launch {
+                    runCatching { admin.giveMoreToday(p.id, 30) }
+                        .onSuccess { limitFor = null; tell("${p.name} has 30 more minutes today") }
+                        .onFailure { tell("Couldn't give ${p.name} more time: ${whyFailed(it)}", bad = true) }
+                    savingLimit = false
+                    refresh++
+                }
             })
     }
     Leaving(hoursFor) { p ->

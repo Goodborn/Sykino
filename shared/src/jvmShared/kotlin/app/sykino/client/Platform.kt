@@ -142,6 +142,12 @@ interface Platform {
     /** Downloads, checks and installs [update] (it never restarts the app). Null when done, else a message. */
     suspend fun installUpdate(api: Jellyfin, update: Updater.Update, onProgress: (Float) -> Unit): String?
     /** Restarts the app, when they tap Restart now after an update. */
+    /**
+     * A TV: what Continue watching holds now, also on the TV's own home screen (its Continue watching row); an empty
+     * list takes it all off (signed out). Elsewhere nothing.
+     */
+    fun continueWatching(api: Jellyfin, items: List<Item>) {}
+
     fun restart() {}
     /** Closes the app completely, from the profile menu. */
     fun quit() {}

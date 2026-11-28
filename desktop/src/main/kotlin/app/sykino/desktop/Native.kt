@@ -176,6 +176,8 @@ fun noWindowAnimation(w: java.awt.Window) = if (Os.windows) Win32.noAnimation(w)
 /** EWMH window states for the player's layers: full screen, and invisible to Alt+Tab and the taskbar. */
 object XWmState {
     fun fullscreen(windowId: Long, on: Boolean) = send(windowId, on, listOf("_NET_WM_STATE_FULLSCREEN"))
+    /** Over other apps' windows (the small window). */
+    fun keepAbove(windowId: Long, on: Boolean) = send(windowId, on, listOf("_NET_WM_STATE_ABOVE"))
     /** Out of Alt+Tab and the taskbar (the layer hands the keyboard to the main window, see [Layers.passFocusOn]). */
     fun sideWindow(windowId: Long) =
         send(windowId, true, listOf("_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER", "_KDE_NET_WM_STATE_SKIP_SWITCHER", "_NET_WM_STATE_SKIP_SWITCHER"))

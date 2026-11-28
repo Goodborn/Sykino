@@ -44,6 +44,20 @@ class MainActivity : ComponentActivity() {
         intent?.data?.toString()?.let { app.sykino.client.data.TvAsk.parse(it) }?.let { app.sykino.client.data.TvAsks.heard(it) }
     }
 
+    // Home while a film plays on a phone: the film carries on in a small window (Android 12 on does this by itself)
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < 31 && SmallWindow.wanted)
+            SmallWindow.params?.let { runCatching { enterPictureInPictureMode(it) } }
+    }
+
+    // the TV's screensaver takes the press that ends it (and that key's letting go), before the app sees either
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (platform?.isTv == true && event.action != android.view.KeyEvent.ACTION_MULTIPLE &&
+            app.sykino.client.ui.Screensaver.key(event.action == android.view.KeyEvent.ACTION_DOWN)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFrom(intent)

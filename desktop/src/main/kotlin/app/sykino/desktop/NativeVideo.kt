@@ -210,6 +210,13 @@ internal object Layers {
         return null
     }
 
+    /** The small window: the player's layers stay over other apps' windows with it (Windows does this by itself). */
+    fun keepAbove(on: Boolean) {
+        if (Os.windows) return
+        listOfNotNull(video, controls?.let { runCatching { Native.getWindowID(it) }.getOrNull() }).forEach { XWmState.keepAbove(it, on) }
+        controls?.let { keepOnTop(it) }
+    }
+
     fun keepOnTop(controls: Window) {
         val v = video ?: return
         // now, and again once KWin has finished re-stacking after the activation

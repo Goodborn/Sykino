@@ -59,6 +59,12 @@ class AndroidPlatform(
     // phones only: a TV has little storage and is always at home
     override val downloads: app.sykino.client.data.Downloads? by lazy { if (isTv) null else AndroidDownloads(context, prefs("downloads")) }
 
+    // a TV: Continue watching on the TV's own home screen too
+    override fun continueWatching(api: Jellyfin, items: List<Item>) {
+        if (!isTv) return
+        if (items.isEmpty()) WatchNext.clear(context) else WatchNext.sync(context, api, items)
+    }
+
     // a TV: the phone casting to it turns its sound up and down (the TV's own volume, HDMI-CEC sound bars too)
     override val deviceVolume: DeviceVolume? = if (!isTv) null else object : DeviceVolume {
         private val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager

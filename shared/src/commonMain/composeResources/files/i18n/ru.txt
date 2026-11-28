@@ -1841,3 +1841,27 @@ Couldn't turn them on. Try again in Server admin → People.	Не удалось
 Shows you've downloaded keep their next episodes on this device. Episodes you've watched are deleted to make room.	Скачанные сериалы держат следующие серии на этом устройстве. Просмотренные серии удаляются, чтобы освободить место.
 Downloads aren't allowed for this profile. An admin can turn them on in Server admin → People.	Загрузки для этого профиля не разрешены. Администратор может включить их в разделе Админ сервера → Люди.
 Not enough free space on this computer for it.	На этом компьютере недостаточно места.
+Small window	Маленькое окно
+Back to the big window	Вернуть большое окно
+Screensaver	Заставка
+Left alone for three minutes, the TV shows films from your library with the time. Any button brings you back	Если три минуты ничего не нажимать, телевизор показывает фильмы из вашей медиатеки и время. Любая кнопка вернёт вас обратно
+Daily limit	Дневной лимит
+No limit	Без лимита
+{} a day	{} в день
+{} h	{} ч
+{} more today	ещё {} сегодня
+{}'s daily limit	Дневной лимит: {}
+{} can watch as long as they like (within their watching hours).	{} может смотреть сколько угодно (в пределах часов просмотра).
+Once {} has watched this much today, on all devices together, the film stops (its place is kept) until tomorrow. They're told 5 minutes before.	Когда {} посмотрит столько за сегодня на всех устройствах вместе, фильм остановится (место сохранится) до завтра. За 5 минут появится предупреждение.
+Today: all {} watched	Сегодня: все {} просмотрены
+Today: {} watched, {} left	Сегодня: просмотрено {}, осталось {}
+30 more minutes today	Ещё 30 минут сегодня
+{} has no daily limit	У {} нет дневного лимита
+{} can watch {} a day	{} может смотреть {} в день
+{} has 30 more minutes today	У {} сегодня ещё 30 минут
+Couldn't save {}'s limit: {}	Не удалось сохранить лимит {}: {}
+Couldn't give {} more time: {}	Не удалось добавить время {}: {}
+That's all the watching for today. Your place is saved.	На сегодня всё. Место, где вы остановились, сохранено.
+{} min of watching left today	На сегодня осталось {} мин
+That's all for today, {}	На сегодня всё, {}
+You've watched all your time for today. You can watch again {} 🙂	Время на сегодня закончилось. Смотреть снова можно {} 🙂

@@ -878,6 +878,40 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     // Full screen, landscape on phones, screen stays on
     LaunchedEffect(isPlaying) { view.keepScreenOn = isPlaying }
 
+    // A phone: Home (or the app switcher) while a film plays keeps it playing in a small window over everything,
+    // with play/pause and a jump back and on; the window's ✕ pauses it, as leaving the app always did
+    val pipActivity = context as? androidx.activity.ComponentActivity
+    var pip by remember { mutableStateOf(pipActivity?.isInPictureInPictureMode == true) }
+    if (!isTv && pipActivity != null) {
+        DisposableEffect(pipActivity) {
+            val l = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { m ->
+                pip = m.isInPictureInPictureMode
+                if (pip) { controls = false; menu = null; showChapters = false; showEpisodes = false }
+            }
+            pipActivity.addOnPictureInPictureModeChangedListener(l)
+            val buttons = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: android.content.Intent) {
+                    when (i.getStringExtra(SmallWindow.DO)) {
+                        "pause" -> togglePause()
+                        "back" -> jump(-skipMs)
+                        "on" -> jump(skipMs)
+                    }
+                }
+            }
+            androidx.core.content.ContextCompat.registerReceiver(context, buttons,
+                android.content.IntentFilter(SmallWindow.action(context)), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            onDispose {
+                pipActivity.removeOnPictureInPictureModeChangedListener(l)
+                runCatching { context.unregisterReceiver(buttons) }
+                SmallWindow.off(pipActivity)
+            }
+        }
+        LaunchedEffect(isPlaying, error, ended, started) {
+            SmallWindow.set(pipActivity, on = isPlaying && error == null && !ended && started, playing = isPlaying,
+                width = player.videoSize.width, height = player.videoSize.height, skipSeconds = settings.skipSeconds)
+        }
+    }
+
     DisposableEffect(Unit) {
         val activity = context as? Activity
         val window = activity?.window
@@ -1069,6 +1103,8 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
             modifier = Modifier.fillMaxSize().onSizeChanged { subArea = it },
         )
 
+        // the small window (picture in picture) shows the film and its subtitles only
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pip) 0f else 1f }) {
         SleepCountdown(sleepLeftShown,
             onKeep = { sleepAt = 0; sleepAfterEpisode = false; sleepLeftShown = Long.MAX_VALUE; show() })
 
@@ -1309,6 +1345,52 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
         StillWatchingCard(still, onPause = { player.pause() }, onCarryOn = ::carryOn)
         // over everything: while locked, every touch stops here
         LockLayer(lock)
+        }
+    }
+}
+
+/**
+ * The film in a small window over everything (picture in picture) on a phone: entered by itself on Home while a film
+ * plays (Android 12+, or through [MainActivity]'s leave hint before that), with play/pause and a jump back and on.
+ */
+object SmallWindow {
+    const val DO = "do"
+    fun action(context: Context) = context.packageName + ".SMALL_WINDOW"
+    /** Before Android 12: the app asks for it itself when Home is pressed (Android 12 on does it by itself). */
+    @Volatile var wanted = false; private set
+    @Volatile var params: android.app.PictureInPictureParams? = null; private set
+
+    fun set(activity: Activity, on: Boolean, playing: Boolean, width: Int, height: Int, skipSeconds: Int) {
+        if (!activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        fun button(icon: Int, title: String, what: String, code: Int) = android.app.RemoteAction(
+            android.graphics.drawable.Icon.createWithResource(activity, icon), app.sykino.client.ui.Words.tr(title), app.sykino.client.ui.Words.tr(title),
+            android.app.PendingIntent.getBroadcast(activity, code,
+                android.content.Intent(action(activity)).setPackage(activity.packageName).putExtra(DO, what),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+        val b = android.app.PictureInPictureParams.Builder()
+        // the film's own shape, within what Android allows for the window (between 1:2.39 and 2.39:1)
+        if (width > 0 && height > 0) {
+            val r = (width.toFloat() / height).coerceIn(1 / 2.39f, 2.39f)
+            b.setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000))
+        } else b.setAspectRatio(android.util.Rational(16, 9))
+        b.setActions(listOf(
+            button(android.R.drawable.ic_media_rew, "Back $skipSeconds seconds", "back", 1),
+            if (playing) button(android.R.drawable.ic_media_pause, "Pause", "pause", 2) else button(android.R.drawable.ic_media_play, "Play", "pause", 2),
+            button(android.R.drawable.ic_media_ff, "Forward $skipSeconds seconds", "on", 3),
+        ))
+        if (android.os.Build.VERSION.SDK_INT >= 31) { b.setAutoEnterEnabled(on); b.setSeamlessResizeEnabled(true) }
+        val p = b.build()
+        params = p
+        wanted = on
+        runCatching { activity.setPictureInPictureParams(p) }
+    }
+
+    /** The player closed: Home no longer makes a small window. */
+    fun off(activity: Activity) {
+        wanted = false; params = null
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+            activity.setPictureInPictureParams(android.app.PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
+        }
     }
 }
 
