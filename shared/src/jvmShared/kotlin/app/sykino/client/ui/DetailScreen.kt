@@ -394,22 +394,6 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
-                        // a film: Like / Not interested, for "Because you…" on Home (this profile only); pressed again, neither
-                        if (item.type == "Movie") {
-                            fun rate(want: Boolean) {
-                                val was = item.liked
-                                val now = if (was == want) null else want
-                                item = item.copy(liked = now)
-                                scope.launch {
-                                    if (!api.setLiked(item, now) && item.liked == now) item = item.copy(liked = was)
-                                    else app.sykino.client.data.LibraryChanged.bump()
-                                }
-                            }
-                            JbButton(null, { rate(true) }, icon = if (item.liked == true) JbIcons.thumbUpFilled else JbIcons.thumbUp, round = true, iconSize = 21.dp,
-                                tint = if (item.liked == true) Jb.accent else null, description = if (item.liked == true) "Liked" else "Like")
-                            JbButton(null, { rate(false) }, icon = if (item.liked == false) JbIcons.thumbDownFilled else JbIcons.thumbDown, round = true, iconSize = 21.dp,
-                                tint = if (item.liked == false) Jb.accent else null, description = if (item.liked == false) "Not interested (press to undo)" else "Not interested")
-                        }
                         // a film or an episode into a running order of one's own (or one shared with them)
                         if (!item.isFolderLike) JbButton(null, { toPlaylist = true }, icon = JbIcons.list, round = true, iconSize = 22.dp,
                             description = "Add to playlist")
@@ -767,16 +751,25 @@ private val episodeFoot = Baked {
 
 @Composable
 private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.data.Source?) {
+    // half watched: what's left instead of the whole length
+    val leftSec = if (!isSeries && item.runTimeTicks > 0) (if (item.resumable) item.runTimeTicks - item.positionTicks else item.runTimeTicks) / 10_000_000 else 0
     val bits = buildList {
         item.year?.let { add(it.toString()) }
-        if (!isSeries && item.runTimeTicks > 0) add(formatRuntime(item.runTimeTicks / 10_000_000))
+        if (leftSec > 0) add(if (item.resumable) "${formatRuntime(leftSec)} left" else formatRuntime(leftSec))
         if (isSeries && (item.childCount ?: 0) > 0) add(if (item.childCount == 1) "1 season" else "${item.childCount} seasons")
     }
+    // when it would finish if Play were pressed now, kept right as the minutes pass
+    var now by remember { mutableStateOf(java.time.LocalTime.now()) }
+    if (leftSec > 0) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L - java.time.LocalTime.now().second * 1000L); now = java.time.LocalTime.now() } }
+    val ends = if (leftSec > 0 && !item.isEpisode) app.sykino.client.sleepClock(leftSec * 1000, now) else null
     // the picture behind is no longer darkened at the side: a soft shadow under the letters keeps them readable on it
     val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = shadow)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // wraps onto a second line on a narrow phone instead of running off its edge
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
         Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        ends?.let { Text("Ends $it", color = Jb.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
         // the age rating: a shield and its words, unframed, so it can't be taken for one of the quality tags
         item.officialRating?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {

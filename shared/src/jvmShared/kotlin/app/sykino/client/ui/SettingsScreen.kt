@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Settings
+import app.sykino.client.data.TV_SCALES
 import app.sykino.client.data.Updater
 
 /** One setting: its name, a short line, its icon, its answers (short words), which is on, its picture, and what picking does. */
@@ -210,7 +211,17 @@ fun SettingsScreen(api: Jellyfin, settings: Settings, onBack: () -> Unit, startS
                 },
             )),
             // the rest, set once if ever: under More, out of the way
-            Group("More", JbIcons.gear, listOf(
+            Group("More", JbIcons.gear, listOfNotNull(
+                // a TV only: everything bigger for a big room, smaller to fit more on a small TV
+                if (LocalIsTv.current) Setting("Interface size", "Everything bigger or smaller: words, posters and buttons. Standard suits most TVs; " +
+                    "Bigger if you sit far away", JbIcons.aspect, listOf("Smaller", "Standard", "Bigger", "Biggest"),
+                    TV_SCALES.indexOf(settings.tvScale).coerceAtLeast(1), { i, m ->
+                        // the Home picture, drawn at the size it would be
+                        Box(m.clip(RoundedCornerShape(0.dp))) {
+                            val sc = TV_SCALES[i] / 100f
+                            SettingPicture(Look.HomePosters, 0, scene, Modifier.fillMaxSize().graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }, corner = 0.dp)
+                        }
+                    }) { settings.tvScale = TV_SCALES[it] } else null,
                 Setting("Film names", "Names under posters. Off keeps Home, Movies and Shows clean", JbIcons.list,
                     listOf("Off", "On"), yes(settings.showTitles), pic(Look.Names), switch = true) { settings.showTitles = it == 1 },
                 Setting("Home posters", "Rows on Home, Continue watching too, show wide pictures or upright posters", JbIcons.grid,

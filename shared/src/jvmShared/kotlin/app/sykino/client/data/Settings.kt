@@ -328,11 +328,18 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         get() = _showTitles.value
         set(v) { _showTitles.value = v; prefs.putBoolean("showTitles", v) }
 
+    private val _tvScale = mutableStateOf(prefs.getInt("tvScale", 100))
+    /** A TV: everything bigger or smaller, in percent ([TV_SCALES]); 100 is the size Sykino is laid out for. */
+    var tvScale: Int
+        get() = _tvScale.value
+        set(v) { _tvScale.value = v; prefs.putInt("tvScale", v) }
+
     /**
      * Every setting on the Settings page back as a fresh install has it (a TV its own way). The language stays:
      * it was picked on purpose, and a page suddenly in another language would leave someone lost.
      */
     fun resetToDefaults() {
+        tvScale = 100
         hideSpoilers = true
         performance = tv || DeviceClass.tight
         readyAlerts = true
@@ -358,3 +365,6 @@ internal fun readHomeOrder(saved: String?): List<Settings.HomeRowKind> {
     val at = if (named.isEmpty()) 0 else named.indexOf(Settings.HomeRowKind.Resume) + 1
     return named.take(at) + missing + named.drop(at)
 }
+
+/** Interface size on a TV: Smaller, Standard, Bigger, Biggest. */
+val TV_SCALES = listOf(85, 100, 115, 130)

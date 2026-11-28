@@ -172,6 +172,26 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     // what is being taken off Home: the row (Continue watching or Next up) and the tile
     var removing by remember { mutableStateOf<Pair<String, Item>?>(null) }
+    // "Because you watched …": a film held for Like / Not interested
+    var rating by remember { mutableStateOf<Item?>(null) }
+    /**
+     * Like (pressed again: neither) or Not interested from a "Because you…" poster, for this profile. Not interested
+     * takes it out of those rows at once; a like shows on its thumb. Put back if the server didn't take it.
+     */
+    fun rate(item: Item, like: Boolean) {
+        val now: Boolean? = if (like && item.liked == true) null else like
+        fun change(rows: List<HomeRow>?, to: Boolean?, drop: Boolean) = rows?.map { r ->
+            if (!r.key.startsWith("because-")) r
+            else if (drop) r.copy(items = r.items.filter { it.id != item.id })
+            else r.copy(items = r.items.map { if (it.id == item.id) it.copy(liked = to) else it })
+        }?.filter { it.items.isNotEmpty() || it.top.isNotEmpty() || it.waiting }
+        val beforeLoaded = state.loaded; val beforeRows = state.rows
+        state.loaded = change(state.loaded, now, now == false)
+        state.rows = change(state.rows, now, now == false)
+        scope.launch {
+            if (!api.setLiked(item, now)) { state.loaded = beforeLoaded; state.rows = beforeRows }
+        }
+    }
 
     val settings = LocalSettings.current
     fun order() = settings?.homeOrder ?: Settings.HomeRowKind.entries
@@ -720,6 +740,8 @@ fun HomeScreen(
                                         onOpen(if (item.isEpisode && item.seriesId != null) item.copy(id = item.seriesId, type = "Series") else item)
                                     },
                                     onRemove = if (row.key == "resume" || row.key == "nextup") ({ removing = row.key to item }) else null,
+                                    onRate = if (row.key.startsWith("because-")) ({ like -> rate(item, like) }) else null,
+                                    onHold = if (row.key.startsWith("because-")) ({ rating = item }) else null,
                                 )
                             }
                         }
@@ -772,6 +794,15 @@ fun HomeScreen(
         }
         UpdateBanner(api, updates, Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 14.dp), compact = true)
+
+        // "Because you watched …", held on a TV (or a long press): Like or Not interested
+        Leaving(rating) { item ->
+            ConfirmDialog("Not interested in “${item.title}”?", "Not interested", onConfirm = { rating = null; rate(item, false) }, onDismiss = { rating = null },
+                detail = "It leaves these suggestions, and Sykino suggests fewer like it. Or tell it you like this one.",
+                image = api.wideImage(item, 800),
+                extra = { JbButton(if (item.liked == true) "Liked" else "I like it", { rating = null; if (item.liked != true) rate(item, true) },
+                    icon = if (item.liked == true) JbIcons.thumbUpFilled else JbIcons.thumbUp) })
+        }
 
         Leaving(removing) { (key, item) ->
             val nextUp = key == "nextup"
@@ -929,7 +960,11 @@ internal class KeepVisible(private val top: Float, private val bottom: Float) : 
 /** A wide 3:2 picture tile with title, subtitle and watch progress. */
 @Composable
 fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, tall: Boolean = false, onFocus: () -> Unit, onClick: () -> Unit,
-         onRemove: (() -> Unit)? = null) {
+         onRemove: (() -> Unit)? = null,
+         /** "Because you watched …": Like (true) or Not interested (false), from small buttons on the picture (phone: always; PC: under the mouse). */
+         onRate: ((Boolean) -> Unit)? = null,
+         /** Held (a long press, or OK held on a remote) when there's nothing to remove: the same two, asked in a dialog. */
+         onHold: (() -> Unit)? = null) {
     val isTv = LocalIsTv.current
     val source = remember { MutableInteractionSource() }
     // its name brightens with the remote on it, set by the picture's drawing node (no watcher of its own)
@@ -942,7 +977,7 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             .onFocusChanged { if (it.isFocused) onFocus() }
             // long-press (hold OK on a remote) = remove from Continue watching
             .hoverable(source).combinedClickable(interactionSource = source, indication = null, onClick = onClick,
-                onLongClick = onRemove?.let { { HeldOk.use(); it() } }),
+                onLongClick = (onRemove ?: onHold)?.let { { HeldOk.use(); it() } }),
     ) {
         val reveal = remember { HoverReveal() }
         Box(Modifier.fillMaxWidth().aspectRatio(if (tall) 2f / 3f else 3f / 2f)
@@ -976,6 +1011,22 @@ fun Tile(api: Jellyfin, item: Item, width: Dp, modifier: Modifier = Modifier, ta
             // under the mouse or the remote: dimmed, with a play circle, its name, year and rating
             HoverInfo(reveal, item.title, if (item.isEpisode) null else item.year, if (item.isEpisode) null else item.communityRating, small = !tall,
                 line = if (item.isEpisode) listOfNotNull(item.parentIndexNumber?.let { "S$it" }, item.indexNumber?.let { "E$it" }).joinToString(" · ").ifEmpty { null } else null)
+            // Like / Not interested, small in the corner: always on a phone, under the mouse on a PC (a TV: hold OK)
+            if (onRate != null && !isTv) {
+                val pc = LocalPlatform.current.isPc
+                val hovered by source.collectIsHoveredAsState()
+                if (!pc || hovered) Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(true, false).forEach { like ->
+                        val on = like && item.liked == true
+                        Box(Modifier.size(if (pc) 30.dp else 28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable { onRate(like) },
+                            contentAlignment = Alignment.Center) {
+                            androidx.compose.foundation.Image(if (like) (if (on) JbIcons.thumbUpFilled else JbIcons.thumbUp) else JbIcons.thumbDown,
+                                if (like) (if (on) "Liked" else "Like") else "Not interested", Modifier.size(16.dp),
+                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) Jb.accent else Color.White))
+                        }
+                    }
+                }
+            }
             // the web theme's ×; on a TV: hold OK
             if (onRemove != null && !isTv) Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).clip(CircleShape)

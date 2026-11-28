@@ -292,8 +292,8 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     // About always last, just above Log out
     val openAbout = LocalOpenAbout.current
     MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
+    // no Quit: the window's ×, a TV's Home or Back, and a phone's own app switcher close Sykino
     MenuLine("Log out", JbIcons.logout, Modifier, onLogout)
-    MenuLine("Quit", JbIcons.close, Modifier) { onClose(); platform.quit() }
 }
 
 @Composable

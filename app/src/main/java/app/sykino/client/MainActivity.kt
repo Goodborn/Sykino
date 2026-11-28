@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         // posters and backdrops: more at once from the server (see Pictures); kept where Android keeps them
         app.sykino.client.data.Pictures.install(null)
         setContent {
-            CompositionLocalProvider(LocalPlatform provides platform, androidx.compose.ui.platform.LocalDensity provides steadyDensity(platform.isTv)) {
+            CompositionLocalProvider(LocalPlatform provides platform, androidx.compose.ui.platform.LocalDensity provides steadyDensity(platform.isTv, settings.tvScale)) {
                 SykinoTheme { SykinoApp(api, settings, test) }
             }
         }
@@ -100,14 +100,15 @@ class MainActivity : ComponentActivity() {
      * The phone's own text size and display size, kept within what Sykino's screens are laid out for. Text follows a
      * bigger font setting up to [MAX_FONT_SCALE] (a little larger, never so big that buttons, rows and posters spill over),
      * and a large display size still leaves the screen at least [MIN_WIDTH_DP] wide. Everything stays sharp: only the
-     * scale changes. A TV keeps its own (its layout is set for 960 x 540).
+     * scale changes. A TV keeps its own (its layout is set for 960 x 540), times Settings → Interface size.
      */
     @androidx.compose.runtime.Composable
-    private fun steadyDensity(tv: Boolean): androidx.compose.ui.unit.Density {
+    private fun steadyDensity(tv: Boolean, tvScale: Int): androidx.compose.ui.unit.Density {
         val d = androidx.compose.ui.platform.LocalDensity.current
         val conf = androidx.compose.ui.platform.LocalConfiguration.current
-        return androidx.compose.runtime.remember(d.density, d.fontScale, conf.smallestScreenWidthDp, tv) {
-            if (tv) d else {
+        return androidx.compose.runtime.remember(d.density, d.fontScale, conf.smallestScreenWidthDp, tv, tvScale) {
+            // a TV: Settings → Interface size scales everything (text, posters, buttons) from the size it's laid out for
+            if (tv) (if (tvScale == 100) d else androidx.compose.ui.unit.Density(d.density * tvScale / 100f, d.fontScale)) else {
                 val narrowPx = conf.smallestScreenWidthDp * d.density
                 val density = if (conf.smallestScreenWidthDp in 1 until MIN_WIDTH_DP) narrowPx / MIN_WIDTH_DP else d.density
                 androidx.compose.ui.unit.Density(density, d.fontScale.coerceIn(0.85f, MAX_FONT_SCALE))
