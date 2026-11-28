@@ -115,6 +115,10 @@ class Session(private val prefs: Prefs) {
         earlyStops.optJSONObject("$userId/$itemId")?.optLong("at") ?: 0
     }
 
+    /** The film this profile liked last on this device ("Because you liked …" is built from it); null forgets it. */
+    fun lastLiked(): String? = prefs.getString("lastLiked/$serverId/$userId", null)?.takeIf { it.isNotBlank() }
+    fun rememberLiked(id: String?) = prefs.putString("lastLiked/$serverId/$userId", id ?: "")
+
     /** The items left early on this device, newest first (the server's own Continue watching leaves them out). */
     fun earlyStopIds(): List<String> = synchronized(earlyStops) {
         earlyStops.keys().asSequence().filter { it.startsWith("$userId/") }
@@ -1031,16 +1035,22 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val because = async {
             runCatching {
                 val seen = mutableSetOf<String>()
-                getArr("/Movies/Recommendations$u&categoryLimit=4&itemLimit=16$f").objects()
-                    .filter { it.optString("RecommendationType") in setOf("SimilarToRecentlyPlayed", "SimilarToLikedItem") }
-                    .distinctBy { it.optString("RecommendationType") }
+                // the film liked last (on this device) leads "Because you liked …"; else Jellyfin's own pick of a liked one
+                val liked = session.lastLiked()?.let { id -> runCatching { item(id) }.getOrNull()?.takeIf { it.liked == true } }
+                    ?.let { becauseLiked(it, seen) }
+                // the two films finished last (Jellyfin starts from finished ones, newest first; half-watched ones count once done)
+                val all = getArr("/Movies/Recommendations$u&categoryLimit=6&itemLimit=16$f").objects()
+                val fromJellyfin = (all.filter { it.optString("RecommendationType") == "SimilarToRecentlyPlayed" }.take(2) +
+                    (if (liked == null) all.filter { it.optString("RecommendationType") == "SimilarToLikedItem" }.take(1) else emptyList()))
                     .mapNotNull { c ->
-                        val films = c.optJSONArray("Items").objects().parsedOff().filter { !it.played && it.liked != false && seen.add(it.id) }
+                        val films = c.optJSONArray("Items").objects().parsedOff().filter { !it.played && it.liked != false && it.id !in seen }
                         val name = c.optString("BaselineItemName").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         if (films.size < 3) return@mapNotNull null
+                        seen += films.map { it.id }
                         HomeRow("because-" + c.optString("CategoryId"),
                             (if (c.optString("RecommendationType") == "SimilarToLikedItem") "Because you liked " else "Because you watched ") + name, films)
                     }
+                listOfNotNull(liked) + fromJellyfin
             }.getOrDefault(emptyList())
         }
         val libs = latest.awaitAll()
@@ -1157,6 +1167,23 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         else delete("/UserFavoriteItems/$id?userId=${session.userId}")
         true
     } catch (_: Exception) { false }
+
+    /**
+     * "Because you liked [film]": films like it this profile hasn't seen or turned down, none of [taken] (shown in
+     * another row; they're added to it). Null when there are too few.
+     */
+    suspend fun becauseLiked(film: Item, taken: MutableSet<String> = mutableSetOf()): HomeRow? {
+        val films = runCatching { similar(film.id, 24) }.getOrDefault(emptyList())
+            .filter { it.type == "Movie" && !it.played && it.liked != false && it.id != film.id && it.id !in taken }.take(16)
+        if (films.size < 3) return null
+        taken += films.map { it.id }
+        return HomeRow("because-liked-" + film.id, "Because you liked " + film.name, films)
+    }
+
+    /** One more film like [baselineId] for its "Because you…" row, none of [shown]; null when there's none. */
+    suspend fun oneMoreLike(baselineId: String, shown: Set<String>): Item? =
+        runCatching { similar(baselineId, 40) }.getOrDefault(emptyList())
+            .firstOrNull { it.type == "Movie" && !it.played && it.liked != false && it.id != baselineId && it.id !in shown }
 
     /** Like (true), "Not interested" (false) or neither (null), for this profile: Jellyfin's own rating of the item for them. */
     suspend fun setLiked(item: Item, liked: Boolean?): Boolean = try {

@@ -42,6 +42,25 @@ class BecauseRowTest {
             val order = arrange(rows, null, Settings.HomeRowKind.entries.toList()).map { it.key }
             if ("top-new" in order) assertEquals(order.indexOf("top-new") + 1, order.indexOf(because.key))
 
+            // Not interested gets a replacement: one more like the row's film, none already shown
+            val shown = rows.filter { it.key.startsWith("because-") }.flatMap { it.items }.map { it.id }.toSet()
+            val more = api.oneMoreLike(because.key.removePrefix("because-"), shown)
+            println("because: one more -> ${more?.name}")
+            if (more != null) assertFalse(more.id in shown || more.played)
+
+            // a like: "Because you liked [it]" at once, and first of those rows on the next load
+            val liked = because.items.last()
+            assertTrue(api.setLiked(liked, true))
+            api.session.rememberLiked(liked.id)
+            val likedRow = api.becauseLiked(liked.copy(liked = true))
+            assertNotNull(likedRow, "a Because you liked row")
+            assertEquals("Because you liked ${liked.name}", likedRow.title)
+            assertTrue(likedRow.items.none { it.played || it.id == liked.id })
+            val reloaded = api.homeRowsOrNull().orEmpty().filter { it.key.startsWith("because-") }
+            assertEquals("because-liked-${liked.id}", reloaded.first().key)
+            println("because: liked -> ${reloaded.map { it.title }}")
+            api.setLiked(liked, null); api.session.rememberLiked(null)
+
             dropped = because.items.first()
             assertTrue(api.setLiked(dropped, false))
             assertEquals(false, api.item(dropped.id)?.liked)

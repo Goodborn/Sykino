@@ -174,27 +174,51 @@ fun HomeScreen(
     var removing by remember { mutableStateOf<Pair<String, Item>?>(null) }
     // "Because you watched …": a film held for Like / Not interested
     var rating by remember { mutableStateOf<Item?>(null) }
+    val settings = LocalSettings.current
+    fun order() = settings?.homeOrder ?: Settings.HomeRowKind.entries
     /**
-     * Like (pressed again: neither) or Not interested from a "Because you…" poster, for this profile. Not interested
-     * takes it out of those rows at once; a like shows on its thumb. Put back if the server didn't take it.
+     * Like (pressed again: neither) or Not interested from a "Because you…" poster, for this profile, each showing at
+     * once: a like brings a "Because you liked [it]" row of films like it, first of those rows (taking the place of the
+     * last one); Not interested takes the film out and one more like the row's film slides in, so the row stays full.
+     * Put back if the server didn't take it.
      */
     fun rate(item: Item, like: Boolean) {
         val now: Boolean? = if (like && item.liked == true) null else like
-        fun change(rows: List<HomeRow>?, to: Boolean?, drop: Boolean) = rows?.map { r ->
+        val beforeLoaded = state.loaded
+        fun show(rows: List<HomeRow>) { state.loaded = rows; state.rows = arrange(rows, state.genres, order()) }
+        fun becauseIds(rows: List<HomeRow>) = rows.filter { it.key.startsWith("because-") }.flatMap { it.items }.map { it.id }.toSet()
+        val start = beforeLoaded ?: return
+        // at once: the thumb lit, or the film gone
+        show(start.map { r ->
             if (!r.key.startsWith("because-")) r
-            else if (drop) r.copy(items = r.items.filter { it.id != item.id })
-            else r.copy(items = r.items.map { if (it.id == item.id) it.copy(liked = to) else it })
-        }?.filter { it.items.isNotEmpty() || it.top.isNotEmpty() || it.waiting }
-        val beforeLoaded = state.loaded; val beforeRows = state.rows
-        state.loaded = change(state.loaded, now, now == false)
-        state.rows = change(state.rows, now, now == false)
+            else if (now == false) r.copy(items = r.items.filter { it.id != item.id })
+            else r.copy(items = r.items.map { if (it.id == item.id) it.copy(liked = now) else it })
+        })
         scope.launch {
-            if (!api.setLiked(item, now)) { state.loaded = beforeLoaded; state.rows = beforeRows }
+            if (!api.setLiked(item, now)) { beforeLoaded.let(::show); return@launch }
+            val rows = state.loaded ?: return@launch
+            when (now) {
+                true -> {
+                    api.session.rememberLiked(item.id)
+                    val taken = becauseIds(rows).toMutableSet()
+                    val row = api.becauseLiked(item.copy(liked = true), taken) ?: return@launch
+                    // first of the "Because you…" rows, in place of the last "Because you liked"
+                    val others = rows.filterNot { it.key.startsWith("because-liked-") || (it.key.startsWith("because-") && it.title.startsWith("Because you liked")) }
+                    val at = others.indexOfFirst { it.key.startsWith("because-") }.let { if (it < 0) others.indexOfFirst { r -> r.key == "top-new" } + 1 else it }
+                    show(others.toMutableList().apply { add(at.coerceIn(0, size), row) })
+                }
+                false -> {
+                    // the row it was in: one more like that row's film (Jellyfin's rows are named by the film they start from)
+                    val from = start.firstOrNull { r -> r.key.startsWith("because-") && r.items.any { it.id == item.id } } ?: return@launch
+                    val baseline = from.key.removePrefix("because-").removePrefix("liked-")
+                    val more = api.oneMoreLike(baseline, becauseIds(start) + item.id) ?: return@launch
+                    show((state.loaded ?: return@launch).map { r -> if (r.key == from.key) r.copy(items = r.items + more) else r })
+                }
+                null -> if (api.session.lastLiked() == item.id) api.session.rememberLiked(null)
+            }
         }
     }
 
-    val settings = LocalSettings.current
-    fun order() = settings?.homeOrder ?: Settings.HomeRowKind.entries
     // Home under a film's page, the player or a film card: the banner holds still until it's back on top
     val onTop = androidx.compose.runtime.rememberUpdatedState(LocalPageOnTop.current)
     // the order changed in Settings: Home follows straight away, without asking the server again
@@ -798,7 +822,7 @@ fun HomeScreen(
         // "Because you watched …", held on a TV (or a long press): Like or Not interested
         Leaving(rating) { item ->
             ConfirmDialog("Not interested in “${item.title}”?", "Not interested", onConfirm = { rating = null; rate(item, false) }, onDismiss = { rating = null },
-                detail = "It leaves these suggestions, and Sykino suggests fewer like it. Or tell it you like this one.",
+                detail = "It leaves these suggestions for good, and another takes its place. Or like it: Home then shows films like this one.",
                 image = api.wideImage(item, 800),
                 extra = { JbButton(if (item.liked == true) "Liked" else "I like it", { rating = null; if (item.liked != true) rate(item, true) },
                     icon = if (item.liked == true) JbIcons.thumbUpFilled else JbIcons.thumbUp) })
