@@ -394,6 +394,22 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                         JbButton(null, ::toggleFavorite, icon = if (item.favorite) JbIcons.heartFilled else JbIcons.heart, round = true, iconSize = 22.dp,
                             tint = if (item.favorite) Jb.gold else null,
                             description = if (item.favorite) "Remove from favorites" else "Add to favorites")
+                        // a film: Like / Not interested, for "Because you…" on Home (this profile only); pressed again, neither
+                        if (item.type == "Movie") {
+                            fun rate(want: Boolean) {
+                                val was = item.liked
+                                val now = if (was == want) null else want
+                                item = item.copy(liked = now)
+                                scope.launch {
+                                    if (!api.setLiked(item, now) && item.liked == now) item = item.copy(liked = was)
+                                    else app.sykino.client.data.LibraryChanged.bump()
+                                }
+                            }
+                            JbButton(null, { rate(true) }, icon = if (item.liked == true) JbIcons.thumbUpFilled else JbIcons.thumbUp, round = true, iconSize = 21.dp,
+                                tint = if (item.liked == true) Jb.accent else null, description = if (item.liked == true) "Liked" else "Like")
+                            JbButton(null, { rate(false) }, icon = if (item.liked == false) JbIcons.thumbDownFilled else JbIcons.thumbDown, round = true, iconSize = 21.dp,
+                                tint = if (item.liked == false) Jb.accent else null, description = if (item.liked == false) "Not interested (press to undo)" else "Not interested")
+                        }
                         // a film or an episode into a running order of one's own (or one shared with them)
                         if (!item.isFolderLike) JbButton(null, { toPlaylist = true }, icon = JbIcons.list, round = true, iconSize = 22.dp,
                             description = "Add to playlist")

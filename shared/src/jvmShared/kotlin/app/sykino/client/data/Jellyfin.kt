@@ -1026,12 +1026,29 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
                 else itemsOf("/Items$u&Ids=${days.entries.sortedBy { it.value }.take(48).joinToString(",") { it.key }}$f").sortedBy { days[it.id] }
             }.getOrDefault(emptyList())
         }
+        // "Because you watched …" / "Because you liked …": Jellyfin's own suggestions from what this profile watched
+        // lately and liked, without what they've seen or said they're not interested in, each film in one row only
+        val because = async {
+            runCatching {
+                val seen = mutableSetOf<String>()
+                getArr("/Movies/Recommendations$u&categoryLimit=4&itemLimit=16$f").objects()
+                    .filter { it.optString("RecommendationType") in setOf("SimilarToRecentlyPlayed", "SimilarToLikedItem") }
+                    .distinctBy { it.optString("RecommendationType") }
+                    .mapNotNull { c ->
+                        val films = c.optJSONArray("Items").objects().parsedOff().filter { !it.played && it.liked != false && seen.add(it.id) }
+                        val name = c.optString("BaselineItemName").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        if (films.size < 3) return@mapNotNull null
+                        HomeRow("because-" + c.optString("CategoryId"),
+                            (if (c.optString("RecommendationType") == "SimilarToLikedItem") "Because you liked " else "Because you watched ") + name, films)
+                    }
+            }.getOrDefault(emptyList())
+        }
         val libs = latest.awaitAll()
         val recent = libs.filter { it.key.startsWith("recent-") }
         // with several film libraries, say which one
         val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
             views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
-        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) +
+        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) + because.await() +
             named + libs.filter { it.key.startsWith("latest-") } + HomeRow("leaving", "Leaving soon · watch them to keep them", leaving.await()))
             .filter { it.items.isNotEmpty() }
     }
@@ -1138,6 +1155,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun setFavoriteId(id: String, favorite: Boolean): Boolean = try {
         if (favorite) post("/UserFavoriteItems/$id?userId=${session.userId}", JSONObject())
         else delete("/UserFavoriteItems/$id?userId=${session.userId}")
+        true
+    } catch (_: Exception) { false }
+
+    /** Like (true), "Not interested" (false) or neither (null), for this profile: Jellyfin's own rating of the item for them. */
+    suspend fun setLiked(item: Item, liked: Boolean?): Boolean = try {
+        if (liked == null) delete("/UserItems/${item.id}/Rating?userId=${session.userId}")
+        else post("/UserItems/${item.id}/Rating?userId=${session.userId}&likes=$liked", JSONObject())
         true
     } catch (_: Exception) { false }
 

@@ -45,6 +45,15 @@ object JbIcons {
     val moon = icon("moon", "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" to false)
     val heart = icon("heart", "M12 20.5s-7.5-4.6-9.2-9.3C1.7 8.1 3.6 4.5 7.1 4.5c2 0 3.5 1.1 4.9 2.9 1.4-1.8 2.9-2.9 4.9-2.9 3.5 0 5.4 3.6 4.3 6.7-1.7 4.7-9.2 9.3-9.2 9.3z" to false)
     val heartFilled = icon("heartFilled", "M12 20.5s-7.5-4.6-9.2-9.3C1.7 8.1 3.6 4.5 7.1 4.5c2 0 3.5 1.1 4.9 2.9 1.4-1.8 2.9-2.9 4.9-2.9 3.5 0 5.4 3.6 4.3 6.7-1.7 4.7-9.2 9.3-9.2 9.3z" to true)
+    /** Like: a thumb up; [thumbUpFilled] once liked. Not interested: the same turned down. */
+    val thumbUp = icon("thumbUp", "M7 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7z" to false,
+        "M7 11l3.6-6.6a1.6 1.6 0 0 1 3 .9L13 9.5h5.4a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7" to false)
+    val thumbUpFilled = icon("thumbUpFilled", "M7 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7z" to true,
+        "M7 11l3.6-6.6a1.6 1.6 0 0 1 3 .9L13 9.5h5.4a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7z" to true)
+    val thumbDown = icon("thumbDown", "M7 13V4H4.5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1H7z" to false,
+        "M7 13l3.6 6.6a1.6 1.6 0 0 0 3-.9L13 14.5h5.4a2 2 0 0 0 2-2.4l-1.3-6.5a2 2 0 0 0-2-1.6H7" to false)
+    val thumbDownFilled = icon("thumbDownFilled", "M7 13V4H4.5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1H7z" to true,
+        "M7 13l3.6 6.6a1.6 1.6 0 0 0 3-.9L13 14.5h5.4a2 2 0 0 0 2-2.4l-1.3-6.5a2 2 0 0 0-2-1.6H7z" to true)
     val grid = icon("grid", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" to false)
     val rows = icon("rows", "M3 5h18M3 12h18M3 19h18" to false)
     val list = icon("list", "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" to false)
