@@ -126,8 +126,6 @@ data class Item(
     val premiereDate: String? = null,
     val criticRating: Int? = null,
     val favorite: Boolean = false,
-    /** Liked (true) or "Not interested" (false) by this profile; null when neither. Steers "Because you…" on Home. */
-    val liked: Boolean? = null,
     val productionLocations: List<String> = emptyList(),
     val chapters: List<Chapter> = emptyList(),
     val sources: List<Source> = emptyList(),
@@ -230,7 +228,6 @@ data class Item(
                 premiereDate = o.str("PremiereDate"),
                 criticRating = o.int("CriticRating"),
                 favorite = ud?.optBoolean("IsFavorite") ?: false,
-                liked = ud?.takeIf { it.has("Likes") && !it.isNull("Likes") }?.optBoolean("Likes"),
                 productionLocations = o.optJSONArray("ProductionLocations").strings(),
                 // episodes have none in Sykino (the user's choice): their own Episodes button is enough
                 chapters = if (o.optString("Type") == "Episode") emptyList() else o.optJSONArray("Chapters").objects().map {
