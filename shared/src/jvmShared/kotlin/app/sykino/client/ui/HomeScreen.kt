@@ -192,12 +192,32 @@ fun HomeScreen(
     // the last list Seerr gave, kept on the device: when Seerr can't be reached the row shows that one instead
     val topKept = LocalPlatform.current.let { p -> remember { p.prefs("home-top-kept") } }
     val topKey = "${api.session.serverId}|${api.session.userId}"
-    suspend fun rowOf(list: List<app.sykino.client.data.Findable>): HomeRow {
-        // only films that aren't on the server yet: one that's here is in the library's own rows, where it plays. The
-        // server itself is asked (one short list), as Seerr's list is kept for a day and a film may have come since
-        val here = api.newFilmTmdbIds()
+    /** The server's new films as last asked (kept on the device too), for when it can't be asked now. */
+    fun hereKept(): Set<Int>? = topKept.getString("$topKey|here", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.toSet()
+    fun rowFrom(list: List<app.sykino.client.data.Findable>, here: Set<Int>?): HomeRow {
         val missing = list.filter { it.wanted != app.sykino.client.data.Wanted.Here && here?.contains(it.tmdbId) != true }
         return HomeRow("top-new", "Top new releases", emptyList(), missing.map { app.sykino.client.data.TopEntry(it, null) })
+    }
+    suspend fun rowOf(list: List<app.sykino.client.data.Findable>): HomeRow {
+        // only films that aren't on the server yet: one that's here is in the library's own rows, where it plays. The
+        // server itself is asked (one short list), as Seerr's list is kept for a day and a film may have come since.
+        // On a slow connection it isn't waited for long: the answer it gave last time stands in
+        val asked = kotlinx.coroutines.withTimeoutOrNull(4000) { api.newFilmTmdbIds() }
+        if (asked != null) runCatching { topKept.putString("$topKey|here", asked.joinToString(",")) }
+        return rowFrom(list, asked ?: hereKept())
+    }
+    /** The list Seerr gave last time, as a row, at once and with no network at all; null when none was kept. */
+    fun keptNow(): HomeRow? = if (!canAskNow) null
+        else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowFrom(it, hereKept()) }?.takeIf { it.top.isNotEmpty() }
+    /**
+     * Top new releases always in its own numbered look: when [rows] have only the library's plain posters for it (Seerr
+     * slow or out of reach, the server too, the app just started), the list kept from last time takes their place. The
+     * plain posters show only when no list was ever kept (Seerr never answered on this device) or asking is off.
+     */
+    fun withTop(rows: List<HomeRow>): List<HomeRow> {
+        if (rows.any { it.key == "top-new" && (it.top.isNotEmpty() || it.waiting) }) return rows
+        val kept = keptNow() ?: return rows
+        return rows.filterNot { it.key == "top-new" } + kept
     }
     /** The list Seerr gave last time, as a row; null when none was kept. */
     suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowOf(it) }
@@ -274,13 +294,13 @@ fun HomeScreen(
             lastTime = old
             if (state.featured == null) state.featured = arrange(old, state.genres, order()).filter { it.key != "resume" }.flatMap { it.items }.randomOrNull()
             kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
-            if (!freshJob.isCompleted && state.loaded == null) { state.loaded = old; state.rows = arrange(old, state.genres, order()) }
+            if (!freshJob.isCompleted && state.loaded == null) { val o = withTop(old); state.loaded = o; state.rows = arrange(o, state.genres, order()) }
         }
         var rows = freshJob.await() ?: run {
             // the server couldn't be asked (asleep, the Wi-Fi not up yet, away from home): Home as it was last time stays
             // (and stays kept for the next start), rather than an empty Home saying there are no films
             topJob.cancel()
-            lastTime?.let { old -> if (state.loaded == null) { state.loaded = old; state.rows = arrange(old, state.genres, order()) } }
+            lastTime?.let { old -> if (state.loaded == null) { val o = withTop(old); state.loaded = o; state.rows = arrange(o, state.genres, order()) } }
             state.unreachable = true
             return false
         }
@@ -300,9 +320,8 @@ fun HomeScreen(
         kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
         // Top new releases is waited for only a moment past the animation…
         kotlinx.coroutines.withTimeoutOrNull(1500) { topJob.await() }?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
-        // still on its way: the list Seerr gave last time meanwhile (looked up on the server, so it can be opened)
-        if (!topJob.isCompleted)
-            keptRow().let { kept -> if (kept != null && !topJob.isCompleted) rows = rows.filterNot { it.key == "top-new" } + kept }
+        // still on its way: the list Seerr gave last time meanwhile, at once (no waiting on a slow connection)
+        if (!topJob.isCompleted) keptNow()?.let { kept -> rows = rows.filterNot { it.key == "top-new" } + kept }
         // still on its way and nothing from the library in its place: its space is kept, so the rows below stay put when it comes
         if (!topJob.isCompleted && rows.none { it.key == "top-new" } && canAskNow && requestsNow != null)
             rows = rows + HomeRow("top-new", "Top new releases", emptyList(), waiting = true)
@@ -311,13 +330,14 @@ fun HomeScreen(
         state.loaded?.firstOrNull { it.key == "top-new" && it.top.isNotEmpty() }?.let { shownTop ->
             if (rows.none { it.key == "top-new" && it.top.isNotEmpty() }) rows = rows.filterNot { it.key == "top-new" } + shownTop
         }
+        rows = withTop(rows)
         state.loaded = rows
         state.rows = arrange(rows, state.genres, order())
         // …later than that, it slots in when it comes (or its kept space goes, if Seerr never answered)
         if (!topJob.isCompleted) scope.launch {
             val top = topJob.await()
             val loaded = state.loaded ?: return@launch
-            state.loaded = if (top != null) loaded.filterNot { it.key == "top-new" } + top else loaded.filterNot { it.waiting }
+            state.loaded = withTop(if (top != null) loaded.filterNot { it.key == "top-new" } + top else loaded.filterNot { it.waiting })
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
         if (state.genres == null) {
@@ -362,7 +382,7 @@ fun HomeScreen(
         // (dropping the answer instead left a finished episode there)
         val now = state.loaded ?: return@LaunchedEffect
         val byKey = fresh.associateBy { it.key }
-        val rows = now.mapNotNull { r ->
+        var rows = now.mapNotNull { r ->
             when {
                 r.key == "top-new" && (r.top.isNotEmpty() || r.waiting) -> r
                 r.key in byKey -> byKey.getValue(r.key)
@@ -370,6 +390,7 @@ fun HomeScreen(
                 else -> r
             }
         } + fresh.filter { f -> now.none { it.key == f.key } }
+        rows = withTop(rows)
         state.loaded = rows
         state.rows = arrange(rows, state.genres, order())
     }
