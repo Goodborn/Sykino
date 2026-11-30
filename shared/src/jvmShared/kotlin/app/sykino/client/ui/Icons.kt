@@ -47,6 +47,8 @@ object JbIcons {
     val heartFilled = icon("heartFilled", "M12 20.5s-7.5-4.6-9.2-9.3C1.7 8.1 3.6 4.5 7.1 4.5c2 0 3.5 1.1 4.9 2.9 1.4-1.8 2.9-2.9 4.9-2.9 3.5 0 5.4 3.6 4.3 6.7-1.7 4.7-9.2 9.3-9.2 9.3z" to true)
     val grid = icon("grid", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" to false)
     val rows = icon("rows", "M3 5h18M3 12h18M3 19h18" to false)
+    /** A calendar page: rings on top, a line under the month. */
+    val calendar = icon("calendar", "M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" to false, "M4 10h16M8 3v4M16 3v4" to false)
     /** Watch history: a clock with its hand turning back. */
     val history = icon("history", "M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5" to false, "M3.5 4v4.5H8" to false, "M12 7.5V12l3 2" to false)
     val list = icon("list", "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" to false)

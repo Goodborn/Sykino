@@ -1946,3 +1946,8 @@ Couldn't reach the server. Scroll down to try again.	सर्वर तक न�
 1 watched	1 देखा गया
 {} watched	{} देखे गए
 Jump to a letter	किसी अक्षर पर जाएँ
+Calendar	कैलेंडर
+Previous month	पिछला महीना
+Next month	अगला महीना
+Nothing watched this month.	इस महीने कुछ नहीं देखा।
+Couldn't reach the server. Trying again…	सर्वर तक नहीं पहुँच सके। फिर से कोशिश हो रही है…

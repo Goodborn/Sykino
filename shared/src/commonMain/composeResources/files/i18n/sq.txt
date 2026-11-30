@@ -1946,3 +1946,8 @@ Couldn't reach the server. Scroll down to try again.	Serveri nuk u arrit. Lëviz
 1 watched	1 i parë
 {} watched	{} të parë
 Jump to a letter	Kalo te një shkronjë
+Calendar	Kalendari
+Previous month	Muaji i kaluar
+Next month	Muaji tjetër
+Nothing watched this month.	Asgjë e parë këtë muaj.
+Couldn't reach the server. Trying again…	Serveri nuk u arrit. Po provohet përsëri…

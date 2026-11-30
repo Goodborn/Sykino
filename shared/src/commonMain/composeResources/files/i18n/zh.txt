@@ -1946,3 +1946,8 @@ Couldn't reach the server. Scroll down to try again.	无法连接服务器。向
 1 watched	已看 1 项
 {} watched	已看 {} 项
 Jump to a letter	跳到某个字母
+Calendar	日历
+Previous month	上个月
+Next month	下个月
+Nothing watched this month.	这个月没有看过任何内容。
+Couldn't reach the server. Trying again…	无法连接服务器。正在重试…

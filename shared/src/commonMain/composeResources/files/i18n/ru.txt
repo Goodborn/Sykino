@@ -1946,3 +1946,8 @@ Couldn't reach the server. Scroll down to try again.	Не удалось свя�
 1 watched	1 просмотрено
 {} watched	{} просмотрено
 Jump to a letter	Перейти к букве
+Calendar	Календарь
+Previous month	Предыдущий месяц
+Next month	Следующий месяц
+Nothing watched this month.	В этом месяце ничего не просмотрено.
+Couldn't reach the server. Trying again…	Не удалось связаться с сервером. Повторяем…

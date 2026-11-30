@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +55,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** List or calendar: kept while the app runs, so the history opens the way it was left. */
+private object HistoryLook { var calendar by mutableStateOf(false) }
 
 /** What the history shows: everything, films only or episodes only. */
 private enum class HistoryKind(val label: String, val types: String) {
@@ -79,6 +85,10 @@ fun HistoryScreen(api: Jellyfin, onOpen: (Item) -> Unit, onBack: () -> Unit) {
     // bumped on every fresh list: a page still on its way for the one before is dropped
     var generation by remember { mutableIntStateOf(0) }
     val searching = query.isNotBlank()
+    var calendar by HistoryLook::calendar
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    val zone = ZoneId.systemDefault()
 
     suspend fun more() {
         if (loading || searching || (total >= 0 && items.size >= total)) return
@@ -113,11 +123,30 @@ fun HistoryScreen(api: Jellyfin, onOpen: (Item) -> Unit, onBack: () -> Unit) {
     val list = rememberLazyListState()
     LaunchedEffect(list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .distinctUntilChanged().filter { it >= list.layoutInfo.totalItemsCount - 12 }.collect { more() }
+            .distinctUntilChanged().filter { it >= list.layoutInfo.totalItemsCount - 12 }.collect { if (!HistoryLook.calendar) more() }
+    }
+    // the calendar: everything back to the month shown is loaded (the list comes newest first, so it's pages until
+    // one reaches past the month's first day, or the things marked watched without a date, or the end)
+    val allLoaded = total >= 0 && items.size >= total || items.lastOrNull()?.lastPlayed == 0L
+    val oldest = items.lastOrNull { it.lastPlayed > 0 }?.lastPlayed
+    val monthStart = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val monthLoading = calendar && !searching && !allLoaded && (oldest == null || oldest >= monthStart)
+    LaunchedEffect(monthLoading, items.size, loading, failed) {
+        if (!monthLoading || loading) return@LaunchedEffect
+        // the server out of reach: tried again shortly, instead of the month staying half-filled
+        if (failed) { delay(3000); failed = false; return@LaunchedEffect }
+        more()
+    }
+    val byDay = remember(items.toList()) {
+        items.filter { it.lastPlayed > 0 }.groupBy { Instant.ofEpochMilli(it.lastPlayed).atZone(zone).toLocalDate() }
+    }
+    // the day shown under the calendar: the latest one in the month with something, until another is picked
+    LaunchedEffect(month, byDay, calendar) {
+        if (picked?.let { YearMonth.from(it) == month && byDay.containsKey(it) } != true)
+            picked = byDay.keys.filter { YearMonth.from(it) == month }.maxOrNull()
     }
     val start = rememberStartFocus()
     val locale = java.util.Locale.forLanguageTag(Words.language.code)
-    val zone = ZoneId.systemDefault()
 
     BoxWithConstraints(Modifier.fillMaxSize().jbPage().safeDrawingPadding()) {
         val compact = maxWidth < 600.dp
@@ -139,7 +168,11 @@ fun HistoryScreen(api: Jellyfin, onOpen: (Item) -> Unit, onBack: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                         JbField(query, { query = it }, "Search what you watched", Modifier.fillMaxWidth().startFocus(start),
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search)
-                        KindPicker(kind) { kind = it }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            KindPicker(kind) { kind = it }
+                            Spacer(Modifier.weight(1f))
+                            ViewSwitch(calendar) { calendar = it }
+                        }
                     }
                 }
                 if (!loading && total == 0) item(key = "none") {
@@ -149,6 +182,25 @@ fun HistoryScreen(api: Jellyfin, onOpen: (Item) -> Unit, onBack: () -> Unit) {
                         kind == HistoryKind.Episodes -> "No episodes watched yet."
                         else -> "Nothing watched yet. What you finish shows up here."
                     }, color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
+                }
+                if (calendar) {
+                    item(key = "month") {
+                        MonthCalendar(api, month, byDay, picked, monthLoading, canBack = !(allLoaded && (oldest == null ||
+                            YearMonth.from(Instant.ofEpochMilli(oldest).atZone(zone)) >= month)), compact, locale,
+                            onMonth = { month = it }, onPick = { picked = it })
+                    }
+                    val day = picked
+                    val those = day?.let { byDay[it] }.orEmpty()
+                    if (day != null && those.isNotEmpty()) {
+                        item(key = "picked-$day", contentType = "day") { DayHeading(dayLabel(day, locale)) }
+                        items(those, key = { "c-" + it.id }, contentType = { "item" }) { HistoryRow(api, it, compact, locale, zone, onOpen) }
+                    } else if (!monthLoading && total != 0) item(key = "empty-month") {
+                        Text("Nothing watched this month.", color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    }
+                    if (failed && !loading) item(key = "failed") {
+                        Text("Couldn't reach the server. Trying again…", color = Jb.textDim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    }
+                    return@LazyColumn
                 }
                 // a heading for each day, then that day's films and episodes
                 var lastDay: LocalDate? = null
@@ -239,5 +291,85 @@ private fun HistoryRow(api: Jellyfin, item: Item, compact: Boolean, locale: java
                 fontSize = 12.sp, color = Jb.textFaint, maxLines = 1)
         }
         Chevron()
+    }
+}
+
+/** List or calendar, as two round buttons. */
+@Composable
+private fun ViewSwitch(calendar: Boolean, onPick: (Boolean) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.34f))
+        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(3.dp)) {
+        JbButton(null, { onPick(false) }, icon = JbIcons.list, round = true, iconSize = 18.dp, description = "List",
+            tint = if (!calendar) Jb.accent else Jb.textFaint, modifier = Modifier.size(38.dp))
+        JbButton(null, { onPick(true) }, icon = JbIcons.calendar, round = true, iconSize = 18.dp, description = "Calendar",
+            tint = if (calendar) Jb.accent else Jb.textFaint, modifier = Modifier.size(38.dp))
+    }
+}
+
+/**
+ * A month of watching: a box for each day with the poster of what was watched there (+2 when there was more), the
+ * month's name between Previous and Next, and the weekdays as the device's language starts the week. A day with
+ * something opens its films and episodes under the calendar; today has a ring.
+ */
+@Composable
+private fun MonthCalendar(api: Jellyfin, month: YearMonth, byDay: Map<LocalDate, List<Item>>, picked: LocalDate?, loading: Boolean,
+                          canBack: Boolean, compact: Boolean, locale: java.util.Locale, onMonth: (YearMonth) -> Unit, onPick: (LocalDate) -> Unit) {
+    val today = LocalDate.now()
+    val firstDay = java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            JbButton(null, { onMonth(month.minusMonths(1)) }, icon = JbIcons.back, round = true, enabled = canBack, description = "Previous month")
+            androidx.compose.material3.Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).replaceFirstChar { it.titlecase(locale) },
+                fontSize = if (compact) 18.sp else 20.sp, fontWeight = FontWeight.SemiBold, color = Jb.text,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+            JbButton(null, { onMonth(month.plusMonths(1)) }, icon = JbIcons.back, round = true, enabled = month < YearMonth.now(),
+                description = "Next month", modifier = Modifier.graphicsLayer { rotationZ = 180f })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 0 until 7) androidx.compose.material3.Text(firstDay.plus(i.toLong()).getDisplayName(
+                if (compact) java.time.format.TextStyle.NARROW else java.time.format.TextStyle.SHORT, locale),
+                fontSize = 12.sp, color = Jb.textFaint, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+        }
+        val lead = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
+        val weeks = (lead + month.lengthOfMonth() + 6) / 7
+        for (w in 0 until weeks) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (d in 0 until 7) {
+                val n = w * 7 + d - lead + 1
+                val date = if (n in 1..month.lengthOfMonth()) month.atDay(n) else null
+                Box(Modifier.weight(1f).aspectRatio(2f / 3f)) {
+                    if (date != null) DayCell(api, date, byDay[date].orEmpty(), date == today, date == picked, date.isAfter(today)) { onPick(date) }
+                }
+            }
+        }
+        if (loading) Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { LogoLoader(32.dp) }
+    }
+}
+
+/** One day: its number over the poster of what was watched (a plain box when nothing was), and how many more. */
+@Composable
+private fun DayCell(api: Jellyfin, date: LocalDate, watched: List<Item>, today: Boolean, picked: Boolean, ahead: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsHighlightedAsState()
+    val shape = RoundedCornerShape(8.dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val edge = when { focused -> Jb.focus; picked -> Jb.accent; today -> Jb.textDim; else -> Color.Transparent }
+    Box(Modifier.fillMaxSize().clip(shape).background(Color.White.copy(alpha = if (ahead) 0.015f else 0.04f))
+        .then(if (watched.isNotEmpty()) Modifier.hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick) else Modifier)
+        .border(if (picked || focused) 2.dp else 1.dp, edge, shape)) {
+        watched.firstOrNull()?.let { first ->
+            api.poster(first, with(density) { 160.dp.roundToPx() })?.let {
+                AsyncImage(it, first.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            // a shade at the top so the day's number reads on any poster
+            Box(Modifier.fillMaxWidth().aspectRatio(2f).background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))))
+        }
+        androidx.compose.material3.Text(date.dayOfMonth.toString(), fontSize = 12.sp,
+            fontWeight = if (today || watched.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
+            color = when { watched.isNotEmpty() -> Color.White; ahead -> Jb.textFaint.copy(alpha = 0.5f); else -> Jb.textFaint },
+            modifier = Modifier.padding(start = 5.dp, top = 3.dp))
+        if (watched.size > 1) androidx.compose.material3.Text("+${watched.size - 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = Jb.onAccent, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                .clip(RoundedCornerShape(50)).background(Jb.accent).padding(horizontal = 5.dp, vertical = 1.dp))
     }
 }
