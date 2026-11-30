@@ -111,6 +111,7 @@ val LocalOpenAdmin = compositionLocalOf<() -> Unit> { {} }
 val LocalGoHome = compositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenDownloads = compositionLocalOf<() -> Unit> { {} }
 val LocalOpenPlaylists = compositionLocalOf<() -> Unit> { {} }
+val LocalOpenHistory = compositionLocalOf<() -> Unit> { {} }
 
 /** Show names under posters (Settings). */
 val LocalShowTitles = compositionLocalOf { false }

@@ -1934,3 +1934,15 @@ My top five	मेरी टॉप पाँच
 Watched on Sykino, my own cinema	Sykino पर देखा, मेरा अपना सिनेमा
 film	फ़िल्म
 episode	एपिसोड
+Watch history	देखने का इतिहास
+See all	सब देखें
+Search what you watched	देखे हुए में खोजें
+Nothing you watched matches.	देखे हुए में कुछ नहीं मिला।
+No films watched yet.	अभी तक कोई फ़िल्म नहीं देखी।
+No episodes watched yet.	अभी तक कोई एपिसोड नहीं देखा।
+Nothing watched yet. What you finish shows up here.	अभी तक कुछ नहीं देखा। जो आप पूरा देखेंगे, वह यहाँ दिखेगा।
+Marked watched	देखा हुआ चिह्नित
+Couldn't reach the server. Scroll down to try again.	सर्वर तक नहीं पहुँच सके। फिर से कोशिश करने के लिए नीचे स्क्रॉल करें।
+1 watched	1 देखा गया
+{} watched	{} देखे गए
+Jump to a letter	किसी अक्षर पर जाएँ

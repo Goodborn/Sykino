@@ -1934,3 +1934,15 @@ My top five	Pesëshja ime
 Watched on Sykino, my own cinema	Parë në Sykino, kinemaja ime
 film	film
 episode	episod
+Watch history	Historiku i shikimeve
+See all	Shiko të gjitha
+Search what you watched	Kërko në ato që ke parë
+Nothing you watched matches.	Asgjë nga ato që ke parë nuk përputhet.
+No films watched yet.	Ende asnjë film i parë.
+No episodes watched yet.	Ende asnjë episod i parë.
+Nothing watched yet. What you finish shows up here.	Ende asgjë e parë. Çfarë përfundon shfaqet këtu.
+Marked watched	Shënuar si e parë
+Couldn't reach the server. Scroll down to try again.	Serveri nuk u arrit. Lëviz poshtë për të provuar përsëri.
+1 watched	1 i parë
+{} watched	{} të parë
+Jump to a letter	Kalo te një shkronjë

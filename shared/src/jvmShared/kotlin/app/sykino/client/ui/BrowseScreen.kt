@@ -285,6 +285,8 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     if (!platform.isTv) MenuLine("Sign in a TV", JbIcons.tv, Modifier) { onClose(); app.sykino.client.data.TvAsks.signingIn = true }
     val openPlaylists = LocalOpenPlaylists.current
     MenuLine("Playlists", JbIcons.list, Modifier) { onClose(); openPlaylists() }
+    val openHistory = LocalOpenHistory.current
+    MenuLine("Watch history", JbIcons.history, Modifier) { onClose(); openHistory() }
     if (platform.downloads != null) {
         val openDownloads = LocalOpenDownloads.current
         MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }
@@ -389,7 +391,8 @@ fun BrowseScreen(
     // a page the server couldn't be asked for (the Wi-Fi dipped, a slow link timed out): asked for again shortly,
     // instead of the list ending there (or saying "Nothing found") until it's refreshed by hand
     var lost by remember(section, genre) { mutableIntStateOf(0) }
-    suspend fun more() {
+    // [want]: at least this many loaded (a jump down the A–Z strip), in pages of up to 1000
+    suspend fun more(want: Int = 0) {
         if (loading || (total >= 0 && items.size >= total)) return
         loading = true
         val gen = memory.generation
@@ -411,7 +414,8 @@ fun BrowseScreen(
         while (true) {
             val ask = filter
             val got = try {
-                api.libraryPage(typesNow(), if (split) memory.fetched else items.size, ask, query, limit = if (layout == Settings.Layout.Rows) 3000 else 120)
+                api.libraryPage(typesNow(), if (split) memory.fetched else items.size, ask, query,
+                    limit = if (layout == Settings.Layout.Rows) 3000 else (want - items.size).coerceIn(120, 1000))
             // (the page left while it was asked for: nothing is left saying it's still loading)
             } catch (e: kotlinx.coroutines.CancellationException) { if (gen == memory.generation) loading = false; throw e }
             // typed on or changed a filter meanwhile: this page was for what came before (adding it mixed old
@@ -620,6 +624,30 @@ fun BrowseScreen(
 
         val onTop by remember { mutableStateOf(0f) }
         val page = remember { androidx.compose.ui.focus.FocusRequester() }
+        // the A–Z strip down the right of a long list (not Search, nor several genres picked at once, whose list the
+        // server can't count; nor a TV, whose remote moves through the posters)
+        val letters = !isSearch && !onTv && layout == Settings.Layout.Grid && filter.also.isEmpty() && total > 40
+        val letterWidth = if (compact) 20.dp else 24.dp
+        val jumping = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+        fun jumpTo(letter: Char) {
+            jumping[0]?.cancel()
+            jumping[0] = scope.launch {
+                // a slide along the strip passes many letters: only the one it rests on is gone to
+                delay(90)
+                val gen = memory.generation
+                val at = if (letter == '#') 0 else api.countBefore(typesNow(), filter, letter) ?: return@launch
+                // the posters up to there, then a screenful more
+                while (gen == memory.generation && items.size <= at && (total < 0 || items.size < total)) {
+                    snapshotFlow { loading }.first { !it }
+                    val before = items.size
+                    more(want = at + 60)
+                    if (items.size == before) break
+                }
+                if (gen != memory.generation || items.isEmpty()) return@launch
+                // (item 0 is the header with the filters)
+                memory.grid.scrollToItem(1 + at.coerceIn(0, items.size - 1))
+            }
+        }
         PullToRefresh(refresh, Modifier.fillMaxSize().then(hazed), indicatorTop = top - 20.dp) { androidx.compose.runtime.CompositionLocalProvider(LocalImageRound provides refreshes) {
         when (layout) {
             Settings.Layout.Grid -> {
@@ -632,7 +660,7 @@ fun BrowseScreen(
                     columns = GridCells.Adaptive(cell),
                     state = grid,
                     flingBehavior = rememberGlide(),
-                    contentPadding = PaddingValues(start = gutter, end = gutter, top = top, bottom = 40.dp),
+                    contentPadding = PaddingValues(start = gutter, end = if (letters) maxOf(gutter, letterWidth + 8.dp) else gutter, top = top, bottom = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp),
                     modifier = Modifier.fillMaxSize().tvPage(page),
@@ -710,6 +738,10 @@ fun BrowseScreen(
             }
         }
         } }
+        if (letters) {
+            val firstShown = remember(shown) { derivedStateOf { shown.getOrNull((memory.grid.firstVisibleItemIndex - 1).coerceAtLeast(0))?.let { fileLetter(it.name) } } }
+            LetterBar(firstShown.value, ::jumpTo, Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = 24.dp, end = 4.dp), letterWidth)
+        }
         // the remote reaches the bar only from the page's top (its header with the filters in view)
         AmbientEdges()
         NavBar(section, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page, reachable = {

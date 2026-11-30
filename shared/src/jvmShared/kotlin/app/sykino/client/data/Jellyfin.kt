@@ -1261,9 +1261,62 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * scrolled must not take one lost answer for its end.
      */
     suspend fun libraryPage(types: String, start: Int, filter: Filter = Filter(), term: String = "", limit: Int = 120, random: Boolean = false): Pair<List<Item>, Int>? = try {
-        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
         val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=${if (random) "Random" else "SortName"}&SortOrder=Ascending" +
             "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        filtered(q, filter, term)
+        q.append("&StartIndex=$start&Limit=$limit")
+        val o = getObj(q.toString())
+        o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (_: Exception) { null }
+
+    /**
+     * Where [letter] starts in [libraryPage]'s A–Z list with the same filters: how many come before it (the server
+     * compares sort names, which leave out a leading "The" or "A", as the list's order does). Null when it couldn't be asked.
+     */
+    suspend fun countBefore(types: String, filter: Filter, letter: Char): Int? = try {
+        val q = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&EnableImages=false&EnableUserData=false")
+        filtered(q, filter, "")
+        q.append("&NameLessThan=").append(letter.lowercaseChar()).append("&Limit=0")
+        getObj(q.toString()).optInt("TotalRecordCount")
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (_: Exception) { null }
+
+    /**
+     * What this profile watched, the latest first ([types] "Movie", "Episode" or both), [limit] from [start], with how
+     * many there are in all. Null when the server couldn't be asked. Things marked watched without being played come last.
+     */
+    suspend fun watchedPage(types: String, start: Int, limit: Int = 60): Pair<List<Item>, Int>? = try {
+        val o = getObj("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&IsPlayed=true&SortBy=DatePlayed,SortName" +
+            "&SortOrder=Descending,Ascending&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&StartIndex=$start&Limit=$limit")
+        o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (_: Exception) { null }
+
+    /**
+     * Watched films and episodes matching [term], the latest first: by the film's or episode's own name, and every
+     * watched episode of up to six shows with that name (the server's search looks at an episode's name, not its show's).
+     */
+    suspend fun watchedSearch(types: String, term: String): List<Item>? = coroutineScope {
+        val enc = java.net.URLEncoder.encode(term.trim(), "UTF-8")
+        val u = "userId=${session.userId}"
+        val tail = "&IsPlayed=true&SortBy=DatePlayed&SortOrder=Descending&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&Limit=300"
+        val own = async { runCatching { itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=$types&SearchTerm=$enc$tail") }.getOrNull() }
+        val shows = async {
+            if (!types.contains("Episode")) return@async emptyList<Item>()
+            val found = runCatching { itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=Series&SearchTerm=$enc&EnableImages=false&Limit=6") }.getOrNull()
+                ?: return@async null
+            found.map { s -> async { runCatching { itemsOf("/Items?$u&ParentId=${s.id}&Recursive=true&IncludeItemTypes=Episode$tail") }.getOrDefault(emptyList()) } }
+                .flatMap { it.await() }
+        }
+        val a = own.await(); val b = shows.await()
+        if (a == null && b == null) null
+        else (a.orEmpty() + b.orEmpty()).distinctBy { it.id }.sortedByDescending { it.lastPlayed }
+    }
+
+    /** The filters and search words [libraryPage] and [countBefore] share. */
+    private fun filtered(q: StringBuilder, filter: Filter, term: String) {
+        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
         if (term.isNotBlank()) q.append("&SearchTerm=").append(enc(term.trim()))
         filter.genre?.let { q.append("&Genres=").append(enc(it)) }
         filter.decade?.let { d ->
@@ -1283,11 +1336,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             Filter.Watched.Unwatched -> q.append("&IsPlayed=false")
             Filter.Watched.Any -> {}
         }
-        q.append("&StartIndex=$start&Limit=$limit")
-        val o = getObj(q.toString())
-        o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
-    } catch (e: kotlinx.coroutines.CancellationException) { throw e
-    } catch (_: Exception) { null }
+    }
 
     /** Film series with 2+ films: Jellyfin collections plus TMDB series, named from the shared title. */
     suspend fun franchises(): List<Franchise> = coroutineScope {

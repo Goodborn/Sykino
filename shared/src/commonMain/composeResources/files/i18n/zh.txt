@@ -1934,3 +1934,15 @@ My top five	我的前五名
 Watched on Sykino, my own cinema	在 Sykino 观看，我自己的影院
 film	部影片
 episode	集
+Watch history	观看记录
+See all	查看全部
+Search what you watched	搜索看过的内容
+Nothing you watched matches.	看过的内容中没有匹配项。
+No films watched yet.	还没有看过电影。
+No episodes watched yet.	还没有看过剧集。
+Nothing watched yet. What you finish shows up here.	还没有看过任何内容。看完的内容会显示在这里。
+Marked watched	已标记为看过
+Couldn't reach the server. Scroll down to try again.	无法连接服务器。向下滚动以重试。
+1 watched	已看 1 项
+{} watched	已看 {} 项
+Jump to a letter	跳到某个字母

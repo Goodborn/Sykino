@@ -111,6 +111,7 @@ internal sealed interface Screen {
     data object Admin : Screen
     data object Downloads : Screen
     data object Playlists : Screen
+    data object History : Screen
     data class PlaylistOpen(val playlist: app.sykino.client.data.Playlist) : Screen
     data object ServerHelp : Screen
     data object GetJellyfin : Screen
@@ -784,6 +785,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
         app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
         app.sykino.client.ui.LocalOpenPlaylists provides { go(Screen.Playlists) },
+        app.sykino.client.ui.LocalOpenHistory provides { go(Screen.History) },
         app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
     // The pages stack up (Home, a film, the player) and every page under the top one stays built, only no longer
@@ -1050,6 +1052,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
             Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
             Screen.Playlists -> app.sykino.client.ui.PlaylistsScreen(api, onOpen = { go(Screen.PlaylistOpen(it)) }, onBack = ::back)
+            Screen.History -> app.sykino.client.ui.HistoryScreen(api, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             is Screen.PlaylistOpen -> app.sykino.client.ui.PlaylistScreen(api, s.playlist, onPlay = { list, from ->
                 // the rest of the playlist follows, in its order
                 app.sykino.client.data.PlayQueue.start(list.dropWhile { it.id != from.id })

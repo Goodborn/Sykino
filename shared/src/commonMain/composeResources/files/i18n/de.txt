@@ -1934,3 +1934,15 @@ My top five	Meine Top 5
 Watched on Sykino, my own cinema	Geschaut auf Sykino, meinem eigenen Kino
 film	Film
 episode	Folge
+Watch history	Verlauf
+See all	Alle ansehen
+Search what you watched	Gesehenes durchsuchen
+Nothing you watched matches.	Nichts Gesehenes passt dazu.
+No films watched yet.	Noch keine Filme gesehen.
+No episodes watched yet.	Noch keine Folgen gesehen.
+Nothing watched yet. What you finish shows up here.	Noch nichts gesehen. Was du zu Ende schaust, erscheint hier.
+Marked watched	Als gesehen markiert
+Couldn't reach the server. Scroll down to try again.	Server nicht erreichbar. Nach unten scrollen, um es erneut zu versuchen.
+1 watched	1 gesehen
+{} watched	{} gesehen
+Jump to a letter	Zu einem Buchstaben springen

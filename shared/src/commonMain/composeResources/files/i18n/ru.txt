@@ -1934,3 +1934,15 @@ My top five	Моя пятёрка
 Watched on Sykino, my own cinema	Смотрю в Sykino, моём собственном кинотеатре
 film	фильм
 episode	серия
+Watch history	История просмотров
+See all	Показать все
+Search what you watched	Поиск по просмотренному
+Nothing you watched matches.	Среди просмотренного ничего не найдено.
+No films watched yet.	Вы ещё не посмотрели ни одного фильма.
+No episodes watched yet.	Вы ещё не посмотрели ни одной серии.
+Nothing watched yet. What you finish shows up here.	Пока ничего не просмотрено. Досмотренное появится здесь.
+Marked watched	Отмечено как просмотренное
+Couldn't reach the server. Scroll down to try again.	Не удалось связаться с сервером. Прокрутите вниз, чтобы повторить.
+1 watched	1 просмотрено
+{} watched	{} просмотрено
+Jump to a letter	Перейти к букве

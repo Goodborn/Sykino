@@ -437,7 +437,11 @@ private fun MonthBars(days: List<java.time.LocalDate>, year: Int, height: Dp) {
 /** What they watched lately as wide picture cards with the name under each; each opens its page. */
 @Composable
 private fun RecentCards(api: Jellyfin, recent: List<Item>, onOpen: (Item) -> Unit, width: Dp) {
-    Text("Recently watched", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, modifier = Modifier.padding(top = 6.dp))
+    // the heading, with the way to everything they ever watched at its end
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Recently watched", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, modifier = Modifier.weight(1f))
+        JbButton("See all", LocalOpenHistory.current, icon = JbIcons.history, light = true)
+    }
     LazyRow(Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 2.dp)) {
         items(recent, key = { it.id }, contentType = { "item" }) { item ->
             val source = remember { MutableInteractionSource() }
