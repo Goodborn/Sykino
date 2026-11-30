@@ -59,8 +59,8 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** List or calendar: kept while the app runs, so the history opens the way it was left. */
-private object HistoryLook { var calendar by mutableStateOf(false) }
+/** Calendar (the default) or list: kept while the app runs, so the history opens the way it was left. */
+private object HistoryLook { var calendar by mutableStateOf(true) }
 
 /** What the history shows: everything, films only or episodes only. */
 private enum class HistoryKind(val label: String, val types: String) {
