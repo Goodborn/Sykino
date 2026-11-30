@@ -72,7 +72,7 @@ class WindowsServerInstaller(
         waitForJellyfin(progress)
     }
 
-    override suspend fun share(folders: List<String>): String? = withContext(Dispatchers.IO) {
+    override suspend fun share(folders: List<String>, force: Boolean): String? = withContext(Dispatchers.IO) {
         if (run(listOf("sc.exe", "query", WindowsInstall.SERVICE), quiet = true) != 0) return@withContext null
         // their own folders they can open up themselves; the rest (a drive's top, another account's) needs the Yes
         val left = folders.distinct().filter { run(WindowsInstall.grant(it)) != 0 }

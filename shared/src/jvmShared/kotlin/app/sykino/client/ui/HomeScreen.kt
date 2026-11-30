@@ -810,6 +810,8 @@ fun HomeScreen(
                 onDone = { u -> state.rows = state.rows?.map { r -> if (r.top.isEmpty()) r else r.copy(top = r.top.map { if (it.find.tmdbId == u.tmdbId) it.copy(find = u) else it }) } },
                 onDismiss = { asking = null })
         }
+        // films that can't be reached (a drive unplugged, a folder Jellyfin can't open): said to the owner, with the way to fix it
+        if (!isTv) LibraryNotice(api, Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 14.dp, bottom = 14.dp))
         UpdateBanner(api, updates, Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp, bottom = 14.dp), compact = true)
 

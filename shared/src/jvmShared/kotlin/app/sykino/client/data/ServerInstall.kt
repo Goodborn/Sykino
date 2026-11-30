@@ -65,11 +65,29 @@ interface ServerInstaller {
                         extra: JellyfinInstall.RootJob? = null): String?
     /**
      * Lets the Jellyfin Sykino put here read more [folders] (a library added later), restarting it when
-     * it has to; nothing for a Jellyfin it didn't put here. Null once it answers again, else the problem in words.
+     * it has to (a container the person made with docker compose too: its file gets the folder). Folders it can open
+     * already change nothing, unless [force] (it should, but doesn't see one: restarted anyway). Null once it answers
+     * again, else the problem in words.
      */
-    suspend fun share(folders: List<String>): String? = null
+    suspend fun share(folders: List<String>, force: Boolean = false): String? = null
+    /** What the Jellyfin on this PC needs before it can read [folder] (asked before [share], so the person can say yes first). */
+    suspend fun access(folder: String): FolderAccess = FolderAccess.Ready(folder)
+    /** Drives plugged in but not opened yet (the desktop may leave a USB disk closed until it's clicked in the file manager). */
+    suspend fun sleepingDrives(): List<SleepingDrive> = emptyList()
+    /** Opens (mounts) the drive [device] the way the file manager does; its folder, or why not. */
+    suspend fun openDrive(device: String): Result<String> = Result.failure(IllegalStateException("This PC can't open drives from Sykino."))
     /** Where Jellyfin answers on this PC. */
     val address: String get() = "http://127.0.0.1:8096"
+}
+
+/** Whether the Jellyfin on this PC can open a folder, and what it takes when it can't yet. */
+sealed interface FolderAccess {
+    /** It can; [path] is what Jellyfin calls the folder (a container can know it by another name). */
+    data class Ready(val path: String) : FolderAccess
+    /** Sykino can let it in, but Jellyfin restarts for that: [how] it runs ("Flatpak", "Docker"), [note] anything extra to say. */
+    data class Restart(val how: String, val note: String? = null) : FolderAccess
+    /** Only the person can: [how] says what to change, [line] is the text to add (copied with a button). */
+    data class Manual(val how: String, val line: String? = null) : FolderAccess
 }
 
 /**
@@ -207,9 +225,171 @@ object JellyfinInstall {
         listOf(flatpak, "install", "--user", "-y", "--or-update", "flathub", FLATPAK_ID),
     )
 
-    /** Lets the Flatpak read each film folder (and nothing else of the home folder). */
+    /**
+     * Lets the Flatpak read each film folder (and nothing else of the home folder). A folder on a plugged-in
+     * drive is let in by the drives' own place (/run/media), so it's still there after the drive was unplugged,
+     * comes back under another name, or wasn't plugged in yet when Jellyfin started.
+     */
     fun flatpakFolders(folders: List<String>, flatpak: String = "flatpak"): List<List<String>> =
-        folders.distinct().map { listOf(flatpak, "override", "--user", "--filesystem=${grant(it)}:ro", FLATPAK_ID) }
+        shareRoots(folders).map { listOf(flatpak, "override", "--user", "--filesystem=${grant(it)}:ro", FLATPAK_ID) }
+
+    /** Where the desktop puts plugged-in drives (udisks: /run/media/<person>/<drive>; Debian and others: /media/<person>/<drive>). */
+    val DRIVE_PLACES = listOf("/run/media", "/media")
+
+    /** Whether [folder] is on a plugged-in drive (in one of [DRIVE_PLACES]). */
+    fun onDrive(folder: String) = DRIVE_PLACES.any { folder.startsWith("$it/") }
+
+    /** What to give Jellyfin for [folder]: the drives' place for a folder on a plugged-in drive, else the folder itself. */
+    fun shareRoot(folder: String): String = DRIVE_PLACES.firstOrNull { folder.startsWith("$it/") } ?: folder.trimEnd('/').ifEmpty { "/" }
+
+    /** The places to give Jellyfin for all of [folders], none inside another. */
+    fun shareRoots(folders: List<String>): List<String> {
+        val roots = folders.map(::shareRoot).distinct()
+        return roots.filterNot { r -> roots.any { o -> o != r && covers(o, r) } }
+    }
+
+    /** Whether [folder] is [base] or inside it. */
+    fun covers(base: String, folder: String): Boolean {
+        val b = base.trimEnd('/'); val f = folder.trimEnd('/')
+        return b.isEmpty() || f == b || f.startsWith("$b/")
+    }
+
+    /**
+     * Whether the Flatpak's [filesystems] (`flatpak info --show-permissions`: "home", "xdg-videos/Films", "~/x:ro",
+     * "/run/media", "!host"…) let it read [folder]. [xdg] turns "VIDEOS" into the person's Videos folder.
+     */
+    fun flatpakCovers(filesystems: List<String>, folder: String, home: String, xdg: (String) -> String?): Boolean =
+        filesystems.mapNotNull { raw ->
+            if (raw.startsWith("!")) return@mapNotNull null
+            // the part after the last unescaped ':' says how (ro, rw, create)
+            val p = Regex("""(?<!\\):(ro|rw|create)$""").replace(raw.trim(), "").replace("\\:", ":").replace("\\\\", "\\")
+            val first = p.substringBefore('/'); val rest = p.substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
+            when {
+                p == "host" -> "/"
+                p == "home" -> home
+                p.startsWith("~/") -> home + p.removePrefix("~")
+                p == "~" -> home
+                first.startsWith("xdg-") -> when (val key = first.removePrefix("xdg-")) {
+                    "videos", "music", "pictures", "documents", "download", "desktop", "public-share", "templates" ->
+                        xdg(if (key == "public-share") "PUBLICSHARE" else key.uppercase())?.plus(rest)
+                    else -> null
+                }
+                p.startsWith("/") -> p
+                else -> null
+            }
+        }.any { covers(it, folder) }
+
+    /**
+     * [text] (a docker-compose file) with [line] added to the volumes of its [service], or null when its layout
+     * isn't the plain one this can change safely (then the person adds it themselves).
+     */
+    fun composeWithVolume(text: String, service: String, line: String): String? {
+        val lines = text.lines().toMutableList()
+        fun indent(s: String) = s.length - s.trimStart().length
+        val services = lines.indexOfFirst { it.trimEnd() == "services:" }.takeIf { it >= 0 } ?: return null
+        // the service's own line: the first deeper key under services: named so
+        var start = -1; var level = -1
+        for (i in services + 1 until lines.size) {
+            val l = lines[i]
+            if (l.isBlank() || l.trimStart().startsWith("#")) continue
+            if (indent(l) == 0) break
+            val key = l.trim().removeSuffix(":").trim('"', '\'')
+            if (level < 0) level = indent(l)
+            if (indent(l) == level && l.trimEnd().endsWith(":") && key == service) { start = i; break }
+        }
+        if (start < 0) return null
+        var end = lines.size
+        for (i in start + 1 until lines.size) if (lines[i].isNotBlank() && !lines[i].trimStart().startsWith("#") && indent(lines[i]) <= level) { end = i; break }
+        val vol = (start + 1 until end).firstOrNull { lines[it].trim() == "volumes:" && indent(lines[it]) > level } ?: return null
+        // its list: "- …" lines under volumes:, one deeper (or at the same depth, which YAML allows)
+        val items = (vol + 1 until end).takeWhile { i -> lines[i].isBlank() || lines[i].trimStart().startsWith("#") ||
+            lines[i].trimStart().startsWith("- ") && indent(lines[i]) >= indent(lines[vol]) }
+            .filter { lines[it].trimStart().startsWith("- ") }
+        if (items.isEmpty()) return null
+        val pad = " ".repeat(indent(lines[items.first()]))
+        lines.add(items.last() + 1, "$pad- $line")
+        return lines.joinToString("\n")
+    }
+
+    /** One compose volume line, quoted so spaces and ':' in a name are fine: "/run/media:/run/media:ro". */
+    fun composeVolume(source: String, target: String) = "\"" + "$source:$target:ro".replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    // --- the drives keeper ------------------------------------------------------------------------
+
+    const val DRIVES_UNIT = "sykino-drives.service"
+
+    /**
+     * A small sh loop that keeps the drives the films are on ready for Jellyfin: it mounts a listed drive
+     * (by its UUID, from [list]: "uuid<TAB>folder" lines) when the drive is plugged in or the PC starts (the
+     * desktop may only mount it once it's opened in the file manager), never again after the person unmounted
+     * it while it stays plugged in; and when a films folder comes back, it runs [whenBack] with "$f" set to it,
+     * so a Jellyfin that can't see it is restarted. Sleeps between looks, so it costs nothing.
+     */
+    fun drivesScript(list: String, whenBack: String): String = """
+        |#!/bin/sh
+        |# Made by Sykino: keeps the drives with your films ready for Jellyfin.
+        |list=${quote(list)}
+        |ok=""        # drives mounted (or found mounted) since they were plugged in
+        |back=""      # films folders there last time
+        |first=1
+        |while :; do
+        |  if [ -f "${'$'}list" ]; then
+        |    present=""
+        |    while IFS='${"\t"}' read -r uuid folder; do
+        |      [ -n "${'$'}uuid" ] || continue
+        |      [ -e "/dev/disk/by-uuid/${'$'}uuid" ] || continue
+        |      present="${'$'}present ${'$'}uuid"
+        |      case " ${'$'}ok " in *" ${'$'}uuid "*) continue ;; esac
+        |      if findmnt -rn -S "UUID=${'$'}uuid" >/dev/null 2>&1 ||
+        |         udisksctl mount --no-user-interaction -b "/dev/disk/by-uuid/${'$'}uuid" >/dev/null 2>&1; then
+        |        ok="${'$'}ok ${'$'}uuid"
+        |      fi
+        |    done < "${'$'}list"
+        |    # a drive unplugged is mounted again when it comes back
+        |    still=""
+        |    for u in ${'$'}ok; do case " ${'$'}present " in *" ${'$'}u "*) still="${'$'}still ${'$'}u" ;; esac; done
+        |    ok=${'$'}still
+        |    now=""
+        |    while IFS='${"\t"}' read -r uuid f; do
+        |      [ -n "${'$'}f" ] && [ -d "${'$'}f" ] || continue
+        |      now="${'$'}now${'$'}f
+        |"
+        |      if [ -z "${'$'}first" ] && ! printf '%s' "${'$'}back" | grep -Fxq -- "${'$'}f"; then
+        |        $whenBack
+        |      fi
+        |    done < "${'$'}list"
+        |    back=${'$'}now
+        |    first=""
+        |  fi
+        |  sleep 10
+        |done
+        |""".trimMargin()
+
+    /** The user service running [script] from login (or from the PC's start, when it may linger) on. */
+    fun drivesUnit(script: String) = buildString {
+        appendLine("[Unit]")
+        appendLine("Description=Keeps the drives with your films ready for Jellyfin (set up by Sykino)")
+        appendLine()
+        appendLine("[Service]")
+        appendLine("ExecStart=/bin/sh " + script.replace("%", "%%").let { if (' ' in it) "\"$it\"" else it })
+        appendLine("Restart=always")
+        appendLine("RestartSec=10")
+        appendLine()
+        appendLine("[Install]")
+        appendLine("WantedBy=default.target")
+    }
+
+    /** What the keeper does when a films folder is back, for the Flatpak run by Sykino's own service. */
+    fun flatpakWhenBack(unit: String = FLATPAK_UNIT) = "systemctl --user try-restart ${quote(unit)} >/dev/null 2>&1"
+
+    /** …for the Flatpak started at sign-in (no systemd). */
+    fun flatpakWhenBackNoSystemd(flatpak: String = "flatpak") =
+        "${quote(flatpak)} kill $FLATPAK_ID >/dev/null 2>&1; sleep 2; setsid ${quote(flatpak)} run --user --command=jellyfin $FLATPAK_ID --service >/dev/null 2>&1 < /dev/null &"
+
+    /** …for a Jellyfin container: started when it isn't running, restarted when it can't see the folder. */
+    fun dockerWhenBack(container: String) = "c=${quote(container)}; " +
+        "if [ \"${'$'}(docker inspect -f '{{.State.Running}}' \"${'$'}c\" 2>/dev/null)\" != true ]; then docker start \"${'$'}c\" >/dev/null 2>&1; " +
+        "elif ! docker exec \"${'$'}c\" test -d \"${'$'}f\" >/dev/null 2>&1; then docker restart \"${'$'}c\" >/dev/null 2>&1; fi"
 
     /** Flatpak reads the part after a path's last ':' as how to share it, so a ':' in a name is escaped. */
     internal fun grant(path: String) = path.replace("\\", "\\\\").replace(":", "\\:")
@@ -272,9 +452,10 @@ object JellyfinInstall {
     )
 
     /** One --mount value; Docker reads it as CSV, so a field with a comma or quote is quoted. */
-    fun mount(source: String, target: String, readOnly: Boolean): String {
+    fun mount(source: String, target: String, readOnly: Boolean, propagation: String? = null): String {
         fun field(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
-        return (listOf("type=bind", field("source=$source"), field("target=$target")) + if (readOnly) listOf("readonly") else emptyList()).joinToString(",")
+        return (listOf("type=bind", field("source=$source"), field("target=$target")) + (if (readOnly) listOf("readonly") else emptyList()) +
+            (propagation?.let { listOf("bind-propagation=$it") } ?: emptyList())).joinToString(",")
     }
 
     /** The `docker run` words (already quoted for sh); the name comes from the script's `$name`. */
@@ -285,7 +466,12 @@ object JellyfinInstall {
         else addAll(listOf("--network", "host"))
         if (job.gpu) addAll(listOf("--device", "/dev/dri:/dev/dri"))
         addAll(listOf("--mount", quote(mount(job.config, "/config", false))))
-        for (f in job.folders.distinct()) addAll(listOf("--mount", quote(mount(f, f, true))))
+        for (f in shareRoots(job.folders)) {
+            // the drives' place: made when it isn't there yet (no drive plugged in since the PC started), and drives
+            // mounted later show up inside too (rslave), so a drive plugged in after Jellyfin started is seen
+            if (f in DRIVE_PLACES && !job.rootless) addAll(listOf("-v", quote("$f:$f:ro,rslave")))
+            else addAll(listOf("--mount", quote(mount(f, f, true, propagation = if (f in DRIVE_PLACES) "rslave" else null))))
+        }
         add(IMAGE)
     }
 

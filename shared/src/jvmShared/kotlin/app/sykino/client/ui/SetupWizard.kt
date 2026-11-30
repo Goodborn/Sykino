@@ -687,7 +687,7 @@ private fun FolderSheet(f: PickedFolder, onChange: (PickedFolder) -> Unit, onRem
 }
 
 @Composable
-private fun GoButtonSmall(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun GoButtonSmall(label: String, enabled: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val lit by source.collectIsHighlightedAsState()
     val shape = RoundedCornerShape(50)
@@ -700,7 +700,7 @@ private fun GoButtonSmall(label: String, enabled: Boolean, onClick: () -> Unit) 
 
 /** A card over the page; a click outside closes it. */
 @Composable
-private fun Overlay(onDismiss: () -> Unit, maxWidth: Dp, height: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun Overlay(onDismiss: () -> Unit, maxWidth: Dp, height: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(280, easing = ease)) }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = a.value }.background(Color.Black.copy(alpha = 0.6f)).tapToClose(onDismiss),
@@ -712,92 +712,6 @@ private fun Overlay(onDismiss: () -> Unit, maxWidth: Dp, height: Dp? = null, con
                 .swallowsTaps().keepsFocus().padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content() }
-    }
-}
-
-/**
- * Picks a folder: places to start from (home, Videos, drives), the folders inside, Up, and what's in
- * the one you're in ("143 videos") before "Use this folder".
- */
-@Composable
-internal fun FolderChooser(source: FolderSource, onDismiss: () -> Unit, onPick: (String, FolderLook?) -> Unit) {
-    var places by remember { mutableStateOf(emptyList<ServerFolder>()) }
-    var at by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        places = runCatching { source.places() }.getOrDefault(emptyList())
-        if (at == null) at = (places.firstOrNull { it.name == "Videos" } ?: places.firstOrNull())?.path
-    }
-    val list by produceState<List<ServerFolder>?>(null, at) { value = null; value = at?.let { runCatching { source.list(it) }.getOrDefault(emptyList()) } ?: emptyList() }
-    val look by produceState<FolderLook?>(null, at) { value = null; value = at?.let { runCatching { source.look(it) }.getOrNull() } }
-    Overlay(onDismiss, maxWidth = 680.dp, height = 620.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Choose a folder", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            RoundButton(JbIcons.close, "Close", onClick = onDismiss)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (p in places) {
-                val icon = when { p.drive -> JbIcons.drive; p.name == "Home" -> JbIcons.home; p.name == "Downloads" -> JbIcons.download; else -> JbIcons.folder }
-                RailPill(p.name, selected = at == p.path || at?.startsWith(p.path + "/") == true && places.none { it.path.length > p.path.length && at?.startsWith(it.path) == true },
-                    icon = icon) { at = p.path }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(JbIcons.back, "Up", onClick = { scope.launch { at?.let { a -> source.parent(a)?.let { at = it } } } })
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(at?.let { File(it).name.ifEmpty { it } } ?: "", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(at ?: "", fontSize = 12.sp, color = Jb.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Column(Modifier.weight(1f, fill = false).heightIn(min = 160.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.025f))
-            .verticalScroll(rememberScrollState()).padding(6.dp)) {
-            val l = list
-            when {
-                l == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner(24.dp) }
-                l.isEmpty() -> Text("No folders in here.", fontSize = 14.sp, color = Jb.textFaint, modifier = Modifier.padding(14.dp))
-                else -> l.forEach { f -> FolderRow(f.name) { at = f.path } }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                when {
-                    at == null -> ""
-                    look == null && source is LocalFolders -> "Counting…"
-                    look == null -> ""
-                    look!!.videos == 0 -> "No videos in here"
-                    else -> {
-                        // whole sentences, so each language says them its own way
-                        val n = look!!.videos.toString() + if (look!!.complete) "" else "+"
-                        val one = look!!.videos == 1 && look!!.complete
-                        when {
-                            look!!.shows && one -> "1 video · looks like TV shows"
-                            look!!.shows -> "$n videos · looks like TV shows"
-                            one -> "1 video"
-                            else -> "$n videos"
-                        }
-                    }
-                },
-                fontSize = 13.5.sp, color = if (look?.videos == 0) Jb.textFaint else good, modifier = Modifier.weight(1f),
-            )
-            Box(Modifier.width(200.dp)) { GoButtonSmall("Use this folder", at != null) { at?.let { onPick(it, look) } } }
-        }
-    }
-}
-
-@Composable
-private fun FolderRow(name: String, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val lit by source.collectIsHighlightedAsState()
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(10.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(if (lit) glassLit else Color.Transparent).tvRing(focused, shape)
-        .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Image(JbIcons.folder, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(warn))
-        Spacer(Modifier.width(12.dp))
-        Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Image(JbIcons.chevron, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
     }
 }
 

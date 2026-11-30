@@ -5,6 +5,7 @@ package app.sykino.desktop
 
 import app.sykino.client.data.InstallWay
 import app.sykino.client.data.Discovery
+import app.sykino.client.data.FolderAccess
 import app.sykino.client.data.JellyfinInstall
 import app.sykino.client.data.JellyfinInstall.Firewall
 import app.sykino.client.data.JellyfinInstall.Packages
@@ -112,47 +113,253 @@ class LinuxServerInstaller(
         if (!portFree() && !answers()) return@withContext "Something else on this PC already uses Jellyfin's port ($port)."
         recent.clear()
         val firewall = if (openFirewall) f.firewallCommands(port) else emptyList()
-        (if (way == InstallWay.Flatpak) flatpak(f, folders, firewall, progress, extra) else docker(f, folders, firewall, progress, extra))
-            ?: waitForJellyfin(way, progress)
+        ((if (way == InstallWay.Flatpak) flatpak(f, folders, firewall, progress, extra) else docker(f, folders, firewall, progress, extra))
+            ?: waitForJellyfin(way, progress)).also { if (it == null) keepDrives(folders) }
     }
 
-    override suspend fun share(folders: List<String>): String? = withContext(Dispatchers.IO) {
+    /** Which Jellyfin answers on this PC, as far as Sykino can tell. */
+    private sealed interface Running {
+        /** The Flatpak, started by Sykino's own service ([unit]) or at sign-in. */
+        data class Flatpak(val ours: Boolean) : Running
+        /** A container, made by Sykino ([ours]) or by the person. */
+        data class Container(val name: String, val ours: Boolean) : Running
+        /** Something else (a system package): nothing Sykino can change. */
+        data object Other : Running
+    }
+
+    private fun running(): Running {
+        if (File(unitDir, unitName).exists() || File(home, ".config/autostart/$AUTOSTART").exists()) return Running.Flatpak(true)
+        ownContainer()?.let { id -> return Running.Container(containerName(id) ?: id, true) }
+        val flatpak = which("flatpak")
+        if (flatpak != null && output(listOf(flatpak, "ps", "--columns=application"), seconds = 5)?.lines()?.any { it.trim() == JellyfinInstall.FLATPAK_ID } == true)
+            return Running.Flatpak(false)
+        if (which("docker") != null) {
+            // a running container with Jellyfin's image: the one on Jellyfin's port first, else the only one
+            val rows = output(listOf("docker", "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}"))?.lines()
+                ?.map { it.split('\t') }?.filter { it.size >= 2 && "jellyfin" in it[1].lowercase() }.orEmpty()
+            val pick = rows.firstOrNull { it.getOrNull(2).orEmpty().contains(":$port->") } ?: rows.firstOrNull { it.getOrNull(2).isNullOrBlank() } ?: rows.singleOrNull()
+            if (pick != null) return Running.Container(pick[0], false)
+        }
+        return Running.Other
+    }
+
+    private fun containerName(id: String) = output(listOf("docker", "inspect", "-f", "{{.Name}}", id))?.trim()?.removePrefix("/")?.ifEmpty { null }
+
+    /** The container's folders: where each is on the PC (source) and what it's called inside (destination). */
+    private fun mounts(container: String): List<Pair<String, String>> = runCatching {
+        val a = org.json.JSONArray(output(listOf("docker", "inspect", "-f", "{{json .Mounts}}", container)) ?: return emptyList())
+        (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("Type") == "bind" }
+            .map { it.optString("Source") to it.optString("Destination") }.filter { it.second != "/config" }
+    }.getOrDefault(emptyList())
+
+    /** [folder] as the container calls it, when one of its folders holds it. */
+    private fun inside(folder: String, mounts: List<Pair<String, String>>): String? =
+        mounts.filter { JellyfinInstall.covers(it.first, folder) }.maxByOrNull { it.first.length }
+            ?.let { (src, dst) -> dst.trimEnd('/') + folder.trimEnd('/').removePrefix(src.trimEnd('/')) }?.ifEmpty { "/" }
+
+    /** The folders the Flatpak may read, by its own permissions and the person's overrides. */
+    private fun flatpakSees(folder: String): Boolean {
+        val flatpak = which("flatpak") ?: return false
+        val perms = output(listOf(flatpak, "info", "--show-permissions", JellyfinInstall.FLATPAK_ID), seconds = 10) ?: return false
+        val fs = perms.lines().firstOrNull { it.startsWith("filesystems=") }?.removePrefix("filesystems=")?.split(';')?.filter { it.isNotBlank() }.orEmpty()
+        val local = app.sykino.client.data.LocalFolders(home, user)
+        return JellyfinInstall.flatpakCovers(fs, folder, home.path) { key -> local.userDir(key, key.lowercase().replaceFirstChar { it.uppercase() }).path }
+    }
+
+    /** A Compose project's file and service, for a container the person made with docker compose. */
+    private data class Compose(val file: File, val dir: String, val project: String, val service: String)
+
+    private fun compose(container: String): Compose? = runCatching {
+        val l = org.json.JSONObject(output(listOf("docker", "inspect", "-f", "{{json .Config.Labels}}", container)) ?: return null)
+        val files = l.optString("com.docker.compose.project.config_files").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val dir = l.optString("com.docker.compose.project.working_dir")
+        val file = files.singleOrNull()?.let { if (it.startsWith("/")) File(it) else File(dir, it) } ?: return null
+        Compose(file, dir, l.optString("com.docker.compose.project"), l.optString("com.docker.compose.service").ifEmpty { return null })
+    }.getOrNull()
+
+    /** The volume line for [folder]: the drives' place for a folder on a drive, else the folder, at the same path inside. */
+    private fun volumeFor(folder: String) = JellyfinInstall.shareRoot(folder).let { JellyfinInstall.composeVolume(it, it) }
+
+    override suspend fun access(folder: String): FolderAccess = withContext(Dispatchers.IO) {
+        when (val r = running()) {
+            is Running.Flatpak -> if (flatpakSees(folder)) FolderAccess.Ready(folder) else FolderAccess.Restart("Flatpak")
+            is Running.Container -> {
+                inside(folder, mounts(r.name))?.let { return@withContext FolderAccess.Ready(it) }
+                if (r.ours) return@withContext FolderAccess.Restart("Docker")
+                val c = compose(r.name)
+                val root = JellyfinInstall.shareRoot(folder)
+                if (c != null && c.file.canWrite() && JellyfinInstall.composeWithVolume(c.file.readText(), c.service, volumeFor(folder)) != null)
+                    FolderAccess.Restart("Docker", "Sykino adds the folder to ${c.file.name} (the old one is kept beside it as ${c.file.name}.before-sykino).")
+                else FolderAccess.Manual(
+                    "Your Jellyfin runs in Docker, set up outside Sykino, so it can only open the folders it was given when it was made. " +
+                        "Add this folder to its volumes (in its docker-compose file, or with -v), then start it again:",
+                    "$root:$root:ro")
+            }
+            Running.Other -> FolderAccess.Ready(folder)
+        }
+    }
+
+    override suspend fun share(folders: List<String>, force: Boolean): String? = withContext(Dispatchers.IO) {
         val quiet = object : SetupProgress {
             override fun step(s: SetupStep) {}
             override fun fraction(f: Float?) {}
             override fun log(line: String) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
         }
-        val unit = File(unitDir, unitName)
-        val autostart = File(home, ".config/autostart/$AUTOSTART")
-        val container = ownContainer()
-        when {
+        val r = running()
+        val result = when (r) {
             // the Flatpak: allowed to read them, then restarted so it can
-            unit.exists() || autostart.exists() -> {
+            is Running.Flatpak -> {
+                val need = folders.filterNot(::flatpakSees)
+                if (need.isEmpty() && !force) return@withContext keepDrives(folders, r).let { null }
                 val flatpak = which("flatpak") ?: return@withContext "Flatpak is missing on this PC."
-                for (cmd in JellyfinInstall.flatpakFolders(folders, flatpak)) {
+                for (cmd in JellyfinInstall.flatpakFolders(need, flatpak)) {
                     if (run(cmd, env = flatpakEnv, log = quiet::log) != 0) return@withContext "Jellyfin couldn't be given that folder."
                 }
-                if (unit.exists()) run(listOf("systemctl", "--user", "restart", unitName), log = quiet::log)
-                else {
-                    run(listOf(flatpak, "kill", JellyfinInstall.FLATPAK_ID), env = flatpakEnv)
-                    val log = File(home, ".cache/sykino-jellyfin.log").apply { parentFile.mkdirs() }
-                    runCatching {
-                        Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
-                            .apply { environment().putAll(flatpakEnv) }.redirectErrorStream(true).redirectOutput(log)
-                            .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
-                    }
+                restartFlatpak(flatpak, quiet)
+            }
+            // Sykino's container: made again with every folder it had plus these (the films stay, its settings live outside it)
+            is Running.Container -> {
+                val mounted = mounts(r.name)
+                val need = folders.filter { inside(it, mounted) == null }
+                when {
+                    need.isEmpty() && !force -> null
+                    need.isEmpty() -> if (run(listOf("docker", "restart", r.name), seconds = 120, log = quiet::log) == 0) waitForJellyfin(InstallWay.OwnDocker, quiet)
+                        else "Jellyfin couldn't be restarted."
+                    r.ours -> docker(facts(), (mounted.map { it.second } + need).distinct(), emptyList(), quiet) ?: waitForJellyfin(InstallWay.OwnDocker, quiet)
+                    else -> addToCompose(r.name, need, quiet)
                 }
-                delay(1500)
-                waitForJellyfin(InstallWay.Flatpak, quiet)
             }
-            // the container: made again with every folder it had plus these (the films stay, its settings live outside it)
-            container != null -> {
-                val mounted = output(listOf("docker", "inspect", "-f", "{{range .Mounts}}{{.Destination}}\n{{end}}", container))
-                    ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() && it != "/config" }.orEmpty()
-                if (folders.all { it in mounted }) return@withContext null
-                docker(facts(), (mounted + folders).distinct(), emptyList(), quiet) ?: waitForJellyfin(InstallWay.OwnDocker, quiet)
+            Running.Other -> null
+        }
+        if (result == null) keepDrives(folders, r)
+        result
+    }
+
+    /** Restarts the Flatpak Jellyfin (Sykino's service, or the one running) and waits for it to answer. */
+    private suspend fun restartFlatpak(flatpak: String, quiet: SetupProgress): String? {
+        val unit = File(unitDir, unitName)
+        if (unit.exists()) run(listOf("systemctl", "--user", "restart", unitName), log = quiet::log)
+        else {
+            run(listOf(flatpak, "kill", JellyfinInstall.FLATPAK_ID), env = flatpakEnv)
+            delay(2500)
+            // a service of the person's own may have brought it back already
+            if (!answers()) {
+                val log = File(home, ".cache/sykino-jellyfin.log").apply { parentFile.mkdirs() }
+                runCatching {
+                    Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
+                        .apply { environment().putAll(flatpakEnv) }.redirectErrorStream(true).redirectOutput(log)
+                        .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
+                }
             }
-            else -> null
+        }
+        delay(1500)
+        return waitForJellyfin(InstallWay.Flatpak, quiet)
+    }
+
+    /** The person's own Compose Jellyfin: the folders added to its file (a copy of the old one kept), then made again. */
+    private suspend fun addToCompose(container: String, need: List<String>, quiet: SetupProgress): String? {
+        val c = compose(container) ?: return "Jellyfin's Docker setup can't be changed by Sykino. Add the folder to it yourself."
+        var text = c.file.readText()
+        for (line in need.map(::volumeFor).distinct()) text = JellyfinInstall.composeWithVolume(text, c.service, line)
+            ?: return "Jellyfin's docker-compose file can't be changed by Sykino. Add the folder to it yourself."
+        val backup = File(c.file.path + ".before-sykino")
+        runCatching { if (!backup.exists()) c.file.copyTo(backup); c.file.writeText(text) }.onFailure { return "Sykino can't write to ${c.file.path}." }
+        val cmd = if (run(listOf("docker", "compose", "version"), seconds = 10, quiet = true) == 0) listOf("docker", "compose") else listOfNotNull(which("docker-compose"))
+        if (cmd.isEmpty()) return "Docker Compose is missing on this PC."
+        val args = cmd + listOfNotNull("--project-directory", c.dir.ifEmpty { c.file.parent }) +
+            (if (c.project.isNotEmpty()) listOf("-p", c.project) else emptyList()) + listOf("-f", c.file.path, "up", "-d", c.service)
+        if (run(args, seconds = 600, log = quiet::log) != 0) {
+            // the old file back, so nothing is left half done
+            runCatching { backup.copyTo(c.file, overwrite = true) }
+            return explain("Docker didn't take the change, so nothing was changed.")
+        }
+        return waitForJellyfin(InstallWay.OwnDocker, quiet)
+    }
+
+    // --- drives not opened yet -------------------------------------------------------------------
+
+    override suspend fun sleepingDrives(): List<app.sykino.client.data.SleepingDrive> = withContext(Dispatchers.IO) {
+        val skip = setOf("swap", "crypto_LUKS", "LVM2_member", "linux_raid_member", "zfs_member", "bcache", "BitLocker", "iso9660", "udf", "squashfs")
+        val system = listOf("efi", "microsoft reserved", "recovery", "bios boot", "swap")
+        runCatching {
+            val all = org.json.JSONObject(output(listOf("lsblk", "-J", "-l", "-b", "-o", "PATH,LABEL,SIZE,FSTYPE,MOUNTPOINTS,HOTPLUG,RM,TYPE,MODEL,PARTTYPENAME"), seconds = 10)
+                ?: return@withContext emptyList()).optJSONArray("blockdevices") ?: return@withContext emptyList()
+            var model: String? = null
+            (0 until all.length()).map { all.getJSONObject(it) }.mapNotNull { d ->
+                if (d.optString("type") == "disk") model = d.optString("model").takeIf { it.isNotBlank() && it != "null" }?.trim()
+                val fs = d.optString("fstype").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+                val mounts = d.optJSONArray("mountpoints")?.let { m -> (0 until m.length()).mapNotNull { m.optString(it).takeIf { s -> s.isNotBlank() && s != "null" } } }.orEmpty()
+                val kind = d.optString("parttypename").lowercase()
+                if (fs in skip || mounts.isNotEmpty() || system.any { it in kind } || d.optLong("size") < 2_000_000_000L || d.optString("type") !in setOf("part", "disk")) return@mapNotNull null
+                val name = d.optString("label").takeIf { it.isNotBlank() && it != "null" } ?: model ?: File(d.optString("path")).name
+                app.sykino.client.data.SleepingDrive(name, d.optString("path"), d.optLong("size"), d.optBoolean("hotplug") || d.optBoolean("rm"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    override suspend fun openDrive(device: String): Result<String> = withContext(Dispatchers.IO) {
+        val udisks = which("udisksctl") ?: return@withContext Result.failure(IllegalStateException("This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead."))
+        val out = StringBuilder()
+        // the desktop's own password window comes up for a drive inside the PC (a USB disk opens without one)
+        val code = run(listOf(udisks, "mount", "-b", device), seconds = 120) { out.appendLine(it) }
+        val text = out.toString()
+        val at = Regex(" at (/.+?)\\.?$", RegexOption.MULTILINE).find(text)?.groupValues?.get(1)
+            ?: output(listOf("findmnt", "-n", "-o", "TARGET", "-S", device))?.lines()?.firstOrNull { it.isNotBlank() }?.trim()
+        when {
+            at != null -> Result.success(at)
+            "AlreadyMounted" in text -> output(listOf("findmnt", "-n", "-o", "TARGET", "-S", device))?.trim()?.lines()?.firstOrNull()?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("The drive is open already."))
+            "NotAuthorized" in text || "dismissed" in text.lowercase() -> Result.failure(IllegalStateException("The drive wasn't opened: no password was given."))
+            "unknown filesystem" in text.lowercase() || "wrong fs type" in text.lowercase() ->
+                Result.failure(IllegalStateException("This PC can't read that drive's format."))
+            else -> Result.failure(IllegalStateException(if (code == 0) "The drive was opened, but Sykino couldn't find where." else "The drive couldn't be opened. Try it in the file manager."))
+        }
+    }
+
+    // --- the drives keeper ----------------------------------------------------------------------
+
+    /**
+     * Remembers the drives [folders] are on and keeps a small service running that mounts them when the PC
+     * starts or they're plugged in, and lets Jellyfin see a folder again when its drive comes back.
+     */
+    private fun keepDrives(folders: List<String>, r: Running = running()) = runCatching {
+        val drives = folders.filter(JellyfinInstall::onDrive).mapNotNull { f ->
+            output(listOf("findmnt", "-n", "-o", "UUID", "-T", f))?.trim()?.takeIf { it.isNotEmpty() && it != "-" }?.let { "$it\t$f" }
+        }
+        if (drives.isEmpty()) return@runCatching
+        val config = File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotEmpty() && home.path == System.getProperty("user.home") } ?: "$home/.config", "sykino")
+        val list = File(config, "jellyfin-drives").apply { parentFile.mkdirs() }
+        val lines = ((if (list.exists()) list.readLines() else emptyList()) + drives).filter { it.isNotBlank() }.distinct()
+        list.writeText(lines.joinToString("\n") + "\n")
+        val flatpak = which("flatpak") ?: "flatpak"
+        val whenBack = when (r) {
+            is Running.Flatpak -> if (File(unitDir, unitName).exists()) JellyfinInstall.flatpakWhenBack(unitName) else JellyfinInstall.flatpakWhenBackNoSystemd(flatpak)
+            is Running.Container -> JellyfinInstall.dockerWhenBack(r.name)
+            Running.Other -> ":"
+        }
+        val script = File(home, ".local/share/sykino/jellyfin-drives.sh").apply { parentFile.mkdirs() }
+        val text = JellyfinInstall.drivesScript(list.path, whenBack)
+        val changed = !script.exists() || script.readText() != text
+        if (changed) script.writeText(text)
+        if (which("systemctl") != null && run(listOf("systemctl", "--user", "show-environment"), seconds = 5, quiet = true) == 0) {
+            val unit = File(unitDir, JellyfinInstall.DRIVES_UNIT)
+            val unitText = JellyfinInstall.drivesUnit(script.path)
+            if (!unit.exists() || unit.readText() != unitText) { unitDir.mkdirs(); unit.writeText(unitText) }
+            run(listOf("systemctl", "--user", "daemon-reload"), quiet = true)
+            run(listOf("systemctl", "--user", "enable", JellyfinInstall.DRIVES_UNIT), quiet = true)
+            run(listOf("systemctl", "--user", if (changed) "restart" else "start", JellyfinInstall.DRIVES_UNIT), quiet = true)
+        } else {
+            // no systemd: started at every sign-in, and now when it isn't running yet
+            File(home, ".config/autostart").apply { mkdirs() }.resolve("sykino-drives.desktop").writeText(
+                "[Desktop Entry]\nType=Application\nName=Sykino drives\nComment=Keeps the drives with your films ready for Jellyfin\n" +
+                    "Exec=/bin/sh \"${script.path.replace("\\", "\\\\").replace("\"", "\\\"")}\"\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
+            val pid = File(System.getenv("XDG_RUNTIME_DIR") ?: "/tmp", "sykino-drives.pid")
+            val alive = runCatching { ProcessHandle.of(pid.readText().trim().toLong()).map { it.isAlive }.orElse(false) }.getOrDefault(false)
+            if (!alive || changed) {
+                if (alive) runCatching { ProcessHandle.of(pid.readText().trim().toLong()).ifPresent { it.destroy() } }
+                Os.ownEnvironment(ProcessBuilder("setsid", "-f", "/bin/sh", "-c", "echo \$\$ > ${JellyfinInstall.quote(pid.path)}; exec /bin/sh ${JellyfinInstall.quote(script.path)}"))
+                    .redirectErrorStream(true).redirectOutput(File("/dev/null")).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
+            }
         }
     }
 

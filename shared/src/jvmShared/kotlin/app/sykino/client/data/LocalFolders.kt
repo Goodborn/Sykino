@@ -36,7 +36,7 @@ class LocalFolders(
      * The person's own Videos, Downloads or Desktop folder ([key] "VIDEOS", "DOWNLOAD", "DESKTOP"): on Linux where
      * ~/.config/user-dirs.dirs puts it (its name is in the PC's language: "Vidéos", "Schreibtisch"), else the usual one.
      */
-    internal fun userDir(key: String, usual: String): File {
+    fun userDir(key: String, usual: String): File {
         if (!windows) runCatching {
             // XDG_CONFIG_HOME is the signed-in person's: only for their own home (tests use another)
             val config = System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null }?.takeIf { home.path == System.getProperty("user.home") }?.let(::File)
