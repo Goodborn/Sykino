@@ -1975,3 +1975,30 @@ Not found or not out yet. Sykino keeps looking and tells you when they're here.	
 {} of your requests can't come yet	{} nga kërkesat e tua ende nuk mund të vijnë
 {} isn't out to watch at home yet · it comes by itself	{} ende nuk ka dalë për t'u parë në shtëpi · vjen vetë
 {} couldn't be found yet · Sykino keeps looking	{} ende nuk u gjet · Sykino vazhdon të kërkojë
+Choose a copy	Zgjidh një kopje
+Asking every source. This can take a minute.	Po pyesim çdo burim. Kjo mund të zgjasë një minutë.
+Good quality only, never blurry cinema copies. The first one is what Sykino would pick.	Vetëm cilësi e mirë, kurrë kopje të paqarta kinemaje. E para është ajo që do të zgjidhte Sykino.
+Only cinema copies so far	Deri tani vetëm kopje kinemaje
+These were filmed in a cinema with a camera: blurry picture and poor sound. If you take one, a proper copy replaces it by itself when one turns up.	Këto u filmuan në kinema me kamerë: figurë e paqartë dhe zë i dobët. Nëse merr një, një kopje e mirë e zëvendëson vetë kur të dalë.
+No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.	Ende asnjë kopje askund. Sykino kontrollon çdo ditë dhe vjen vetë.
+Getting it now. A proper copy replaces it by itself when one turns up.	Po merret tani. Një kopje e mirë e zëvendëson vetë kur të dalë.
+Downloading now. It shows up by itself when it's here.	Po shkarkohet tani. Shfaqet vetë kur të jetë këtu.
+Cinema copy	Kopje kinemaje
+Best pick	Zgjedhja më e mirë
+Smaller file	Skedar më i vogël
+{} sharing	{} po e ndajnë
+1 sharing	1 po e ndan
+Tap again to get it	Prek përsëri për ta marrë
+Get	Merre
+Couldn't ask the sources right now. Try again in a moment.	Nuk mund t'i pyesim burimet tani. Provo përsëri pas pak.
+Bigger than your usual size	Më e madhe se zakonisht
+Not your usual quality	Jo cilësia jote e zakonshme
+Not out at home yet	Ende nuk ka dalë për shtëpi
+Skipped by the automatic pick	U kapërcye nga zgjedhja automatike
+This film isn't handed over for downloading yet. Try again in a minute.	Ky film ende nuk është dhënë për shkarkim. Provo përsëri pas një minute.
+This show isn't handed over for downloading yet. Try again in a minute.	Ky serial ende nuk është dhënë për shkarkim. Provo përsëri pas një minute.
+Your sources aren't answering right now, so nothing could be asked. Sykino tries them again by itself; look again later.	Burimet e tua nuk po përgjigjen tani, ndaj nuk u pyet asgjë. Sykino provon përsëri vetë; shiko më vonë.
+Not enough room for this one: it needs {} and only {} is free. Pick a smaller one or free up space.	Nuk ka vend për këtë: i duhen {} dhe vetëm {} është e lirë. Zgjidh një më të vogël ose liro vend.
+Couldn't start it right now. Try another, or again in a moment.	Nuk u nis dot tani. Provo një tjetër ose përsëri pas pak.
+Radarr isn't connected.	Radarr nuk është i lidhur.
+Sonarr isn't connected.	Sonarr nuk është i lidhur.

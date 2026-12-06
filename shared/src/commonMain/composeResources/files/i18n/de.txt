@@ -1975,3 +1975,30 @@ Not found or not out yet. Sykino keeps looking and tells you when they're here.	
 {} of your requests can't come yet	{} deiner Anfragen können noch nicht kommen
 {} isn't out to watch at home yet · it comes by itself	{} ist noch nicht für zu Hause erschienen · es kommt von selbst
 {} couldn't be found yet · Sykino keeps looking	{} wurde noch nicht gefunden · Sykino sucht weiter
+Choose a copy	Kopie auswählen
+Asking every source. This can take a minute.	Alle Quellen werden gefragt. Das kann eine Minute dauern.
+Good quality only, never blurry cinema copies. The first one is what Sykino would pick.	Nur gute Qualität, nie verwackelte Kino-Kopien. Die erste ist die, die Sykino nehmen würde.
+Only cinema copies so far	Bisher nur Kino-Kopien
+These were filmed in a cinema with a camera: blurry picture and poor sound. If you take one, a proper copy replaces it by itself when one turns up.	Diese wurden im Kino mit einer Kamera gefilmt: unscharfes Bild und schlechter Ton. Nimmst du eine, ersetzt eine richtige Kopie sie von selbst, sobald es eine gibt.
+No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.	Noch nirgends eine Kopie. Sykino schaut jeden Tag wieder nach, und es kommt von selbst.
+Getting it now. A proper copy replaces it by itself when one turns up.	Wird geholt. Eine richtige Kopie ersetzt sie von selbst, sobald es eine gibt.
+Downloading now. It shows up by itself when it's here.	Wird jetzt heruntergeladen. Es erscheint von selbst, wenn es da ist.
+Cinema copy	Kino-Kopie
+Best pick	Beste Wahl
+Smaller file	Kleinere Datei
+{} sharing	{} teilen
+1 sharing	1 teilt
+Tap again to get it	Zum Holen noch einmal tippen
+Get	Holen
+Couldn't ask the sources right now. Try again in a moment.	Die Quellen können gerade nicht gefragt werden. Versuch es gleich noch einmal.
+Bigger than your usual size	Größer als sonst
+Not your usual quality	Nicht deine übliche Qualität
+Not out at home yet	Noch nicht für zu Hause erschienen
+Skipped by the automatic pick	Von der automatischen Wahl übersprungen
+This film isn't handed over for downloading yet. Try again in a minute.	Dieser Film ist noch nicht zum Herunterladen übergeben. Versuch es in einer Minute noch einmal.
+This show isn't handed over for downloading yet. Try again in a minute.	Diese Serie ist noch nicht zum Herunterladen übergeben. Versuch es in einer Minute noch einmal.
+Your sources aren't answering right now, so nothing could be asked. Sykino tries them again by itself; look again later.	Deine Quellen antworten gerade nicht, deshalb konnte nichts gefragt werden. Sykino versucht es von selbst wieder; schau später noch einmal.
+Not enough room for this one: it needs {} and only {} is free. Pick a smaller one or free up space.	Nicht genug Platz dafür: es braucht {} und nur {} ist frei. Wähl eine kleinere oder schaffe Platz.
+Couldn't start it right now. Try another, or again in a moment.	Konnte es gerade nicht starten. Versuch eine andere oder gleich noch einmal.
+Radarr isn't connected.	Radarr ist nicht verbunden.
+Sonarr isn't connected.	Sonarr ist nicht verbunden.

@@ -148,6 +148,10 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
     var asks by remember { mutableStateOf(0) }
     // said yes to but not downloading, and why (not out yet, no sources, nothing found): shown in place of the download card
     var notYet by remember(start.tmdbId) { mutableStateOf<app.sykino.client.data.NotYet?>(null) }
+    // the owner's way to pick a copy by hand (null for everyone else); opened at once when Server admin asked for it
+    var picker by remember(start.tmdbId) { mutableStateOf<app.sykino.client.data.Board?>(null) }
+    var choosing by remember(start.tmdbId) { mutableStateOf(CopyPickerStart.tmdbId == start.tmdbId).also { CopyPickerStart.tmdbId = null } }
+    LaunchedEffect(start.tmdbId) { if (api?.session?.isAdmin == true) picker = runCatching { requests?.copyPicker() }.getOrNull() }
     var about by remember { mutableStateOf(false) }
     // the person being looked for on the server (one at a time, so a double tap opens one page)
     var finding by remember { mutableStateOf<Int?>(null) }
@@ -291,6 +295,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 val why = notYet?.takeIf { f.wanted == Wanted.Coming && progress == null }
                 if (why != null && requests != null) NotYetCard(why, f.tmdbId, f.tv, requests, onFound = { notYet = null })
                 else if (f.wanted == Wanted.Coming || (f.wanted == Wanted.Some && progress != null)) DownloadCard(progress, more)
+                // the owner, while nothing downloads (and there's somewhere to look): pick a copy by hand
+                if (picker != null && f.wanted == Wanted.Coming && progress == null && why != app.sykino.client.data.NotYet.NoSources)
+                    GlassButton("Choose a copy", JbIcons.download, { choosing = true }, small = true)
                 if (f.tv && f.wanted == Wanted.None) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RailPill("Every season", allSeasons) { allSeasons = !allSeasons }
@@ -345,6 +352,12 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         }
         // Back and Home over the scrolling page, or it takes their taps
         PageBack(onBack, inset = bars.calculateStartPadding(LayoutDirection.Ltr), Modifier.safeDrawingPadding())
+        Leaving(choosing && picker != null) {
+            picker?.let { b ->
+                CopyPicker(b, f.tmdbId, f.tv, seasons.ifEmpty { listOf(1) }, compact, onDismiss = { choosing = false },
+                    onTaken = { choosing = false; notYet = null })
+            }
+        }
         Leaving(about) {
             AboutPanel(compact, onDismiss = { about = false }, title = if (f.tv) "About this show" else "About this film") {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {

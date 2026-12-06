@@ -606,7 +606,12 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 if (none || r.id in searches) {
                     // in the button's own room, so the buttons beside it stay where they are
                     if (searches[r.id] == Search.Looking) Box(Modifier.size(CARD_ICON), contentAlignment = Alignment.Center) { Spinner(22.dp) }
-                    else CardIcon(JbIcons.refresh, "Look again", Jb.accent) { scope.launch {
+                    // its page, with the copies every source has to pick from (a cinema one only when there's nothing better)
+                    else if (none) CardIcon(JbIcons.download, "Choose a copy", Jb.accent) {
+                        CopyPickerStart.tmdbId = r.tmdbId
+                        Arrivals.open = Arrivals.wanted(r.tv, r.tmdbId, r.title)
+                    }
+                    if (searches[r.id] != Search.Looking) CardIcon(JbIcons.refresh, "Look again", Jb.accent) { scope.launch {
                         searches[r.id] = Search.Looking
                         val found = runCatching { board.lookAgain(r.tmdbId) }.onFailure { tell("Couldn't look: ${it.message}", true) }.getOrNull()
                         searches[r.id] = when (found) { true -> Search.Found; false -> Search.None; null -> Search.Still }

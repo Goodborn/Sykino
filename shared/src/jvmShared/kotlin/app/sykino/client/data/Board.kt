@@ -256,6 +256,39 @@ class Board(val keys: AutomationKeys) {
         sonarr?.let { runCatching { it.searchUnfound() } }
     }
 
+    /**
+     * Every few hours on an admin's device (and at once the first time): Radarr, Sonarr and Seerr kept to [CopyGuard],
+     * never a copy below 720p or one filmed in a cinema, on any setup. A film whose file is such a copy is looked for
+     * again, so a good one replaces it. Quiet; each part on its own. True when it ran.
+     */
+    suspend fun keepGuard(prefs: app.sykino.client.Prefs, serverId: String, force: Boolean = false): Boolean {
+        val key = "copy-guard:$serverId"
+        val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
+        if (!force && System.currentTimeMillis() - last < 6 * 60 * 60_000L) return false
+        prefs.putString(key, System.currentTimeMillis().toString())
+        radarr?.let { r -> runCatching { r.keepGuard() }.getOrNull()?.take(30)?.takeIf { it.isNotEmpty() }?.let { runCatching { r.searchNow(it) } } }
+        sonarr?.let { runCatching { it.keepGuard() } }
+        // Seerr hands films to Radarr: only to be looked for once they're out to watch at home
+        seerr?.let { runCatching { it.waitForHomeRelease() } }
+        return true
+    }
+
+    /** Every good copy the sources have of film [tmdbId], or of season [season] of show [tmdbId] ([ArrClient.copies]). */
+    suspend fun copies(tmdbId: Int, tv: Boolean, season: Int? = null): List<Copy> =
+        ((if (tv) sonarr else radarr) ?: error(if (tv) "Sonarr isn't connected" else "Radarr isn't connected")).copies(tmdbId, season)
+
+    /**
+     * Downloads [c], picked by hand: only when it fits on the drive with room to spare (null), else what's in the way,
+     * in plain words.
+     */
+    suspend fun take(c: Copy, tv: Boolean, tmdbId: Int? = null): String? {
+        val arr = (if (tv) sonarr else radarr) ?: return if (tv) "Sonarr isn't connected." else "Radarr isn't connected."
+        val free = runCatching { freeFor(tv) }.getOrNull()
+        if (free != null && c.size > 0 && c.size + SpaceNeed.LEEWAY > free)
+            return "Not enough room for this one: it needs ${sizeWords(c.size)} and only ${sizeWords(free)} is free. Pick a smaller one or free up space."
+        return runCatching { arr.take(c, tmdbId) }.exceptionOrNull()?.let { "Couldn't start it right now. Try another, or again in a moment." }
+    }
+
     /** Films asked for that no source had a copy of yet (TMDB ids); empty when Radarr can't say. */
     suspend fun noCopyYet(): Set<Int> = radarr?.let { runCatching { it.noCopyYet() }.getOrNull() }.orEmpty()
 

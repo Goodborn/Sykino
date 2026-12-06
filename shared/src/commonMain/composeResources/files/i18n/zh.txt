@@ -1975,3 +1975,30 @@ Not found or not out yet. Sykino keeps looking and tells you when they're here.	
 {} of your requests can't come yet	你的 {} 个请求暂时无法到来
 {} isn't out to watch at home yet · it comes by itself	{} 尚未上线可在家观看 · 会自动到来
 {} couldn't be found yet · Sykino keeps looking	{} 暂未找到 · Sykino 会继续查找
+Choose a copy	选择副本
+Asking every source. This can take a minute.	正在询问所有来源。可能需要一分钟。
+Good quality only, never blurry cinema copies. The first one is what Sykino would pick.	只有好画质，绝不要模糊的影院偷拍版。第一个就是 Sykino 会自动选的。
+Only cinema copies so far	目前只有影院偷拍版
+These were filmed in a cinema with a camera: blurry picture and poor sound. If you take one, a proper copy replaces it by itself when one turns up.	这些是在影院用摄像机拍的：画面模糊、声音差。如果你选了，一旦有正式副本会自动替换。
+No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.	目前哪里都没有副本。Sykino 每天都会再找，找到后会自动到来。
+Getting it now. A proper copy replaces it by itself when one turns up.	正在获取。一旦有正式副本会自动替换。
+Downloading now. It shows up by itself when it's here.	正在下载。到了会自动出现。
+Cinema copy	影院偷拍版
+Best pick	最佳选择
+Smaller file	文件更小
+{} sharing	{} 人分享
+1 sharing	1 人分享
+Tap again to get it	再点一次以获取
+Get	获取
+Couldn't ask the sources right now. Try again in a moment.	现在无法询问来源。请稍后再试。
+Bigger than your usual size	比平时大
+Not your usual quality	不是你平时的画质
+Not out at home yet	尚未上线可在家观看
+Skipped by the automatic pick	被自动选择跳过
+This film isn't handed over for downloading yet. Try again in a minute.	这部电影还没交给下载。请一分钟后再试。
+This show isn't handed over for downloading yet. Try again in a minute.	这部剧还没交给下载。请一分钟后再试。
+Your sources aren't answering right now, so nothing could be asked. Sykino tries them again by itself; look again later.	你的来源现在没有响应，所以什么都没能询问。Sykino 会自己再试；稍后再看。
+Not enough room for this one: it needs {} and only {} is free. Pick a smaller one or free up space.	空间不够：需要 {}，只剩 {}。请选更小的或腾出空间。
+Couldn't start it right now. Try another, or again in a moment.	现在无法开始。试试别的，或稍后再试。
+Radarr isn't connected.	Radarr 未连接。
+Sonarr isn't connected.	Sonarr 未连接。

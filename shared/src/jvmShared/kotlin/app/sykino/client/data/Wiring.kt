@@ -367,7 +367,8 @@ class Wiring(
             val p = a.obj("$v/qualityprofile/schema")
             fun allowed(x: JSONObject): Boolean {
                 val res = x.optInt("resolution"); val src = x.optString("source").lowercase(); val name = x.optString("name").lowercase()
-                return res in q.resolutions && "remux" !in name && "raw" !in src && "remux" !in src
+                return res in q.resolutions && "remux" !in name && "raw" !in src && "remux" !in src && "br-disk" !in name && "raw" !in name &&
+                    !CopyGuard.badQuality(x)
             }
             var cutoff: Int? = null
             for (item in p.optJSONArray("items").objects()) {

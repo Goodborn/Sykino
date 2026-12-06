@@ -252,6 +252,9 @@ class Requests(private val api: Jellyfin) {
         return if (since.isBefore(java.time.Instant.now().minusSeconds(3600))) NotYet.NotFound else null
     }
 
+    /** The owner's way to pick a copy by hand ([Board.copies], [Board.take]); null for everyone else or without automation. */
+    suspend fun copyPicker(): Board? = ownerBoard()
+
     /** The owner: [tmdbId] looked for everywhere again now ([Board.searchAgain]); null when it's still looking (or can't be). */
     suspend fun searchAgain(tmdbId: Int, tv: Boolean): Boolean? = ownerBoard()?.searchAgain(tmdbId, tv)
 

@@ -1975,3 +1975,30 @@ Not found or not out yet. Sykino keeps looking and tells you when they're here.	
 {} of your requests can't come yet	Ваших запросов, которые пока не могут прийти: {}
 {} isn't out to watch at home yet · it comes by itself	{} ещё не вышло для домашнего просмотра · придёт само
 {} couldn't be found yet · Sykino keeps looking	{} пока не найдено · Sykino продолжает искать
+Choose a copy	Выбрать копию
+Asking every source. This can take a minute.	Опрашиваем все источники. Это может занять минуту.
+Good quality only, never blurry cinema copies. The first one is what Sykino would pick.	Только хорошее качество, никаких размытых копий из кинотеатра. Первая — та, которую выбрал бы Sykino.
+Only cinema copies so far	Пока только копии из кинотеатра
+These were filmed in a cinema with a camera: blurry picture and poor sound. If you take one, a proper copy replaces it by itself when one turns up.	Их сняли в кинотеатре на камеру: размытая картинка и плохой звук. Если взять такую, нормальная копия сама заменит её, когда появится.
+No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.	Копии пока нигде нет. Sykino проверяет каждый день, и всё придёт само.
+Getting it now. A proper copy replaces it by itself when one turns up.	Загружаем. Нормальная копия сама заменит её, когда появится.
+Downloading now. It shows up by itself when it's here.	Загружается. Появится само, когда будет готово.
+Cinema copy	Копия из кинотеатра
+Best pick	Лучший выбор
+Smaller file	Файл меньше
+{} sharing	Раздают: {}
+1 sharing	Раздаёт: 1
+Tap again to get it	Нажмите ещё раз, чтобы взять
+Get	Взять
+Couldn't ask the sources right now. Try again in a moment.	Сейчас не получается опросить источники. Попробуйте чуть позже.
+Bigger than your usual size	Больше обычного
+Not your usual quality	Не ваше обычное качество
+Not out at home yet	Ещё не вышло для дома
+Skipped by the automatic pick	Пропущено автоматическим выбором
+This film isn't handed over for downloading yet. Try again in a minute.	Этот фильм ещё не передан на загрузку. Попробуйте через минуту.
+This show isn't handed over for downloading yet. Try again in a minute.	Этот сериал ещё не передан на загрузку. Попробуйте через минуту.
+Your sources aren't answering right now, so nothing could be asked. Sykino tries them again by itself; look again later.	Ваши источники сейчас не отвечают, поэтому ничего не удалось спросить. Sykino сам попробует снова; загляните позже.
+Not enough room for this one: it needs {} and only {} is free. Pick a smaller one or free up space.	Недостаточно места: нужно {}, а свободно только {}. Выберите поменьше или освободите место.
+Couldn't start it right now. Try another, or again in a moment.	Сейчас не удалось начать. Попробуйте другую или чуть позже.
+Radarr isn't connected.	Radarr не подключён.
+Sonarr isn't connected.	Sonarr не подключён.

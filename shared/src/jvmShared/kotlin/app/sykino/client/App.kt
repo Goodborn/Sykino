@@ -604,6 +604,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(board.health(), disk, sources))
                 // the first source added: what was asked for is looked for at once; and once a day what wasn't found yet
                 runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, sources) }
+                // never a copy below 720p or one filmed in a cinema, on any setup (every few hours)
+                runCatching { board.keepGuard(platform.prefs("ready"), session.serverId) }
             }
             // dead downloads (nothing for hours, or failed): dropped, and Radarr or Sonarr look for another copy
             if (keys != null) runCatching { deadDownloads.look(app.sykino.client.data.Board(keys)) }

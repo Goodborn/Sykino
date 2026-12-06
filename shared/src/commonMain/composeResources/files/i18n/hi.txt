@@ -1975,3 +1975,30 @@ Not found or not out yet. Sykino keeps looking and tells you when they're here.	
 {} of your requests can't come yet	आपके {} अनुरोध अभी नहीं आ सकते
 {} isn't out to watch at home yet · it comes by itself	{} अभी घर पर देखने के लिए रिलीज़ नहीं हुआ · यह अपने आप आ जाएगा
 {} couldn't be found yet · Sykino keeps looking	{} अभी नहीं मिला · Sykino खोजता रहेगा
+Choose a copy	कॉपी चुनें
+Asking every source. This can take a minute.	सभी स्रोतों से पूछ रहे हैं। इसमें एक मिनट लग सकता है।
+Good quality only, never blurry cinema copies. The first one is what Sykino would pick.	सिर्फ़ अच्छी क्वालिटी, कभी धुंधली सिनेमा कॉपी नहीं। पहली वही है जो Sykino चुनता।
+Only cinema copies so far	अभी तक सिर्फ़ सिनेमा कॉपी
+These were filmed in a cinema with a camera: blurry picture and poor sound. If you take one, a proper copy replaces it by itself when one turns up.	ये सिनेमाघर में कैमरे से फ़िल्माई गई हैं: धुंधली तस्वीर और ख़राब आवाज़। अगर आप एक लेते हैं, तो सही कॉपी मिलते ही वह अपने आप बदल जाएगी।
+No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.	अभी कहीं कोई कॉपी नहीं। Sykino हर दिन देखता रहता है, और यह अपने आप आ जाएगा।
+Getting it now. A proper copy replaces it by itself when one turns up.	अभी ला रहे हैं। सही कॉपी मिलते ही यह अपने आप बदल जाएगी।
+Downloading now. It shows up by itself when it's here.	अब डाउनलोड हो रहा है। आते ही यह अपने आप दिखेगा।
+Cinema copy	सिनेमा कॉपी
+Best pick	सबसे अच्छा
+Smaller file	छोटी फ़ाइल
+{} sharing	{} शेयर कर रहे हैं
+1 sharing	1 शेयर कर रहा है
+Tap again to get it	लेने के लिए फिर टैप करें
+Get	लें
+Couldn't ask the sources right now. Try again in a moment.	अभी स्रोतों से नहीं पूछ सके। थोड़ी देर में फिर कोशिश करें।
+Bigger than your usual size	सामान्य से बड़ी
+Not your usual quality	आपकी सामान्य क्वालिटी नहीं
+Not out at home yet	अभी घर के लिए रिलीज़ नहीं
+Skipped by the automatic pick	अपने आप चुनाव ने छोड़ दी
+This film isn't handed over for downloading yet. Try again in a minute.	यह फ़िल्म अभी डाउनलोड के लिए नहीं सौंपी गई। एक मिनट में फिर कोशिश करें।
+This show isn't handed over for downloading yet. Try again in a minute.	यह शो अभी डाउनलोड के लिए नहीं सौंपा गया। एक मिनट में फिर कोशिश करें।
+Your sources aren't answering right now, so nothing could be asked. Sykino tries them again by itself; look again later.	आपके स्रोत अभी जवाब नहीं दे रहे, इसलिए कुछ नहीं पूछा जा सका। Sykino अपने आप फिर कोशिश करेगा; बाद में देखें।
+Not enough room for this one: it needs {} and only {} is free. Pick a smaller one or free up space.	इसके लिए जगह नहीं: इसे {} चाहिए और सिर्फ़ {} ख़ाली है। छोटी चुनें या जगह ख़ाली करें।
+Couldn't start it right now. Try another, or again in a moment.	अभी शुरू नहीं हो सका। कोई और चुनें या थोड़ी देर में फिर कोशिश करें।
+Radarr isn't connected.	Radarr जुड़ा नहीं है।
+Sonarr isn't connected.	Sonarr जुड़ा नहीं है।

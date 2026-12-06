@@ -404,6 +404,18 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             asks.isNotEmpty() && asks.all { it.optInt("status") == 3 }, since)
     }
 
+    /** Seerr's Radarr connections set to hand films over to be looked for only once they're out to watch at home ([CopyGuard]). */
+    suspend fun waitForHomeRelease() {
+        for (r in arr("/api/v1/settings/radarr").objects()) {
+            if (r.optString("minimumAvailability") == "released") continue
+            val id = r.optInt("id")
+            // (Seerr refuses its read-only id being sent back)
+            r.remove("id")
+            r.put("minimumAvailability", "released")
+            ok("PUT", "/api/v1/settings/radarr/$id", r)
+        }
+    }
+
     /**
      * Whether [tmdbId] can't be had yet because it isn't out to watch at home anywhere (TMDB's release dates: digital,
      * disc or TV; any country counts, since a copy turns up once it's out somewhere). Null when it's out, or when
