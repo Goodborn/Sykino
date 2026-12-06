@@ -496,13 +496,55 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
      */
     suspend fun noCopyYet(): Set<Int> {
         val queued = queuedIds()
+        return arr("$api/movie").objects().filter { noCopy(it, queued) }.map { it.optInt("tmdbId") }.filter { it > 0 }.toSet()
+    }
+
+    /** Radarr: whether film [tmdbId] was looked for and no source had a copy ([noCopyYet], for one film); null when Radarr doesn't have it. */
+    suspend fun noCopyYet(tmdbId: Int): Boolean? {
+        val m = arr("$api/movie?tmdbId=$tmdbId").objects().firstOrNull() ?: return null
+        return noCopy(m, queuedIds())
+    }
+
+    private fun noCopy(m: JSONObject, queued: Set<Int>): Boolean {
         val now = java.time.Instant.now()
-        return arr("$api/movie").objects().filter { m ->
-            m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optInt("id") !in queued && m.optBoolean("isAvailable", true) &&
-                // looked for at least once: its last search, else added over ten minutes ago (Seerr's add searches at once)
-                (m.optString("lastSearchTime").isNotBlank() ||
-                    runCatching { java.time.Instant.parse(m.optString("added")).isBefore(now.minusSeconds(600)) }.getOrDefault(false))
-        }.map { it.optInt("tmdbId") }.filter { it > 0 }.toSet()
+        return m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optInt("id") !in queued && m.optBoolean("isAvailable", true) &&
+            // looked for at least once: its last search, else added over ten minutes ago (Seerr's add searches at once)
+            (m.optString("lastSearchTime").isNotBlank() ||
+                runCatching { java.time.Instant.parse(m.optString("added")).isBefore(now.minusSeconds(600)) }.getOrDefault(false))
+    }
+
+    /** Radarr or Sonarr: whether it has any source it may search on (Prowlarr hands them theirs). */
+    suspend fun searchesAnywhere(): Boolean = arr("$api/indexer").objects().any { it.optBoolean("enableAutomaticSearch") }
+
+    /** Sonarr: looks for everything wanted of the show with TMDB id [tmdbId] now; false when Sonarr doesn't have it. */
+    suspend fun searchShow(tmdbId: Int): Boolean {
+        val id = showId(null, tmdbId) ?: return false
+        ok("POST", "$api/command", JSONObject().put("name", "SeriesSearch").put("seriesId", id))
+        return true
+    }
+
+    /**
+     * Wanted and not found yet, looked for again: Radarr and Sonarr only watch their sources' newest-uploads lists by
+     * themselves, so a film (or an older episode) no source had when it was asked for would never come, even once a
+     * copy turns up. Up to [max] at a time, those looked for longest ago first, and none looked for in the last
+     * [hours]; films only once they're out to watch at home. Returns how many.
+     */
+    suspend fun searchUnfound(max: Int = 30, hours: Long = 20): Int {
+        val queued = queuedIds()
+        val before = java.time.Instant.now().minusSeconds(hours * 3600)
+        fun last(o: JSONObject) = o.optString("lastSearchTime").ifBlank { null }?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+        val due = if (films) arr("$api/movie").objects().filter { m ->
+            m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optBoolean("isAvailable", true) && m.optInt("id") !in queued
+        } else obj("$api/wanted/missing?page=1&pageSize=250&monitored=true").optJSONArray("records").objects().filter { e ->
+            // aired over a week ago: newer ones are the late-episode search's ([searchLateEpisodes])
+            val aired = e.optString("airDateUtc").ifBlank { null }?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+            aired != null && aired.isBefore(java.time.Instant.now().minusSeconds(7 * 86_400)) && e.optInt("id") !in queued
+        }
+        // (shuffled first: where the service doesn't say when it last looked, each day takes a different few)
+        val ids = due.filter { o -> last(o)?.isBefore(before) ?: true }.shuffled()
+            .sortedBy { last(it) ?: java.time.Instant.EPOCH }.take(max).map { it.optInt("id") }.filter { it > 0 }
+        if (ids.isNotEmpty()) searchNow(ids)
+        return ids.size
     }
 
     /** Radarr: looks for film [tmdbId] everywhere again now (in the background; the queue shows what it finds). */

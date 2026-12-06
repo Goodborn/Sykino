@@ -14,8 +14,8 @@ import androidx.compose.runtime.setValue
  */
 object HealthLight {
     enum class Level { Green, Orange, Red }
-    /** Where Fix goes: the automation's Health page, or the films to free up space with. */
-    enum class Fix { Health, FreeUp }
+    /** Where Fix goes: the automation's Health page, the films to free up space with, or the Sources page. */
+    enum class Fix { Health, FreeUp, Sources }
     data class Light(val level: Level, val sentence: String? = null, val fix: Fix? = null)
 
     /** The light now; null until first known, or for anyone not an admin with automation. */
@@ -78,7 +78,7 @@ object HealthLight {
     }
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
-    fun of(all: List<ServiceHealth>, disk: DiskGuard.State?): Light {
+    fun of(all: List<ServiceHealth>, disk: DiskGuard.State?, sources: Boolean? = null): Light {
         // what only the server's own computer can see isn't a fault seen from here, nor a service given time to update
         val health = settled(all).filter { !it.onlyOnServer }
         fun down(s: Service) = health.firstOrNull { it.link.service == s && !it.ok }
@@ -91,6 +91,8 @@ object HealthLight {
             down(Service.Sonarr) != null -> Light(Level.Red, "New episodes can't come in: Sonarr isn't answering", Fix.Health)
             down(Service.Seerr) != null -> Light(Level.Orange, "Requests can't be made: Seerr isn't answering", Fix.Health)
             down(Service.Prowlarr) != null -> Light(Level.Orange, "Downloads can't be found: Prowlarr isn't answering", Fix.Health)
+            // a new setup has none (Sykino comes with none): requests are kept, but nothing can be found for them yet
+            sources == false -> Light(Level.Orange, "Requests can't be fetched yet: add a place to find films", Fix.Sources)
             disk?.low == true -> Light(Level.Orange, "The drive is nearly full: ${sizeWords(disk.free)} left", Fix.FreeUp)
             health.firstOrNull { !it.ok } != null -> health.first { !it.ok }.let { Light(Level.Orange, "${it.link.service.label} isn't answering", Fix.Health) }
             else -> Light(Level.Green)

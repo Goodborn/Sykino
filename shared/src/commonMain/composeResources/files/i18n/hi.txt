@@ -1951,3 +1951,18 @@ Previous month	पिछला महीना
 Next month	अगला महीना
 Nothing watched this month.	इस महीने कुछ नहीं देखा।
 Couldn't reach the server. Trying again…	सर्वर तक नहीं पहुँच सके। फिर से कोशिश हो रही है…
+Can't look for it yet	अभी खोज नहीं सकते
+Your request is saved. Sykino needs a place to find films first.	आपका अनुरोध सहेज लिया गया है। Sykino को पहले फ़िल्में ढूँढने की एक जगह चाहिए।
+Not found yet	अभी नहीं मिला
+No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	अभी तक कोई कॉपी नहीं मिली। Sykino हर दिन देखता रहता है, और यह अपने आप आ जाएगा।
+Still in cinemas	अभी सिनेमाघरों में
+Not out yet	अभी रिलीज़ नहीं हुआ
+It comes by itself once it's out to watch at home.	घर पर देखने के लिए आते ही यह अपने आप आ जाएगा।
+Out to watch at home around {}. It comes by itself after that.	घर पर देखने के लिए लगभग {} को। उसके बाद यह अपने आप आ जाएगा।
+The first episode comes on {}. It comes by itself after that.	पहला एपिसोड {} को आएगा। उसके बाद यह अपने आप आ जाएगा।
+In cinemas from {}. It comes by itself once it's out to watch at home.	{} से सिनेमाघरों में। घर पर देखने के लिए आते ही यह अपने आप आ जाएगा।
+Couldn't look right now. Try again in a moment.	अभी नहीं खोज सके। थोड़ी देर में फिर कोशिश करें।
+Found a copy. Downloading now.	कॉपी मिल गई। अब डाउनलोड हो रहा है।
+Still no copy anywhere. Sykino keeps checking every day.	अभी कहीं कोई कॉपी नहीं। Sykino हर दिन देखता रहता है।
+Looking now. It comes by itself if a copy turns up.	अभी खोज रहे हैं। कॉपी मिलते ही यह अपने आप आ जाएगा।
+Requests can't be fetched yet: add a place to find films	अनुरोध अभी नहीं लाए जा सकते: फ़िल्में ढूँढने की एक जगह जोड़ें

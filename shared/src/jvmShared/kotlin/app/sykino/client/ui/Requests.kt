@@ -534,6 +534,9 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
     var said by remember { mutableStateOf<String?>(null) }
     // asked just now: whether to be told when it's ready is offered under what was said
     var askedOk by remember { mutableStateOf(false) }
+    // asked just now with nowhere to look yet: the owner is offered the way to add a source
+    var noSources by remember { mutableStateOf(false) }
+    val openAdmin = LocalOpenAdmin.current
     // the owner can delete a film that's coming or here for good (one never downloaded has no page of its own to do it on)
     val api = LocalApi.current
     var armed by remember { mutableStateOf(false) }
@@ -595,11 +598,16 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 val room = if (requests.autoApproved && api != null) runCatching { api.roomFor(f.tmdbId, f.tv, seasons) }.getOrNull() else null
                 if (room != null && !room.fits) { busy = false; said = "Not enough room for it yet. ${room.words()} Free up space first, then ask again."; return@launch }
                 val state = if (seerr == null) null else runCatching { seerr.request(f.tmdbId, f.tv, seasons) }
+                val waits = state?.getOrNull() == 1 && !requests.autoApproved
+                // on its way, unless it can't come yet: not out to watch at home, or nowhere to look (said instead of "on its way")
+                val why = if (state?.isSuccess == true && !waits) runCatching { requests.blocked(f.tmdbId, f.tv) }.getOrNull() else null
                 busy = false
+                noSources = why == app.sykino.client.data.NotYet.NoSources
                 said = when {
                     state == null -> "Can't reach the requests server right now."
                     state.isFailure -> state.exceptionOrNull()?.message ?: "That didn't work."
-                    state.getOrNull() == 1 && !requests.autoApproved -> "Asked. It comes as soon as the server's owner says yes."
+                    waits -> "Asked. It comes as soon as the server's owner says yes."
+                    why != null -> why.words(f.tv).second
                     else -> "On its way. It shows up in Sykino by itself when it's here."
                 }
                 // now there is something to be told about: a phone asks to show notifications (once) and starts looking
@@ -671,7 +679,8 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                 }
             }
             said?.let { Text(it, fontSize = 14.sp, color = Jb.text, modifier = Modifier.padding(top = 4.dp)) }
-            if (askedOk) ReadyAlertPill(f.tv, f.tmdbId)
+            if (noSources) GlassButton("Add a source", JbIcons.plus, { onDismiss(); openSources(openAdmin) }, small = true)
+            else if (askedOk) ReadyAlertPill(f.tv, f.tmdbId)
         },
     )
 }
@@ -697,6 +706,71 @@ internal fun AlertPill(key: String, what: String, on: String, off: String) {
 @Composable
 internal fun ReadyAlertPill(tv: Boolean, tmdbId: Int) =
     AlertPill(app.sykino.client.data.READY_MUTED, app.sykino.client.data.readyKey(tv, tmdbId), "Tell me when it's ready · On", "Tell me when it's ready · Off")
+
+/** "14 Feb" (with the year when it isn't this year's), in the device's language. */
+private fun shortDay(d: java.time.LocalDate): String = runCatching {
+    d.format(java.time.format.DateTimeFormatter.ofPattern(if (d.year == java.time.LocalDate.now().year) "d MMM" else "d MMM yyyy", java.util.Locale.getDefault()))
+}.getOrDefault(d.toString())
+
+/** Why it isn't coming yet, as a short title and one plain sentence (whole sentences, so each language says them its own way). */
+internal fun app.sykino.client.data.NotYet.words(tv: Boolean): Pair<String, String> = when (this) {
+    app.sykino.client.data.NotYet.NoSources -> "Can't look for it yet" to "Your request is saved. Sykino needs a place to find films first."
+    app.sykino.client.data.NotYet.NotFound -> "Not found yet" to "No copy has turned up yet. Sykino keeps checking every day, and it comes by itself."
+    is app.sykino.client.data.NotYet.NotOutYet -> {
+        val o = out; val d = o.date
+        val title = if (o.inCinemas) "Still in cinemas" else "Not out yet"
+        title to when {
+            d == null -> "It comes by itself once it's out to watch at home."
+            o.home -> "Out to watch at home around ${shortDay(d)}. It comes by itself after that."
+            tv -> "The first episode comes on ${shortDay(d)}. It comes by itself after that."
+            else -> "In cinemas from ${shortDay(d)}. It comes by itself once it's out to watch at home."
+        }
+    }
+}
+
+/** Opens Server admin on Automation's Sources page, where the owner adds a place to find films. */
+internal fun openSources(openAdmin: () -> Unit) { AdminStart.tab = 5; AdminStart.automationTab = "Sources"; openAdmin() }
+
+/**
+ * In place of the download card while a request can't come yet ([app.sykino.client.data.NotYet]): a title, one
+ * sentence, and at most one button: Add a source (no sources yet) or, for the owner, Search again (nothing found).
+ * [onFound]: a search again found a copy, so the download card takes over.
+ */
+@Composable
+internal fun NotYetCard(why: app.sykino.client.data.NotYet, tmdbId: Int, tv: Boolean, requests: Requests, onFound: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val openAdmin = LocalOpenAdmin.current
+    var looking by remember(why) { mutableStateOf(false) }
+    var said by remember(why) { mutableStateOf<String?>(null) }
+    val (title, line) = why.words(tv)
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).background(Color.Black.copy(alpha = 0.35f), shape)
+        .border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(said ?: line, fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim)
+        when {
+            why == app.sykino.client.data.NotYet.NoSources ->
+                GlassButton("Add a source", JbIcons.plus, { openSources(openAdmin) }, small = true)
+            why == app.sykino.client.data.NotYet.NotFound && requests.canSearchAgain ->
+                GlassButton(if (looking) "Looking…" else "Search again", JbIcons.refresh, {
+                    if (looking) return@GlassButton
+                    looking = true; said = null
+                    scope.launch {
+                        val found = runCatching { requests.searchAgain(tmdbId, tv) }
+                        looking = false
+                        said = when {
+                            found.isFailure -> "Couldn't look right now. Try again in a moment."
+                            found.getOrNull() == true -> "Found a copy. Downloading now."
+                            found.getOrNull() == false -> "Still no copy anywhere. Sykino keeps checking every day."
+                            else -> "Looking now. It comes by itself if a copy turns up."
+                        }
+                        if (found.getOrNull() == true) { delay(1500); onFound() }
+                    }
+                }, small = true)
+        }
+    }
+}
 
 /** The kept Seerr session ran out (or there never was one): the person's password, once, to ask for films again. */
 @Composable

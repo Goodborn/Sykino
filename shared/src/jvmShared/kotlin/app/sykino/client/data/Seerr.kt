@@ -116,7 +116,16 @@ data class Progress(val fraction: Float, val eta: Instant?, val size: Long = 0, 
  * Where a film or show stands right now: how far its download is ([progress], null when none runs) and, once it's here, its Jellyfin item.
  * [declined]: every request for it was said no to, so it can be asked for again.
  */
-data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?, val declined: Boolean = false)
+data class Standing(val wanted: Wanted, val progress: Progress?, val jellyfinId: String?, val declined: Boolean = false,
+                    /** When it was last asked for or said yes to (its newest request's last change); null when Seerr doesn't say. */
+                    val since: Instant? = null)
+
+/**
+ * A film or show that can't be fetched yet because it isn't out to watch at home: [date] is when it should be (null
+ * when nobody knows yet), [inCinemas] that it's only on in cinemas so far. A date with [inCinemas] false and no home
+ * release known is its first day out anywhere (a show's first episode, or a film not in cinemas yet).
+ */
+data class NotOut(val date: java.time.LocalDate?, val inCinemas: Boolean, /** [date] is when it's out to watch at home. */ val home: Boolean = false)
 
 /**
  * A person as TMDB knows them: [born] and [died] as TMDB writes them (1974-11-11), [knownFor] its word for their work
@@ -389,9 +398,38 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
             Progress(if (size > 0) ((size - left).toFloat() / size).coerceIn(0f, 1f) else 0f, eta, size, left)
         }
         val asks = info.optJSONArray("requests").objects()
+        val since = asks.mapNotNull { a -> (a.optString("updatedAt").ifBlank { null } ?: a.optString("createdAt").ifBlank { null })
+            ?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull()
         return Standing(Wanted.of(info.optInt("status")), progress, info.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" },
-            asks.isNotEmpty() && asks.all { it.optInt("status") == 3 })
+            asks.isNotEmpty() && asks.all { it.optInt("status") == 3 }, since)
     }
+
+    /**
+     * Whether [tmdbId] can't be had yet because it isn't out to watch at home anywhere (TMDB's release dates: digital,
+     * disc or TV; any country counts, since a copy turns up once it's out somewhere). Null when it's out, or when
+     * Seerr can't say (then nothing is claimed).
+     */
+    suspend fun notOutYet(tmdbId: Int, tv: Boolean): NotOut? = runCatching {
+        val today = java.time.LocalDate.now()
+        fun day(s: String?) = s?.take(10)?.ifBlank { null }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val o = obj("/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")
+        if (tv) return@runCatching day(o.optString("firstAirDate"))?.takeIf { it.isAfter(today) }?.let { NotOut(it, false) }
+        val dates = o.optJSONObject("releases")?.optJSONArray("results").objects()
+            .flatMap { c -> c.optJSONArray("release_dates").objects() }
+            .mapNotNull { d -> day(d.optString("release_date"))?.let { d.optInt("type") to it } }
+        // 4 digital, 5 disc, 6 TV: out to watch at home
+        val home = dates.filter { it.first in 4..6 }.map { it.second }
+        if (home.any { !it.isAfter(today) }) return@runCatching null
+        val cinemas = dates.filter { it.first in 1..3 }.map { it.second }.ifEmpty { listOfNotNull(day(o.optString("releaseDate"))) }
+        val onNow = cinemas.any { !it.isAfter(today) }
+        when {
+            home.isNotEmpty() -> NotOut(home.min(), onNow, home = true)
+            // no home date yet: still in cinemas when it opened in the last four months, else it's simply out
+            onNow -> if (cinemas.max().isAfter(today.minusDays(120))) NotOut(null, true) else null
+            cinemas.isNotEmpty() -> NotOut(cinemas.min(), false)
+            else -> null
+        }
+    }.getOrNull()
 
     /**
      * Asks for a film, or a show's [seasons] (empty = every season Seerr knows). Returns the new request's

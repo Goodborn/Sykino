@@ -209,6 +209,53 @@ class Board(val keys: AutomationKeys) {
         return (sonarr ?: error("Sonarr isn't connected")).fetchEpisode(m.id)
     }
 
+    /**
+     * Whether there's anywhere to find downloads: a source switched on in Prowlarr, else (no Prowlarr) one in Radarr.
+     * False on a new setup until the owner adds one (Sykino comes with none); null when it can't be told.
+     */
+    suspend fun hasSources(): Boolean? {
+        prowlarr?.let { p -> return runCatching { p.indexers().any { it.enabled } }.getOrNull() }
+        return radarr?.let { r -> runCatching { r.searchesAnywhere() }.getOrNull() }
+    }
+
+    /** Whether film [tmdbId] was looked for and no source had a copy; null when Radarr can't say. */
+    suspend fun noCopyYet(tmdbId: Int): Boolean? = radarr?.let { runCatching { it.noCopyYet(tmdbId) }.getOrNull() }
+
+    /**
+     * Looks for [tmdbId] everywhere again now: a film waits for the answer (true found, false still none, null still
+     * looking), a show only starts the search (null).
+     */
+    suspend fun searchAgain(tmdbId: Int, tv: Boolean): Boolean? {
+        if (!tv) return lookAgain(tmdbId)
+        (sonarr ?: error("Sonarr isn't connected")).searchShow(tmdbId)
+        return null
+    }
+
+    /**
+     * Called with each health look on an admin's device ([sources]: [hasSources] just now). The moment the first source
+     * is added, everything already asked for is looked for, so those requests come without asking again; and once a
+     * day, what no source had yet is looked for again ([ArrClient.searchUnfound]).
+     */
+    suspend fun keepLooking(prefs: app.sykino.client.Prefs, serverId: String, sources: Boolean?) {
+        val none = "no-sources:$serverId"
+        if (sources == false) { prefs.putBoolean(none, true); return }
+        if (sources == true && prefs.getBoolean(none, false)) {
+            prefs.putBoolean(none, false)
+            // Prowlarr hands a new source to Radarr and Sonarr within moments
+            kotlinx.coroutines.delay(20_000)
+            runCatching { searchAllMissing() }
+            prefs.putString("unfound-search:$serverId", System.currentTimeMillis().toString())
+            return
+        }
+        if (sources != true) return
+        val key = "unfound-search:$serverId"
+        val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return
+        prefs.putString(key, System.currentTimeMillis().toString())
+        radarr?.let { runCatching { it.searchUnfound() } }
+        sonarr?.let { runCatching { it.searchUnfound() } }
+    }
+
     /** Films asked for that no source had a copy of yet (TMDB ids); empty when Radarr can't say. */
     suspend fun noCopyYet(): Set<Int> = radarr?.let { runCatching { it.noCopyYet() }.getOrNull() }.orEmpty()
 

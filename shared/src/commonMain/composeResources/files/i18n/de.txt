@@ -1951,3 +1951,18 @@ Previous month	Vorheriger Monat
 Next month	Nächster Monat
 Nothing watched this month.	Diesen Monat nichts gesehen.
 Couldn't reach the server. Trying again…	Server nicht erreichbar. Neuer Versuch…
+Can't look for it yet	Kann noch nicht danach suchen
+Your request is saved. Sykino needs a place to find films first.	Deine Anfrage ist gespeichert. Sykino braucht zuerst einen Ort, an dem es Filme findet.
+Not found yet	Noch nicht gefunden
+No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Noch keine Kopie aufgetaucht. Sykino schaut jeden Tag wieder nach, und es kommt von selbst.
+Still in cinemas	Noch im Kino
+Not out yet	Noch nicht erschienen
+It comes by itself once it's out to watch at home.	Es kommt von selbst, sobald es für zu Hause erscheint.
+Out to watch at home around {}. It comes by itself after that.	Für zu Hause ab etwa {}. Danach kommt es von selbst.
+The first episode comes on {}. It comes by itself after that.	Die erste Folge kommt am {}. Danach kommt sie von selbst.
+In cinemas from {}. It comes by itself once it's out to watch at home.	Im Kino ab {}. Es kommt von selbst, sobald es für zu Hause erscheint.
+Couldn't look right now. Try again in a moment.	Suchen geht gerade nicht. Versuch es gleich noch einmal.
+Found a copy. Downloading now.	Kopie gefunden. Wird jetzt heruntergeladen.
+Still no copy anywhere. Sykino keeps checking every day.	Noch nirgends eine Kopie. Sykino schaut jeden Tag wieder nach.
+Looking now. It comes by itself if a copy turns up.	Wird gesucht. Es kommt von selbst, wenn eine Kopie auftaucht.
+Requests can't be fetched yet: add a place to find films	Anfragen können noch nicht geholt werden: füge einen Ort hinzu, an dem Filme gefunden werden

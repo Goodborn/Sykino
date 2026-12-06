@@ -296,7 +296,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             free = board.freeBytes()
             health = board.health()
             // the dot on Home says what this page just found
-            health?.let { app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(it, app.sykino.client.data.HealthLight.disk)) }
+            health?.let { h -> app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(h, app.sykino.client.data.HealthLight.disk, board.hasSources())) }
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             // for the list's "2 now" (the open Downloads part follows them every few seconds itself)
             if (tab != Tab.Downloads) runCatching { board.downloads() }.getOrNull()?.let { downloads = it }

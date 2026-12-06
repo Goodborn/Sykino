@@ -1951,3 +1951,18 @@ Previous month	上个月
 Next month	下个月
 Nothing watched this month.	这个月没有看过任何内容。
 Couldn't reach the server. Trying again…	无法连接服务器。正在重试…
+Can't look for it yet	暂时无法查找
+Your request is saved. Sykino needs a place to find films first.	你的请求已保存。Sykino 需要先有一个找电影的地方。
+Not found yet	暂未找到
+No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	还没有出现副本。Sykino 每天都会再找，找到后会自动到来。
+Still in cinemas	仍在影院上映
+Not out yet	尚未上映
+It comes by itself once it's out to watch at home.	一旦可以在家观看，它会自动到来。
+Out to watch at home around {}. It comes by itself after that.	大约 {} 可在家观看。之后会自动到来。
+The first episode comes on {}. It comes by itself after that.	第一集将于 {} 播出。之后会自动到来。
+In cinemas from {}. It comes by itself once it's out to watch at home.	{} 起在影院上映。一旦可以在家观看，它会自动到来。
+Couldn't look right now. Try again in a moment.	现在无法查找。请稍后再试。
+Found a copy. Downloading now.	找到副本了。正在下载。
+Still no copy anywhere. Sykino keeps checking every day.	目前哪里都没有副本。Sykino 每天都会再找。
+Looking now. It comes by itself if a copy turns up.	正在查找。一旦出现副本，它会自动到来。
+Requests can't be fetched yet: add a place to find films	请求暂时无法获取：请添加一个找电影的地方

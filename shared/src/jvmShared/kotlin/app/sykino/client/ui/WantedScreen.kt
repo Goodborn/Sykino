@@ -146,6 +146,8 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
     var picked by remember { mutableStateOf(setOf(1)) }
     var allSeasons by remember { mutableStateOf(false) }
     var asks by remember { mutableStateOf(0) }
+    // said yes to but not downloading, and why (not out yet, no sources, nothing found): shown in place of the download card
+    var notYet by remember(start.tmdbId) { mutableStateOf<app.sykino.client.data.NotYet?>(null) }
     var about by remember { mutableStateOf(false) }
     // the person being looked for on the server (one at a time, so a double tap opens one page)
     var finding by remember { mutableStateOf<Int?>(null) }
@@ -187,6 +189,17 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         }
     }
 
+    // why it isn't downloading, looked at again every few minutes while the page is open and nothing downloads
+    val waitingNow = f.wanted == Wanted.Coming && progress == null
+    LaunchedEffect(start.tmdbId, waitingNow) {
+        if (!waitingNow || requests == null) { notYet = null; return@LaunchedEffect }
+        while (true) {
+            app.sykino.client.AppVisibility.awaitShown(pageTop)
+            notYet = runCatching { requests.whyNotYet(f.tmdbId, f.tv) }.getOrNull()
+            delay(120_000)
+        }
+    }
+
     fun ask() {
         if (busy || requests == null) return
         busy = true; said = null
@@ -210,6 +223,8 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 platform.readyAlertsChanged(true)
                 moved(if (waits) Wanted.Asked else Wanted.Coming)
                 asks++
+                // it can't come yet (not out to watch at home, nowhere to look): the card says why, in place of "on its way"
+                if (!waits) runCatching { requests.blocked(f.tmdbId, f.tv) }.getOrNull()?.let { notYet = it; said = null }
             }
         }
     }
@@ -273,7 +288,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 if (f.wanted == Wanted.Asked || f.wanted == Wanted.Coming) ReadyAlertPill(f.tv, f.tmdbId)
                 if (f.overview.isNotBlank()) ExpandableText(f.overview, lines = if (short) 2 else 3, fontSize = 15.sp, lineHeight = 21.sp, color = Jb.textDim)
                 // a show partly here shows a download only while one runs (its "looking for a copy" would never end for an ongoing one)
-                if (f.wanted == Wanted.Coming || (f.wanted == Wanted.Some && progress != null)) DownloadCard(progress, more)
+                val why = notYet?.takeIf { f.wanted == Wanted.Coming && progress == null }
+                if (why != null && requests != null) NotYetCard(why, f.tmdbId, f.tv, requests, onFound = { notYet = null })
+                else if (f.wanted == Wanted.Coming || (f.wanted == Wanted.Some && progress != null)) DownloadCard(progress, more)
                 if (f.tv && f.wanted == Wanted.None) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RailPill("Every season", allSeasons) { allSeasons = !allSeasons }

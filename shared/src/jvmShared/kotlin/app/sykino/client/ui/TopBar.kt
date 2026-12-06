@@ -474,6 +474,7 @@ private fun healthFix(light: app.sykino.client.data.HealthLight.Light, openAdmin
     app.sykino.client.data.HealthLight.asking = false
     when (light.fix) {
         app.sykino.client.data.HealthLight.Fix.FreeUp -> app.sykino.client.data.HealthLight.freeUp = true
+        app.sykino.client.data.HealthLight.Fix.Sources -> { AdminStart.tab = 5; AdminStart.automationTab = "Sources"; openAdmin() }
         else -> { AdminStart.tab = 5; AdminStart.automationTab = "Health"; openAdmin() }
     }
 }
@@ -491,7 +492,8 @@ fun HealthAsk() {
         if (!asking || api == null) return@LaunchedEffect
         checking = true
         runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
-            val now = app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), app.sykino.client.data.HealthLight.disk)
+            val board = app.sykino.client.data.Board(keys)
+            val now = app.sykino.client.data.HealthLight.of(board.health(), app.sykino.client.data.HealthLight.disk, board.hasSources())
             app.sykino.client.data.HealthLight.checked(now)
             if (now.level == app.sykino.client.data.HealthLight.Level.Green) app.sykino.client.data.HealthLight.asking = false
         }

@@ -219,6 +219,42 @@ class Requests(private val api: Jellyfin) {
 
     fun forget() { client = null; noneUntil = 0L; state = State.Looking }
 
+    /** The owner's view of the services, as this device reaches them; null for everyone else or without automation. */
+    private suspend fun ownerBoard(): Board? = if (!api.session.isAdmin) null
+        else runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)?.let(::Board)
+
+    /** Whether this person can have it looked for again by hand ([searchAgain]): the owner. */
+    val canSearchAgain get() = api.session.isAdmin
+
+    /**
+     * Right after asking: whether it can't be fetched yet, because it isn't out to watch at home, or (seen on the
+     * owner's devices) there's nowhere to look yet. Null when nothing stands in its way.
+     */
+    suspend fun blocked(tmdbId: Int, tv: Boolean): NotYet? {
+        seerr()?.notOutYet(tmdbId, tv)?.let { return NotYet.NotOutYet(it) }
+        return if (ownerBoard()?.hasSources() == false) NotYet.NoSources else null
+    }
+
+    /**
+     * Something said yes to that isn't downloading: why, when it can be told. Not out to watch at home yet; no sources
+     * (the owner's devices); or looked for and no source had it (the owner's devices ask Radarr; everyone else, and
+     * shows, go by nothing downloading an hour after the yes). Null while it may just be on its way.
+     */
+    suspend fun whyNotYet(tmdbId: Int, tv: Boolean): NotYet? {
+        val seerr = seerr() ?: return null
+        seerr.notOutYet(tmdbId, tv)?.let { return NotYet.NotOutYet(it) }
+        val board = ownerBoard()
+        if (board != null) {
+            if (board.hasSources() == false) return NotYet.NoSources
+            if (!tv) board.noCopyYet(tmdbId)?.let { return if (it) NotYet.NotFound else null }
+        }
+        val since = runCatching { seerr.standing(tmdbId, tv) }.getOrNull()?.takeIf { it.progress == null }?.since ?: return null
+        return if (since.isBefore(java.time.Instant.now().minusSeconds(3600))) NotYet.NotFound else null
+    }
+
+    /** The owner: [tmdbId] looked for everywhere again now ([Board.searchAgain]); null when it's still looking (or can't be). */
+    suspend fun searchAgain(tmdbId: Int, tv: Boolean): Boolean? = ownerBoard()?.searchAgain(tmdbId, tv)
+
     companion object {
         /** For sign-in's own Seerr session, which never holds the sign-in up. */
         val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -288,6 +324,16 @@ private fun port(u: URI) = if (u.port > 0) u.port else if (u.scheme == "https") 
 /** Whether something listens at [host]:[port], within a second and a half. */
 private suspend fun answers(host: String, port: Int): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 1500) }; true }.getOrDefault(false)
+}
+
+/** Why something said yes to isn't downloading ([Requests.whyNotYet]). */
+sealed interface NotYet {
+    /** Nowhere to find downloads yet (a new setup: Sykino comes with no sources). */
+    data object NoSources : NotYet
+    /** Not out to watch at home yet. */
+    data class NotOutYet(val out: NotOut) : NotYet
+    /** Looked for, and no source had a copy (Sykino keeps looking every day). */
+    data object NotFound : NotYet
 }
 
 /** A show's [airing] and the episodes out that aren't on the server ([missing]; null when the server couldn't be checked). */

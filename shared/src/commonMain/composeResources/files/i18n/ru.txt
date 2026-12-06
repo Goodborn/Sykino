@@ -1951,3 +1951,18 @@ Previous month	Предыдущий месяц
 Next month	Следующий месяц
 Nothing watched this month.	В этом месяце ничего не просмотрено.
 Couldn't reach the server. Trying again…	Не удалось связаться с сервером. Повторяем…
+Can't look for it yet	Пока негде искать
+Your request is saved. Sykino needs a place to find films first.	Ваш запрос сохранён. Сначала Sykino нужно место, где искать фильмы.
+Not found yet	Пока не найдено
+No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Копия пока не появилась. Sykino проверяет каждый день, и всё придёт само.
+Still in cinemas	Ещё в кинотеатрах
+Not out yet	Ещё не вышло
+It comes by itself once it's out to watch at home.	Придёт само, как только выйдет для домашнего просмотра.
+Out to watch at home around {}. It comes by itself after that.	Для домашнего просмотра примерно {}. После этого придёт само.
+The first episode comes on {}. It comes by itself after that.	Первая серия выйдет {}. После этого придёт само.
+In cinemas from {}. It comes by itself once it's out to watch at home.	В кинотеатрах с {}. Придёт само, как только выйдет для домашнего просмотра.
+Couldn't look right now. Try again in a moment.	Сейчас не получается искать. Попробуйте чуть позже.
+Found a copy. Downloading now.	Копия найдена. Загружается.
+Still no copy anywhere. Sykino keeps checking every day.	Копии пока нигде нет. Sykino проверяет каждый день.
+Looking now. It comes by itself if a copy turns up.	Идёт поиск. Придёт само, если появится копия.
+Requests can't be fetched yet: add a place to find films	Запросы пока не могут загружаться: добавьте место, где искать фильмы

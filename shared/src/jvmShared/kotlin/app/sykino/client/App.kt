@@ -588,7 +588,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             app.sykino.client.data.HealthLight.disk = disk
             val keys = runCatching { api.automationKeys() }.getOrNull()
             if (keys == null) app.sykino.client.data.HealthLight.now = null
-            else app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.data.Board(keys).health(), disk))
+            else {
+                val board = app.sykino.client.data.Board(keys)
+                val sources = board.hasSources()
+                app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(board.health(), disk, sources))
+                // the first source added: what was asked for is looked for at once; and once a day what wasn't found yet
+                runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, sources) }
+            }
             // dead downloads (nothing for hours, or failed): dropped, and Radarr or Sonarr look for another copy
             if (keys != null) runCatching { deadDownloads.look(app.sykino.client.data.Board(keys)) }
             // once a day: Sonarr looks again for episodes that aired this week but never came in

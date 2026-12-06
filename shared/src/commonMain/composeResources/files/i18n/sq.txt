@@ -1951,3 +1951,18 @@ Previous month	Muaji i kaluar
 Next month	Muaji tjetër
 Nothing watched this month.	Asgjë e parë këtë muaj.
 Couldn't reach the server. Trying again…	Serveri nuk u arrit. Po provohet përsëri…
+Can't look for it yet	Ende s'mund ta kërkojë
+Your request is saved. Sykino needs a place to find films first.	Kërkesa jote u ruajt. Sykino ka nevojë fillimisht për një vend ku të gjejë filma.
+Not found yet	Ende nuk u gjet
+No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Ende nuk është shfaqur asnjë kopje. Sykino kontrollon çdo ditë dhe vjen vetë.
+Still in cinemas	Ende në kinema
+Not out yet	Ende nuk ka dalë
+It comes by itself once it's out to watch at home.	Vjen vetë sapo të dalë për t'u parë në shtëpi.
+Out to watch at home around {}. It comes by itself after that.	Për t'u parë në shtëpi rreth {}. Pas kësaj vjen vetë.
+The first episode comes on {}. It comes by itself after that.	Episodi i parë vjen më {}. Pas kësaj vjen vetë.
+In cinemas from {}. It comes by itself once it's out to watch at home.	Në kinema nga {}. Vjen vetë sapo të dalë për t'u parë në shtëpi.
+Couldn't look right now. Try again in a moment.	Nuk mund të kërkojë tani. Provo përsëri pas pak.
+Found a copy. Downloading now.	U gjet një kopje. Po shkarkohet tani.
+Still no copy anywhere. Sykino keeps checking every day.	Ende asnjë kopje askund. Sykino kontrollon çdo ditë.
+Looking now. It comes by itself if a copy turns up.	Po kërkon tani. Vjen vetë nëse shfaqet një kopje.
+Requests can't be fetched yet: add a place to find films	Kërkesat ende nuk mund të merren: shto një vend ku të gjenden filma
