@@ -1966,3 +1966,12 @@ Found a copy. Downloading now.	Kopie gefunden. Wird jetzt heruntergeladen.
 Still no copy anywhere. Sykino keeps checking every day.	Noch nirgends eine Kopie. Sykino schaut jeden Tag wieder nach.
 Looking now. It comes by itself if a copy turns up.	Wird gesucht. Es kommt von selbst, wenn eine Kopie auftaucht.
 Requests can't be fetched yet: add a place to find films	Anfragen können noch nicht geholt werden: füge einen Ort hinzu, an dem Filme gefunden werden
+Not out to watch at home yet. It comes by itself once it is.	Noch nicht für zu Hause erschienen. Es kommt von selbst, sobald es so weit ist.
+Couldn't be found yet. Sykino keeps looking and tells you when it's here.	Noch nicht gefunden. Sykino sucht weiter und sagt dir Bescheid, wenn es da ist.
+NOT OUT YET	NOCH NICHT ERSCHIENEN
+NOT FOUND YET	NOCH NICHT GEFUNDEN
+{} CAN'T COME YET	{} KÖNNEN NOCH NICHT KOMMEN
+Not found or not out yet. Sykino keeps looking and tells you when they're here.	Noch nicht gefunden oder noch nicht erschienen. Sykino sucht weiter und sagt dir Bescheid, wenn sie da sind.
+{} of your requests can't come yet	{} deiner Anfragen können noch nicht kommen
+{} isn't out to watch at home yet · it comes by itself	{} ist noch nicht für zu Hause erschienen · es kommt von selbst
+{} couldn't be found yet · Sykino keeps looking	{} wurde noch nicht gefunden · Sykino sucht weiter

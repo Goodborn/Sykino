@@ -1966,3 +1966,12 @@ Found a copy. Downloading now.	Копия найдена. Загружается
 Still no copy anywhere. Sykino keeps checking every day.	Копии пока нигде нет. Sykino проверяет каждый день.
 Looking now. It comes by itself if a copy turns up.	Идёт поиск. Придёт само, если появится копия.
 Requests can't be fetched yet: add a place to find films	Запросы пока не могут загружаться: добавьте место, где искать фильмы
+Not out to watch at home yet. It comes by itself once it is.	Ещё не вышло для домашнего просмотра. Придёт само, как только выйдет.
+Couldn't be found yet. Sykino keeps looking and tells you when it's here.	Пока не найдено. Sykino продолжает искать и сообщит, когда всё будет готово.
+NOT OUT YET	ЕЩЁ НЕ ВЫШЛО
+NOT FOUND YET	ПОКА НЕ НАЙДЕНО
+{} CAN'T COME YET	ПОКА НЕ МОГУТ ПРИЙТИ: {}
+Not found or not out yet. Sykino keeps looking and tells you when they're here.	Не найдено или ещё не вышло. Sykino продолжает искать и сообщит, когда всё будет готово.
+{} of your requests can't come yet	Ваших запросов, которые пока не могут прийти: {}
+{} isn't out to watch at home yet · it comes by itself	{} ещё не вышло для домашнего просмотра · придёт само
+{} couldn't be found yet · Sykino keeps looking	{} пока не найдено · Sykino продолжает искать

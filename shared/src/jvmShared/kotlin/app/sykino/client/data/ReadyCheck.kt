@@ -18,7 +18,12 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
      */
     class Look(val fresh: List<FilmRequest>, val waiting: Boolean, val approved: List<FilmRequest> = emptyList(),
                /** All their requests as Seerr has them now; [asking]: one still waits for a yes. */
-               val mine: List<FilmRequest> = emptyList(), val asking: Boolean = false)
+               val mine: List<FilmRequest> = emptyList(), val asking: Boolean = false,
+               /**
+                * Said yes to, but nothing could be fetched: no source has a copy yet, or it isn't out to watch at home
+                * yet (ids in [notOut]). Told once; Sykino keeps looking, and the ready notice still comes if it turns up.
+                */
+               val stuck: List<FilmRequest> = emptyList(), val notOut: Set<Int> = emptySet())
 
     // the app keeps the keys it always had
     private val pre = if (channel == "app") "" else "$channel-"
@@ -26,6 +31,10 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
     private val startedKey = "${pre}started:$serverId:$userId"
     private val yesKey = "${pre}yes:$serverId:$userId"
     private val askedKey = "${pre}asked:$serverId:$userId"
+    private val stuckKey = "${pre}stuck:$serverId:$userId"
+    /** "id=millis": when each said-yes request was first seen with nothing downloading. */
+    private val idleKey = "${pre}idle:$serverId:$userId"
+    private val stuckAtKey = "${pre}stuck-at:$serverId:$userId"
     private var me: Int? = null
 
     /** Ready ones the lists already loaded again for (once each, not on every look until they're told). */
@@ -67,14 +76,49 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
         // a film or show just came in: every list here shows it now, not on the next pull
         if (fresh.any { reloadedFor.add(it.id) }) LibraryChanged.changedOnServer()
         val approved = yes.filter { it.id.toString() !in toldYes && readyKey(it.tv, it.tmdbId) !in muted }
+        val (stuck, notOut) = runCatching { stuck(seerr, mine.filter { it.state == 2 && !inNow(it) && it.wanted != Wanted.Blocked }, muted) }
+            .getOrDefault(emptyList<FilmRequest>() to emptySet())
         return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
-            if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 })
+            if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 },
+            if (stuck.isEmpty()) stuck else seerr.named(stuck, known), notOut)
+    }
+
+    /**
+     * Of [yes] (said yes to, not here yet): those nothing could be fetched for, not told yet. One counts once Seerr has
+     * shown nothing downloading for it on looks at least a quarter of an hour apart, two hours or more after the yes
+     * (a copy found starts within minutes). Looked at every quarter of an hour at most, however many wait, so a pile
+     * of them costs little.
+     */
+    private suspend fun stuck(seerr: SeerrClient, yes: List<FilmRequest>, muted: Set<String>): Pair<List<FilmRequest>, Set<Int>> {
+        val now = System.currentTimeMillis()
+        val idle = prefs.getStringSet(idleKey).mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (id, t) -> t.toLongOrNull()?.let { id to it } } }.toMap()
+        val waiting = yes.map { it.id.toString() }.toSet()
+        // gone from the list (here now, said no to, deleted): forgotten
+        if (idle.keys.any { it !in waiting }) prefs.putStringSet(idleKey, idle.filterKeys { it in waiting }.map { (k, v) -> "$k=$v" }.toSet())
+        if (now - (prefs.getString(stuckAtKey, null)?.toLongOrNull() ?: 0L) < 15 * 60_000L) return emptyList<FilmRequest>() to emptySet()
+        prefs.putString(stuckAtKey, now.toString())
+        val told = prefs.getStringSet(stuckKey)
+        val marks = idle.filterKeys { it in waiting }.toMutableMap()
+        val out = mutableListOf<FilmRequest>(); val notOut = mutableSetOf<Int>()
+        for (r in yes.filter { it.id.toString() !in told }.take(25)) {
+            val st = runCatching { seerr.standing(r.tmdbId, r.tv) }.getOrNull() ?: continue
+            if (st.progress != null || st.wanted == Wanted.Here) { marks.remove(r.id.toString()); continue }
+            val since = marks.getOrPut(r.id.toString()) { now }
+            val askedLongAgo = (st.since ?: r.at)?.let { now - it.toEpochMilli() >= 2 * 3600_000L } ?: false
+            if (now - since < 15 * 60_000L || !askedLongAgo) continue
+            // turned off on its page: marked as told without a word
+            if (readyKey(r.tv, r.tmdbId) in muted) { told(listOf(r), stuck = true); continue }
+            out += r
+            if (seerr.notOutYet(r.tmdbId, r.tv) != null) notOut += r.id
+        }
+        prefs.putStringSet(idleKey, marks.map { (k, v) -> "$k=$v" }.toSet())
+        return out to notOut
     }
 
     /** These have been told, whether as a card or a notification: ready ones, and approved ones ([approved]). */
-    fun told(list: List<FilmRequest>, approved: Boolean = false) {
+    fun told(list: List<FilmRequest>, approved: Boolean = false, stuck: Boolean = false) {
         if (list.isEmpty()) return
-        val key = if (approved) yesKey else seenKey
+        val key = if (stuck) stuckKey else if (approved) yesKey else seenKey
         prefs.putStringSet(key, keepNewest(prefs.getStringSet(key) + list.map { it.id.toString() }))
     }
 
@@ -106,6 +150,10 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
                 }
             }
         }
+
+        /** What's said about a request nothing could be fetched for ([Look.stuck]); Sykino keeps looking either way. */
+        fun stuckLine(notOut: Boolean) =
+            if (notOut) "Not out to watch at home yet. It comes by itself once it is." else "Couldn't be found yet. Sykino keeps looking and tells you when it's here."
 
         /** "Dune is ready to watch", "Dune and Alien are ready to watch", "4 films are ready to watch". */
         fun sentence(list: List<FilmRequest>): String {

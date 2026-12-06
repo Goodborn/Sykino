@@ -526,22 +526,31 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     /**
      * Wanted and not found yet, looked for again: Radarr and Sonarr only watch their sources' newest-uploads lists by
      * themselves, so a film (or an older episode) no source had when it was asked for would never come, even once a
-     * copy turns up. Up to [max] at a time, those looked for longest ago first, and none looked for in the last
-     * [hours]; films only once they're out to watch at home. Returns how many.
+     * copy turns up. Up to [max] at a time, those looked for longest ago first; films only once they're out to watch
+     * at home. How often each is looked for slows as it ages, so a pile that never turns up stays light on the sources:
+     * daily its first month after it was added, weekly until six months, then monthly. Returns how many.
      */
-    suspend fun searchUnfound(max: Int = 30, hours: Long = 20): Int {
+    suspend fun searchUnfound(max: Int = 30): Int {
         val queued = queuedIds()
-        val before = java.time.Instant.now().minusSeconds(hours * 3600)
-        fun last(o: JSONObject) = o.optString("lastSearchTime").ifBlank { null }?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
-        val due = if (films) arr("$api/movie").objects().filter { m ->
+        val now = java.time.Instant.now()
+        fun time(s: String) = s.ifBlank { null }?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+        fun last(o: JSONObject) = time(o.optString("lastSearchTime"))
+        fun due(o: JSONObject): Boolean {
+            // (wanted since: the film's, or the show's, day it was added)
+            val since = time(if (films) o.optString("added") else o.optJSONObject("series")?.optString("added").orEmpty()) ?: return true
+            val days = java.time.Duration.between(since, now).toDays()
+            val gap = when { days < 30 -> 20L; days < 180 -> 7 * 24L - 4; else -> 30 * 24L - 4 }
+            return last(o)?.isBefore(now.minusSeconds(gap * 3600)) ?: true
+        }
+        val wanted = if (films) arr("$api/movie").objects().filter { m ->
             m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optBoolean("isAvailable", true) && m.optInt("id") !in queued
-        } else obj("$api/wanted/missing?page=1&pageSize=250&monitored=true").optJSONArray("records").objects().filter { e ->
+        } else obj("$api/wanted/missing?page=1&pageSize=250&monitored=true&includeSeries=true").optJSONArray("records").objects().filter { e ->
             // aired over a week ago: newer ones are the late-episode search's ([searchLateEpisodes])
             val aired = e.optString("airDateUtc").ifBlank { null }?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
             aired != null && aired.isBefore(java.time.Instant.now().minusSeconds(7 * 86_400)) && e.optInt("id") !in queued
         }
         // (shuffled first: where the service doesn't say when it last looked, each day takes a different few)
-        val ids = due.filter { o -> last(o)?.isBefore(before) ?: true }.shuffled()
+        val ids = wanted.filter { due(it) }.shuffled()
             .sortedBy { last(it) ?: java.time.Instant.EPOCH }.take(max).map { it.optInt("id") }.filter { it > 0 }
         if (ids.isNotEmpty()) searchNow(ids)
         return ids.size

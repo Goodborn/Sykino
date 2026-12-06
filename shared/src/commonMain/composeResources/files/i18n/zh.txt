@@ -1966,3 +1966,12 @@ Found a copy. Downloading now.	找到副本了。正在下载。
 Still no copy anywhere. Sykino keeps checking every day.	目前哪里都没有副本。Sykino 每天都会再找。
 Looking now. It comes by itself if a copy turns up.	正在查找。一旦出现副本，它会自动到来。
 Requests can't be fetched yet: add a place to find films	请求暂时无法获取：请添加一个找电影的地方
+Not out to watch at home yet. It comes by itself once it is.	尚未上线可在家观看。一旦上线会自动到来。
+Couldn't be found yet. Sykino keeps looking and tells you when it's here.	暂未找到。Sykino 会继续查找，到了会告诉你。
+NOT OUT YET	尚未上映
+NOT FOUND YET	暂未找到
+{} CAN'T COME YET	{} 个暂时无法到来
+Not found or not out yet. Sykino keeps looking and tells you when they're here.	暂未找到或尚未上映。Sykino 会继续查找，到了会告诉你。
+{} of your requests can't come yet	你的 {} 个请求暂时无法到来
+{} isn't out to watch at home yet · it comes by itself	{} 尚未上线可在家观看 · 会自动到来
+{} couldn't be found yet · Sykino keeps looking	{} 暂未找到 · Sykino 会继续查找

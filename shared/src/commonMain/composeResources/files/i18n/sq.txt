@@ -1966,3 +1966,12 @@ Found a copy. Downloading now.	U gjet një kopje. Po shkarkohet tani.
 Still no copy anywhere. Sykino keeps checking every day.	Ende asnjë kopje askund. Sykino kontrollon çdo ditë.
 Looking now. It comes by itself if a copy turns up.	Po kërkon tani. Vjen vetë nëse shfaqet një kopje.
 Requests can't be fetched yet: add a place to find films	Kërkesat ende nuk mund të merren: shto një vend ku të gjenden filma
+Not out to watch at home yet. It comes by itself once it is.	Ende nuk ka dalë për t'u parë në shtëpi. Vjen vetë sapo të dalë.
+Couldn't be found yet. Sykino keeps looking and tells you when it's here.	Ende nuk u gjet. Sykino vazhdon të kërkojë dhe të njofton kur të jetë këtu.
+NOT OUT YET	ENDE NUK KA DALË
+NOT FOUND YET	ENDE NUK U GJET
+{} CAN'T COME YET	{} ENDE NUK MUND TË VIJNË
+Not found or not out yet. Sykino keeps looking and tells you when they're here.	Nuk u gjetën ose nuk kanë dalë ende. Sykino vazhdon të kërkojë dhe të njofton kur të jenë këtu.
+{} of your requests can't come yet	{} nga kërkesat e tua ende nuk mund të vijnë
+{} isn't out to watch at home yet · it comes by itself	{} ende nuk ka dalë për t'u parë në shtëpi · vjen vetë
+{} couldn't be found yet · Sykino keeps looking	{} ende nuk u gjet · Sykino vazhdon të kërkojë

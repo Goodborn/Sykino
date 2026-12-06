@@ -487,7 +487,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 val shows = look.fresh.map { it.tv to it.tmdbId }.toSet()
                 arrivals.removeAll { it.request.tv to it.request.tmdbId in shows }
                 arrivals += app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).map { app.sykino.client.ui.Arrival(it, false) } +
-                    app.sykino.client.data.ReadyCheck.together(look.fresh).map { app.sykino.client.ui.Arrival(it, true) }
+                    app.sykino.client.data.ReadyCheck.together(look.fresh).map { app.sykino.client.ui.Arrival(it, true) } +
+                    // said yes to, but nothing could be fetched: told once, Sykino keeps looking
+                    look.stuck.map { app.sykino.client.ui.Arrival(it, false, stuck = true, notOut = it.id in look.notOut) }
+                look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
+                ready.told(look.stuck, stuck = true); phone.told(look.stuck, stuck = true)
                 // the bell keeps them, whether the card is seen, closed or tapped away
                 app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false) }
                 app.sykino.client.data.ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = true) }
@@ -540,6 +544,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     approved.size == 1 -> platform.notifyAway(name(approved[0]), t("Approved \u00b7 downloading"), null)
                     approved.size > 1 -> platform.notifyAway(t("${approved.size} of your requests were approved"), app.sykino.client.ui.namesInWords(approved.map(::name)), null)
                 }
+                look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
+                when {
+                    look.stuck.size == 1 -> platform.notifyAway(name(look.stuck[0]), t(app.sykino.client.data.ReadyCheck.stuckLine(look.stuck[0].id in look.notOut)), null)
+                    look.stuck.size > 1 -> platform.notifyAway(t("${look.stuck.size} of your requests can't come yet"), app.sykino.client.ui.namesInWords(look.stuck.map(::name)), null)
+                }
+                ready.told(look.stuck, stuck = true); phone.told(look.stuck, stuck = true)
                 ready.told(look.fresh); ready.told(look.approved, approved = true)
                 phone.told(look.fresh); phone.told(look.approved, approved = true)
             }
@@ -1158,7 +1168,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         // one at a time, and not over a film that's playing
         val arrival = arrivals.firstOrNull()?.takeIf { stack.last() !is Screen.Player && updates.justUpdated == null }
         // two or more of a kind (ready, or approved) come as one card, not one after another
-        val pile = arrival?.let { a -> arrivals.filter { it.ready == a.ready } }?.takeIf { it.size >= 2 }
+        val pile = arrival?.let { a -> arrivals.filter { it.kind == a.kind } }?.takeIf { it.size >= 2 }
         androidx.compose.animation.AnimatedVisibility(arrival != null && pile == null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(arrival) }.apply { arrival?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.ArrivalCard(shown, onWatch = {
@@ -1171,6 +1181,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             val shown = remember { mutableStateOf(pile) }.apply { pile?.let { value = it } }.value
             if (shown != null) {
                 val ready = shown.first().ready
+                val kind = shown.first().kind
                 fun watch(i: Int) {
                     val r = shown.getOrNull(i)?.request ?: return
                     arrivals.removeAll { it.request.id == r.id }
@@ -1178,18 +1189,22 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     scope.launch { openRequest(api, r)?.let { go(Screen.Details(it)) } }
                 }
                 app.sykino.client.ui.PileCard(
-                    eyebrow = if (ready) "${shown.size} READY TO WATCH" else "${shown.size} APPROVED",
-                    eyebrowColor = if (ready) app.sykino.client.ui.Jb.accent else androidx.compose.ui.graphics.Color(0xFF8FB5E6),
+                    eyebrow = when (kind) { 2 -> "${shown.size} CAN'T COME YET"; 1 -> "${shown.size} READY TO WATCH"; else -> "${shown.size} APPROVED" },
+                    eyebrowColor = when (kind) { 2 -> androidx.compose.ui.graphics.Color(0xFFE6B36B); 1 -> app.sykino.client.ui.Jb.accent; else -> androidx.compose.ui.graphics.Color(0xFF8FB5E6) },
                     posters = shown.map { it.request.poster },
                     title = app.sykino.client.ui.namesInWords(shown.map { it.request.title.ifBlank { "Your request" } }),
-                    line = if (ready) "In your library now. Tap a poster to watch it." else "Downloading. You'll hear when they're ready.",
-                    onPoster = if (ready) ::watch else null, key = shown.size to ready,
-                    onDismiss = { arrivals.removeAll { it.ready == ready } },
+                    line = when (kind) {
+                        2 -> "Not found or not out yet. Sykino keeps looking and tells you when they're here."
+                        1 -> "In your library now. Tap a poster to watch it."
+                        else -> "Downloading. You'll hear when they're ready."
+                    },
+                    onPoster = if (kind == 1) ::watch else null, key = shown.size to kind,
+                    onDismiss = { arrivals.removeAll { it.kind == kind } },
                     buttons = { main ->
-                        if (ready) {
-                            app.sykino.client.ui.JbButton("Later", { arrivals.removeAll { it.ready } })
+                        if (kind == 1) {
+                            app.sykino.client.ui.JbButton("Later", { arrivals.removeAll { it.kind == 1 } })
                             app.sykino.client.ui.JbButton("Watch the first", { watch(0) }, primary = true, modifier = main)
-                        } else app.sykino.client.ui.JbButton("OK", { arrivals.removeAll { !it.ready } }, primary = true, modifier = main)
+                        } else app.sykino.client.ui.JbButton("OK", { arrivals.removeAll { it.kind == kind } }, primary = true, modifier = main)
                     }, modifier = Modifier.padding(20.dp))
             }
         }

@@ -174,11 +174,13 @@ object ReadyAlerts {
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
         ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = true) }
         ReadyCheck.together(approved).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = false) }
-        if (look.fresh.isNotEmpty() || approved.isNotEmpty()) post(ctx, nm, ReadyCheck.together(look.fresh), ReadyCheck.together(approved))
-        check.told(look.fresh); check.told(look.approved, approved = true)
+        look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
+        if (look.fresh.isNotEmpty() || approved.isNotEmpty() || look.stuck.isNotEmpty())
+            post(ctx, nm, ReadyCheck.together(look.fresh), ReadyCheck.together(approved), look.stuck, look.notOut)
+        check.told(look.fresh); check.told(look.approved, approved = true); check.told(look.stuck, stuck = true)
         // said once: the app doesn't show it again as a card when it's opened
-        if (look.fresh.isNotEmpty() || approved.isNotEmpty()) ReadyCheck(p.prefs("ready"), session.serverId, session.userId)
-            .run { told(look.fresh); told(approved, approved = true) }
+        if (look.fresh.isNotEmpty() || approved.isNotEmpty() || look.stuck.isNotEmpty()) ReadyCheck(p.prefs("ready"), session.serverId, session.userId)
+            .run { told(look.fresh); told(approved, approved = true); told(look.stuck, stuck = true) }
         return look.waiting
     }
 
@@ -208,7 +210,8 @@ object ReadyAlerts {
      * "Dune · Ready to watch", "Alien · Request approved", each with its poster; a tap opens its page (one approved
      * that isn't on the server yet: its request's page). Ready and approved ones are one group.
      */
-    private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>) {
+    private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>,
+                             stuck: List<FilmRequest> = emptyList(), notOut: Set<Int> = emptySet()) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a film or show you asked for is approved or ready to watch") })
         fun name(r: FilmRequest) = r.title.ifBlank { t("Your request") }
@@ -216,7 +219,8 @@ object ReadyAlerts {
             else app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId)
         Simple.post(ctx, nm, CHANNEL, "requests",
             ready.map { Simple.Entry("ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "ready") } +
-                approved.map { Simple.Entry("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "approved") }
+                approved.map { Simple.Entry("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "approved") } +
+                stuck.map { Simple.Entry("stuck:${it.id}", name(it), t(ReadyCheck.stuckLine(it.id in notOut)), page(it), it.poster, "stuck") }
         ) { kinds -> when {
             kinds.all { it == "ready" } -> t("Ready to watch")
             kinds.all { it == "approved" } -> t("Requests approved")

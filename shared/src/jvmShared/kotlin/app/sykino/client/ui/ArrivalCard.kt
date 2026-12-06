@@ -41,7 +41,12 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.data.FilmRequest
 
 /** Something they asked for: approved and on its way, or [ready] to watch. */
-data class Arrival(val request: FilmRequest, val ready: Boolean)
+data class Arrival(val request: FilmRequest, val ready: Boolean,
+                   /** Said yes to, but nothing could be fetched yet ([notOut]: it isn't out to watch at home yet). */
+                   val stuck: Boolean = false, val notOut: Boolean = false) {
+    /** Cards of one kind pile into one: approved (0), ready (1), or can't come yet (2). */
+    val kind get() = if (stuck) 2 else if (ready) 1 else 0
+}
 
 /** Where the app is told to open a film from outside (a phone notification): its Jellyfin id, until it's opened. */
 object Arrivals {
@@ -68,17 +73,19 @@ fun ArrivalCard(a: Arrival, onWatch: () -> Unit, onClose: () -> Unit, modifier: 
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(if (a.ready) "READY TO WATCH" else "APPROVED", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.2.sp, color = if (a.ready) Jb.accent else Color(0xFF8FB5E6))
+            Text(when { a.stuck && a.notOut -> "NOT OUT YET"; a.stuck -> "NOT FOUND YET"; a.ready -> "READY TO WATCH"; else -> "APPROVED" },
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                color = if (a.stuck) Color(0xFFE6B36B) else if (a.ready) Jb.accent else Color(0xFF8FB5E6))
             Text(r.title.ifBlank { "Your request" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(when {
+                a.stuck -> app.sykino.client.data.ReadyCheck.stuckLine(a.notOut)
                 !a.ready -> "Downloading. You'll hear when it's ready."
                 r.tv && r.wanted == app.sykino.client.data.Wanted.Some -> "Its episodes are in. New ones come as they air."
                 else -> "In your library now."
             }, fontSize = 13.sp, color = Jb.textDim)
             val first = rememberStartFocus(LocalIsTv.current, r.id to a.ready)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (a.ready) {
+                if (a.ready && !a.stuck) {
                     JbButton("Later", onClose)
                     JbButton("Watch", onWatch, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
                 } else JbButton("OK", onClose, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))

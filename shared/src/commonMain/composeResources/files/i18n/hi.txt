@@ -1966,3 +1966,12 @@ Found a copy. Downloading now.	कॉपी मिल गई। अब डाउ
 Still no copy anywhere. Sykino keeps checking every day.	अभी कहीं कोई कॉपी नहीं। Sykino हर दिन देखता रहता है।
 Looking now. It comes by itself if a copy turns up.	अभी खोज रहे हैं। कॉपी मिलते ही यह अपने आप आ जाएगा।
 Requests can't be fetched yet: add a place to find films	अनुरोध अभी नहीं लाए जा सकते: फ़िल्में ढूँढने की एक जगह जोड़ें
+Not out to watch at home yet. It comes by itself once it is.	अभी घर पर देखने के लिए रिलीज़ नहीं हुआ। रिलीज़ होते ही यह अपने आप आ जाएगा।
+Couldn't be found yet. Sykino keeps looking and tells you when it's here.	अभी नहीं मिला। Sykino खोजता रहेगा और आने पर आपको बताएगा।
+NOT OUT YET	अभी रिलीज़ नहीं हुआ
+NOT FOUND YET	अभी नहीं मिला
+{} CAN'T COME YET	{} अभी नहीं आ सकते
+Not found or not out yet. Sykino keeps looking and tells you when they're here.	नहीं मिले या अभी रिलीज़ नहीं हुए। Sykino खोजता रहेगा और आने पर आपको बताएगा।
+{} of your requests can't come yet	आपके {} अनुरोध अभी नहीं आ सकते
+{} isn't out to watch at home yet · it comes by itself	{} अभी घर पर देखने के लिए रिलीज़ नहीं हुआ · यह अपने आप आ जाएगा
+{} couldn't be found yet · Sykino keeps looking	{} अभी नहीं मिला · Sykino खोजता रहेगा

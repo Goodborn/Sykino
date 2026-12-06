@@ -144,8 +144,13 @@ object Inbox {
     fun owner(serverId: String, userId: String) = "$serverId|$userId"
 
     /** A request ready or approved, kept for the bell (said as the card or notification said it). */
-    fun keepRequest(prefs: Prefs, owner: String, r: FilmRequest, ready: Boolean) {
+    fun keepRequest(prefs: Prefs, owner: String, r: FilmRequest, ready: Boolean, stuck: Boolean = false, notOut: Boolean = false) {
         val name = r.title.ifBlank { "Your request" }
+        if (stuck) {
+            keep(prefs, owner, Kind.Approved, "stuck:" + r.id, if (notOut) "$name isn't out to watch at home yet · it comes by itself"
+                else "$name couldn't be found yet · Sykino keeps looking", Find.of(r.tv, name, r.jellyfinId), r.poster)
+            return
+        }
         val text = when {
             !ready -> "$name was approved · downloading"
             r.tv && r.wanted == Wanted.Some -> "$name · episodes are in, more as they air"
