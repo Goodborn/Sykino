@@ -265,7 +265,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), zoomTick to zoomStep,
                         slow = slowDraw, active = canSee && !full)
                     if (!compact) desks.firstOrNull { it.key == selected }?.let { d ->
-                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources, { powered++ }) { selected = null } }
+                        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { DeskCard(d, health, sources, { powered++ }, downloadsOf(d, downloads)) { selected = null } }
                     }
                     if (!compact) selected?.let { key -> Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
                         PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } } }
@@ -275,7 +275,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
                     if (full) FullOffice(slowDraw, canSee, onClose = { full = false }) {
                         OfficeView(data, selected, pickTick, { pick(it) }, Modifier.fillMaxSize(), slow = slowDraw, active = canSee)
                         desks.firstOrNull { it.key == selected }?.let { d ->
-                            Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) { DeskCard(d, health, sources, { powered++ }) { selected = null } }
+                            Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) { DeskCard(d, health, sources, { powered++ }, downloadsOf(d, downloads)) { selected = null } }
                         }
                         selected?.let { key -> Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                             PlaceCard(key, desks, homeAddress, tailscaleAddress, watching.orEmpty(), meVia) { selected = null } } }
@@ -482,7 +482,8 @@ private fun StaffTile(d: DeskInfo, on: Boolean, health: List<ServiceHealth>?, so
 
 /** More about the app picked: what it's for, how it's doing, its version and anything it warns about. */
 @Composable
-private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onPowered: () -> Unit = {}, onClose: () -> Unit) {
+private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<Indexer>?, onPowered: () -> Unit = {},
+                     dls: List<Fetching> = emptyList(), onClose: () -> Unit) {
     val h = d.svc?.let { s -> health?.firstOrNull { it.link.service == s } }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.widthIn(max = 380.dp).clip(shape).background(Color(0xEE111116)).border(1.dp, hairline2, shape).padding(18.dp),
@@ -500,7 +501,8 @@ private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<In
         h?.notes?.mapNotNull { plainNote(it.message, sources) }?.distinct()?.take(3)?.forEach {
             Text("· $it", fontSize = 12.5.sp, color = warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        d.rows.forEach { (title, f) ->
+        if (dls.isNotEmpty()) DownloadList(dls)
+        else d.rows.forEach { (title, f) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 12.5.sp, color = Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 f?.let { Text("${(it * 100).toInt()}%", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.padding(start = 8.dp)) }
@@ -510,6 +512,46 @@ private fun DeskCard(d: DeskInfo, health: List<ServiceHealth>?, sources: List<In
         h?.version?.let { Text("Version $it", fontSize = 12.sp, color = Jb.textFaint) }
     }
 }
+
+/** What a download program picked in the room has going: everything still on its list (none for the other apps). */
+private fun downloadsOf(d: DeskInfo, downloads: List<Fetching>): List<Fetching> {
+    val s = d.svc?.takeIf { it.downloads } ?: return emptyList()
+    return downloads.filter { it.transfer?.service == s && it.state in ACTIVE }
+}
+
+/**
+ * A download program's list, short enough for many at once: one line each with its name, how far along and its
+ * speed (or why it's not moving), a thin bar under it; the fastest first. Past [MAX_SHOWN] the rest are summed up.
+ */
+@Composable
+private fun DownloadList(dls: List<Fetching>) {
+    val moving = dls.filter { it.state == TransferState.Downloading || it.state == TransferState.Checking }
+    val sorted = dls.sortedWith(compareByDescending<Fetching> { it in moving }.thenByDescending { it.speed }.thenByDescending { it.fraction })
+    val shown = sorted.take(MAX_SHOWN)
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.04f))
+        .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.forEach { f ->
+            val going = f in moving
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOfNotNull(f.title, f.detail?.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 12.5.sp,
+                        color = if (going) Jb.text else Jb.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    val side = if (going) speedWords(f.speed) ?: Words.tr("Starting") else when (f.state) {
+                        TransferState.Stuck -> Words.tr("Stuck"); TransferState.Waiting -> Words.tr("Waiting"); else -> Words.tr("Queued") }
+                    Text("${(f.fraction * 100).toInt()}% · $side", fontSize = 11.5.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp),
+                        color = when { f.state == TransferState.Stuck -> warn; going -> Jb.textDim; else -> Jb.textFaint })
+                }
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))) {
+                    Box(Modifier.fillMaxWidth(f.fraction.coerceIn(0f, 1f)).height(3.dp).clip(CircleShape)
+                        .background(when { f.state == TransferState.Stuck -> warn; going -> Jb.accent; else -> Jb.textFaint }))
+                }
+            }
+        }
+        if (sorted.size > shown.size) Text("+ ${sorted.size - shown.size} " + Words.tr("more, waiting or slower"), fontSize = 11.5.sp, color = Jb.textFaint)
+    }
+}
+
+private const val MAX_SHOWN = 6
 
 /**
  * Start, stop and restart an app, where Sykino can (the apps in Docker on this very computer, as on Automation's
