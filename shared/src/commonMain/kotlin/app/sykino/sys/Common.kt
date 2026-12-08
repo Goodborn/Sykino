@@ -114,7 +114,21 @@ fun urlDecode(s: String): String {
 }
 
 /** The parts of a web address Sykino looks at; null parts when it has none. */
-class WebAddress(val scheme: String?, val host: String?, val port: Int, val path: String, val query: String?, val userInfo: String?)
+class WebAddress(val scheme: String?, val host: String?, val port: Int, val path: String, val query: String?, val userInfo: String?) {
+    /** A copy of [this] address with another host (and port, when given). */
+    fun rebuild(host: String? = this.host, port: Int = this.port, scheme: String? = this.scheme, path: String = this.path,
+                        query: String? = this.query, userInfo: String? = this.userInfo): String = buildString {
+        if (scheme != null) append(scheme).append(':')
+        if (host != null) {
+            append("//")
+            if (userInfo != null) append(userInfo).append('@')
+            append(if (':' in host && !host.startsWith("[")) "[$host]" else host)
+            if (port >= 0) append(':').append(port)
+        }
+        append(path)
+        if (query != null) append('?').append(query)
+    }
+}
 
 /** Reads [url] ("http://name:8096/path?q"); throws for text that isn't one (as java.net.URI did for spaces and the like). */
 fun webAddress(url: String): WebAddress {
@@ -234,7 +248,7 @@ private fun fixed(v: Double, precision: Int, comma: Boolean, plus: Boolean): Str
     val frac = (scaled - whole.toDouble() * scale).toLong().coerceAtLeast(0)
     val w = whole.toString().let { if (comma) groupThousands(it) else it }
     val body = if (precision == 0) w else w + "." + frac.toString().padStart(precision, '0')
-    return (if (neg && scaled != 0.0) "-" else if (plus) "+" else "") + body
+    return (if (neg) "-" else if (plus) "+" else "") + body
 }
 
 /** Today where the device is. */
@@ -291,3 +305,65 @@ fun LocalDate.format(pattern: String, language: String = "en"): String = formatP
 fun LocalDateTime.format(pattern: String, language: String = "en"): String = formatPattern(pattern, date, time, language)
 fun LocalTime.format(pattern: String, language: String = "en"): String = formatPattern(pattern, null, this, language)
 fun YearMonth.format(pattern: String, language: String = "en"): String = formatPattern(pattern, LocalDate(year, month, 1), null, language)
+
+/** [ref] read against [base] (a page's own link inside another page): an address of its own, or one beside or under [base]. */
+fun resolveUrl(base: String, ref: String): String {
+    if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(ref)) return ref
+    val b = webAddress(base)
+    if (ref.startsWith("//")) return (b.scheme?.let { "$it:" } ?: "") + ref
+    if (ref.startsWith("/")) return b.rebuild(path = ref.substringBefore('?'), query = if ('?' in ref) ref.substringAfter('?') else null)
+    val dir = b.path.substringBeforeLast('/', "") + "/"
+    val parts = ArrayList<String>()
+    for (p in (dir + ref.substringBefore('?')).split('/')) when (p) {
+        "." -> {}
+        ".." -> if (parts.size > 1) parts.removeAt(parts.lastIndex)
+        else -> parts.add(p)
+    }
+    return b.rebuild(path = parts.joinToString("/"), query = if ('?' in ref) ref.substringAfter('?') else null)
+}
+
+/**
+ * The same numbers as java.util.Random for the same seed (the stars, flecks and dots drawn from a fixed seed stay
+ * exactly where they always were, on every device).
+ */
+class JavaRandom(seed: Long) {
+    private var s = (seed xor 0x5DEECE66DL) and ((1L shl 48) - 1)
+    private var nextNextGaussian = 0.0
+    private var haveNextNextGaussian = false
+
+    private fun next(bits: Int): Int {
+        s = (s * 0x5DEECE66DL + 0xBL) and ((1L shl 48) - 1)
+        return (s ushr (48 - bits)).toInt()
+    }
+
+    fun nextInt(): Int = next(32)
+    fun nextInt(bound: Int): Int {
+        require(bound > 0) { "bound must be positive" }
+        var r = next(31)
+        val m = bound - 1
+        if (bound and m == 0) return ((bound.toLong() * r.toLong()) shr 31).toInt()
+        var u = r
+        while (true) {
+            r = u % bound
+            if (u - r + m >= 0) return r
+            u = next(31)
+        }
+    }
+    fun nextLong(): Long = (next(32).toLong() shl 32) + next(32)
+    fun nextBoolean(): Boolean = next(1) != 0
+    fun nextFloat(): Float = next(24) / (1 shl 24).toFloat()
+    fun nextDouble(): Double = ((next(26).toLong() shl 27) + next(27)) * (1.0 / (1L shl 53))
+    fun nextGaussian(): Double {
+        if (haveNextNextGaussian) { haveNextNextGaussian = false; return nextNextGaussian }
+        var v1: Double; var v2: Double; var q: Double
+        do {
+            v1 = 2 * nextDouble() - 1
+            v2 = 2 * nextDouble() - 1
+            q = v1 * v1 + v2 * v2
+        } while (q >= 1 || q == 0.0)
+        val multiplier = kotlin.math.sqrt(-2 * kotlin.math.ln(q) / q)
+        nextNextGaussian = v2 * multiplier
+        haveNextNextGaussian = true
+        return v1 * multiplier
+    }
+}

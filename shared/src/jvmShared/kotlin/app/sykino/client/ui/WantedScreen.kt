@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlEncode
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -70,7 +73,7 @@ import java.time.Instant
 
 /** The film or show on the server already, found by its name and TMDB id; null when it isn't there (yet). */
 private suspend fun onServer(api: app.sykino.client.data.Jellyfin, f: Findable): String? {
-    val q = java.net.URLEncoder.encode(f.title, Charsets.UTF_8)
+    val q = urlEncode(f.title)
     val o = api.getObj("/Items?searchTerm=$q&IncludeItemTypes=${if (f.tv) "Series" else "Movie"}&Recursive=true&Fields=ProviderIds&Limit=20")
     return o.optJSONArray("Items").objects()
         .firstOrNull { it.optJSONObject("ProviderIds")?.optString("Tmdb") == f.tmdbId.toString() }?.optString("Id")?.ifBlank { null }
@@ -86,7 +89,7 @@ internal object AskedFor {
     private val deletedAt = mutableMapOf<String, Long>()
     fun note(f: Findable) {
         latest[key(f)] = f
-        if (f.wanted == Wanted.None) deletedAt[key(f)] = System.currentTimeMillis() else deletedAt.remove(key(f))
+        if (f.wanted == Wanted.None) deletedAt[key(f)] = nowMs() else deletedAt.remove(key(f))
     }
     /** The owner said no: it can be asked for again (unlike a deletion, a fresher list saying it's asked for again wins). */
     fun declined(tv: Boolean, tmdbId: Int) {
@@ -101,7 +104,7 @@ internal object AskedFor {
     fun latest(f: Findable): Findable {
         val k = key(f)
         val noted = latest[k] ?: return f
-        val deleted = deletedAt[k]?.let { System.currentTimeMillis() - it < 10 * 60_000 } == true
+        val deleted = deletedAt[k]?.let { nowMs() - it < 10 * 60_000 } == true
         return if (!deleted && f.wanted.ordinal > noted.wanted.ordinal && f.wanted != Wanted.Blocked) f else f.copy(wanted = noted.wanted)
     }
     /** Their own requests as Seerr has them now ([app.sykino.client.data.ReadyCheck]): tiles noted as asked for move on (approved, on its way, here). */
@@ -393,7 +396,7 @@ private fun FactLine(f: Findable, m: More?) {
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (bits.isNotEmpty()) Text(bits.joinToString("  ·  "), color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        m?.rating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+        m?.rating?.let { Text("★ %.1f".fmt(it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
     }
 }
 

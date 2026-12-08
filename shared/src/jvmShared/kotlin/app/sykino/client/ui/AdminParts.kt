@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,7 +169,7 @@ internal fun personLine(p: Admin.Person, online: Boolean, film: String?, isMe: B
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
 internal fun agoText(ms: Long): String {
     if (ms <= 0) return "a while ago"
-    val m = (System.currentTimeMillis() - ms) / 60_000
+    val m = (nowMs() - ms) / 60_000
     return when {
         m < 1 -> "just now"
         m < 60 -> "$m min ago"
@@ -302,7 +304,7 @@ internal fun clockText(min: Int): String {
     if (m == 0) return "midnight"
     if (m == 720) return "noon"
     val h = m / 60 % 12
-    return (if (h == 0) "12" else "$h") + (if (m % 60 != 0) ":%02d".format(m % 60) else "") + (if (m < 720) "am" else "pm")
+    return (if (h == 0) "12" else "$h") + (if (m % 60 != 0) ":%02d".fmt(m % 60) else "") + (if (m < 720) "am" else "pm")
 }
 
 /** "7pm" today, "Sat 9am" later in the week. */

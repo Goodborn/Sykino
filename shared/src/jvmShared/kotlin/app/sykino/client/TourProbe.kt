@@ -3,6 +3,10 @@
 
 package app.sykino.client
 
+import app.sykino.sys.nanoTime
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlin.concurrent.Volatile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -13,9 +17,9 @@ import androidx.compose.runtime.withFrameNanos
  * busy with in a move's first frames (prints "jb-tour …").
  */
 internal object TourProbe {
-    val on = System.getenv("JB_TEST_TOUR") != null || System.getProperty("jb.test.tour") != null
+    val on = sysEnv("JB_TEST_TOUR") != null || sysProp("jb.test.tour") != null
     /** JB_TEST_TOUR=settings: only Settings, setting by setting. */
-    val settingsOnly = System.getenv("JB_TEST_TOUR") == "settings"
+    val settingsOnly = sysEnv("JB_TEST_TOUR") == "settings"
     /** Set by Settings while it's open: opens the setting at that place in the dock. */
     var showSetting: ((Int) -> Unit)? = null
     private var ui: Thread? = null
@@ -30,11 +34,11 @@ internal object TourProbe {
         LaunchedEffect(Unit) {
             ui = Thread.currentThread()
             // the intro: every frame from the first, and (JB_TOUR_SAMPLE) what the UI thread was doing
-            if (System.getenv("JB_TOUR_SAMPLE") != null) sampleUntil = System.nanoTime() + 8_000_000_000
+            if (sysEnv("JB_TOUR_SAMPLE") != null) sampleUntil = nanoTime() + 8_000_000_000
             Thread({
                 while (true) {
                     val t = ui
-                    if (t != null && System.nanoTime() < sampleUntil) samples += t.stackTrace
+                    if (t != null && nanoTime() < sampleUntil) samples += t.stackTrace
                     Thread.sleep(1)
                 }
             }, "tour-sampler").apply { isDaemon = true; start() }
@@ -47,7 +51,7 @@ internal object TourProbe {
     fun mark(what: String) { if (on) println("jb-tour mark $what at ${frames.sum()} ms") }
 
     /** A move starts: frames from now on count for it, and the first 250 ms are sampled. */
-    fun move() { frames.clear(); samples.clear(); sampleUntil = System.nanoTime() + 250_000_000 }
+    fun move() { frames.clear(); samples.clear(); sampleUntil = nanoTime() + 250_000_000 }
 
     /** The move's frames (the first [count]) and where the UI thread spent its first frames. */
     fun report(what: String, count: Int = 40) {

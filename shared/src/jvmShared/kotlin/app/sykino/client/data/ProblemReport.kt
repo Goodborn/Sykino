@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.synced
+import app.sykino.sys.sysProp
+import kotlinx.coroutines.IO
 import app.sykino.client.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +26,7 @@ object ProblemReport {
     private val client by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
 
     /** Keeps the last few hundred things Sykino noted (casting and the like), for the next report. */
-    fun log(line: String) = synchronized(lines) {
+    fun log(line: String) = synced(lines) {
         lines.addLast("${java.time.LocalTime.now().withNano(0)} $line")
         while (lines.size > 400) lines.removeFirst()
     }
@@ -48,7 +51,7 @@ object ProblemReport {
         val log = buildString {
             prefs.getString("crash", null)?.let { append("=== Last crash ===\n").append(it).append("\n\n") }
             append("=== Sykino ===\n")
-            synchronized(lines) { lines.forEach { append(it).append('\n') } }
+            synced(lines) { lines.forEach { append(it).append('\n') } }
             val system = runCatching { platform.recentLog() }.getOrDefault("")
             if (system.isNotBlank()) append("\n=== Device log ===\n").append(system.takeLast(150_000))
         }
@@ -58,14 +61,14 @@ object ProblemReport {
             .put("version", platform.versionName)
             .put("channel", platform.updateChannel)
             // a phone's or TV's model; a PC's own name is often its owner's ("Anna-PC"), so only what kind of PC it is
-            .put("device", (if (platform.isPc) "${System.getProperty("os.name")} PC" else platform.deviceName) + if (platform.isTv) " (TV)" else "")
-            .put("system", "${System.getProperty("os.name")} ${System.getProperty("os.version")}")
+            .put("device", (if (platform.isPc) "${sysProp("os.name")} PC" else platform.deviceName) + if (platform.isTv) " (TV)" else "")
+            .put("system", "${sysProp("os.name")} ${sysProp("os.version")}")
             .put("where", where)
             .put("deviceId", (api?.session?.deviceId ?: platform.deviceName).hashCode().toString(16))
             .put("signedIn", api != null)
             .put("jellyfin", server?.optString("Version") ?: "not reachable")
             .put("log", clean(log, names = listOfNotNull(platform.deviceName, api?.session?.serverName, api?.session?.userName,
-                System.getProperty("user.name"))))
+                sysProp("user.name"))))
         progress(0.6f)
         val ok = post(report.toString(), api)
         progress(1f)

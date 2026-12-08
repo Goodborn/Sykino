@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
@@ -188,7 +189,7 @@ internal fun WhatsNew(notes: String, maxHeight: androidx.compose.ui.unit.Dp, lin
 @Composable
 fun UpdatedCard(state: UpdateState, modifier: Modifier = Modifier) {
     val (version, notes) = state.justUpdated ?: return
-    androidx.compose.runtime.LaunchedEffect(version) { state.updatedShownAt = System.currentTimeMillis() }
+    androidx.compose.runtime.LaunchedEffect(version) { state.updatedShownAt = nowMs() }
     val main = remember { FocusRequester() }
     // clicks on the card itself do nothing (and don't reach what's behind it); elsewhere they close it (SykinoApp)
     Column(

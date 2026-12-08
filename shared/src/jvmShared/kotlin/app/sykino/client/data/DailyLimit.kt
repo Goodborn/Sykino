@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
+import kotlin.concurrent.Volatile
 import app.sykino.json.JSONObject
 
 /**
@@ -48,7 +50,7 @@ internal object DailyLimit {
 
     /** Seconds watched on [day] by [userId] (its own profile, or an admin asking), from the server. */
     suspend fun watched(api: Jellyfin, userId: String, day: String = today()): Long {
-        val p = api.getObj(PREFS.format(userId)).optJSONObject("CustomPrefs") ?: return 0
+        val p = api.getObj(PREFS.fmt(userId)).optJSONObject("CustomPrefs") ?: return 0
         return if (p.optString("day") == day) p.optString("seconds").toLongOrNull() ?: 0 else 0
     }
 
@@ -56,7 +58,7 @@ internal object DailyLimit {
     suspend fun add(api: Jellyfin, userId: String, seconds: Long): Long {
         val day = today()
         val now = watched(api, userId, day) + seconds
-        api.post(PREFS.format(userId), JSONObject().put("Id", "sykino-watched").put("Client", "sykino-watched")
+        api.post(PREFS.fmt(userId), JSONObject().put("Id", "sykino-watched").put("Client", "sykino-watched")
             .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal")
             .put("CustomPrefs", JSONObject().put("day", day).put("seconds", now.toString())))
         return now

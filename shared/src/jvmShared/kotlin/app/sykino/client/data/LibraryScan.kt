@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -127,12 +128,12 @@ class LibraryScan(private val api: Jellyfin) {
      * starts it a moment after a library is added), then as long as it runs. Calls [onFinished] if it ran.
      */
     suspend fun follow(everyMs: Long = 1500, startGraceMs: Long = 8000, onFinished: () -> Unit = {}) {
-        val began = System.currentTimeMillis()
+        val began = nowMs()
         var seen = false
         while (true) {
             check()
             if (running) seen = true
-            else if (seen || System.currentTimeMillis() - began > startGraceMs) break
+            else if (seen || nowMs() - began > startGraceMs) break
             delay(everyMs)
         }
         if (seen) onFinished()

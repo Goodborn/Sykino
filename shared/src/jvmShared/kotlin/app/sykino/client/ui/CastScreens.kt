@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -449,7 +450,7 @@ private fun VolumeBar(level: Float, onChange: (Float) -> Unit, modifier: Modifie
     val shown = (dragging ?: level).coerceIn(0f, 1f)
     fun at(x: Float) = (x / width).coerceIn(0f, 1f)
     fun send(v: Float, force: Boolean) {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (force || now - sentAt > 150) { sentAt = now; onChange(v) }
     }
     Box(

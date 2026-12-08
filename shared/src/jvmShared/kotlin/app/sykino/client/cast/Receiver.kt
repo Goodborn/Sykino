@@ -3,6 +3,7 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.nanoTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -35,11 +36,11 @@ data class RemoteState(
     /** The TV doesn't answer for now (the phone's Wi-Fi dropped for a moment): the film plays on there, the phone waits. */
     val unreachable: Boolean = false,
     /** When [positionMs] was true (System.nanoTime). */
-    val at: Long = System.nanoTime(),
+    val at: Long = nanoTime(),
 ) {
     /** Where the film is now: counted on from the last report while it plays. */
     fun positionNow(): Long {
-        val p = if (playing && !buffering) positionMs + (System.nanoTime() - at) / 1_000_000 else positionMs
+        val p = if (playing && !buffering) positionMs + (nanoTime() - at) / 1_000_000 else positionMs
         return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
     }
     /** It started: the TV played some of it or has it paused (the stream works). */

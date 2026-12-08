@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.urlHost
+import kotlinx.coroutines.IO
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -338,7 +341,7 @@ private fun moodColour(m: Mood) = when (m) { Mood.Working, Mood.Idle -> good; Mo
 
 private fun speedWords(b: Long) = when {
     b <= 0 -> null
-    b > 1_000_000 -> "%.1f MB/s".format(java.util.Locale.ROOT, b / 1e6)
+    b > 1_000_000 -> "%.1f MB/s".fmt(b / 1e6)
     else -> "${b / 1000} kB/s"
 }
 
@@ -742,7 +745,7 @@ private fun OfficeOffer(mode: app.sykino.client.data.Settings.OfficeMode, server
             Text("Open Sykino Office on a phone or a PC, or in any browser, and pick this server. It asks to be let in: say yes here " +
                 "when Sykino asks, so nothing needs typing.", fontSize = 13.5.sp, color = Jb.textDim, lineHeight = 20.sp)
             // where to get it: the update service on the server's computer keeps it in its office/ folder
-            val host = remember(server) { runCatching { java.net.URI(server).host }.getOrNull() }
+            val host = remember(server) { urlHost(server) }
             val platform = app.sykino.client.LocalPlatform.current
             if (host != null) {
                 val base = "http://$host:${app.sykino.client.data.Updater.PORT}/office/"

@@ -3,8 +3,15 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.ConcurrentSet
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.IO
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
+import app.sykino.sys.ConcurrentMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -32,14 +39,14 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     private val scope = castScope(Dispatchers.IO)
     private var channel: CastChannel? = null
     private val ids = AtomicInteger(1)
-    private val waiting = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
+    private val waiting = ConcurrentMap<Int, CompletableDeferred<JSONObject>>()
     private var transportId: String? = null
     private var sessionId: String? = null
     private var mediaSessionId: Int? = null
     // a LOAD on its way: the film it replaces says it was interrupted, which isn't a stop on the TV
     @Volatile private var loading = false
     private var reader: Job? = null
-    @Volatile private var lastHeard = System.currentTimeMillis()
+    @Volatile private var lastHeard = nowMs()
     /** The player open on the TV: Sykino's own ([SYKINO_APP_ID]) when it opened, else Google's. */
     @Volatile private var appId = APP_ID
     /** Sykino's own player is playing: subtitles that move and grow, Hush, the TV's statistics. */
@@ -59,7 +66,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
             while (isActive) {
                 delay(5000)
                 runCatching { c.send(CastChannel.NS_HEARTBEAT, JSONObject().put("type", "PING")) }
-                if (System.currentTimeMillis() - lastHeard > 20_000) { log("cast: no answer for 20 s"); lost(); break }
+                if (nowMs() - lastHeard > 20_000) { log("cast: no answer for 20 s"); lost(); break }
             }
         }
         // the media's own status, now and then, in case a change was missed
@@ -80,7 +87,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
     }
 
     private fun handle(m: CastChannel.Message) {
-        lastHeard = System.currentTimeMillis()
+        lastHeard = nowMs()
         val type = m.json.optString("type")
         when (m.namespace) {
             CastChannel.NS_HEARTBEAT -> if (type == "PING") runCatching { channel?.send(CastChannel.NS_HEARTBEAT, JSONObject().put("type", "PONG"), m.source) }
@@ -134,7 +141,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
                 ended = player == "IDLE" && idle == "FINISHED",
                 failed = if (player == "IDLE" && idle == "ERROR") "The TV couldn't play it" else it.failed,
                 closed = it.closed || (player == "IDLE" && (idle == "CANCELLED" || idle == "INTERRUPTED")),
-                at = System.nanoTime(),
+                at = nanoTime(),
             )
         }
         st.optJSONObject("volume")?.let { v -> if (v.has("level")) state.update { it.copy(volume = v.optDouble("level").toFloat()) } }
@@ -251,14 +258,14 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         fire(CastChannel.NS_MEDIA, body.put("mediaSessionId", id), t)
     }
 
-    override suspend fun play() = withContext(Dispatchers.IO) { media(JSONObject().put("type", "PLAY")); state.update { it.copy(playing = true, at = System.nanoTime()) } }
+    override suspend fun play() = withContext(Dispatchers.IO) { media(JSONObject().put("type", "PLAY")); state.update { it.copy(playing = true, at = nanoTime()) } }
     override suspend fun pause() = withContext(Dispatchers.IO) {
         media(JSONObject().put("type", "PAUSE"))
-        state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) }
+        state.update { it.copy(positionMs = it.positionNow(), playing = false, at = nanoTime()) }
     }
     override suspend fun seek(ms: Long) = withContext(Dispatchers.IO) {
         media(JSONObject().put("type", "SEEK").put("currentTime", ms / 1000.0))
-        state.update { it.copy(positionMs = ms, at = System.nanoTime()) }
+        state.update { it.copy(positionMs = ms, at = nanoTime()) }
     }
     override suspend fun setVolume(level: Float) = withContext(Dispatchers.IO) {
         // the film's own volume (the media's), not the TV's
@@ -321,8 +328,8 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
          */
         const val SYKINO_APP_ID = ""
         const val NS_SYKINO = "urn:x-cast:app.sykino"
-        fun sykinoAppId(): String = System.getenv("JB_CAST_APP_ID") ?: System.getProperty("jb.castAppId") ?: SYKINO_APP_ID
+        fun sykinoAppId(): String = sysEnv("JB_CAST_APP_ID") ?: sysProp("jb.castAppId") ?: SYKINO_APP_ID
         /** TVs that couldn't open Sykino's player (blocked network, unregistered TV): Google's from then on, this run. */
-        private val noSykino: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        private val noSykino: MutableSet<String> = ConcurrentSet()
     }
 }

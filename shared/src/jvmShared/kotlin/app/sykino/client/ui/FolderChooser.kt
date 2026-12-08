@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import kotlinx.coroutines.IO
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -173,9 +175,9 @@ private fun lookText(look: FolderLook?, counting: Boolean): String = when {
 internal fun sizeWords(bytes: Long): String {
     val gb = bytes / 1_000_000_000.0
     return when {
-        gb >= 1000 -> "%.1f TB".format(gb / 1000).replace(".0 ", " ")
+        gb >= 1000 -> "%.1f TB".fmt(gb / 1000).replace(".0 ", " ")
         gb >= 10 -> "${gb.toInt()} GB"
-        gb >= 1 -> "%.1f GB".format(gb).replace(".0 ", " ")
+        gb >= 1 -> "%.1f GB".fmt(gb).replace(".0 ", " ")
         else -> "${(bytes / 1_000_000).coerceAtLeast(1)} MB"
     }
 }

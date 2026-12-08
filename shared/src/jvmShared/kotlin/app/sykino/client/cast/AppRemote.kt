@@ -3,6 +3,10 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlEncode
+import kotlinx.coroutines.IO
 import app.sykino.client.data.SyncPlay
 import app.sykino.client.data.Jellyfin
 import java.io.IOException
@@ -46,7 +50,7 @@ class AppRemote(
     // by device: the app's session id changes when it signs in again, its device id doesn't
     // throws when the server can't be reached (that's not the app closing)
     private suspend fun now(): JSONObject? = run {
-        val all = api.getArr("/Sessions?deviceId=${java.net.URLEncoder.encode(deviceId, "UTF-8")}").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val all = api.getArr("/Sessions?deviceId=${urlEncode(deviceId)}").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
         all.firstOrNull { it.optString("Id") == sessionId } ?: all.firstOrNull()
     }?.also { s ->
         s.optString("Id").ifEmpty { null }?.let { sid = it }
@@ -56,7 +60,7 @@ class AppRemote(
 
     /** Starts [id] on the app at [startMs] with these tracks (Jellyfin stream indexes). */
     suspend fun playItem(id: String, startMs: Long, durationMs: Long, sourceId: String?, audio: Int?, subtitle: Int?) {
-        itemId = id; seen = false; gotIt = false; lastTicks = -1; sentAt = System.currentTimeMillis()
+        itemId = id; seen = false; gotIt = false; lastTicks = -1; sentAt = nowMs()
         // a new film plays at the TV's own volume
         state.value = RemoteState(durationMs = durationMs, volume = 1f)
         val q = buildString {
@@ -72,8 +76,8 @@ class AppRemote(
             while (isActive) {
                 runCatching { refresh() }
                 // Sykino on the TV pauses the film when this goes quiet (this app closed, the phone gone)
-                if ("SendString" in commands && System.currentTimeMillis() - aliveAt >= SyncPlay.CAST_ALIVE_EVERY_MS) {
-                    aliveAt = System.currentTimeMillis()
+                if ("SendString" in commands && nowMs() - aliveAt >= SyncPlay.CAST_ALIVE_EVERY_MS) {
+                    aliveAt = nowMs()
                     runCatching { general("SendString", JSONObject().put("String", SyncPlay.CAST_ALIVE)) }
                 }
                 delay(1000)
@@ -94,7 +98,7 @@ class AppRemote(
         val ps = s?.optJSONObject("PlayState")
         if (playingThis) seen = true
         if (playingThis || s?.optJSONObject("NowViewingItem")?.optString("Id") == itemId) gotIt = true
-        val since = System.currentTimeMillis() - sentAt
+        val since = nowMs() - sentAt
         if (!playingThis) {
             state.update {
                 when {
@@ -115,7 +119,7 @@ class AppRemote(
             val fresh = ticks != lastTicks
             it.copy(
                 positionMs = if (fresh) pos else it.positionMs,
-                at = if (fresh || !it.playing) System.nanoTime() else it.at,
+                at = if (fresh || !it.playing) nanoTime() else it.at,
                 durationMs = s?.optJSONObject("NowPlayingItem")?.optLong("RunTimeTicks")?.takeIf { t -> t > 0 }?.let { t -> t / 10_000 } ?: it.durationMs,
                 playing = !paused, buffering = false,
                 // (the film's volume is what the phone set: the app reports the TV's own, which isn't the phone's)
@@ -129,9 +133,9 @@ class AppRemote(
         api.post("/Sessions/$sid/Command", JSONObject().put("Name", name).put("Arguments", args))
     }
 
-    override suspend fun play() { playstate("Unpause"); state.update { it.copy(playing = true, at = System.nanoTime()) } }
-    override suspend fun pause() { playstate("Pause"); state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) } }
-    override suspend fun seek(ms: Long) { playstate("Seek", "?seekPositionTicks=${ms * 10_000}"); state.update { it.copy(positionMs = ms, at = System.nanoTime()) } }
+    override suspend fun play() { playstate("Unpause"); state.update { it.copy(playing = true, at = nanoTime()) } }
+    override suspend fun pause() { playstate("Pause"); state.update { it.copy(positionMs = it.positionNow(), playing = false, at = nanoTime()) } }
+    override suspend fun seek(ms: Long) { playstate("Seek", "?seekPositionTicks=${ms * 10_000}"); state.update { it.copy(positionMs = ms, at = nanoTime()) } }
     override suspend fun setVolume(level: Float) {
         general("SetVolume", JSONObject().put("Volume", (level.coerceIn(0f, 1f) * 100).toInt().toString()))
         state.update { it.copy(volume = level.coerceIn(0f, 1f)) }

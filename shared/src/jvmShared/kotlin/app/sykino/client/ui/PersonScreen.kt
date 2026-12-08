@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -639,7 +640,7 @@ private fun WorkCard(api: Jellyfin, w: Work, phone: Boolean, picking: Picking, o
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(listOfNotNull(w.year?.toString(), if (w.tv) "Show" else null).joinToString(" · "), fontSize = 12.sp, color = Jb.textFaint, maxLines = 1)
             w.rating?.takeIf { it > 0 }?.let { r ->
-                Text("  ★ " + "%.1f".format(java.util.Locale.ROOT, r), fontSize = 12.sp, color = Jb.accent.copy(alpha = 0.85f), maxLines = 1)
+                Text("  ★ " + "%.1f".fmt(r), fontSize = 12.sp, color = Jb.accent.copy(alpha = 0.85f), maxLines = 1)
             }
         }
     }

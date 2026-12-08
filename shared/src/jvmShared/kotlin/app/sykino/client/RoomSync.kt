@@ -3,6 +3,10 @@
 
 package app.sykino.client
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlin.concurrent.Volatile
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -104,7 +108,7 @@ class RoomSync(private val sp: SyncPlay, private val player: Control) {
     @Volatile private var anchorAt = 0L
     @Volatile private var owesReady = true      // after loading or a seek, the room waits for us
     private var lastCorrection = 0L
-    private val debug = System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null
+    private val debug = sysEnv("JB_DEBUG") != null || sysProp("jb.debug") != null
 
     fun start(scope: CoroutineScope): Job = scope.launch {
         launch { sp.commands.collect { run(it) } }
@@ -112,7 +116,7 @@ class RoomSync(private val sp: SyncPlay, private val player: Control) {
         while (isActive) {
             delay(250)
             val buffering = player.isBuffering
-            val now = System.currentTimeMillis()
+            val now = nowMs()
             when {
                 owesReady && !buffering && now > lastCorrection + 400 -> { owesReady = false; sp.ready(player.positionMs, anchorPos >= 0) }
                 buffering && !wasBuffering && !owesReady -> sp.buffering(player.positionMs, anchorPos >= 0)
@@ -129,7 +133,7 @@ class RoomSync(private val sp: SyncPlay, private val player: Control) {
     }
 
     private suspend fun run(c: SyncPlay.Command) {
-        val wait = c.atLocalMs - System.currentTimeMillis()
+        val wait = c.atLocalMs - nowMs()
         when (c.kind) {
             "Unpause" -> {
                 anchorPos = c.positionMs; anchorAt = c.atLocalMs
@@ -137,7 +141,7 @@ class RoomSync(private val sp: SyncPlay, private val player: Control) {
                     if (abs(player.positionMs - c.positionMs) > 300) player.seekTo(c.positionMs)
                     delay(wait)
                 } else player.seekTo(c.positionMs - wait)   // arrived late: catch up
-                lastCorrection = System.currentTimeMillis()
+                lastCorrection = nowMs()
                 player.play()
             }
             "Pause" -> {
@@ -149,7 +153,7 @@ class RoomSync(private val sp: SyncPlay, private val player: Control) {
             "Seek" -> {
                 anchorPos = -1
                 player.pause(); player.seekTo(c.positionMs)
-                lastCorrection = System.currentTimeMillis(); owesReady = true
+                lastCorrection = nowMs(); owesReady = true
             }
             "Stop" -> { anchorPos = -1; player.pause() }
         }

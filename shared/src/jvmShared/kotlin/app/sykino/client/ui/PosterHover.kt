@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawWithCache
@@ -296,7 +297,7 @@ fun androidx.compose.foundation.layout.BoxScope.HoverInfo(r: HoverReveal, title:
                 rating?.takeIf { it > 0 }?.let {
                     Text("★", fontSize = 11.sp, color = Color(0xFFFACC15))
                     androidx.compose.foundation.layout.Spacer(Modifier.width(2.dp))
-                    Text("%.1f".format(java.util.Locale.ROOT, it), fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    Text("%.1f".fmt(it), fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                         color = Color.White.copy(alpha = 0.8f))
                 }
             }

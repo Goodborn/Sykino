@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.JavaRandom
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -762,7 +763,7 @@ private class ProfileStar(val x: Float, val y: Float, val r: Float, val alpha: F
 @Composable
 internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boolean) {
     val stars = remember {
-        val r = java.util.Random(4242L)
+        val r = JavaRandom(4242L)
         // fewer, fainter stars and only a handful of sparkles, so the page stays calm
         List(90) { n ->
             val sparkle = n % 30 == 0
@@ -800,7 +801,7 @@ internal fun NightSky(a: Color = champagne, b: Color = champagnePale, still: Boo
         val k = (time / every).toInt()
         val m = (time % every - every + 1.6f) / 1.6f
         if (m in 0f..1f) {
-            val r = java.util.Random(k * 31L + 7)
+            val r = JavaRandom(k * 31L + 7)
             val from = Offset(size.width * (0.35f + r.nextFloat() * 0.65f), size.height * r.nextFloat() * 0.35f)
             val length = size.minDimension * (0.3f + r.nextFloat() * 0.25f)
             val to = from + Offset(-length, length * (0.45f + r.nextFloat() * 0.25f))

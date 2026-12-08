@@ -3,6 +3,10 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.nowMs
+import app.sykino.sys.stripAccents
+import app.sykino.sys.urlEncode
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import app.sykino.json.JSONArray
@@ -143,10 +147,10 @@ private val NOT_A_PART = setOf(10763, 10764, 10767)
 private val SELF = Regex("(?i)^\\s*(self|himself|herself|themselves|themself)\\b.*")
 
 /** Whether each Seerr (by address) has a picture relay, once known. */
-private val relays = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+private val relays = ConcurrentMap<String, Boolean>()
 
 /** Each Seerr's genre names (by address and language), once fetched. */
-private val genreCache = java.util.concurrent.ConcurrentHashMap<String, Map<Int, String>>()
+private val genreCache = ConcurrentMap<String, Map<Int, String>>()
 
 /**
  * Seerr: requests, search and Discover. The owner's devices sign in with its API key ([key] in the link, and
@@ -331,8 +335,8 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
 
     /** The TMDB id of the person called [name] (the best known of that exact name); null when TMDB knows no one by it. */
     suspend fun starId(name: String): Int? = runCatching {
-        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
-        obj("/api/v1/search?query=${java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")}&page=1")
+        fun plain(s: String) = stripAccents(s).trim().lowercase()
+        obj("/api/v1/search?query=${urlEncode(name).replace("+", "%20")}&page=1")
             .optJSONArray("results").objects().filter { it.optString("mediaType") == "person" && plain(it.optString("name")) == plain(name) }
             .maxByOrNull { it.optDouble("popularity", 0.0) }?.optInt("id")?.takeIf { it > 0 }
     }.getOrNull()
@@ -359,12 +363,12 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
      * each season has and whether Seerr counts each as here. Kept a few minutes. Null for a film or when it can't say.
      */
     suspend fun airing(tmdbId: Int): Airing? {
-        airings[tmdbId]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
+        airings[tmdbId]?.takeIf { nowMs() - it.first < 10 * 60_000 }?.let { return it.second }
         val a = runCatching { Airing.of(obj("/api/v1/tv/$tmdbId")) }.getOrNull() ?: return null
-        airings[tmdbId] = System.currentTimeMillis() to a
+        airings[tmdbId] = nowMs() to a
         return a
     }
-    private val airings = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Airing>>()
+    private val airings = ConcurrentMap<Int, Pair<Long, Airing>>()
 
     /** The numbers of a show's seasons (specials, season 0, left out), as Seerr knows them; empty when it can't say. */
     /** A season's episodes and their air days as TMDB has them (number to "2026-11-14"); empty when it can't say. */

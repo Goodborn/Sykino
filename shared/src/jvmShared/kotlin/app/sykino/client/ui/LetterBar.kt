@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.stripAccents
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -50,7 +51,7 @@ fun fileLetter(name: String): Char {
     var s = name.trim().lowercase()
     for (w in listOf("the ", "a ", "an ")) if (s.startsWith(w)) { s = s.removePrefix(w); break }
     val c = s.firstOrNull { it.isLetterOrDigit() } ?: return '#'
-    val plain = java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).first().uppercaseChar()
+    val plain = stripAccents(c.toString()).first().uppercaseChar()
     return if (plain in 'A'..'Z') plain else '#'
 }
 

@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.deviceLanguage
+import app.sykino.sys.nowMs
 import kotlinx.coroutines.delay
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
@@ -86,8 +88,8 @@ class SubtitleHelp private constructor(private val api: Jellyfin, private val ke
             else -> "Bazarr couldn't do it (${r.code})."
         })
         // Bazarr 1.6 and later: a job, done when it's done (an older one has no job list and has already finished)
-        val until = System.currentTimeMillis() + 10 * 60_000
-        while (System.currentTimeMillis() < until) {
+        val until = nowMs() + 10 * 60_000
+        while (nowMs() < until) {
             delay(3000)
             val list = jobs() ?: return
             val mine = list.filter { jobLike(it.optString("job_name")) && it.optInt("job_id") !in before }
@@ -150,7 +152,7 @@ class SubtitleHelp private constructor(private val api: Jellyfin, private val ke
     /** The language this profile reads subtitles in (its Jellyfin choice, else the device's), as a two-letter code. */
     suspend fun wanted(): String =
         runCatching { api.getObj("/Users/${api.session.userId}").optJSONObject("Configuration")?.str("SubtitleLanguagePreference") }
-            .getOrNull()?.let(::twoLetter) ?: java.util.Locale.getDefault().language.ifEmpty { "en" }
+            .getOrNull()?.let(::twoLetter) ?: deviceLanguage().ifEmpty { "en" }
 
     companion object {
         /** For admins whose server has Bazarr linked to Radarr or Sonarr; null for everyone else. */

@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.urlEncode
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 
@@ -106,7 +107,7 @@ class Identify(private val api: Jellyfin) {
 
     /** Fetches the picture at [url] (one of [pictures], or any link) to the server and makes it the item's [type] picture. */
     suspend fun usePicture(item: Item, url: String, type: String = POSTER) = replacing(item, type) {
-        api.post("/Items/${item.id}/RemoteImages/Download?type=$type&imageUrl=${java.net.URLEncoder.encode(url, "UTF-8")}", JSONObject())
+        api.post("/Items/${item.id}/RemoteImages/Download?type=$type&imageUrl=${urlEncode(url)}", JSONObject())
     }
 
     /** A picture from this computer becomes the item's [type] picture. */
@@ -125,7 +126,7 @@ class Identify(private val api: Jellyfin) {
         val sharp = a.filter { it.optInt("Width") >= 1920 && it.optString("Url").startsWith("http") }
         val pick = sharp.firstOrNull { it.optString("Language").let { l -> l.isEmpty() || l == "null" } } ?: sharp.firstOrNull() ?: return false
         val before = runCatching { api.getArr("/Items/$itemId/Images").objects().count { it.optString("ImageType") == BACKDROP } }.getOrDefault(0)
-        api.post("/Items/$itemId/RemoteImages/Download?type=$BACKDROP&imageUrl=${java.net.URLEncoder.encode(pick.optString("Url"), "UTF-8")}", JSONObject())
+        api.post("/Items/$itemId/RemoteImages/Download?type=$BACKDROP&imageUrl=${urlEncode(pick.optString("Url"))}", JSONObject())
         for (i in before - 1 downTo 0) runCatching { api.delete("/Items/$itemId/Images/$BACKDROP/$i") }
         return true
     }

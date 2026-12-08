@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.stripAccents
 import app.sykino.client.Prefs
 
 /**
@@ -91,7 +93,7 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     private suspend fun stars(api: Jellyfin, seerr: SeerrClient?): List<News> {
         val follows = api.following().orEmpty()
         if (follows.isEmpty()) return emptyList()
-        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+        fun plain(s: String) = stripAccents(s).trim().lowercase()
         val out = mutableListOf<News>()
         val told = getList(prefs, starToldKey).toMutableList()
         // on the server
@@ -121,7 +123,7 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
             if (newest > mark) prefs.putString(starMarkKey, newest.toString())
         }
         // just out, not on the server
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (seerr != null && now - (prefs.getString(starLookKey, null)?.toLongOrNull() ?: 0L) >= 12 * 60 * 60_000L) {
             prefs.putString(starLookKey, now.toString())
             val today = java.time.LocalDate.now()
@@ -167,7 +169,7 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
      * (its request says when it's ready), and only within two months of airing. Looked at twice a day at most.
      */
     private suspend fun seasons(api: Jellyfin, seerr: SeerrClient): List<News> {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - (prefs.getString(seasonLookKey, null)?.toLongOrNull() ?: 0L) < 12 * 60 * 60_000L) return emptyList()
         val muted = api.muted(EPISODES_MUTED)
         val on = api.muted(EPISODES_ON)

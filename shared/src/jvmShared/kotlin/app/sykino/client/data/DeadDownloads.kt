@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
 import app.sykino.client.Prefs
 import app.sykino.json.JSONObject
 
@@ -26,7 +27,7 @@ class DeadDownloads(private val prefs: Prefs, serverId: String) {
 
     /** One look. Returns the titles dropped for another copy (empty most of the time). */
     suspend fun look(board: Board): List<String> {
-        val now = System.currentTimeMillis() / 60_000
+        val now = nowMs() / 60_000
         val last = prefs.getString(lastKey, null)?.toLongOrNull() ?: now
         // a phone that slept counts at most half an hour for one look: it didn't see what happened meanwhile
         val passed = (now - last).coerceIn(0, 30)

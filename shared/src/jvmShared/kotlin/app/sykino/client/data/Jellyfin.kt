@@ -3,6 +3,17 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.stripAccents
+import app.sykino.sys.synced
+import app.sykino.sys.sysEnv
+import app.sykino.sys.urlEncode
+import app.sykino.sys.urlHost
+import app.sykino.sys.webAddress
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.IO
 import app.sykino.client.Prefs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +54,7 @@ class Answers(val saved: MutableMap<String, String>, val reuse: Boolean,
     companion object Key : kotlin.coroutines.CoroutineContext.Key<Answers> {
         fun of(json: String?): Answers? = runCatching {
             val j = JSONObject(json ?: return null)
-            Answers(java.util.concurrent.ConcurrentHashMap(j.keys().asSequence().associateWith { j.getString(it) }), reuse = true)
+            Answers(ConcurrentMap(j.keys().asSequence().associateWith { j.getString(it) }), reuse = true)
         }.getOrNull()
     }
 }
@@ -106,26 +117,26 @@ class Session(private val prefs: Prefs) {
     private val earlyStops: JSONObject = prefs.getString("earlyStops", null)
         ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
 
-    fun earlyStop(itemId: String): Long? = synchronized(earlyStops) {
+    fun earlyStop(itemId: String): Long? = synced(earlyStops) {
         earlyStops.optJSONObject("$userId/$itemId")?.optLong("ms")?.takeIf { it > 0 }
     }
 
     /** When it was left early on this device (epoch ms, 0 = not). */
-    fun earlyStopAt(itemId: String): Long = synchronized(earlyStops) {
+    fun earlyStopAt(itemId: String): Long = synced(earlyStops) {
         earlyStops.optJSONObject("$userId/$itemId")?.optLong("at") ?: 0
     }
 
     /** The items left early on this device, newest first (the server's own Continue watching leaves them out). */
-    fun earlyStopIds(): List<String> = synchronized(earlyStops) {
+    fun earlyStopIds(): List<String> = synced(earlyStops) {
         earlyStops.keys().asSequence().filter { it.startsWith("$userId/") }
             .sortedByDescending { earlyStops.getJSONObject(it).optLong("at") }.map { it.substringAfter('/') }.toList()
     }
 
     /** null forgets it (the server knows better now). */
-    fun rememberEarlyStop(itemId: String, ms: Long?) = synchronized(earlyStops) {
+    fun rememberEarlyStop(itemId: String, ms: Long?) = synced(earlyStops) {
         val key = "$userId/$itemId"
         if (ms == null) { if (earlyStops.remove(key) == null) return }
-        else earlyStops.put(key, JSONObject().put("ms", ms).put("at", System.currentTimeMillis()))
+        else earlyStops.put(key, JSONObject().put("ms", ms).put("at", nowMs()))
         // only the latest few
         if (earlyStops.length() > 60) earlyStops.keys().asSequence().toList()
             .minByOrNull { earlyStops.getJSONObject(it).optLong("at") }?.let(earlyStops::remove)
@@ -304,35 +315,35 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         if (owner != keptFor) { keptFor = owner; early.clear(); brief.clear() }
         // anything changed on the server: what was fetched ahead may be out of date
         if (method != "GET") { early.clear(); brief.clear() }
-        else if (answers == null) early[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
+        else if (answers == null) early[key]?.takeIf { nowMs() < it.first }?.let { return it.second }
         // the server's small settings answers, asked by several parts at once as the app starts and pages open (the
         // branding note 5 times, the shared notes 4, who's signed in twice at once): the same answer for a few seconds
         val short = method == "GET" && answers == null && BRIEF.any { key.startsWith(it) }
         if (short) {
-            brief[key]?.takeIf { System.currentTimeMillis() < it.first }?.let { return it.second }
+            brief[key]?.takeIf { nowMs() < it.first }?.let { return it.second }
             // asked twice at the same moment: one question, both get its answer
             val job = briefAsking.computeIfAbsent(key) { briefScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { fetch(method, url, body) } }
             if (job.start()) job.invokeOnCompletion { briefAsking.remove(key, job) }
-            return job.await().also { brief[key] = System.currentTimeMillis() + 15_000 to it }
+            return job.await().also { brief[key] = nowMs() + 15_000 to it }
         }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
     @Volatile private var keptFor = ""
-    private val briefAsking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<String>>()
+    private val briefAsking = ConcurrentMap<String, kotlinx.coroutines.Deferred<String>>()
     private val briefScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /** Answers to [BRIEF] questions, each with when it stops being used; any change sent to the server empties it. */
-    private val brief = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private val brief = ConcurrentMap<String, Pair<Long, String>>()
 
     /** Answers fetched ahead ([ahead]), each with when it stops being used. */
-    private val early = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private val early = ConcurrentMap<String, Pair<Long, String>>()
 
     /** Runs [block], keeping the server's answers to it for [forMs], so the page that asks the same soon after has them at once. */
     suspend fun <T> ahead(forMs: Long, block: suspend () -> T): T? {
-        if (early.size > 300) { val now = System.currentTimeMillis(); early.entries.removeIf { it.value.first < now } }
-        val got = Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
+        if (early.size > 300) { val now = nowMs(); early.entries.removeIf { it.value.first < now } }
+        val got = Answers(ConcurrentMap(), reuse = false)
         val result = runCatching { withContext(got) { block() } }.getOrNull()
-        val until = System.currentTimeMillis() + forMs
+        val until = nowMs() + forMs
         got.saved.forEach { (k, v) -> early[k] = until to v }
         return result
     }
@@ -357,10 +368,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** What [ahead] fetched for [item]'s page, if it's all there: the page then opens whole, without waiting a frame. */
     fun fetchedAhead(item: Item): AheadPage? {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         // (read here: the screen's thread waits for this either way, and handing each answer to the shared threads
         // made it wait behind whatever they were busy with, a whole library being read, say)
-        val kept = Answers(java.util.concurrent.ConcurrentHashMap(early.filterValues { now < it.first }.mapValues { it.value.second }), reuse = true, here = true)
+        val kept = Answers(ConcurrentMap(early.filterValues { now < it.first }.mapValues { it.value.second }), reuse = true, here = true)
         if (kept.saved.isEmpty()) return null
         // answered from what's kept only (never the server), so this takes no time
         return runCatching {
@@ -390,9 +401,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         // only questions stop with the page that asked; a change (marked watched, a stop reported) is always sent
         // through, even when the page that made it has just closed
         val call = http.newCall(req)
-        val t0 = if (NET_LOG) System.nanoTime() else 0L
+        val t0 = if (NET_LOG) nanoTime() else 0L
         val (code, text) = if (method == "GET") call.await() else call.execute().use { it.code to it.body.string() }
-        if (NET_LOG) System.err.println("jb-net $method ${url.removePrefix(session.serverUrl).substringBefore("&api_key")} ${(System.nanoTime() - t0) / 1_000_000} ms ${text.length} B")
+        if (NET_LOG) System.err.println("jb-net $method ${url.removePrefix(session.serverUrl).substringBefore("&api_key")} ${(nanoTime() - t0) / 1_000_000} ms ${text.length} B")
         if ((code == 403 || code == 401) && session.signedIn && !session.isAdmin && ownServer(url)) maybeShutOut.tryEmit(Unit)
         if (code !in 200..299) throw ApiException(code, "HTTP $code")
         text
@@ -614,7 +625,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     internal suspend fun shareTailscale() {
         val id = session.serverId.ifEmpty { return }
         if (!session.signedIn || !session.isAdmin) return
-        val port = runCatching { java.net.URI(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val port = runCatching { webAddress(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
         val onThisPc = quickProbe("http://127.0.0.1:$port")?.id == id
         val saved = savedTailscale()
         val urls = if (onThisPc) withContext(Dispatchers.IO) { Discovery.ownTailscale() }.map { "http://$it:$port" }
@@ -632,7 +643,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     suspend fun adoptHomeAddress(): String? {
         val id = session.serverId.ifEmpty { return null }
         val here = session.serverUrl
-        val port = runCatching { java.net.URI(here).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val port = runCatching { webAddress(here).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
         for (a in Discovery.homeAddresses()) {
             val url = "http://${a.ip}:$port"
             if (quickProbe(url)?.id == id) {
@@ -654,7 +665,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val id = session.serverId.ifEmpty { return }
         val known = (listOf(session.serverUrl) + session.addresses(id)).filter(::isHomeNetwork).distinct()
         if (known.map { a -> kotlinx.coroutines.coroutineScope { async { quickProbe(a)?.id == id } } }.awaitAll().any { it }) return
-        val port = runCatching { java.net.URI(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val port = runCatching { webAddress(session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
         val here = if (quickProbe("http://127.0.0.1:$port")?.id == id)
             withContext(Dispatchers.IO) { Discovery.homeAddresses() }.map { "http://${it.ip}:$port" } else emptyList()
         val found = (here + Discovery.search({ null }, 1500).filter { it.id == id }.map { it.address })
@@ -833,9 +844,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     private fun countWatching(kind: Report, paused: Boolean): Boolean {
         val l = limit ?: return false
         if (session.isAdmin) return false
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         var send: Boolean
-        synchronized(watchLock) {
+        synced(watchLock) {
             if (kind != Report.Start && !lastPaused && lastTick > 0) {
                 // a gap longer than a minute (the device slept, the report was late) isn't counted as watching
                 val step = (now - lastTick) / 1000
@@ -857,11 +868,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** What this device played and the server doesn't know of yet, added to the profile's count there. */
     private suspend fun sendWatched() {
-        val s = synchronized(watchLock) { unsentSec.also { unsentSec = 0 } }
+        val s = synced(watchLock) { unsentSec.also { unsentSec = 0 } }
         if (s <= 0) return
         runCatching { DailyLimit.add(this, session.userId, s) }
             .onSuccess { total -> limit?.let { it.usedSec = maxOf(it.usedSec, total) } }
-            .onFailure { synchronized(watchLock) { unsentSec += s } }
+            .onFailure { synced(watchLock) { unsentSec += s } }
     }
 
     /**
@@ -874,7 +885,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val day = DailyLimit.today()
         val old = limit?.takeIf { it.day == day }
         val server = runCatching { DailyLimit.watched(this, session.userId, day) }.getOrNull()
-        val unsent = synchronized(watchLock) { unsentSec }
+        val unsent = synced(watchLock) { unsentSec }
         val used = maxOf((server ?: 0) + unsent, old?.usedSec ?: 0)
         val l = LimitToday(minutes, DailyLimit.more(tags, day), used, day).also { it.warned = old?.warned == true && it.leftSec <= 5 * 60 }
         limit = l
@@ -1086,7 +1097,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
         val topNew = async {
             // the best rated of what came out in the last three months; a quiet spell widens to the year
             suspend fun since(days: Long) = runCatching {
-                val from = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - days * 86_400_000))
+                val from = java.text.SimpleDateFormat("yyyy-MM-dd'T'00:00:00'Z'", java.util.Locale.US).format(java.util.Date(nowMs() - days * 86_400_000))
                 itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$from&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f")
             }.getOrDefault(emptyList())
             since(90).takeIf { it.size >= 5 } ?: since(365).takeIf { it.size >= 8 }
@@ -1168,7 +1179,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             .let { if (it.isEpisode) it.copy(sources = it.sources.map { s -> s.copy(origin = origin(it)) }) else it }
     } catch (_: Exception) { null }
 
-    private val origins = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val origins = ConcurrentMap<String, List<String>>()
 
     /** The languages [item] was most likely made in; an episode asks its series (once). */
     suspend fun origin(item: Item): List<String> {
@@ -1185,9 +1196,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * that exact name. Null when the server knows no one by it (none of their films are here); throws when it can't be asked.
      */
     suspend fun findPerson(name: String, tmdbId: Int): Person? {
-        val found = getObj("/Persons?userId=${session.userId}&searchTerm=${java.net.URLEncoder.encode(name, "UTF-8")}&Fields=ProviderIds&Limit=20")
+        val found = getObj("/Persons?userId=${session.userId}&searchTerm=${urlEncode(name)}&Fields=ProviderIds&Limit=20")
             .optJSONArray("Items").objects()
-        fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").trim().lowercase()
+        fun plain(s: String) = stripAccents(s).trim().lowercase()
         val pick = found.firstOrNull { it.optJSONObject("ProviderIds")?.optString("Tmdb") == tmdbId.toString() }
             ?: found.filter { plain(it.optString("Name")) == plain(name) }.singleOrNull()
         return pick?.let { Person(it.optString("Id"), it.optString("Name"), null, "Actor", it.optJSONObject("ImageTags")?.optString("Primary")?.ifBlank { null }) }
@@ -1298,7 +1309,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      * watched episode of up to six shows with that name (the server's search looks at an episode's name, not its show's).
      */
     suspend fun watchedSearch(types: String, term: String): List<Item>? = coroutineScope {
-        val enc = java.net.URLEncoder.encode(term.trim(), "UTF-8")
+        val enc = urlEncode(term.trim())
         val u = "userId=${session.userId}"
         val tail = "&IsPlayed=true&SortBy=DatePlayed&SortOrder=Descending&Fields=$FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1&Limit=300"
         val own = async { runCatching { itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=$types&SearchTerm=$enc$tail") }.getOrNull() }
@@ -1316,7 +1327,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
     /** The filters and search words [libraryPage] and [countBefore] share. */
     private fun filtered(q: StringBuilder, filter: Filter, term: String) {
-        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8") }
+        val enc = { v: String -> urlEncode(v) }
         if (term.isNotBlank()) q.append("&SearchTerm=").append(enc(term.trim()))
         filter.genre?.let { q.append("&Genres=").append(enc(it)) }
         filter.decade?.let { d ->
@@ -1376,14 +1387,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
      */
     private suspend fun cachedFranchises(): List<Franchise>? {
         val owner = "${session.serverUrl}|${session.userId}"
-        return franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
+        return franchiseCache?.takeIf { it.first == owner && nowMs() - it.second < 10 * 60_000 }?.third
             ?: franchiseLock.withLock {
                 // one reading at a time: Home's warm-up, a tile's look-ahead and the film page each started the whole
                 // film list at once; the ones that waited take what the first one read
-                franchiseCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 10 * 60_000 }?.third
+                franchiseCache?.takeIf { it.first == owner && nowMs() - it.second < 10 * 60_000 }?.third
                     // a library with no film series is kept too: it read the whole film list again on every film page
                     ?: (try { franchises() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null })
-                        .also { franchiseCache = Triple(owner, System.currentTimeMillis(), it) }
+                        .also { franchiseCache = Triple(owner, nowMs(), it) }
             }
     }
     private val franchiseLock = kotlinx.coroutines.sync.Mutex()
@@ -1676,7 +1687,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
             itemsOf("/Shows/$show/Episodes?$u" + (item.parentIndexNumber?.let { "&season=$it" } ?: ""))
                 .firstOrNull { it.id != item.id && it.indexNumber == number && it.parentIndexNumber == item.parentIndexNumber }
         } else if (item.type == "Movie") {
-            itemsOf("/Items?$u&IncludeItemTypes=Movie&Recursive=true&SearchTerm=${java.net.URLEncoder.encode(item.name, "UTF-8")}")
+            itemsOf("/Items?$u&IncludeItemTypes=Movie&Recursive=true&SearchTerm=${urlEncode(item.name)}")
                 .firstOrNull { it.id != item.id && it.name == item.name && (item.year == null || it.year == item.year) }
         } else null
     }
@@ -1993,7 +2004,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
     companion object {
         const val VERSION = "0.1.0"
         /** JB_NET_LOG=1: every question to the server on the error output, with its time and size (for finding repeats). */
-        private val NET_LOG = System.getenv("JB_NET_LOG") != null
+        private val NET_LOG = sysEnv("JB_NET_LOG") != null
         /** How many of the last watched episodes Continue watching reads to know when each show was last watched. */
         private const val LAST_PLAYS = 300
         /** Small answers that barely change, kept a few seconds (see call). */
@@ -2019,7 +2030,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: OkHttpCli
 
 /** A private home-network address (not Tailscale's 100.64.0.0/10, not a public one). */
 fun isHomeNetwork(url: String): Boolean {
-    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
+    val host = urlHost(url) ?: return false
     val p = host.split('.').mapNotNull { it.toIntOrNull() }
     if (p.size != 4) return host.endsWith(".local")
     return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
@@ -2039,7 +2050,7 @@ internal val RUNS_MARK = Regex("""/\* sykino-runs: ([^*]*?) ?\*/""")
 /** What servers were said to run on ("docker"), by server id; kept on the device so labels show before any connection. */
 object ServerBrands {
     internal var prefs: Prefs? = null
-    private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val known = ConcurrentMap<String, String>()
     fun get(id: String): String? = if (id.isEmpty()) null else known[id] ?: prefs?.getString("runs-$id", null)?.ifEmpty { null }
     fun set(id: String, kind: String?) {
         if (id.isEmpty()) return
@@ -2052,13 +2063,13 @@ internal val TAILSCALE_MARK = Regex("""/\* sykino-tailscale: ([^*]*?) ?\*/""")
 
 /** Tailscale hands out 100.64.0.0/10 addresses (and *.ts.net names). */
 fun isTailscale(url: String): Boolean {
-    val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
+    val host = urlHost(url) ?: return false
     val p = host.split('.').mapNotNull { it.toIntOrNull() }
     return host.endsWith(".ts.net") || (p.size == 4 && p[0] == 100 && p[1] in 64..127)
 }
 
 /** Sorts addresses numerically (10.0.0.9 before 10.0.0.10), so the numbers in the names stay put. */
-fun ipOrder(url: String): Long = runCatching { java.net.URI(url).host }.getOrNull()
+fun ipOrder(url: String): Long = urlHost(url)
     ?.split('.')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 4 }
     ?.fold(0L) { acc, p -> acc * 256 + p } ?: Long.MAX_VALUE
 

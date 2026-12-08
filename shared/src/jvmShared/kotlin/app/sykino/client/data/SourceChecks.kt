@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import kotlinx.coroutines.IO
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

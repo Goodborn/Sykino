@@ -3,6 +3,10 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.synced
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.IO
 import app.sykino.client.Prefs
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -97,7 +101,7 @@ object TvRemote {
 
     @Volatile private var identity: Identity? = null
 
-    private fun identity(): Identity = identity ?: synchronized(this) {
+    private fun identity(): Identity = identity ?: synced(this) {
         identity ?: run {
             val p = prefs
             val saved = runCatching {
@@ -195,9 +199,9 @@ object TvRemote {
         val s = try { tls(host, ports.first) } catch (e: javax.net.ssl.SSLException) { forget(host); return@withContext false }
         s.use {
             // the TV starts: it says what it is, then asks for this side to say it's active (and pings now and then)
-            val until = System.currentTimeMillis() + 8000
+            val until = nowMs() + 8000
             var active = false
-            while (!active && System.currentTimeMillis() < until) {
+            while (!active && nowMs() < until) {
                 // a TV that doesn't know this phone (any more) refuses it or hangs up right away
                 val m = try { read(s.inputStream) } catch (e: IOException) { if (e is java.net.SocketTimeoutException) throw e; forget(host); return@withContext false }
                 val fields = Proto.parse(m)

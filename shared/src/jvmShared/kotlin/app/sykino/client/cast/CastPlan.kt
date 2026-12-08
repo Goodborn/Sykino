@@ -3,6 +3,15 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.urlDecode
+import app.sykino.sys.urlHost
+import app.sykino.sys.webAddress
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.IO
 import app.sykino.client.data.Discovery
 import app.sykino.client.data.Item
 import app.sykino.client.data.Jellyfin
@@ -39,17 +48,17 @@ object CastPlan {
      * server is picked when there is one.
      */
     suspend fun tvAddress(api: Jellyfin): String = withContext(Dispatchers.IO) {
-        System.getenv("JB_CAST_SERVER")?.let { return@withContext it.trimEnd('/') }
+        sysEnv("JB_CAST_SERVER")?.let { return@withContext it.trimEnd('/') }
         val s = api.session
         val here = s.serverUrl.trimEnd('/')
-        fun local(u: String) = runCatching { java.net.URI(u).host }.getOrNull().let { it == "127.0.0.1" || it == "localhost" || it == "::1" || it == "[::1]" }
+        fun local(u: String) = urlHost(u).let { it == "127.0.0.1" || it == "localhost" || it == "::1" || it == "[::1]" }
         if (!local(here) && !isTailscale(here)) return@withContext here
         val same = (s.addresses(s.serverId) + here).map { it.trimEnd('/') }.distinct()
             .filter { !local(it) && !isTailscale(it) }
             .sortedByDescending { isHomeNetwork(it) }
         for (a in same) if (api.status(a)?.id == s.serverId) return@withContext a
         if (local(here)) {
-            val port = runCatching { java.net.URI(here).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+            val port = runCatching { webAddress(here).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
             for (h in Discovery.homeAddresses()) {
                 val u = "http://${h.ip}:$port"
                 if (api.status(u)?.id == s.serverId) return@withContext u
@@ -60,7 +69,7 @@ object CastPlan {
 
     /** Whether a TV can't open [address] itself (this device's own, or Tailscale's): then it gets the film through a [CastRelay]. */
     fun tvCantOpen(address: String): Boolean {
-        val host = runCatching { java.net.URI(address).host }.getOrNull() ?: return true
+        val host = urlHost(address) ?: return true
         val h = host.lowercase().trim('[', ']')
         // names only this device (or its VPN) can look up: one-word names, .local (TVs often can't look those up), home-made endings
         val privateName = !h.matches(Regex("""[0-9.]+|[0-9a-f:]+""")) &&
@@ -184,12 +193,12 @@ object CastPlan {
     /** The file and what the TV gets of it, in words, for the cast remote's statistics. */
     private fun stats(src: app.sykino.client.data.Source, audioIndex: Int?, transcodeUrl: String?, base: String): CastStats {
         val sound = src.audio.firstOrNull { it.index == audioIndex } ?: src.audio.firstOrNull()
-        fun mbps(bps: Long) = if (bps <= 0) null else "%.1f Mbps".format(bps / 1_000_000.0)
+        fun mbps(bps: Long) = if (bps <= 0) null else "%.1f Mbps".fmt(bps / 1_000_000.0)
         fun ch(n: Int) = when (n) { 0 -> null; 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "$n ch" }
         val file = listOfNotNull(src.label, mbps(src.bitrate), sound?.let { listOfNotNull(it.format, ch(it.channels)).joinToString(" ") }).joinToString(" · ")
         val through = if (CastRelay.isRelay(base)) "Through this phone (the TV can't reach the server itself)" else null
         if (transcodeUrl == null) return CastStats(file, "The file as it is", null, through)
-        val q = transcodeUrl.substringAfter('?').split('&').associate { it.substringBefore('=').lowercase() to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+        val q = transcodeUrl.substringAfter('?').split('&').associate { it.substringBefore('=').lowercase() to urlDecode(it.substringAfter('=', "")) }
         // any picture reason (codec, size, HDR kind, bit depth, rate…) means the picture is made afresh
         val copyVideo = q["allowvideostreamcopy"] != "false" && q["transcodereasons"].orEmpty().split(',').none { it.startsWith("Video") } &&
             q["videocodec"]?.split(',')?.any { it.equals(src.video, true) } == true
@@ -215,11 +224,11 @@ object CastPlan {
      * tries are kept under ~70 % of it so the film doesn't stall. Measured once every 10 minutes; null when unknown.
      */
     suspend fun speed(api: Jellyfin): Long? = withContext(Dispatchers.IO) {
-        lastSpeed?.let { (at, bps) -> if (System.currentTimeMillis() - at < 600_000) return@withContext bps }
+        lastSpeed?.let { (at, bps) -> if (nowMs() - at < 600_000) return@withContext bps }
         val size = 6_000_000
         val bps = runCatching {
             val url = api.session.serverUrl.trimEnd('/') + "/Playback/BitrateTest?size=$size"
-            val start = System.nanoTime()
+            val start = nanoTime()
             var got = 0L
             api.http.newCall(okhttp3.Request.Builder().url(url).header("Authorization", api.authHeader()).build()).execute().use { r ->
                 if (!r.isSuccessful) return@runCatching null
@@ -229,14 +238,14 @@ object CastPlan {
                         val n = inp.read(buf); if (n < 0) break
                         got += n
                         // a slow line answers within a few seconds anyway
-                        if (System.nanoTime() - start > 4_000_000_000L) break
+                        if (nanoTime() - start > 4_000_000_000L) break
                     }
                 }
             }
-            val secs = (System.nanoTime() - start) / 1e9
+            val secs = (nanoTime() - start) / 1e9
             if (got < 500_000 || secs <= 0) null else (got * 8 / secs).toLong()
         }.getOrNull()
-        bps?.also { lastSpeed = System.currentTimeMillis() to it }
+        bps?.also { lastSpeed = nowMs() to it }
     }
     @Volatile private var lastSpeed: Pair<Long, Long>? = null
 

@@ -3,6 +3,8 @@
 
 package app.sykino.client
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
 import app.sykino.client.data.muted
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedContent
@@ -227,14 +229,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         androidx.compose.runtime.snapshotFlow { app.sykino.client.ui.Intro.covering }.first { !it }
         kotlinx.coroutines.delay(1500)
         // test runs stay quiet unless they're about updates (JB_TEST_UPDATES=1)
-        if (!(platform.canUpdate && (test == null || System.getenv("JB_TEST_UPDATES") != null))) return@LaunchedEffect
+        if (!(platform.canUpdate && (test == null || sysEnv("JB_TEST_UPDATES") != null))) return@LaunchedEffect
         // asked again while the app stays open (a TV or PC is often left on for days): every so often, and when it comes
         // back on screen after a while away. Never while a film plays; a newer version than the one offered (or put
         // aside with Later) is offered again, the same one isn't
         var lastAt = 0L
         while (true) {
             if (session.serverUrl.isNotEmpty() && !updates.installed && updates.progress == null) {
-                lastAt = System.currentTimeMillis()
+                lastAt = nowMs()
                 runCatching { Updater.check(api, platform.updateChannel, platform.versionCode, beta = platform.beta) }.getOrNull()?.let { u ->
                     if (u.versionCode != updates.available?.versionCode) { updates.available = u; updates.dismissed = false }
                 }
@@ -244,7 +246,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.withTimeoutOrNull(every) {
                 androidx.compose.runtime.snapshotFlow { AppVisibility.visible }.first { !it }
                 androidx.compose.runtime.snapshotFlow { AppVisibility.visible }.first { it }
-                if (System.currentTimeMillis() - lastAt < 5 * 60_000L) kotlinx.coroutines.awaitCancellation()
+                if (nowMs() - lastAt < 5 * 60_000L) kotlinx.coroutines.awaitCancellation()
             }
             AppVisibility.awaitQuiet()
         }
@@ -268,14 +270,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 }
                 test.room?.let { r ->
                     if (r.startsWith("start:")) api.library("Movie", 0, term = r.removePrefix("start:"), limit = 1).first.firstOrNull()
-                        ?.let { syncPlay.startRoom(System.getenv("JB_TEST_ROOM_NAME") ?: "${test.user}'s room · ${it.title}", it, 0) }
+                        ?.let { syncPlay.startRoom(sysEnv("JB_TEST_ROOM_NAME") ?: "${test.user}'s room · ${it.title}", it, 0) }
                     else for (i in 1..40) {
                         syncPlay.refreshRooms()
                         val r = syncPlay.rooms.firstOrNull()
                         if (r != null) {
                             syncPlay.join(r)
                             // JB_TEST_ROOM_DO="pause@10,seek:60000@15,play@20": room requests at seconds after joining
-                            System.getenv("JB_TEST_ROOM_DO")?.split(",")?.forEach { step ->
+                            sysEnv("JB_TEST_ROOM_DO")?.split(",")?.forEach { step ->
                                 val (what, at) = step.split("@")
                                 scope.launch {
                                     kotlinx.coroutines.delay(at.toLong() * 1000)
@@ -300,31 +302,31 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     go(Screen.Settings); kotlinx.coroutines.delay(2500)
                     repeat(2) { round ->
                         for (i in (1..6) + 0) {
-                            println("jb-tour setting $round $i ${System.currentTimeMillis()}"); TourProbe.move(); TourProbe.showSetting?.invoke(i)
+                            println("jb-tour setting $round $i ${nowMs()}"); TourProbe.move(); TourProbe.showSetting?.invoke(i)
                             kotlinx.coroutines.delay(800); TourProbe.report("setting $round $i", 45); kotlinx.coroutines.delay(400)
                         }
                     }
                     println("jb-tour done")
                 }
                 else if (TourProbe.on) {
-                    println("jb-tour start ${System.currentTimeMillis()}")
+                    println("jb-tour start ${nowMs()}")
                     kotlinx.coroutines.delay(10_000)
                     val film = api.homeRows().flatMap { it.items }.first { it.type == "Movie" }
                     // JB_TOUR_ROUNDS=3: round again, to tell a page's first opening from every opening; JB_TOUR_ONLY=film,movies: just those
-                    val only = System.getenv("JB_TOUR_ONLY")?.split(",")
+                    val only = sysEnv("JB_TOUR_ONLY")?.split(",")
                     // JB_TOUR_ONLY=idle: Home left alone for 25 s (the banner turns), every slow frame counted
                     if (only?.contains("idle") == true) {
                         TourProbe.move(); kotlinx.coroutines.delay(25_000); TourProbe.report("idle home", 100_000)
                     }
-                    repeat(System.getenv("JB_TOUR_ROUNDS")?.toIntOrNull() ?: 1) { round ->
+                    repeat(sysEnv("JB_TOUR_ROUNDS")?.toIntOrNull() ?: 1) { round ->
                     if (round > 0) println("jb-tour round ${round + 1}")
                     for ((name, open) in listOf<Pair<String, () -> Unit>>("film" to { go(Screen.Details(film)) }, "settings" to { go(Screen.Settings) },
                             "profile" to { go(Screen.Profile) }, "movies" to { section(Section.Movies) }).filter { only == null || it.first in only }) {
                         // JB_TOUR_AHEAD=1: the film's page fetched ahead first, as with the mouse resting on its poster
-                        if (name == "film" && System.getenv("JB_TOUR_AHEAD") != null) { api.ahead(film); kotlinx.coroutines.delay(300) }
-                        println("jb-tour open $name ${System.currentTimeMillis()}"); TourProbe.move(); open(); kotlinx.coroutines.delay(1200)
+                        if (name == "film" && sysEnv("JB_TOUR_AHEAD") != null) { api.ahead(film); kotlinx.coroutines.delay(300) }
+                        println("jb-tour open $name ${nowMs()}"); TourProbe.move(); open(); kotlinx.coroutines.delay(1200)
                         TourProbe.report("open $name"); kotlinx.coroutines.delay(1300)
-                        println("jb-tour back $name ${System.currentTimeMillis()}"); TourProbe.move(); if (name == "movies") section(Section.Home) else back()
+                        println("jb-tour back $name ${nowMs()}"); TourProbe.move(); if (name == "movies") section(Section.Home) else back()
                         kotlinx.coroutines.delay(1200); TourProbe.report("back $name"); kotlinx.coroutines.delay(1300)
                     }
                     }
@@ -889,7 +891,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        val seen = updates.updatedShownAt > 0 && System.currentTimeMillis() - updates.updatedShownAt > 3000
+                        val seen = updates.updatedShownAt > 0 && nowMs() - updates.updatedShownAt > 3000
                         if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press && seen) updates.justUpdated = null
                     }
                 }

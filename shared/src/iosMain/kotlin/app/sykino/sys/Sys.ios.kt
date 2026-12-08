@@ -6,6 +6,7 @@
 package app.sykino.sys
 
 import kotlinx.cinterop.addressOf
+import kotlin.native.identityHashCode
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSDateFormatter
@@ -117,3 +118,6 @@ actual fun shortTime(hour: Int, minute: Int, language: String): String {
     }
     return f.stringFromDate(date)
 }
+
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+actual fun identityHash(o: Any): Int = o.identityHashCode()

@@ -46,3 +46,5 @@ actual fun firstDayOfWeek(): Int = java.time.temporal.WeekFields.of(java.util.Lo
 actual fun shortTime(hour: Int, minute: Int, language: String): String =
     java.time.LocalTime.of(hour, minute).format(
         java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(java.util.Locale.forLanguageTag(language)))
+
+actual fun identityHash(o: Any): Int = System.identityHashCode(o)

@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -310,9 +311,9 @@ private fun ink(c: Color): Color = androidx.compose.ui.graphics.lerp(c, barInk, 
 internal object BarRemote {
     private var tab: Section? = null
     private var at = 0L
-    fun switched(t: Section) { tab = t; at = System.currentTimeMillis() }
+    fun switched(t: Section) { tab = t; at = nowMs() }
     /** True for a moment after the remote switched to [t] from the bar. */
-    fun wants(t: Section) = tab == t && System.currentTimeMillis() - at < 2000
+    fun wants(t: Section) = tab == t && nowMs() - at < 2000
 }
 
 /**
@@ -629,7 +630,7 @@ private fun InboxLine(n: app.sykino.client.data.Inbox.Note, modifier: Modifier, 
 }
 
 /** "Just now", "12 min ago", "3 h ago", "Yesterday", "4 days ago". */
-internal fun agoWords(at: Long, now: Long = System.currentTimeMillis()): String {
+internal fun agoWords(at: Long, now: Long = nowMs()): String {
     val min = (now - at).coerceAtLeast(0) / 60_000
     return when {
         min < 1 -> "Just now"

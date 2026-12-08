@@ -3,12 +3,13 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
+import app.sykino.sys.urlDecode
+import app.sykino.sys.urlEncode
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.sykino.json.JSONObject
-import java.net.URLDecoder
-import java.net.URLEncoder
 
 /**
  * A TV (or PC) asking to be signed in by a phone, through Jellyfin's Quick Connect: it wants profile [userId]
@@ -26,14 +27,14 @@ data class TvAsk(val serverId: String, val userId: String, val userName: String,
         /** The Wi-Fi announcement's kind, which phones listen for. */
         const val SERVICE = "_sykinosignin._tcp"
 
-        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        private fun enc(s: String) = urlEncode(s)
 
         fun parse(link: String): TvAsk? {
             // a link comes from outside (any web page or app can open one, a QR code can hold anything): one that's
             // too long or badly written is no ask, never an error (a broken "%" in it used to close the app)
             if (!link.startsWith("sykino://signin") || link.length > 2000) return null
             val q = runCatching {
-                link.substringAfter('?', "").split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+                link.substringAfter('?', "").split('&').associate { it.substringBefore('=') to urlDecode(it.substringAfter('=', "")) }
             }.getOrNull() ?: return null
             return of(q)
         }
@@ -72,7 +73,7 @@ private const val QC_PREFS = "/DisplayPreferences/sykino-quick-connect?userId=%s
  */
 suspend fun Jellyfin.switchQuickConnectOn() {
     if (!session.isAdmin) return
-    val done = runCatching { getObj(QC_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("switchedOn") == "true" }.getOrDefault(false)
+    val done = runCatching { getObj(QC_PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")?.optString("switchedOn") == "true" }.getOrDefault(false)
     if (done) return
     runCatching {
         if (!quickConnectOn()) post("/System/Configuration", getObj("/System/Configuration").put("QuickConnectAvailable", true))

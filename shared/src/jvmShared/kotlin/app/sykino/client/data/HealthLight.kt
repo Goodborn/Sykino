@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.synced
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -37,7 +39,7 @@ object HealthLight {
      */
     fun looked(l: Light) {
         if (l.level == Level.Green) { now = l; strikes = 0; return }
-        val t = System.currentTimeMillis()
+        val t = nowMs()
         // a long gap (the app was put away) starts the count again: looks from before it say nothing about now
         if (strikes == 0 || t - lastStrike > 10 * 60_000L) { strikes = 0; firstStrike = t }
         strikes++
@@ -55,7 +57,7 @@ object HealthLight {
     /** How long an update is given: Sykino just started (perhaps just updated), or a service updating itself. */
     private const val SETTLE = 5 * 60_000L
     /** When this run of Sykino started (tests move it back, past the first minutes' wait). */
-    internal var started = System.currentTimeMillis()
+    internal var started = nowMs()
     /** Per service: the version last seen answering, and until when it's left alone (it updated, or is updating). */
     private val versions = HashMap<String, String>()
     private val settling = HashMap<String, Long>()
@@ -65,8 +67,8 @@ object HealthLight {
      * answers with a new version (it just updated; its first minutes can still be rocky). Sykino itself, just
      * started or updated, waits [SETTLE] before calling anything down: the network and the services catch up.
      */
-    private fun settled(all: List<ServiceHealth>): List<ServiceHealth> = synchronized(versions) {
-        val t = System.currentTimeMillis()
+    private fun settled(all: List<ServiceHealth>): List<ServiceHealth> = synced(versions) {
+        val t = nowMs()
         if (t - started < SETTLE) return all.filter { it.ok }
         for (h in all) {
             val key = "${h.link.service}|${h.link.base}"

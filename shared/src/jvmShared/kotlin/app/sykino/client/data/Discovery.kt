@@ -3,6 +3,11 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.urlHost
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,13 +32,13 @@ object Discovery {
                 socket.broadcast = true
                 socket.soTimeout = 400
                 val targets = broadcastAddresses() + InetAddress.getByName("255.255.255.255")
-                val end = System.currentTimeMillis() + timeoutMs
+                val end = nowMs() + timeoutMs
                 var nextSend = 0L
                 val buf = ByteArray(4096)
-                while (System.currentTimeMillis() < end) {
-                    if (System.currentTimeMillis() >= nextSend) {
+                while (nowMs() < end) {
+                    if (nowMs() >= nextSend) {
                         for (t in targets) runCatching { socket.send(DatagramPacket(MESSAGE, MESSAGE.size, t, PORT)) }
-                        nextSend = System.currentTimeMillis() + 800
+                        nextSend = nowMs() + 800
                     }
                     try {
                         val p = DatagramPacket(buf, buf.size)
@@ -137,7 +142,7 @@ object Discovery {
 
     /** `tailscale status --json` on this PC, or null (phones have no tailscale command). */
     private fun tailscaleStatus(): JSONObject? = try {
-        val windows = listOfNotNull(System.getenv("ProgramFiles"), "C:\\Program Files").map { "$it\\Tailscale\\tailscale.exe" }
+        val windows = listOfNotNull(sysEnv("ProgramFiles"), "C:\\Program Files").map { "$it\\Tailscale\\tailscale.exe" }
         val bin = (listOf("/usr/bin/tailscale", "/usr/local/bin/tailscale") + windows).firstOrNull { java.io.File(it).canExecute() }
         if (bin == null) null else {
             val p = ProcessBuilder(bin, "status", "--json").redirectErrorStream(false).start()
@@ -168,17 +173,17 @@ object Discovery {
     }
 
     /** Answers of [whereIs] for a few seconds: it's asked while drawing, and going through the network cards each time added up. */
-    private val places = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private val places = ConcurrentMap<String, Pair<Long, String>>()
 
     /** Where an address lives, for naming: Docker, VM, Tailscale, home network or internet. */
     fun whereIs(url: String): String {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         places[url]?.takeIf { now - it.first < 10_000 }?.let { return it.second }
         return look(url).also { if (places.size > 200) places.clear(); places[url] = now to it }
     }
 
     private fun look(url: String): String {
-        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return "Home"
+        val host = urlHost(url) ?: return "Home"
         if (host == "localhost" || host.startsWith("127.")) return "Home"
         if (isTailscaleIp(host) || host.endsWith(".ts.net")) return "Tailscale"
         // plain IPs only: a name would need a DNS lookup, and this runs while drawing

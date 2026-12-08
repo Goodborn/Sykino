@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlDecode
+import app.sykino.sys.urlEncode
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -315,7 +318,7 @@ suspend fun Jellyfin.hideUpNext(episode: Item): Boolean = try { changingPrefs {
     val show = episode.seriesId ?: episode.id
     val prefs = prefsToChange(session.userId)
     val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
-    val list = custom.optString(UP_NEXT_HIDDEN).split(",").filter { it.isNotBlank() && !it.startsWith("$show@") } + "$show@${System.currentTimeMillis()}"
+    val list = custom.optString(UP_NEXT_HIDDEN).split(",").filter { it.isNotBlank() && !it.startsWith("$show@") } + "$show@${nowMs()}"
     custom.put(UP_NEXT_HIDDEN, list.takeLast(300).joinToString(","))
     savePrefs(session.userId, prefs.put("CustomPrefs", custom))
     true
@@ -342,10 +345,10 @@ suspend fun Jellyfin.storyMatches(query: String, types: String, peopleOnly: Bool
     val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.length >= 2 }
     if (words.isEmpty()) return emptyList()
     val owner = "${session.serverUrl}|${session.userId}"
-    val cached = storyCache?.takeIf { it.first == owner && System.currentTimeMillis() - it.second < 5 * 60_000 }?.third
+    val cached = storyCache?.takeIf { it.first == owner && nowMs() - it.second < 5 * 60_000 }?.third
     val all = cached ?: itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie,Series" +
         "&Fields=${Jellyfin.FIELDS},Genres,People&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
-        .also { if (it.isNotEmpty()) storyCache = Triple(owner, System.currentTimeMillis(), it) }
+        .also { if (it.isNotEmpty()) storyCache = Triple(owner, nowMs(), it) }
     val wanted = types.split(",").toSet()
     return all.filter { it.type in wanted }.filter { item ->
         // by actor: only the names of the people in it; by story: the story, cast and genres
@@ -370,13 +373,13 @@ const val FOLLOWING = "jb.following"
  */
 data class Followed(val jellyfinId: String, val tmdbId: Int, val name: String, val since: java.time.LocalDate) {
     /** Kept without commas (the list's own separator): "id~tmdb~Name%20Here~2026-11-21". */
-    internal fun stored() = listOf(jellyfinId, tmdbId.toString(), java.net.URLEncoder.encode(name, "UTF-8"), since.toString()).joinToString("~")
+    internal fun stored() = listOf(jellyfinId, tmdbId.toString(), urlEncode(name), since.toString()).joinToString("~")
     fun isThem(jellyfinId: String?, tmdbId: Int?): Boolean =
         (!jellyfinId.isNullOrBlank() && jellyfinId == this.jellyfinId) || (tmdbId != null && tmdbId > 0 && tmdbId == this.tmdbId)
 
     companion object {
         internal fun of(raw: String): Followed? = raw.split("~").takeIf { it.size == 4 }?.let { p ->
-            Followed(p[0], p[1].toIntOrNull() ?: 0, runCatching { java.net.URLDecoder.decode(p[2], "UTF-8") }.getOrDefault(p[2]),
+            Followed(p[0], p[1].toIntOrNull() ?: 0, runCatching { urlDecode(p[2]) }.getOrDefault(p[2]),
                 runCatching { java.time.LocalDate.parse(p[3]) }.getOrDefault(java.time.LocalDate.now()))
         }
     }

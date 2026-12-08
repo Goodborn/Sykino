@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.sysProp
+import app.sykino.sys.urlHost
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -40,7 +43,7 @@ object Updater {
 
     /** The source asked before the home ones: GitHub (tests point this at a stand-in, jb.update.primary). */
     private fun primary(beta: Boolean): String? =
-        System.getProperty("jb.update.primary")?.let { if (beta) it + "beta/" else it } ?: (if (beta) GITHUB_BETA else GITHUB).takeIf { GITHUB_ON }
+        sysProp("jb.update.primary")?.let { if (beta) it + "beta/" else it } ?: (if (beta) GITHUB_BETA else GITHUB).takeIf { GITHUB_ON }
 
     /**
      * The service runs on the host, not in Jellyfin's container: try every server address, and localhost for local
@@ -49,7 +52,7 @@ object Updater {
     internal fun sources(session: Session, beta: Boolean = false): List<String> {
         val current = session.serverUrl
         val all = listOf(current) + session.addresses(session.serverId).filter { it != current }
-        val hosts = all.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.toMutableList()
+        val hosts = all.mapNotNull { urlHost(it) }.toMutableList()
         if (all.any { Discovery.whereIs(it).let { w -> w == "Docker" || w == "Virtual machine" } }) hosts += "127.0.0.1"
         val sub = if (beta) "beta/" else ""
         return listOfNotNull(primary(beta)) + hosts.distinct().map { "http://$it:$PORT/$sub" } + (current.trimEnd('/') + PATH + sub)

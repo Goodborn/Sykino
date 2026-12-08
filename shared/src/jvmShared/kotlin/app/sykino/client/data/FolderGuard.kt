@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.sysProp
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.sykino.json.JSONArray
@@ -40,7 +42,7 @@ class FolderGuard(private val api: Jellyfin, private val installer: ServerInstal
         val place = JellyfinInstall.DRIVE_PLACES.firstOrNull { folder.startsWith("$it/") } ?: return null
         val parts = folder.removePrefix("$place/").split('/').filter { it.isNotEmpty() }
         // /run/media/<person>/<drive>, /media/<person>/<drive>, or /media/<drive>
-        val person = place == "/run/media" || parts.size >= 2 && parts[0] == System.getProperty("user.name")
+        val person = place == "/run/media" || parts.size >= 2 && parts[0] == sysProp("user.name")
         return (if (person) parts.getOrNull(1) else parts.firstOrNull())
     }
 

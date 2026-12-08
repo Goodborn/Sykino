@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.JavaRandom
+import app.sykino.sys.nowMs
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -342,7 +344,7 @@ private fun DrawScope.thread(p: Float, fade: Float) {
 private class NightStar(val x: Float, val y: Float, val r: Float, val alpha: Float, val color: Color, val sparkle: Boolean, val phase: Float, val speed: Int)
 
 private fun nightSky(count: Int): List<NightStar> {
-    val rnd = java.util.Random(7)
+    val rnd = JavaRandom(7)
     val tints = listOf(Color.White, Color.White, Color.White, Color(0xFFFFF1C7), Color(0xFFDCE6FF), Color(0xFFFFE3A6))
     return List(count) { i ->
         val sparkle = i % 14 == 0
@@ -552,7 +554,7 @@ fun Splash(light: Boolean = false, holdMs: Long = 0, caption: String? = null, on
     LaunchedEffect(Unit) {
       // whatever goes wrong in the opening, it ends: the app is never left behind it
       try {
-        val began = System.currentTimeMillis()
+        val began = nowMs()
         // let the app's first, heavy frames pass (the window settling, the first page being built behind),
         // so the whole opening plays smoothly: it starts once a quarter second has passed without a slow
         // frame (1.5 s at most). Slow is a real hitch (45 ms): a TV that steadily shows every other frame
@@ -605,7 +607,7 @@ fun Splash(light: Boolean = false, holdMs: Long = 0, caption: String? = null, on
         readyToLeave = true
         app.sykino.client.TourProbe.mark("intro still")
         // first start: stay while the server search runs in the background
-        delay((holdMs - (System.currentTimeMillis() - began)).coerceAtLeast(0))
+        delay((holdMs - (nowMs() - began)).coerceAtLeast(0))
         // the app is drawn underneath from now (its pictures' first drawing took a long frame), while all
         // that moves here is the stars, then the fade
         Intro.covering = false

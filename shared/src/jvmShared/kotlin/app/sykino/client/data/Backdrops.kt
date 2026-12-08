@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.urlEncode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -93,7 +94,7 @@ class Backdrops(private val api: Jellyfin) {
                 .thenByDescending { it.optInt("Width") }
                 .thenByDescending { it.optDouble("CommunityRating").takeIf { r -> !r.isNaN() } ?: 0.0 })
             .firstOrNull() ?: return Outcome.NoBetter
-        val url = java.net.URLEncoder.encode(pick.optString("Url"), "UTF-8")
+        val url = urlEncode(pick.optString("Url"))
         runCatching { api.post("/Items/${b.id}/RemoteImages/Download?type=Backdrop&imageUrl=$url", JSONObject()) }.getOrElse { return Outcome.Failed }
         // the new one is added after the old ones; it's there before any old one goes
         val after = pictures(b.id) ?: return Outcome.Failed

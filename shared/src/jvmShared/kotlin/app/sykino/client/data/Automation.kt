@@ -3,6 +3,13 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlEncode
+import app.sykino.sys.urlHost
+import app.sykino.sys.webAddress
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -88,22 +95,22 @@ data class ServiceLink(val service: Service, val url: String, val key: String = 
     /** Typed as Jellyfin's own address ([host]): kept as "127.0.0.1", which each device reads as wherever Jellyfin is ([seenFrom]). */
     fun onJellyfinsComputer(host: String): ServiceLink {
         if (savedAs != null) return this
-        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
-        if (!u.host.trim('[', ']').equals(host, ignoreCase = true)) return this
-        val local = runCatching { java.net.URI(u.scheme, u.userInfo, "127.0.0.1", u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+        val u = runCatching { webAddress(url) }.getOrNull() ?: return this
+        if (!u.host.orEmpty().trim('[', ']').equals(host, ignoreCase = true)) return this
+        val local = runCatching { u.rebuild(host = "127.0.0.1") }.getOrNull() ?: return this
         return copy(savedAs = local)
     }
 
     fun seenFrom(host: String): ServiceLink {
-        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return this
+        val u = runCatching { webAddress(url) }.getOrNull() ?: return this
         if (u.host == host) return this
         if (u.host !in LOOPBACK) {
             // a home-network address can't be reached from elsewhere; the server's address may reach it
-            if (!isPrivate(u.host)) return this
-            val alt = runCatching { java.net.URI(u.scheme, u.userInfo, host, u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+            if (!isPrivate(u.host ?: return this)) return this
+            val alt = runCatching { u.rebuild(host = host) }.getOrNull() ?: return this
             return copy(alt = alt.trimEnd('/'))
         }
-        val moved = runCatching { java.net.URI(u.scheme, u.userInfo, host, u.port, u.path, u.query, u.fragment).toString() }.getOrNull() ?: return this
+        val moved = runCatching { u.rebuild(host = host) }.getOrNull() ?: return this
         return copy(url = moved, savedAs = url)
     }
 
@@ -226,13 +233,13 @@ open class ServiceHttp(val link: ServiceLink, val http: OkHttpClient = client) {
     companion object {
         private val JSON = "application/json".toMediaType()
         /** Which address answered for each saved one: its home-network address or the server's ([ServiceLink.alt]). */
-        private val working = java.util.concurrent.ConcurrentHashMap<String, String>()
+        private val working = ConcurrentMap<String, String>()
         /** Shorter than Jellyfin's: these are glanced at, never streamed from. */
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
         }
         /** URL-encoded, a space as %20 (Seerr refuses "+"). */
-        internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        internal fun enc(s: String) = urlEncode(s).replace("+", "%20")
     }
 }
 
@@ -243,10 +250,10 @@ private const val KEYS_FIELD = "sykino.automation"
 /** The owner's automation keys from the server, or null when this person can't read them (not the owner) or there are none. */
 suspend fun Jellyfin.automationKeys(): AutomationKeys? {
     if (!session.isAdmin) return null
-    val o = runCatching { getObj(KEYS_PREFS.format(session.userId)) }.getOrNull() ?: return null
+    val o = runCatching { getObj(KEYS_PREFS.fmt(session.userId)) }.getOrNull() ?: return null
     val keys = AutomationKeys.fromJson(o.optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null }).takeIf { !it.empty } ?: return null
     // on another device than the server, the server's own "127.0.0.1" is the server's address
-    val host = runCatching { java.net.URI(session.serverUrl).host }.getOrNull()?.trim('[', ']')
+    val host = urlHost(session.serverUrl)?.trim('[', ']')
     if (host == null || host in LOOPBACK || isThisDevice(host)) return keys
     return keys.copy(links = keys.links.map { it.seenFrom(host) })
 }
@@ -272,7 +279,7 @@ private fun isThisDevice(host: String): Boolean = runCatching {
 suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
     // services on Jellyfin's own computer are kept as "127.0.0.1", so every device finds them by Jellyfin's address,
     // even after the router gives that computer a new one
-    val host = runCatching { java.net.URI(session.serverUrl).host }.getOrNull()?.trim('[', ']')
+    val host = urlHost(session.serverUrl)?.trim('[', ']')
     val keys = if (host == null || host in LOOPBACK) given else given.copy(links = given.links.map { it.onJellyfinsComputer(host) })
     val custom = JSONObject().put(KEYS_FIELD, keys.toJson())
     val body = JSONObject().put("Id", "sykino-automation").put("Client", "sykino-automation")
@@ -281,9 +288,9 @@ suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
     val admins = runCatching {
         getArr("/Users").objects().filter { it.optJSONObject("Policy")?.optBoolean("IsAdministrator") == true }.map { it.optString("Id") }
     }.getOrDefault(emptyList())
-    for (id in (listOf(session.userId) + admins).distinct()) post(KEYS_PREFS.format(id), body)
+    for (id in (listOf(session.userId) + admins).distinct()) post(KEYS_PREFS.fmt(id), body)
     shareSeerr(keys[Service.Seerr]?.url)
-    keysSavedAt = System.currentTimeMillis()
+    keysSavedAt = nowMs()
 }
 
 /** Where older versions kept Seerr's address: a comment in Jellyfin's custom CSS, which anyone can read (see [tidySharedNotes]). */
@@ -312,7 +319,7 @@ fun keyPage(s: Service, base: String): String? = when (s) {
  * each one answers its own way (a 401 from Radarr still says it's there). Several at once, a couple of seconds.
  */
 suspend fun findServices(serverUrl: String, alsoHere: Boolean = false): List<ServiceLink> = kotlinx.coroutines.coroutineScope {
-    val first = runCatching { java.net.URI(serverUrl).host }.getOrNull() ?: return@coroutineScope emptyList()
+    val first = urlHost(serverUrl) ?: return@coroutineScope emptyList()
     // programs that only listen on their own computer ("127.0.0.1:7878") never answer on the home-network address
     val hosts = if (alsoHere) listOf(first, "127.0.0.1").distinct() else listOf(first)
     hosts.map { h -> async { findServicesAt(h) } }.awaitAll().flatten().distinctBy { it.service }

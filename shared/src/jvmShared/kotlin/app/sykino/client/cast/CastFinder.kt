@@ -3,6 +3,8 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.nowMs
+import kotlinx.coroutines.IO
 import app.sykino.client.data.Jellyfin
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
@@ -237,7 +239,7 @@ object CastFinder {
             MulticastSocket(InetSocketAddress(0)).use { socket ->
                 socket.timeToLive = 4
                 socket.soTimeout = if (shared != null) 150 else 300
-                val end = System.currentTimeMillis() + timeoutMs
+                val end = nowMs() + timeoutMs
                 var nextSend = 0L
                 val buf = ByteArray(9000)
                 fun take(s: MulticastSocket) {
@@ -247,14 +249,14 @@ object CastFinder {
                         runCatching { onReply(p.data.copyOf(p.length), p.address) }
                     } catch (_: SocketTimeoutException) {}
                 }
-                while (System.currentTimeMillis() < end) {
-                    if (System.currentTimeMillis() >= nextSend) {
+                while (nowMs() < end) {
+                    if (nowMs() >= nextSend) {
                         // on each network by itself; when none of them takes it, the way the system routes it
                         for (m in listOf(msg) + extra) {
                             val sent = nets.count { n -> runCatching { socket.networkInterface = n; socket.send(DatagramPacket(m, m.size, group, port)) }.isSuccess }
                             if (sent == 0) runCatching { socket.send(DatagramPacket(m, m.size, group, port)) }
                         }
-                        nextSend = System.currentTimeMillis() + 900
+                        nextSend = nowMs() + 900
                     }
                     take(socket)
                     shared?.let { take(it) }

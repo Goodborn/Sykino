@@ -3,6 +3,12 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.deviceLanguage
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlinx.coroutines.IO
 import app.sykino.client.data.Settings
 
 import androidx.compose.foundation.hoverable
@@ -115,7 +121,7 @@ fun aheadState() = LazyListState(androidx.compose.foundation.lazy.layout.LazyLay
 
 /** Home state survives trips to the player, so the page comes back where it was. */
 /** When each server and profile's tabs were last fetched ahead (see HomeScreen). */
-private val warmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+private val warmed = ConcurrentMap<String, Long>()
 
 class HomeState {
     var rows by mutableStateOf<List<HomeRow>?>(null)
@@ -225,7 +231,7 @@ fun HomeScreen(
     suspend fun topNewRow(orKept: Boolean = false): HomeRow? {
         // screenshots: JB_TEST_TOP (or the debug "top" extra) fills the row from the server's own films, shown as not here
         // yet, so the website's pictures need no Seerr (and show open films, not real new releases' posters)
-        if ((System.getProperty("jb.test.top") ?: System.getenv("JB_TEST_TOP")) != null)
+        if ((sysProp("jb.test.top") ?: sysEnv("JB_TEST_TOP")) != null)
             return HomeRow("top-new", "Top new releases", emptyList(), api.library("Movie", 0, limit = 10).first.mapIndexed { i, it ->
                 app.sykino.client.data.TopEntry(app.sykino.client.data.Findable(i + 1, false, it.name, it.year?.toString(), it.overview.orEmpty(),
                     api.poster(it, 400), null, app.sykino.client.data.Wanted.None, null), null)
@@ -236,10 +242,10 @@ fun HomeScreen(
         // asked of Seerr once a day: what came out in the last four months barely moves in a day, so a list from
         // today is shown as it is (and the films already on the server are still looked up afresh in rowOf)
         val keptAt = topKept.getString("$topKey|at", null)?.toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - keptAt < TOP_NEW_EVERY_MS) keptRow()?.let { state.topNewAt = keptAt; return it }
-        val fresh = runCatching { requests.seerr()?.topNew(java.util.Locale.getDefault().language).orEmpty() }.getOrDefault(emptyList())
+        if (nowMs() - keptAt < TOP_NEW_EVERY_MS) keptRow()?.let { state.topNewAt = keptAt; return it }
+        val fresh = runCatching { requests.seerr()?.topNew(deviceLanguage()).orEmpty() }.getOrDefault(emptyList())
         if (fresh.isEmpty()) return if (orKept) keptRow() else null
-        state.topNewAt = System.currentTimeMillis()
+        state.topNewAt = nowMs()
         runCatching { topKept.putString(topKey, keepTop(fresh)); topKept.putString("$topKey|at", state.topNewAt.toString()) }
         return rowOf(fresh)
     }
@@ -254,7 +260,7 @@ fun HomeScreen(
             app.sykino.client.AppVisibility.awaitQuiet()
             if (state.loaded == null) continue
             val shown = state.showsTopNew()
-            if (shown && System.currentTimeMillis() - state.topNewAt < TOP_NEW_EVERY_MS) continue
+            if (shown && nowMs() - state.topNewAt < TOP_NEW_EVERY_MS) continue
             val top = topNewRow(orKept = !shown)
             if (top == null || top.top.isEmpty()) { if (!shown) wait = (wait * 2).coerceAtMost(300_000); continue }
             wait = 30_000
@@ -284,7 +290,7 @@ fun HomeScreen(
                 top
             } ?: topNewRow(orKept = true)
         }
-        val fresh = app.sykino.client.data.Answers(java.util.concurrent.ConcurrentHashMap(), reuse = false)
+        val fresh = app.sykino.client.data.Answers(ConcurrentMap(), reuse = false)
         val freshJob = scope.async { runCatching { kotlinx.coroutines.withContext(fresh) { api.homeRowsOrNull() } }.getOrNull() }
         // the app just started: Home as it was last time, at once, while the server is asked (its rows replace these)
         var lastTime: List<HomeRow>? = null
@@ -307,7 +313,7 @@ fun HomeScreen(
         state.unreachable = false
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { kept.putString(keptKey, fresh.toJson()) } }
         // screenshots: JB_TEST_RESUME=<title> (or the debug "resume" extra) fills Continue watching with just that film
-        (System.getProperty("jb.test.resume") ?: System.getenv("JB_TEST_RESUME"))?.let { t ->
+        (sysProp("jb.test.resume") ?: sysEnv("JB_TEST_RESUME"))?.let { t ->
             api.library("Movie", 0, term = t, limit = 1).first.firstOrNull()?.let { film ->
                 val shown = film.copy(positionTicks = film.runTimeTicks / 3, played = false)
                 rows = rows.map { if (it.key == "resume") it.copy(items = listOf(shown)) else it }
@@ -451,11 +457,11 @@ fun HomeScreen(
         while (true) {
             // coming back to Home doesn't fetch them again sooner
             val owner = "${api.session.serverUrl}|${api.session.userId}"
-            val since = System.currentTimeMillis() - (warmed[owner] ?: 0L)
+            val since = nowMs() - (warmed[owner] ?: 0L)
             if (since < 4 * 60_000L) kotlinx.coroutines.delay(4 * 60_000L - since)
             // (not while a film plays over Home either: it keeps the network and the device to itself)
             app.sykino.client.AppVisibility.awaitQuiet()
-            warmed[owner] = System.currentTimeMillis()
+            warmed[owner] = nowMs()
             for (s in listOf(Section.Movies, Section.Shows)) runCatching { warmBrowse(api, s, posters) }
             runCatching { api.warmFranchises() }
         }
@@ -477,7 +483,7 @@ fun HomeScreen(
     LaunchedEffect(state.rows, perf) {
         if (state.rows == null) return@LaunchedEffect
         // screenshots: JB_TEST_BANNER=<title> (or the debug "banner" extra) pins that film in the banner
-        (System.getProperty("jb.test.banner") ?: System.getenv("JB_TEST_BANNER"))?.let { t ->
+        (sysProp("jb.test.banner") ?: sysEnv("JB_TEST_BANNER"))?.let { t ->
             api.library("Movie,Series", 0, term = t, limit = 3).first.firstOrNull()?.let { state.featured = it }
             return@LaunchedEffect
         }
@@ -504,10 +510,10 @@ fun HomeScreen(
             delay(every)
             kotlinx.coroutines.withTimeoutOrNull(8000) { ready.join() }
             // a dot was just pressed: let that film stay a while
-            if (System.currentTimeMillis() - state.bannerJumped < 20_000) continue
+            if (nowMs() - state.bannerJumped < 20_000) continue
             // not while the remote is on the banner or moving: the crossfade repaints the whole
             // backdrop every frame, which a TV can't do while also scrolling the rows
-            if (state.heroFocused || System.currentTimeMillis() - state.lastPress < 8000 || !onTop.value || state.held) continue
+            if (state.heroFocused || nowMs() - state.lastPress < 8000 || !onTop.value || state.held) continue
             state.bannerAt = at
             state.featured = pool[at]
         }
@@ -521,7 +527,7 @@ fun HomeScreen(
     // opened from the top bar with the remote: it stays up there, on Home
     var restored by remember { mutableStateOf(BarRemote.wants(Section.Home)) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { state.lastPress = System.currentTimeMillis(); false }) {
+    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { state.lastPress = nowMs(); false }) {
         val w = maxWidth
         val compact = w < 600.dp
         val gutter = pageGutter(w, compact)
@@ -1055,7 +1061,7 @@ private fun BannerDots(state: HomeState, gutter: Dp, modifier: Modifier) {
             val width by androidx.compose.animation.core.animateDpAsState(if (on) 24.dp else 5.dp, if (DrawSpeed.slow) snap() else tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)), label = "dot")
             Box(
                 Modifier.height(44.dp).then(if (isTv) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    state.bannerJumped = System.currentTimeMillis(); state.bannerAt = i; state.featured = pool[i]
+                    state.bannerJumped = nowMs(); state.bannerAt = i; state.featured = pool[i]
                 }).padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1083,9 +1089,9 @@ internal fun HomeRow.kind(): Settings.HomeRowKind = when {
  */
 internal fun arrange(rows: List<HomeRow>, genres: List<HomeRow>?, order: List<Settings.HomeRowKind>): List<HomeRow> {
     // screenshots: JB_TEST_NO_RESUME (or the debug "noresume" extra) hides Continue watching
-    val hideResume = (System.getProperty("jb.test.noresume") ?: System.getenv("JB_TEST_NO_RESUME")) != null
+    val hideResume = (sysProp("jb.test.noresume") ?: sysEnv("JB_TEST_NO_RESUME")) != null
     // screenshots: JB_TEST_HIDE="Name,Name" leaves those films out (a test server's colour-bar clips)
-    val hideNames = (System.getProperty("jb.test.hide") ?: System.getenv("JB_TEST_HIDE"))?.split(',')?.map { it.trim() }?.toSet().orEmpty()
+    val hideNames = (sysProp("jb.test.hide") ?: sysEnv("JB_TEST_HIDE"))?.split(',')?.map { it.trim() }?.toSet().orEmpty()
     val all = (rows.filterNot { hideResume && it.key == "resume" } + genres.orEmpty())
         .map { r -> if (hideNames.isEmpty()) r else r.copy(items = r.items.filterNot { it.name in hideNames }) }
     // what's in Continue watching shows only there on home (search and the library still list it)

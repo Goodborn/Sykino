@@ -3,6 +3,10 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlHost
+import kotlinx.coroutines.IO
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -52,16 +56,16 @@ class Requests(private val api: Jellyfin) {
         // Seerr knows (an actor's films that aren't on the server, requests, what's coming) quietly goes missing
         if (foundFrom != api.session.serverUrl) { client = null; noneUntil = 0L; foundFrom = api.session.serverUrl }
         client?.let { c ->
-            if (System.currentTimeMillis() - checkedAt < 60_000) return c
+            if (nowMs() - checkedAt < 60_000) return c
             val at = runCatching { URI(c.link.url) }.getOrNull()
-            if (at?.host == null || answers(at.host, port(at))) { checkedAt = System.currentTimeMillis(); return c }
+            if (at?.host == null || answers(at.host, port(at))) { checkedAt = nowMs(); return c }
             client = null
         }
-        checkedAt = System.currentTimeMillis()
+        checkedAt = nowMs()
         // no Seerr found a moment ago: not looked for again yet. Most servers have none, and Home, the bell and the
         // new-episode checks each asked, every one costing two questions to the server and a try at Seerr's port
         // (seconds where a firewall drops it), several times a second while Home first loaded
-        if (state == State.None && System.currentTimeMillis() < noneUntil && api.keysSavedAt < noneUntil - 120_000) return null
+        if (state == State.None && nowMs() < noneUntil && api.keysSavedAt < noneUntil - 120_000) return null
         val keys = runCatching { api.automationKeys() }.getOrNull()
         val link = keys?.get(Service.Seerr)?.reachFrom(api.session.serverUrl)
         if (link != null) {
@@ -69,7 +73,7 @@ class Requests(private val api: Jellyfin) {
             val me = runCatching { c.me() }.getOrNull()
             if (me != null) { approves = true; autoApproved = true; state = State.Ready; client = c; return c }
         }
-        val url = link?.url ?: findSeerr(api) ?: run { state = State.None; noneUntil = System.currentTimeMillis() + 120_000; return null }
+        val url = link?.url ?: findSeerr(api) ?: run { state = State.None; noneUntil = nowMs() + 120_000; return null }
         val c = SeerrClient(ServiceLink(Service.Seerr, url), cookie = api.session.seerrCookie)
         var me = if (c.cookie != null) runCatching { c.me() }.getOrNull() else null
         // signed in with the Seerr sign-in the owner's Sykino gave this profile
@@ -190,7 +194,7 @@ class Requests(private val api: Jellyfin) {
      * Seerr can't say.
      */
     suspend fun showGaps(tmdbId: Int, jellyfinId: String? = null): ShowGaps? {
-        gaps[tmdbId]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000 }?.let { return it.second }
+        gaps[tmdbId]?.takeIf { nowMs() - it.first < 5 * 60_000 }?.let { return it.second }
         val airing = seerr()?.airing(tmdbId) ?: return null
         val id = jellyfinId ?: airing.jellyfinId
         val have: Map<Int, Set<Int>>? = id?.let { runCatching { episodesOnServer(it) }.getOrNull() }
@@ -198,9 +202,9 @@ class Requests(private val api: Jellyfin) {
             val got = have[n].orEmpty()
             (1..airing.airedIn(n)).filter { it !in got }.map { n to it }
         }
-        return ShowGaps(airing, missing).also { gaps[tmdbId] = System.currentTimeMillis() to it }
+        return ShowGaps(airing, missing).also { gaps[tmdbId] = nowMs() to it }
     }
-    private val gaps = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, ShowGaps>>()
+    private val gaps = ConcurrentMap<Int, Pair<Long, ShowGaps>>()
 
     /** The episode numbers the server really has (files, not the placeholders it can list), by season. */
     private suspend fun episodesOnServer(seriesId: String): Map<Int, Set<Int>> {
@@ -292,7 +296,7 @@ class Requests(private val api: Jellyfin) {
 fun ServiceLink.reachableFrom(serverUrl: String): ServiceLink {
     val mine = runCatching { URI(url) }.getOrNull() ?: return this
     if (mine.host !in setOf("127.0.0.1", "localhost", "::1")) return this
-    val server = runCatching { URI(serverUrl).host }.getOrNull() ?: return this
+    val server = urlHost(serverUrl) ?: return this
     if (server in setOf("127.0.0.1", "localhost", "::1")) return this
     return copy(url = URI(mine.scheme, mine.userInfo, server, mine.port, mine.path, mine.query, null).toString())
 }
@@ -311,7 +315,7 @@ suspend fun ServiceLink.reachFrom(serverUrl: String): ServiceLink {
         if (there?.host != null && !answers(there.host, port(there)) && answers("127.0.0.1", port(saved))) return this
     }
     val mine = runCatching { URI(near.url) }.getOrNull()?.takeIf { it.host != null } ?: return near
-    val server = runCatching { URI(serverUrl).host }.getOrNull() ?: return near
+    val server = urlHost(serverUrl) ?: return near
     if (mine.host == server || answers(mine.host, port(mine))) return near
     if (!answers(server, port(mine))) return near
     return near.copy(url = URI(mine.scheme, mine.userInfo, server, mine.port, mine.path, mine.query, null).toString())

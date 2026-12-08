@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 
@@ -20,13 +21,13 @@ private const val SIGN_IN_FIELD = "sykino.seerr"
 
 /** This profile's own Seerr sign-in (email to password), when the owner's Sykino gave it one. */
 suspend fun Jellyfin.seerrSignIn(userId: String = session.userId): Pair<String, String>? = runCatching {
-    val o = JSONObject(getObj(SIGN_IN_PREFS.format(userId)).optJSONObject("CustomPrefs")?.optString(SIGN_IN_FIELD)?.ifBlank { null } ?: return null)
+    val o = JSONObject(getObj(SIGN_IN_PREFS.fmt(userId)).optJSONObject("CustomPrefs")?.optString(SIGN_IN_FIELD)?.ifBlank { null } ?: return null)
     o.optString("email").ifBlank { null }?.let { e -> o.optString("password").ifBlank { null }?.let { e to it } }
 }.getOrNull()
 
 private suspend fun Jellyfin.saveSeerrSignIn(userId: String, email: String, password: String) {
     val custom = JSONObject().put(SIGN_IN_FIELD, JSONObject().put("email", email).put("password", password).toString())
-    post(SIGN_IN_PREFS.format(userId), JSONObject().put("Id", "sykino-seerr").put("Client", "sykino-seerr")
+    post(SIGN_IN_PREFS.fmt(userId), JSONObject().put("Id", "sykino-seerr").put("Client", "sykino-seerr")
         .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
         .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal").put("CustomPrefs", custom))
 }

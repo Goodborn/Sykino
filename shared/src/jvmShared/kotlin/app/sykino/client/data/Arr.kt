@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.urlEncode
+import app.sykino.sys.urlHost
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import app.sykino.json.JSONArray
@@ -584,7 +586,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
     suspend fun fetchEpisodes(tvdbId: Int, episodes: Map<Int, Set<Int>>, profileId: Int? = null, folder: String? = null): Int {
         var id = showId(tvdbId, null)
         if (id == null) {
-            val found = arr("$api/series/lookup?term=" + java.net.URLEncoder.encode("tvdb:$tvdbId", "UTF-8")).objects().firstOrNull()
+            val found = arr("$api/series/lookup?term=" + urlEncode("tvdb:$tvdbId")).objects().firstOrNull()
                 ?: throw ServiceException(service, 404, "Sonarr can't find this show")
             val profile = profileId ?: qualityProfiles().firstOrNull()?.id ?: throw ServiceException(service, 400, "Sonarr has no quality profile")
             val root = folder ?: rootFolders().firstOrNull()?.path ?: throw ServiceException(service, 400, "Sonarr has no folder for shows")
@@ -786,7 +788,7 @@ class ArrClient(link: ServiceLink, http: OkHttpClient = ServiceHttp.client) : Se
      * none of them answered.
      */
     suspend fun connectFlare(hosts: List<String>): String? {
-        val prowlarrHost = runCatching { java.net.URI(link.url).host }.getOrNull()
+        val prowlarrHost = urlHost(link.url)
         val tries = (hosts + listOf("http://flaresolverr:8191/", "http://FlareSolverr:8191/", "http://host.docker.internal:8191/",
             "http://172.17.0.1:8191/") + listOfNotNull(prowlarrHost?.let { "http://$it:8191/" }) + "http://127.0.0.1:8191/").distinct()
         val schema = arr("$api/indexerproxy/schema").objects().firstOrNull { it.optString("implementation") == "FlareSolverr" } ?: return null

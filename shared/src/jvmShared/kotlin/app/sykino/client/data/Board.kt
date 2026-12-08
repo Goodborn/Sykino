@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.awaitAll
@@ -55,9 +56,9 @@ class Board(val keys: AutomationKeys) {
         val sonarr = sonarr ?: return null
         val key = "late-search:$serverId"
         val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return null
+        if (nowMs() - last < 20 * 60 * 60_000L) return null
         val n = runCatching { sonarr.searchLateEpisodes() }.getOrNull() ?: return null
-        prefs.putString(key, System.currentTimeMillis().toString())
+        prefs.putString(key, nowMs().toString())
         return n
     }
 
@@ -70,7 +71,7 @@ class Board(val keys: AutomationKeys) {
         val sonarr = sonarr ?: return null
         val key = "new-seasons:$serverId"
         val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return null
+        if (nowMs() - last < 20 * 60 * 60_000L) return null
         val running = runCatching { sonarr.runningShows() }.getOrNull() ?: return null
         // the same shows in Jellyfin, by their TVDB or TMDB id
         val onServer = runCatching {
@@ -84,7 +85,7 @@ class Board(val keys: AutomationKeys) {
         val followed = if (pairs.isEmpty()) emptySet() else api.followedByAnyone(pairs.map { it.second }) ?: return null
         var changed = 0
         for ((id, show) in pairs) if (show in followed && runCatching { sonarr.watchNewSeasons(id) }.getOrDefault(false)) changed++
-        prefs.putString(key, System.currentTimeMillis().toString())
+        prefs.putString(key, nowMs().toString())
         return changed
     }
 
@@ -244,14 +245,14 @@ class Board(val keys: AutomationKeys) {
             // Prowlarr hands a new source to Radarr and Sonarr within moments
             kotlinx.coroutines.delay(20_000)
             runCatching { searchAllMissing() }
-            prefs.putString("unfound-search:$serverId", System.currentTimeMillis().toString())
+            prefs.putString("unfound-search:$serverId", nowMs().toString())
             return
         }
         if (sources != true) return
         val key = "unfound-search:$serverId"
         val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - last < 20 * 60 * 60_000L) return
-        prefs.putString(key, System.currentTimeMillis().toString())
+        if (nowMs() - last < 20 * 60 * 60_000L) return
+        prefs.putString(key, nowMs().toString())
         radarr?.let { runCatching { it.searchUnfound() } }
         sonarr?.let { runCatching { it.searchUnfound() } }
     }
@@ -264,8 +265,8 @@ class Board(val keys: AutomationKeys) {
     suspend fun keepGuard(prefs: app.sykino.client.Prefs, serverId: String, force: Boolean = false): Boolean {
         val key = "copy-guard:$serverId"
         val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
-        if (!force && System.currentTimeMillis() - last < 6 * 60 * 60_000L) return false
-        prefs.putString(key, System.currentTimeMillis().toString())
+        if (!force && nowMs() - last < 6 * 60 * 60_000L) return false
+        prefs.putString(key, nowMs().toString())
         radarr?.let { r -> runCatching { r.keepGuard() }.getOrNull()?.take(30)?.takeIf { it.isNotEmpty() }?.let { runCatching { r.searchNow(it) } } }
         sonarr?.let { runCatching { it.keepGuard() } }
         // Seerr hands films to Radarr: only to be looked for once they're out to watch at home
@@ -469,7 +470,7 @@ class Board(val keys: AutomationKeys) {
             val joined = queue.map { q ->
                 val t = q.downloadId?.lowercase()?.let(byId::get)?.also { used += it.id.lowercase() }
                 Fetching(q.title, q.detail, t?.fraction ?: q.fraction, t?.speed ?: 0, t?.etaSeconds
-                    ?: q.eta?.let { (it.epochSecond - System.currentTimeMillis() / 1000).takeIf { s -> s > 0 } },
+                    ?: q.eta?.let { (it.epochSecond - nowMs() / 1000).takeIf { s -> s > 0 } },
                     t?.state ?: TransferState.Waiting, q.problem ?: t?.problem, q, t)
             }
             // what nobody asked Radarr or Sonarr for, but is still downloading (seeding is left out: it's done)

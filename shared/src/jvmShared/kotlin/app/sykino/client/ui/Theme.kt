@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nanoTime
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -297,7 +298,7 @@ private fun RemoteArrows(content: @Composable () -> Unit) {
             }
             // holding an arrow repeats faster than a row can glide; a steady pace keeps it smooth
             if (e.type == KeyEventType.KeyDown) {
-                val now = System.nanoTime()
+                val now = nanoTime()
                 if (now - last[0] >= 110_000_000L) { last[0] = now; focus.moveFocus(dir) }
             }
             true

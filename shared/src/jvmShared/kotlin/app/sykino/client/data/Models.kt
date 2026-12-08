@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 
@@ -302,7 +303,7 @@ fun formatClock(ms: Long): String {
     val h = s / 3600
     val m = (s / 60) % 60
     val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    return if (h > 0) "%d:%02d:%02d".fmt(h, m, sec) else "%d:%02d".fmt(m, sec)
 }
 
 internal fun JSONObject.str(key: String): String? = if (has(key) && !isNull(key)) optString(key).ifEmpty { null } else null

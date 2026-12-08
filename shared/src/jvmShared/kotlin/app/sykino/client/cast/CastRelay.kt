@@ -3,6 +3,9 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.fmt
+import kotlin.concurrent.Volatile
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -24,7 +27,7 @@ import okhttp3.Request
  * jumps, HLS pieces, subtitles, the poster). Only that one server, only with the secret, only to read.
  */
 class CastRelay private constructor(private val server: String, private val socket: ServerSocket, private val log: (String) -> Unit) : AutoCloseable {
-    private val secret = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private val secret = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".fmt(it) }
     @Volatile private var host = "127.0.0.1"
     /** The server's address as the TV opens it, through this device. */
     val base get() = "http://$host:${socket.localPort}/$secret"
@@ -36,7 +39,7 @@ class CastRelay private constructor(private val server: String, private val sock
         .build()
 
     private val slots = java.util.concurrent.Semaphore(MAX_AT_ONCE)
-    private val perDevice = java.util.concurrent.ConcurrentHashMap<InetAddress, Int>()
+    private val perDevice = ConcurrentMap<InetAddress, Int>()
 
     private fun enter(who: InetAddress): Boolean {
         var ok = false

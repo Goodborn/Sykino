@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -62,7 +63,7 @@ object Inbox {
     fun keep(prefs: Prefs, owner: String, kind: Kind, stamp: String, text: String, open: String? = null, poster: String? = null) {
         val gone = EpisodeCheck.getList(prefs, goneKey(owner))
         if (stamp in gone) return
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val list = kept(prefs, owner).filterNot { it.stamp == stamp } + Note(kind, text, false, true, stamp, open, poster, now)
         save(prefs, owner, list)
         version++
@@ -106,7 +107,7 @@ object Inbox {
 
     private fun kept(prefs: Prefs, owner: String): List<Note> {
         val raw = prefs.getString(keptKey(owner), null) ?: return emptyList()
-        val since = System.currentTimeMillis() - KEEP_MS
+        val since = nowMs() - KEEP_MS
         return runCatching {
             val a = JSONArray(raw)
             (0 until a.length()).mapNotNull { i ->

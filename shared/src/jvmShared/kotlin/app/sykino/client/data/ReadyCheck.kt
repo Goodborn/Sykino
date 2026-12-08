@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.ConcurrentSet
+import app.sykino.sys.nowMs
 import app.sykino.client.Prefs
 
 /**
@@ -38,7 +40,7 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
     private var me: Int? = null
 
     /** Ready ones the lists already loaded again for (once each, not on every look until they're told). */
-    private val reloadedFor = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    private val reloadedFor = ConcurrentSet<Int>()
 
     /** Null when there's no Seerr to ask ([seerr] null: no way in yet), or it didn't answer. [known]: titles already looked up. */
     /** [muted]: the ones they said not to be told about ([readyKey]s): marked told without a word. */
@@ -90,7 +92,7 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
      * of them costs little.
      */
     private suspend fun stuck(seerr: SeerrClient, yes: List<FilmRequest>, muted: Set<String>): Pair<List<FilmRequest>, Set<Int>> {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val idle = prefs.getStringSet(idleKey).mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (id, t) -> t.toLongOrNull()?.let { id to it } } }.toMap()
         val waiting = yes.map { it.id.toString() }.toSet()
         // gone from the list (here now, said no to, deleted): forgotten

@@ -3,6 +3,8 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.ConcurrentMap
+import kotlin.concurrent.Volatile
 import app.sykino.client.Prefs
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
@@ -51,8 +53,8 @@ data class TvCaps(
 /** What each TV can do, kept on this device (see [TvCaps]). */
 object TvMemory {
     @Volatile var prefs: Prefs? = null
-    private val caps = java.util.concurrent.ConcurrentHashMap<String, TvCaps>()
-    private val couldnt = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val caps = ConcurrentMap<String, TvCaps>()
+    private val couldnt = ConcurrentMap<String, Int>()
 
     /** A TV's own id: its Chromecast id when it gave one, else its name and model. */
     fun id(target: CastTarget): String =

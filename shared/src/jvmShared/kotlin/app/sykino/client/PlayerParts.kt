@@ -3,6 +3,8 @@
 
 package app.sykino.client
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
 import androidx.compose.animation.animateContentSize
 
 import app.sykino.client.ui.focusRing
@@ -637,8 +639,8 @@ fun SeekBar(position: Long, duration: Long, chapters: List<Chapter>, skipMs: Lon
                 .onKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (e.key) {
-                        Key.DirectionLeft -> { onSeekBy(-skipMs); keyJumpAt = System.currentTimeMillis(); true }
-                        Key.DirectionRight -> { onSeekBy(skipMs); keyJumpAt = System.currentTimeMillis(); true }
+                        Key.DirectionLeft -> { onSeekBy(-skipMs); keyJumpAt = nowMs(); true }
+                        Key.DirectionRight -> { onSeekBy(skipMs); keyJumpAt = nowMs(); true }
                         else -> false
                     }
                 }
@@ -1258,7 +1260,7 @@ private fun ResetLink(onClick: () -> Unit) {
 /** "On time", "0.5 s later", "1.25 s earlier". */
 fun subDelayLabel(ms: Long): String = when {
     ms == 0L -> "On time"
-    else -> "%s s %s".format(java.text.DecimalFormat("0.##").format(kotlin.math.abs(ms) / 1000.0), if (ms > 0) "later" else "earlier")
+    else -> "%s s %s".fmt(java.text.DecimalFormat("0.##").format(kotlin.math.abs(ms) / 1000.0), if (ms > 0) "later" else "earlier")
 }
 
 /** A setting's name and hint with its choices under them. */
@@ -1511,7 +1513,7 @@ fun SleepCountdown(leftMs: Long, onKeep: () -> Unit, modifier: Modifier = Modifi
                 Column {
                     Text("Sleep timer", fontSize = 12.sp, color = Jb.textDim)
                     val s = ((leftMs + 999) / 1000).toInt()
-                    Text("Stopping in ${s / 60}:${"%02d".format(s % 60)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Stopping in ${s / 60}:${"%02d".fmt(s % 60)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
                 PlayerWhiteButton("Keep watching", onKeep, Modifier.focusRequester(keep))
             }

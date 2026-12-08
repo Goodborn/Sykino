@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.urlHost
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,7 +65,7 @@ private val found = Color(0xFF3DDC84)
 internal class ServerKind(val label: String, val hint: String, val color: Color, val icon: ImageVector)
 
 internal fun serverKind(address: String, id: String = ""): ServerKind {
-    val host = runCatching { java.net.URI(address).host }.getOrNull().orEmpty()
+    val host = urlHost(address).orEmpty()
     if (host == "localhost" || host.startsWith("127.")) return ServerKind("", "", Jb.gold, JbIcons.devices)
     return when (Discovery.whereIs(address)) {
         "Docker" -> ServerKind("Docker", "Runs in a Docker container", Color(0xFF4DA3FF), JbIcons.box)

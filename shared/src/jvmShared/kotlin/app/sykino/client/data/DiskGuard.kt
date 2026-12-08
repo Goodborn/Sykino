@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
 import app.sykino.client.Prefs
 import app.sykino.json.JSONObject
 
@@ -23,7 +25,7 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
     }
 
     /** Right after first setup nothing is warned about for a day; the person has just seen it all work. */
-    private val quiet get() = System.currentTimeMillis() / 60_000 < prefs.getString(QUIET_UNTIL, null)?.toLongOrNull() ?: 0L
+    private val quiet get() = nowMs() / 60_000 < prefs.getString(QUIET_UNTIL, null)?.toLongOrNull() ?: 0L
 
     /** One look: pauses or resumes downloads as the room says. Null when there's no automation or it can't be asked. */
     suspend fun look(api: Jellyfin): State? {
@@ -63,7 +65,7 @@ class DiskGuard(private val prefs: Prefs, serverId: String) {
         const val QUIET_UNTIL = "quiet-until-minute"
 
         /** Called when first setup finishes: no warnings for the next day. */
-        fun quietAfterSetup(prefs: Prefs) = prefs.putString(QUIET_UNTIL, (System.currentTimeMillis() / 60_000 + 24 * 60).toString())
+        fun quietAfterSetup(prefs: Prefs) = prefs.putString(QUIET_UNTIL, (nowMs() / 60_000 + 24 * 60).toString())
     }
 }
 
@@ -95,7 +97,7 @@ private const val DISK_PREFS = "/DisplayPreferences/sykino-disk?userId=%s&client
 
 /** An admin said "Keep downloading anyway": kept on the server for every admin, so their devices agree. */
 suspend fun Jellyfin.keepDownloading(): Boolean =
-    runCatching { getObj(DISK_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("keepDownloading") == "true" }.getOrDefault(false)
+    runCatching { getObj(DISK_PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")?.optString("keepDownloading") == "true" }.getOrDefault(false)
 
 suspend fun Jellyfin.setKeepDownloading(on: Boolean) = saveForAdmins(DISK_PREFS, "sykino-disk", JSONObject().put("keepDownloading", on.toString()))
 
@@ -103,7 +105,7 @@ private const val PAUSED_PREFS = "/DisplayPreferences/sykino-disk-paused?userId=
 
 /** The downloads paused for room, kept on the server for every admin (so whichever admin's device looks next resumes them). */
 suspend fun Jellyfin.diskPaused(): Set<String> = runCatching {
-    getObj(PAUSED_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("paused").orEmpty()
+    getObj(PAUSED_PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")?.optString("paused").orEmpty()
         .split(',').filter { it.isNotBlank() }.toSet()
 }.getOrDefault(emptySet())
 
@@ -114,7 +116,7 @@ private const val MISSING_PREFS = "/DisplayPreferences/sykino-missing?userId=%s&
 
 /** What admins said Ignore to under Automation → Missing ("Radarr:603", "Sonarr:1234"), the same on every admin's device. */
 suspend fun Jellyfin.missingIgnored(): Set<String> = runCatching {
-    getObj(MISSING_PREFS.format(session.userId)).optJSONObject("CustomPrefs")?.optString("ignored").orEmpty()
+    getObj(MISSING_PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")?.optString("ignored").orEmpty()
         .split(',').filter { it.isNotBlank() }.toSet()
 }.getOrDefault(emptySet())
 
@@ -135,6 +137,6 @@ internal suspend fun Jellyfin.saveForAdmins(path: String, id: String, custom: JS
 
 /** "42 GB", "1.2 TB". */
 fun sizeWords(bytes: Long): String = when {
-    bytes >= 1_000 * DiskGuard.GB -> "%.1f TB".format(bytes / 1e12)
+    bytes >= 1_000 * DiskGuard.GB -> "%.1f TB".fmt(bytes / 1e12)
     else -> "${bytes / DiskGuard.GB} GB"
 }

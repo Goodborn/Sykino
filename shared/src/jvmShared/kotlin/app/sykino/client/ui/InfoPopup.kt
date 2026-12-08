@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -172,7 +173,7 @@ fun FilmPopup(api: Jellyfin, start: Item, onPlay: (Item) -> Unit, onFullPage: (I
                                     modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                             }
                             film.communityRating?.takeIf { it > 0 }?.let {
-                                Text("★ " + "%.1f".format(java.util.Locale.ROOT, it), fontSize = 15.sp, color = Color(0xFFFACC15))
+                                Text("★ " + "%.1f".fmt(it), fontSize = 15.sp, color = Color(0xFFFACC15))
                             }
                         }
                         film.overview?.takeIf { it.isNotBlank() }?.let {

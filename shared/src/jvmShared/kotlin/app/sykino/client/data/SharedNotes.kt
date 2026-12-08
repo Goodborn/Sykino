@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
 import app.sykino.json.JSONObject
 
 /**
@@ -19,7 +20,7 @@ internal object SharedNote {
 }
 
 private suspend fun Jellyfin.notesOf(userId: String): JSONObject =
-    getObj(NOTES_PREFS.format(userId)).optJSONObject("CustomPrefs") ?: JSONObject()
+    getObj(NOTES_PREFS.fmt(userId)).optJSONObject("CustomPrefs") ?: JSONObject()
 
 /** This profile's copy of the note [key], or null when the admin hasn't shared one (or it couldn't be read). */
 internal suspend fun Jellyfin.sharedNote(key: String): String? = runCatching {
@@ -36,7 +37,7 @@ internal suspend fun Jellyfin.shareNotes(values: Map<String, String?>) {
             if (v == null) { if (notes.has(k)) { notes.remove(k); changed = true } }
             else if (notes.optString(k) != v) { notes.put(k, v); changed = true }
         }
-        if (changed) post(NOTES_PREFS.format(id), JSONObject().put("Id", "sykino-shared").put("Client", "sykino-shared")
+        if (changed) post(NOTES_PREFS.fmt(id), JSONObject().put("Id", "sykino-shared").put("Client", "sykino-shared")
             .put("ShowBackdrop", true).put("ShowSidebar", false).put("ScrollDirection", "Horizontal").put("CustomPrefs", notes))
     }
 }

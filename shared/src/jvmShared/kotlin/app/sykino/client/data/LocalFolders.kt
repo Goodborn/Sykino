@@ -3,6 +3,10 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -24,8 +28,8 @@ interface FolderSource {
 
 /** This PC's folders: where the films are, picked before Jellyfin is even on it. */
 class LocalFolders(
-    val home: File = File(System.getProperty("user.home")),
-    private val user: String = System.getProperty("user.name"),
+    val home: File = File(sysProp("user.home").orEmpty()),
+    private val user: String = sysProp("user.name").orEmpty(),
     /** Where removable and extra drives are mounted (tests point these elsewhere). */
     private val mountRoots: List<File> = listOf(File("/run/media/$user"), File("/media/$user"), File("/media"), File("/mnt")),
     /** Windows: the drives are the letters themselves (C:, D:, a USB disk's E:…), not folders in a mount folder. */
@@ -39,7 +43,7 @@ class LocalFolders(
     fun userDir(key: String, usual: String): File {
         if (!windows) runCatching {
             // XDG_CONFIG_HOME is the signed-in person's: only for their own home (tests use another)
-            val config = System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null }?.takeIf { home.path == System.getProperty("user.home") }?.let(::File)
+            val config = sysEnv("XDG_CONFIG_HOME")?.ifEmpty { null }?.takeIf { home.path == sysProp("user.home").orEmpty() }?.let(::File)
                 ?: File(home, ".config")
             File(config, "user-dirs.dirs").readLines().firstNotNullOfOrNull { line ->
                 Regex("""^XDG_${key}_DIR="(.*)"$""").find(line.trim())?.groupValues?.get(1)
@@ -76,7 +80,7 @@ class LocalFolders(
      * with videos in them; a folder is left out when the more precise folders inside it are suggested.
      */
     suspend fun suggested(budgetMs: Long = 4000): List<Pair<File, FolderLook>> = withContext(Dispatchers.IO) {
-        val until = System.currentTimeMillis() + budgetMs
+        val until = nowMs() + budgetMs
         val candidates = mutableListOf<File>()
         val videos = userDir("VIDEOS", "Videos")
         candidates += children(videos)
@@ -88,7 +92,7 @@ class LocalFolders(
             candidates += first.flatMap { children(it) }.filter { mediaName(it.name) }
         }
         val looked = candidates.distinctBy { it.path }.mapNotNull { f ->
-            if (System.currentTimeMillis() > until) return@mapNotNull null
+            if (nowMs() > until) return@mapNotNull null
             look(f, budgetMs = 400).takeIf { it.videos > 0 }?.let { f to it }
         }
         looked.filterNot { (f, _) -> looked.any { (o, _) -> o != f && o.path.startsWith(f.path.trimEnd(File.separatorChar) + File.separator) } }.take(8)
@@ -151,11 +155,11 @@ class LocalFolders(
 
         /** Counts the videos in [dir] and below for at most [budgetMs], and whether most look like episodes. */
         fun look(dir: File, budgetMs: Long = 800, maxDepth: Int = 6): FolderLook {
-            val until = System.currentTimeMillis() + budgetMs
+            val until = nowMs() + budgetMs
             var videos = 0; var episodes = 0; var complete = true
             val queue = ArrayDeque(listOf(dir to 0))
             while (queue.isNotEmpty()) {
-                if (System.currentTimeMillis() > until) { complete = false; break }
+                if (nowMs() > until) { complete = false; break }
                 val (d, depth) = queue.removeFirst()
                 val inSeason = season.containsMatchIn(d.name)
                 for (f in d.listFiles().orEmpty()) {

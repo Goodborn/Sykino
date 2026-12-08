@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import app.sykino.sys.nowMs
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -399,7 +400,7 @@ fun rememberRunsDry(key: Any?, stalled: Boolean, started: Boolean, jumpedAt: () 
     var dry by remember(key) { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(key, stalled, started) {
         if (!stalled || !started || dry) return@LaunchedEffect
-        val at = System.currentTimeMillis()
+        val at = nowMs()
         if (at - jumpedAt() < 5000) return@LaunchedEffect
         // a blip that's gone within a second and a half doesn't count
         kotlinx.coroutines.delay(1500)

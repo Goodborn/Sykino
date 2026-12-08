@@ -35,7 +35,9 @@ expect class Lock() {
     fun unlock()
 }
 
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
 inline fun <T> Lock.locked(block: () -> T): T {
+    kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }
     lock()
     try { return block() } finally { unlock() }
 }
@@ -71,3 +73,15 @@ expect fun firstDayOfWeek(): Int
 expect fun shortTime(hour: Int, minute: Int, language: String): String
 
 enum class NameStyle { Full, Short, Narrow }
+
+/** A number for [o] that stays the same while it lives, whatever it holds (its identity, not its contents). */
+expect fun identityHash(o: Any): Int
+
+@PublishedApi internal val stripes = Array(64) { Lock() }
+
+/** Runs [block] holding the lock that belongs to [lock] (what the JVM's synchronized(lock) did, on every device). */
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+inline fun <T> synced(lock: Any, block: () -> T): T {
+    kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }
+    return stripes[(identityHash(lock) and 0x7fffffff) % stripes.size].locked(block)
+}

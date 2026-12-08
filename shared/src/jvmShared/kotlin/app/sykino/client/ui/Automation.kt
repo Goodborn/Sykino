@@ -3,6 +3,11 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysProp
+import app.sykino.sys.urlHost
+import app.sykino.sys.webAddress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -211,7 +216,7 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
  */
 internal suspend fun linkServices(keys: AutomationKeys, api: Jellyfin): List<String> =
     Wiring(keys, keys.links.associate { it.service to it.url }, "" to "", "", "", "", "")
-        .link(runCatching { java.net.URI(api.session.serverUrl).host }.getOrNull())
+        .link(urlHost(api.session.serverUrl))
 
 /** Profiles with an age limit: the Kids profile and any other child. */
 internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Users").objects()
@@ -246,7 +251,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
-    val askedTab = remember { (AdminStart.automationTab.also { AdminStart.automationTab = null } ?: System.getProperty("sykino.automationTab"))
+    val askedTab = remember { (AdminStart.automationTab.also { AdminStart.automationTab = null } ?: sysProp("sykino.automationTab"))
         ?.let { n -> Tab.entries.firstOrNull { it.name == n } } }
     var tab by remember { mutableStateOf(askedTab ?: Tab.Requests) }
     // a phone shows the parts as one calm list first; a row opens its part (straight in when one was asked for by name)
@@ -490,7 +495,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     // what a yes downloads: Sykino's pick, or the owner's own Radarr profile; Change opens the choices right under it
     if (quality != null) GroupCard {
         // (render tests open it with -Dsykino.qualityOpen=true)
-        var open by remember { mutableStateOf(System.getProperty("sykino.qualityOpen") == "true") }
+        var open by remember { mutableStateOf(sysProp("sykino.qualityOpen") == "true") }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(JbIcons.download, Jb.accent)
             Spacer(Modifier.width(12.dp))
@@ -806,7 +811,7 @@ internal fun placeLabel(p: Place, all: List<Place>): String {
 }
 
 private fun ago(t: java.time.Instant): String {
-    val min = (System.currentTimeMillis() - t.toEpochMilli()) / 60_000
+    val min = (nowMs() - t.toEpochMilli()) / 60_000
     return when { min < 1 -> "just now"; min < 60 -> "$min min ago"; min < 1440 -> "${min / 60} h ago"; else -> "${min / 1440} days ago" }
 }
 
@@ -886,8 +891,8 @@ private fun stateWords(d: Fetching): String = when (d.state) {
     TransferState.Failed -> "Failed"
 }
 
-private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".format(java.util.Locale.ROOT, bytes / 1e6) else "${bytes / 1000} kB/s"
-private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".format(java.util.Locale.ROOT, b / 1e9) else if (b >= 1_000_000) "%.0f MB".format(java.util.Locale.ROOT, b / 1e6) else "${b / 1000} kB"
+private fun speed(bytes: Long) = if (bytes <= 0) null else if (bytes > 1_000_000) "%.1f MB/s".fmt(bytes / 1e6) else "${bytes / 1000} kB/s"
+private fun bytes(b: Long) = if (b >= 1_000_000_000) "%.1f GB".fmt(b / 1e9) else if (b >= 1_000_000) "%.0f MB".fmt(b / 1e6) else "${b / 1000} kB"
 internal fun duration(s: Long) = when { s < 90 -> "${s}s"; s < 5400 -> "${s / 60} min"; s < 172_800 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} days" }
 
 /** The progress, easing from one reading to the next; a soft light runs along it while it's downloading. */
@@ -1335,10 +1340,10 @@ private val HAS_PAGE = setOf(Service.Seerr, Service.Radarr, Service.Sonarr, Serv
 internal fun ServiceAddress(link: ServiceLink) {
     val platform = LocalPlatform.current
     val url = remember(link.url) {
-        val u = runCatching { java.net.URI(link.url) }.getOrNull()
+        val u = runCatching { webAddress(link.url) }.getOrNull()
         val home = if (u?.host in app.sykino.client.data.LOOPBACK) app.sykino.client.data.Discovery.homeAddresses().firstOrNull()?.ip else null
         if (u == null || home == null) link.base
-        else runCatching { java.net.URI(u.scheme, u.userInfo, home, u.port, u.path, u.query, u.fragment).toString().trimEnd('/') }.getOrDefault(link.base)
+        else runCatching { u.rebuild(host = home).trimEnd('/') }.getOrDefault(link.base)
     }
     val address = remember(url) { url.removePrefix("http://").removePrefix("https://").trimEnd('/') }
     if (address.isBlank() || link.service == Service.JDownloader) return

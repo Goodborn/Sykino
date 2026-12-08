@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import kotlin.concurrent.Volatile
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -42,7 +45,7 @@ object LeavingSoon {
     private data class Saved(val rules: LeavingRules, val list: Map<String, Long>, val kept: Set<String>)
 
     private suspend fun Jellyfin.saved(): Saved = runCatching {
-        val c = getObj(PREFS.format(session.userId)).optJSONObject("CustomPrefs")
+        val c = getObj(PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")
         Saved(LeavingRules.from(c?.optString("rules")?.ifBlank { null }?.let(::JSONObject)),
             c?.optString("list").orEmpty().split(',').mapNotNull { e -> e.split(':').takeIf { it.size == 2 }?.let { it[0] to (it[1].toLongOrNull() ?: return@mapNotNull null) } }.toMap(),
             c?.optString("kept").orEmpty().split(',').filter { it.isNotBlank() }.toSet())
@@ -128,7 +131,7 @@ object LeavingSoon {
         if (!api.session.isAdmin) return emptyList()
         val s = api.saved()
         if (!s.rules.on) return emptyList()
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         if (now - lastLook > 4 * 3_600_000L) {
             lastLook = now
             val found = candidates(api, s.rules) - s.kept

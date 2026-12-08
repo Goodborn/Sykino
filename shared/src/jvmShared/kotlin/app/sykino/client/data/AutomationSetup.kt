@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.sysProp
+import app.sykino.sys.urlEncode
+import app.sykino.sys.webAddress
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 import java.io.File
@@ -21,7 +24,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
      * films are right in the home folder (~/Videos), downloads go in a hidden folder inside the films instead
      * (Jellyfin leaves it alone), so the download apps never need the whole home folder to move films instantly.
      */
-    suspend fun folders(home: String = System.getProperty("user.home")): AutoFolders {
+    suspend fun folders(home: String = sysProp("user.home").orEmpty()): AutoFolders {
         val libs = runCatching { api.getArr("/Library/VirtualFolders").objects() }.getOrDefault(emptyList())
         fun first(kind: String) = libs.filter { it.optString("CollectionType") == kind }
             .flatMap { it.optJSONArray("Locations").strings() }.firstOrNull()
@@ -120,7 +123,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
      */
     private fun wiring(keys: AutomationKeys, folders: AutoFolders, jellyfinKey: String, owner: String, password: String, progress: SetupProgress,
                        subtitles: List<String>? = null): Wiring {
-        val port = runCatching { java.net.URI(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        val port = runCatching { webAddress(api.session.serverUrl).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
         val seen = installer.seen(folders)
         return Wiring(keys, installer.inside(keys), installer.jellyfinInside(port) to jellyfinKey, seen.films, seen.shows, owner, password,
             subtitles = subtitles, say = progress::log, pc = folders.takeIf { it != seen })
@@ -154,7 +157,7 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
             .forEach { api.setFeature(it.optString("Id"), Features.REQUESTS, false) }
     }
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun enc(s: String) = urlEncode(s)
 
     companion object {
         const val DOWNLOADS = "Sykino downloads"

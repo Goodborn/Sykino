@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.ConcurrentMap
+import app.sykino.sys.ConcurrentSet
+import app.sykino.sys.deviceLanguage
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +32,7 @@ enum class AppLanguage(val code: String, val native: String) {
     companion object {
         fun of(code: String?) = entries.firstOrNull { it.code == code } ?: English
         /** The device's own language when it's one of these, else English. */
-        fun ofDevice() = of(java.util.Locale.getDefault().language)
+        fun ofDevice() = of(deviceLanguage())
     }
 }
 
@@ -41,9 +44,9 @@ enum class AppLanguage(val code: String, val native: String) {
 object Words {
     private var exact by mutableStateOf<Map<String, String>>(emptyMap())
     private var patterns: List<Pair<Regex, String>> = emptyList()
-    private val seen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val seen = ConcurrentMap<String, String>()
     /** Names and stories from the server and Seerr ("Up", "Home", "On the Waterfront"): never taken for Sykino's words. */
-    private val names = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val names = ConcurrentSet<String>()
 
     /** Marks film, show and episode names and stories as the server's, so they're shown as they are in every language. */
     fun keep(vararg said: String?) {

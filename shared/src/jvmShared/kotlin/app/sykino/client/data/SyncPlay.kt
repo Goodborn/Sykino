@@ -3,6 +3,11 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import kotlin.concurrent.Volatile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +55,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     var room by mutableStateOf<Room?>(null)
         private set
     /** A short message for the player: someone joined or left, or something about the room. */
-    data class Notice(val text: String, val who: String? = null, val kind: Kind = Kind.Info, val at: Long = System.nanoTime()) {
+    data class Notice(val text: String, val who: String? = null, val kind: Kind = Kind.Info, val at: Long = nanoTime()) {
         enum class Kind { Joined, Left, Info }
     }
     var notice by mutableStateOf<Notice?>(null)
@@ -58,7 +63,7 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
 
     val commands = MutableSharedFlow<Command>(extraBufferCapacity = 16)
     /** A message from an admin (Admin → Message): shown over whatever is on screen, the player too. */
-    data class Message(val header: String, val text: String, val timeoutMs: Long, val at: Long = System.nanoTime())
+    data class Message(val header: String, val text: String, val timeoutMs: Long, val at: Long = nanoTime())
     val messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
     /** An admin pressed Stop on this device's film (Admin → Stop): the player closes. */
     val stops = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -76,14 +81,14 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     /** This device's volume can be set from a remote (told to the server with the capabilities). */
     var volumeCommands = false
     /** Diagnostics (the PC app writes these to its player log). */
-    var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("syncplay: $it") }
+    var log: (String) -> Unit = { if (sysEnv("JB_DEBUG") != null || sysProp("jb.debug") != null) println("syncplay: $it") }
     val queue = MutableStateFlow<Queue?>(null)
     /** This device opened the room it's in: only the host picks another episode, for everyone. */
     var hosting by mutableStateOf(false)
         private set
 
     /** One line of the party's chat. */
-    data class ChatLine(val who: String, val text: String, val mine: Boolean, val at: Long = System.nanoTime())
+    data class ChatLine(val who: String, val text: String, val mine: Boolean, val at: Long = nanoTime())
     /** The room's chat, oldest first; emptied when the room changes. */
     val chat = mutableStateListOf<ChatLine>()
     /** Lines that came while the chat panel was shut (its button's count). */
@@ -107,8 +112,8 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
     /** Room messages only reach an open connection, so create / join wait for it. */
     private suspend fun awaitConnected() { connect(); kotlinx.coroutines.withTimeoutOrNull(6000) { opened.await() } }
 
-    fun serverNow() = System.currentTimeMillis() + offsetMs
-    private fun toLocal(iso: String) = runCatching { Instant.parse(iso).toEpochMilli() - offsetMs }.getOrDefault(System.currentTimeMillis())
+    fun serverNow() = nowMs() + offsetMs
+    private fun toLocal(iso: String) = runCatching { Instant.parse(iso).toEpochMilli() - offsetMs }.getOrDefault(nowMs())
     private fun whenNow() = Instant.ofEpochMilli(serverNow()).toString()
 
     // --- the live connection ------------------------------------------------------------------
@@ -225,13 +230,13 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
      * with nobody holding the remote. (Phones that never say so, older Sykinos and other apps, are left alone.)
      */
     private fun castAlive() {
-        castAliveAt = System.currentTimeMillis()
+        castAliveAt = nowMs()
         if (castWatch?.isActive == true) return
         castWatch = scope.launch {
             while (isActive) {
                 delay(1000)
                 val item = castItem ?: break
-                if (castAliveAt > 0 && System.currentTimeMillis() - castAliveAt > CAST_QUIET_MS) {
+                if (castAliveAt > 0 && nowMs() - castAliveAt > CAST_QUIET_MS) {
                     log("the casting phone went quiet: pausing $item")
                     castItem = null
                     castLost.tryEmit(item)
@@ -298,9 +303,9 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         var best: Pair<Long, Long>? = null   // round trip, offset
         repeat(5) {
             runCatching {
-                val t0 = System.currentTimeMillis()
+                val t0 = nowMs()
                 val o = api.getObj("/GetUtcTime")
-                val t3 = System.currentTimeMillis()
+                val t3 = nowMs()
                 val t1 = Instant.parse(o.getString("RequestReceptionTime")).toEpochMilli()
                 val t2 = Instant.parse(o.getString("ResponseTransmissionTime")).toEpochMilli()
                 val rtt = (t3 - t0) - (t2 - t1)

@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.JavaRandom
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -282,7 +283,7 @@ private fun Grid.MotionPicture(on: Boolean, scene: Scene) = Box(Modifier.fillMax
         // held still on a page under another one (see endlessWhile)
         val t by endlessWhile(true, 0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
             androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
-        val stars = androidx.compose.runtime.remember { val r = java.util.Random(11); List(34) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, r.nextFloat(), 0.6f + r.nextFloat() * 1.2f) } }
+        val stars = androidx.compose.runtime.remember { val r = JavaRandom(11); List(34) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, r.nextFloat(), 0.6f + r.nextFloat() * 1.2f) } }
         Canvas(Modifier.fillMaxSize()) {
             val glow = Offset(size.width * 0.8f, size.height * 0.1f)
             drawCircle(Brush.radialGradient(listOf(Jb.gold.copy(alpha = 0.45f), Jb.lens.copy(alpha = 0.12f), Color.Transparent), glow, size.width * 0.55f), size.width * 0.55f, glow)

@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.synced
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -28,9 +29,9 @@ object Ambient {
 
     fun image(hash: String?): ImageBitmap? {
         if (hash.isNullOrBlank()) return null
-        synchronized(cache) { if (cache.containsKey(hash)) return cache[hash] }
+        synced(cache) { if (cache.containsKey(hash)) return cache[hash] }
         val img = runCatching { paint(decode(hash, 24, 16)) }.getOrNull()
-        synchronized(cache) { cache[hash] = img }
+        synced(cache) { cache[hash] = img }
         return img
     }
 

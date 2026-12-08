@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
+import kotlin.concurrent.Volatile
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -46,7 +48,7 @@ import kotlinx.coroutines.delay
  */
 object Screensaver {
     var showing by mutableStateOf(false)
-    @Volatile var lastPress = System.currentTimeMillis()
+    @Volatile var lastPress = nowMs()
     @Volatile private var swallowUp = false
     /** Left alone this long, it starts. */
     const val AFTER_MS = 3 * 60_000L
@@ -56,7 +58,7 @@ object Screensaver {
      * that ends it, and that key's letting go, reach nothing under it.
      */
     fun key(down: Boolean): Boolean {
-        lastPress = System.currentTimeMillis()
+        lastPress = nowMs()
         if (showing) { if (down) { showing = false; swallowUp = true }; return true }
         if (!down && swallowUp) { swallowUp = false; return true }
         return false
@@ -67,13 +69,13 @@ object Screensaver {
 @Composable
 fun ScreensaverHost(api: Jellyfin, on: Boolean, allowed: Boolean) {
     // back from the TV's home screen: that counts as a press
-    LaunchedEffect(AppVisibility.visible) { Screensaver.lastPress = System.currentTimeMillis() }
+    LaunchedEffect(AppVisibility.visible) { Screensaver.lastPress = nowMs() }
     LaunchedEffect(on, allowed) {
         if (!on || !allowed) { Screensaver.showing = false; return@LaunchedEffect }
         while (true) {
             delay(10_000)
             AppVisibility.awaitVisible()
-            if (!AppVisibility.playing && System.currentTimeMillis() - Screensaver.lastPress >= Screensaver.AFTER_MS) Screensaver.showing = true
+            if (!AppVisibility.playing && nowMs() - Screensaver.lastPress >= Screensaver.AFTER_MS) Screensaver.showing = true
         }
     }
     AnimatedVisibility(Screensaver.showing && on && allowed, enter = fadeIn(tween(1500)), exit = fadeOut(tween(350))) {

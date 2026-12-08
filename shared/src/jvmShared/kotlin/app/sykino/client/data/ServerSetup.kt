@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.nowMs
+import app.sykino.sys.urlEncode
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 
@@ -43,10 +45,10 @@ class ServerSetup(private val api: Jellyfin, val url: String) : FolderSource {
      */
     override suspend fun look(path: String): FolderLook? = runCatching {
         var videos = 0; var episodes = 0; var complete = true
-        val until = System.currentTimeMillis() + 1500
+        val until = nowMs() + 1500
         suspend fun walk(dir: String, depth: Int, inSeason: Boolean) {
             if (depth > 3 || videos >= 200) return
-            if (System.currentTimeMillis() > until) { complete = false; return }
+            if (nowMs() > until) { complete = false; return }
             val a = JSONArray(get("/Environment/DirectoryContents?path=${enc(dir)}&includeDirectories=true&includeFiles=true"))
             for (o in (0 until a.length()).map { a.getJSONObject(it) }) {
                 val name = o.optString("Name")
@@ -120,5 +122,5 @@ class ServerSetup(private val api: Jellyfin, val url: String) : FolderSource {
         return null
     }
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun enc(s: String) = urlEncode(s)
 }

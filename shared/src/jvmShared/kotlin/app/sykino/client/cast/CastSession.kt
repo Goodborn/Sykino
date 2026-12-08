@@ -3,6 +3,13 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.sysProp
+import app.sykino.sys.webAddress
+import kotlinx.coroutines.IO
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,7 +45,7 @@ object Casting {
     /** The server's address on this device, for the lock screen's poster. */
     var imageBase: String? = null
         private set
-    var log: (String) -> Unit = { if (System.getenv("JB_DEBUG") != null || System.getProperty("jb.debug") != null) println("cast: $it") }
+    var log: (String) -> Unit = { if (sysEnv("JB_DEBUG") != null || sysProp("jb.debug") != null) println("cast: $it") }
 
     /** Casts [item] to [target] from [startMs] (a film already cast elsewhere stops there first). */
     fun start(api: Jellyfin, target: CastTarget, item: Item, startMs: Long, sourceId: String? = null, audio: Int? = null, subtitle: Int? = null): CastSession {
@@ -188,7 +195,7 @@ class CastSession internal constructor(
             val caps = TvMemory.caps(tvId).takeIf { r is Chromecast }
             // what the connection carries: the best tries stay under it (a film that stalls gets the next, worse, try)
             val cap = if (r is AppRemote) null else CastPlan.capFor(speed?.await() ?: CastPlan.speed(api)).also { c ->
-                log("connection: ${c?.let { "keeping the best tries under %.0f Mbps".format(it / 1e6) } ?: "fast enough for the file itself"}")
+                log("connection: ${c?.let { "keeping the best tries under %.0f Mbps".fmt(it / 1e6) } ?: "fast enough for the file itself"}")
             }
             while (++rung < CastPlan.TRIES) {
                 // the TV dropped the connection (some do when a format makes their player give up): connect again
@@ -249,7 +256,7 @@ class CastSession internal constructor(
     /** [force]: through this phone even when the TV might open the server itself (it just failed to). */
     private suspend fun tvBase(w: Way, force: Boolean = false): String {
         val server = CastPlan.tvAddress(api)
-        if ((!force && !CastPlan.tvCantOpen(server)) || System.getenv("JB_CAST_SERVER") != null) { log("the TV opens the server itself (${if (CastPlan.tvCantOpen(server)) "test" else "an address it can reach"})"); return server }
+        if ((!force && !CastPlan.tvCantOpen(server)) || sysEnv("JB_CAST_SERVER") != null) { log("the TV opens the server itself (${if (CastPlan.tvCantOpen(server)) "test" else "an address it can reach"})"); return server }
         val tv = when (w) { is Way.Cast -> castHost ?: w.host; is Way.Upnp -> w.device.host; else -> null } ?: return server
         relay?.let { return it.base }
         val r = withContext(Dispatchers.IO) { CastRelay.open(server, tv, log) }
@@ -265,7 +272,7 @@ class CastSession internal constructor(
      */
     private fun mayNotReach(base: String, w: Way): Boolean {
         if (w !is Way.Cast && w !is Way.Upnp) return false
-        val u = runCatching { java.net.URI(base) }.getOrNull() ?: return true
+        val u = runCatching { webAddress(base) }.getOrNull() ?: return true
         val host = u.host?.trim('[', ']') ?: return true
         val tv = (w as? Way.Cast)?.let { castHost ?: it.host } ?: (w as Way.Upnp).device.host
         val ip = host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))
@@ -396,7 +403,7 @@ class CastSession internal constructor(
                 val off = offsetFor(s.positionMs)
                 remote = s.copy(positionMs = s.positionMs + off, durationMs = if (item.runTimeTicks > 0) item.runTimeTicks / 10_000 else s.durationMs + off)
                 if (!r.playsFromServer) {
-                    val now = System.currentTimeMillis()
+                    val now = nowMs()
                     if (!reported) { reported = true; lastReport = now; report(Jellyfin.Report.Start) }
                     else if (now - lastReport > 10_000) { lastReport = now; report(Jellyfin.Report.Progress) }
                 }
@@ -446,7 +453,7 @@ class CastSession internal constructor(
         }
     }
 
-    private fun now() = System.currentTimeMillis()
+    private fun now() = nowMs()
 
     /**
      * What to add to the TV's clock for the film's: the start point of a stream that began partway. One with subtitles
@@ -537,11 +544,11 @@ class CastSession internal constructor(
         val m = media
         if (m != null && !m.seekable) {
             // a DLNA conversion: start it again from there
-            remote = remote.copy(positionMs = to, at = System.nanoTime(), buffering = true)
+            remote = remote.copy(positionMs = to, at = nanoTime(), buffering = true)
             reload(to, m.rung)
             return
         }
-        remote = remote.copy(positionMs = to, at = System.nanoTime())
+        remote = remote.copy(positionMs = to, at = nanoTime())
         val r = receiver ?: return
         scope.launch {
             runCatching { r.seek(to - (media?.offsetMs ?: 0)); refreshNow(r) }.onFailure {

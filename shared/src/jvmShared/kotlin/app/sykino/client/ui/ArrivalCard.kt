@@ -3,6 +3,7 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -242,11 +243,11 @@ object NotifyAsk {
     var why by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var notBefore = 0L
 
-    fun ask(reason: String) { if (System.currentTimeMillis() >= notBefore && why == null) why = reason }
+    fun ask(reason: String) { if (nowMs() >= notBefore && why == null) why = reason }
 
     fun later(prefs: app.sykino.client.Prefs) {
         why = null
-        notBefore = System.currentTimeMillis() + 14 * 24 * 60 * 60_000L
+        notBefore = nowMs() + 14 * 24 * 60 * 60_000L
         prefs.putString("notify-later", notBefore.toString())
     }
 

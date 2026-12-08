@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import app.sykino.sys.nanoTime
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
@@ -207,7 +208,7 @@ fun ChatOverlay(sp: SyncPlay, settings: Settings, controls: Boolean, modifier: M
     val k = if (LocalIsTv.current) 1.25f else 1f
     val top by animateDpAsState(if (controls) 84.dp else 20.dp, tween(300), label = "top")
     val bottom by animateDpAsState(if (controls) 150.dp else 40.dp, tween(300), label = "bottom")
-    val now = System.nanoTime()
+    val now = nanoTime()
     val shown = sp.chat.takeLast(5).filter { !it.mine && (now - it.at) / 1_000_000 < LINGER_MS }
     Box(modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = top, bottom = bottom)) {
         Column(
@@ -222,7 +223,7 @@ fun ChatOverlay(sp: SyncPlay, settings: Settings, controls: Boolean, modifier: M
                 val state = remember { MutableTransitionState(false) }
                 LaunchedEffect(Unit) {
                     state.targetState = true
-                    delay((LINGER_MS - (System.nanoTime() - line.at) / 1_000_000).coerceAtLeast(1500))
+                    delay((LINGER_MS - (nanoTime() - line.at) / 1_000_000).coerceAtLeast(1500))
                     state.targetState = false
                 }
                 AnimatedVisibility(state, enter = fadeIn(tween(260)) + expandVertically(spring(0.9f, 380f), clip = false),

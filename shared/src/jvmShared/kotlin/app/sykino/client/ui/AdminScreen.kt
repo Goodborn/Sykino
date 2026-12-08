@@ -3,6 +3,9 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,7 +77,7 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
  * with each one's number, and the open page beside it. A phone has the pages in a strip across the top.
  */
 @Composable
-fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
+fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
     BackHandler(onBack = onBack)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { OfficeFull.on.value = false } }
     val admin = remember { Admin(api) }
@@ -94,7 +97,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // adding a profile (false) or setting up Kids (true), right here instead of Jellyfin's dashboard
     var adding by remember { mutableStateOf<Boolean?>(null) }
     // Devices: only the ones connected now (default), or every device that ever signed in
-    var allDevices by remember { mutableStateOf(System.getenv("JB_TEST_ALL_DEVICES") != null) }
+    var allDevices by remember { mutableStateOf(sysEnv("JB_TEST_ALL_DEVICES") != null) }
     // People: whose panel is open, "Add person" asking adult or child, and whose password is being changed
     var openPerson by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
@@ -178,7 +181,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
                 val online = w.map { it.deviceId }.toSet()
                 fun Admin.Device.isOnline() = ids.any { it in online }
                 // not used for a month: signed in once and forgotten
-                val monthAgo = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+                val monthAgo = nowMs() - 30L * 24 * 3600 * 1000
                 val unused = devices.orEmpty().filter { !it.isOnline() && (it.lastSeen ?: 0L) < monthAgo }
                 @Composable
                 fun signOutUnused() = GlassButton("Sign out unused (${unused.size})", JbIcons.logout, {
@@ -220,7 +223,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = System.getenv
     // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 office, 8 advanced (last, out of the way); 3 was App features,
     // gone now every feature is on for everyone); Watching now first
     // a page asked for by name (the health light's Fix, a test) opens straight on it; otherwise a phone starts on its list
-    val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: System.getenv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
+    val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: sysEnv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
     var open by remember { mutableStateOf((asked ?: 0).coerceIn(0, 8)) }
     var phoneList by remember { mutableStateOf(asked == null) }
     LaunchedEffect(toAdvanced) { if (toAdvanced) { open = 8; phoneList = false; toAdvanced = false } }
@@ -608,7 +611,7 @@ private fun WatchCard(api: Jellyfin, s: Admin.Watching, big: Boolean, onStop: ()
             if (big && s.runtimeMs > 0) Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(app.sykino.client.data.formatClock(s.positionMs), fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.weight(1f))
                 val ends = java.time.LocalTime.now().plusSeconds((s.runtimeMs - s.positionMs).coerceAtLeast(0) / 1000)
-                Text("ends %02d:%02d".format(ends.hour, ends.minute), fontSize = 12.5.sp, color = Jb.textFaint)
+                Text("ends %02d:%02d".fmt(ends.hour, ends.minute), fontSize = 12.5.sp, color = Jb.textFaint)
             }
         }
     }

@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.nowMs
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import app.sykino.client.keepsFocus
@@ -112,8 +114,8 @@ fun GetReady(api: app.sykino.client.data.Jellyfin, item: app.sykino.client.data.
                 is androidx.compose.foundation.interaction.FocusInteraction.Focus -> 400L
                 else -> return@collectLatest
             })
-            if (System.currentTimeMillis() - asked[0] < 60_000) return@collectLatest
-            asked[0] = System.currentTimeMillis()
+            if (nowMs() - asked[0] < 60_000) return@collectLatest
+            asked[0] = nowMs()
             aheadScope.launch { api.ahead(item) }
             // the page's picture at the size it asks for (the window's width, an upright poster in a tall window)
             val size = window.containerSize

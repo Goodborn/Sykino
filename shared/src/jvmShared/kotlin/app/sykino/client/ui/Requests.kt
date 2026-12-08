@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.deviceLanguage
+import app.sykino.sys.fmt
 import app.sykino.client.data.roomFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -416,10 +418,10 @@ internal fun AskRow(query: String, compact: Boolean, cell: Dp, wide: Boolean = f
         delay(500)
         val seerr = requests.seerr() ?: return@LaunchedEffect
         // in this device's language and in English: the server's own genre names may be in either
-        if (genreNames.isEmpty()) genreNames = listOf(java.util.Locale.getDefault().language, "en").distinct()
+        if (genreNames.isEmpty()) genreNames = listOf(deviceLanguage(), "en").distinct()
             .map { l -> runCatching { seerr.genreNames(l) }.getOrDefault(emptyMap()) }
             .flatMap { it.entries }.groupBy({ it.key }, { it.value })
-        all = runCatching { seerr.search(query.trim(), java.util.Locale.getDefault().language) }.getOrDefault(emptyList())
+        all = runCatching { seerr.search(query.trim(), deviceLanguage()) }.getOrDefault(emptyList())
             .filter { it.wanted != Wanted.Here }
             // the film with exactly the typed name first, then ones starting with it; Seerr's own order after that
             .sortedBy { app.sykino.client.data.nameRank(it.title, query) }.take(60)
@@ -623,7 +625,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             val m = more
             val facts = listOfNotNull(
                 m?.runtime?.let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" },
-                m?.rating?.let { "★ %.1f".format(java.util.Locale.ROOT, it) },
+                m?.rating?.let { "★ %.1f".fmt(it) },
                 m?.genres?.take(3)?.joinToString(", ")?.ifBlank { null },
             ).joinToString(" · ")
             if (facts.isNotEmpty()) Text(facts, fontSize = 13.sp, color = Jb.textDim)

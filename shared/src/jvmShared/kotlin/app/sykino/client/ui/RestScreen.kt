@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.JavaRandom
+import app.sykino.sys.fmt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -88,7 +90,7 @@ fun RestScreen(rest: Jellyfin.Rest, api: Jellyfin? = null, updates: UpdateState?
         while (true) { withFrameMillis { value = (it - start) / 1000f }; delay(28) }
     }
     val stars = remember {
-        val rnd = java.util.Random(7)
+        val rnd = JavaRandom(7)
         List(90) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.8f, 0.6f + rnd.nextFloat() * 1.4f, rnd.nextFloat() * 6.28f, 0.4f + rnd.nextFloat() * 1.1f) }
     }
     // things arrive one after another, rising softly
@@ -222,7 +224,7 @@ private fun WeekCard(hours: Hours, now: LocalDateTime, modifier: Modifier) {
 private fun fullClock(min: Int): String {
     val m = ((min % 1440) + 1440) % 1440
     val h = m / 60 % 12
-    return "${if (h == 0) 12 else h}:%02d%s".format(m % 60, if (m < 720) "AM" else "PM")
+    return "${if (h == 0) 12 else h}:%02d%s".fmt(m % 60, if (m < 720) "AM" else "PM")
 }
 
 /** "at 7pm", "tomorrow at 4pm", "on Saturday at 9am". */

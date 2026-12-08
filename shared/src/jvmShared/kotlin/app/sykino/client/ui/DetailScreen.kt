@@ -3,6 +3,11 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
+import app.sykino.sys.synced
+import app.sykino.sys.sysEnv
+import kotlinx.coroutines.IO
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.positionInRoot
@@ -119,7 +124,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
     val key = "${api.session.serverUrl}|${api.session.userId}|${start.id}"
     // the page as it last showed, or as fetched ahead (the mouse on its tile, a finger on it): it then opens whole
     val before = remember(key) {
-        synchronized(shown) { shown[key] } ?: api.fetchedAhead(start)?.let { a -> Shown(a.item, a.nextUp, a.seasons, a.season, a.episodes, a.includedIn) }
+        synced(shown) { shown[key] } ?: api.fetchedAhead(start)?.let { a -> Shown(a.item, a.nextUp, a.seasons, a.season, a.episodes, a.includedIn) }
     }
     // the page as it last showed, but with how far in, watched and favourite from the item it was opened with: that
     // comes from a list loaded just now (Continue watching), so it's newer than what the page showed before
@@ -131,7 +136,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         scope.launch { if (!api.setFavorite(item, now) && item.favorite == now) item = item.copy(favorite = !now) }
     }
     // test runs: JB_TEST_TOGETHER=1 opens "Watch … together?" on a film (for screenshots)
-    if (System.getenv("JB_TEST_TOGETHER") != null) LaunchedEffect(start.id) {
+    if (sysEnv("JB_TEST_TOGETHER") != null) LaunchedEffect(start.id) {
         kotlinx.coroutines.delay(2500)
         if (onWatchTogether != null && item.type == "Movie") roomFor = item
     }
@@ -196,7 +201,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         } finally {
             giveUp.cancel(); ready = true
         }
-        synchronized(shown) { shown[key] = Shown(item, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
+        synced(shown) { shown[key] = Shown(item, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
     }
     LaunchedEffect(season?.id) {
         val s = season ?: return@LaunchedEffect
@@ -204,7 +209,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         episodes = null
         episodes = runCatching { api.episodes(start.id, s.id) }.getOrNull() ?: emptyList()
         episodesOf = s.id
-        synchronized(shown) { shown[key] = Shown(item, nextUp, seasons, s, episodes, includedIn) }
+        synced(shown) { shown[key] = Shown(item, nextUp, seasons, s, episodes, includedIn) }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Jb.bg)) {
@@ -536,7 +541,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
         Leaving(identify) {
             EditSheet(api, item, onDone = { fresh ->
                 identify = false; item = fresh
-                synchronized(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
+                synced(shown) { shown[key] = Shown(fresh, nextUp, seasons, season, episodes?.takeIf { episodesOf == season?.id }, includedIn) }
             }, onDismiss = { identify = false },
                 // the admin can delete a film for good: from the disk, Jellyfin, Radarr, the download program and Seerr
                 onDelete = if (item.type == "Movie" || item.type == "Series") ({ identify = false; deleting = true }) else null)
@@ -729,7 +734,7 @@ private fun EpisodeTile(api: Jellyfin, ep: Item, width: Dp, isNew: Boolean = fal
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(listOfNotNull(ep.indexNumber?.let { "Episode $it" }, ep.runTimeTicks.takeIf { it > 0 }?.let { formatRuntime(it / 10_000_000) })
                     .joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                ep.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                ep.communityRating?.let { Text("★ %.1f".fmt(it), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             }
             ep.overview?.takeIf { !veiled && it.isNotBlank() }?.let {
                 Text(it, color = Color.White.copy(alpha = 0.72f), fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -777,7 +782,7 @@ private fun MetaLine(item: Item, isSeries: Boolean, source: app.sykino.client.da
                 Text(it, color = Jb.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
             }
         }
-        item.communityRating?.let { Text("★ %.1f".format(java.util.Locale.ROOT, it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+        item.communityRating?.let { Text("★ %.1f".fmt(it), color = Color(0xFFF5C518), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         // the picture and sound, short, in the same little frames as the age rating
         source?.let { qualityTags(it) }?.forEach {
             Text(it, color = Jb.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -1223,7 +1228,7 @@ internal fun DownloadButton(api: Jellyfin, item: Item, compact: Boolean,
 }
 
 internal fun formatBytes(b: Long): String = when {
-    b >= 1L shl 30 -> "%.1f GB".format(java.util.Locale.ROOT, b / (1L shl 30).toDouble())
+    b >= 1L shl 30 -> "%.1f GB".fmt(b / (1L shl 30).toDouble())
     else -> "${b / (1L shl 20)} MB"
 }
 
@@ -1268,7 +1273,7 @@ private fun PictureSoundCard(s: app.sykino.client.data.Source, style: app.sykino
             if (style == app.sykino.client.data.Settings.FilmDetails.Glass) Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x6105070C)).padding(horizontal = 14.dp, vertical = 6.dp)
             else Modifier),
     ) {
-        val mbps = s.bitrate.takeIf { it > 0 }?.let { "${(it / 1_000_000.0).let { v -> if (v >= 10) v.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, v) }} Mb/s" }
+        val mbps = s.bitrate.takeIf { it > 0 }?.let { "${(it / 1_000_000.0).let { v -> if (v >= 10) v.toInt().toString() else "%.1f".fmt(v) }} Mb/s" }
         val sound = audioOf(s, audioPick)
         if (style == app.sykino.client.data.Settings.FilmDetails.Tags) {
             // the languages as letters, the one playing bright: a tap on another switches straight away, the icon opens the full list.
@@ -1347,7 +1352,7 @@ private val veils = object : LinkedHashMap<String, androidx.compose.ui.graphics.
  */
 @Composable
 private fun VeiledImage(url: String, modifier: Modifier) {
-    var veil by remember(url) { mutableStateOf(synchronized(veils) { veils[url] }) }
+    var veil by remember(url) { mutableStateOf(synced(veils) { veils[url] }) }
     var failed by remember(url) { mutableStateOf(false) }
     if (veil == null) {
         val context = LocalPlatformContext.current
@@ -1357,7 +1362,7 @@ private fun VeiledImage(url: String, modifier: Modifier) {
         val state by painter.state.collectAsState()
         (state as? coil3.compose.AsyncImagePainter.State.Success)?.painter?.let { tiny ->
             // never a crash over a smudge: if a device can't make one, the tiny picture shows stretched as before
-            LaunchedEffect(tiny) { veil = runCatching { smudge(tiny) }.getOrNull()?.also { synchronized(veils) { veils[url] = it } } ?: run { failed = true; null } }
+            LaunchedEffect(tiny) { veil = runCatching { smudge(tiny) }.getOrNull()?.also { synced(veils) { veils[url] = it } } ?: run { failed = true; null } }
         }
         if (failed) { RowImage(url, modifier); return }
     }
@@ -1399,7 +1404,7 @@ private fun smudge(tiny: androidx.compose.ui.graphics.painter.Painter): androidx
 internal class NewEpisodes(private val since: Long, private val opened: Set<String>, private val open: (String) -> Unit) {
     fun isNew(ep: Item): Boolean {
         if (since <= 0 || ep.added <= 0 || ep.played || ep.progress > 0.01f || ep.id in opened) return false
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         return ep.added - since > 36 * 3_600_000L && now - ep.added in 0..14 * 86_400_000L
     }
     fun opened(ep: Item) { if (isNew(ep)) open(ep.id) }

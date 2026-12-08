@@ -3,6 +3,8 @@
 
 package app.sykino.client
 
+import app.sykino.sys.fmt
+import app.sykino.sys.nowMs
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -77,9 +79,9 @@ fun StillWatchingCard(still: StillWatching, onPause: () -> Unit, onCarryOn: () -
     var left by remember { mutableIntStateOf(0) }
     LaunchedEffect(still.asking) {
         if (!still.asking) return@LaunchedEffect
-        val until = System.currentTimeMillis() + StillWatching.WAIT_MS
+        val until = nowMs() + StillWatching.WAIT_MS
         while (still.asking) {
-            left = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+            left = ((until - nowMs() + 999) / 1000).toInt().coerceAtLeast(0)
             if (left == 0) { still.timedOut(); onPause(); break }
             delay(250)
         }
@@ -96,7 +98,7 @@ fun StillWatchingCard(still: StillWatching, onPause: () -> Unit, onCarryOn: () -
             ) {
                 Text("Still watching?", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(if (still.dimmed) "Paused. Press any button to carry on."
-                    else "Press any button to carry on. Pausing in ${left / 60}:${"%02d".format(left % 60)}",
+                    else "Press any button to carry on. Pausing in ${left / 60}:${"%02d".fmt(left % 60)}",
                     fontSize = 14.sp, color = Jb.textDim, textAlign = TextAlign.Center)
             }
         }

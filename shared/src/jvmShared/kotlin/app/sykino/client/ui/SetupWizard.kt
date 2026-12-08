@@ -3,6 +3,8 @@
 
 package app.sykino.client.ui
 
+import app.sykino.sys.sysProp
+import kotlinx.coroutines.IO
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import app.sykino.client.tapToClose
@@ -247,7 +249,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     val autoInstaller = platform.automationInstaller
     val asksAuto = here && autoInstaller != null
     // (render tests open it picked with -Dsykino.wizardAutomate=true)
-    var automate by remember { mutableStateOf(automateKept ?: (System.getProperty("sykino.wizardAutomate") == "true")) }
+    var automate by remember { mutableStateOf(automateKept ?: (sysProp("sykino.wizardAutomate") == "true")) }
     // why automation didn't finish (Jellyfin's setup carries on without it)
     var autoProblem by remember { mutableStateOf<String?>(null) }
 

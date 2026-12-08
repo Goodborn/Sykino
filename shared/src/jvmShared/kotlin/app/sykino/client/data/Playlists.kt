@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit

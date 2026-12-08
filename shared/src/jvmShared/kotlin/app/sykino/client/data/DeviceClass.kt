@@ -3,6 +3,9 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
+import kotlin.concurrent.Volatile
+
 /**
  * How much this phone, TV or computer has to work with (its memory and processor), learnt once at the start from the
  * device itself, so Sykino sizes what it keeps to the device it's on: a 1 GB TV stick keeps fewer pages built, smaller
@@ -86,6 +89,6 @@ object DeviceClass {
     val mpvBehind: String get() = when { low -> "40MiB"; high -> "150MiB"; else -> "100MiB" }
 
     /** For the log and a problem report. */
-    override fun toString() = "$tier${if (tight) ", tight" else ""} (${if (ramMb > 0) "%.1f GB".format(java.util.Locale.ROOT, ramMb / 1024.0) else "? GB"} memory, " +
+    override fun toString() = "$tier${if (tight) ", tight" else ""} (${if (ramMb > 0) "%.1f GB".fmt(ramMb / 1024.0) else "? GB"} memory, " +
         "${if (heapMb > 0) "$heapMb MB" else "?"} for the app, $cores cores)"
 }

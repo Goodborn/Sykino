@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.fmt
 import java.security.SecureRandom
 
 /** A Usenet provider the person pays for: its news server and their account there. */
@@ -210,7 +211,7 @@ object AutomationStack {
     /** A new API key: 32 hex characters, always with a letter (Bazarr reads an all-digit key as a number and refuses it). */
     fun newKey(): String {
         while (true) {
-            val k = (1..16).joinToString("") { "%02x".format(random.nextInt(256)) }
+            val k = (1..16).joinToString("") { "%02x".fmt(random.nextInt(256)) }
             if (k.any { it in 'a'..'f' }) return k
         }
     }

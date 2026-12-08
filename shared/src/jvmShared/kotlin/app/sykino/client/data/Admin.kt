@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.urlEncode
+import kotlinx.coroutines.IO
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
@@ -161,7 +163,7 @@ class Admin(private val api: Jellyfin) {
             o.optJSONArray("Locations")?.let { l -> (0 until l.length()).map { l.getString(it) } }.orEmpty()) }
         .sortedBy { it.name.lowercase() }
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun enc(s: String) = urlEncode(s)
 
     /**
      * A new library with one folder; the server starts taking its films in straight away. It gets the
@@ -244,7 +246,7 @@ class Admin(private val api: Jellyfin) {
         val newest = logs.filter { it.optString("Name").endsWith(".log") }.maxByOrNull { it.optString("DateModified") } ?: return null
         // just the first lines: the file can be large
         val head = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val url = api.session.serverUrl + "/System/Logs/Log?name=" + java.net.URLEncoder.encode(newest.optString("Name"), "UTF-8")
+            val url = api.session.serverUrl + "/System/Logs/Log?name=" + urlEncode(newest.optString("Name"))
             api.http.newCall(okhttp3.Request.Builder().url(url).header("Authorization", api.authHeader()).build()).execute().use { r ->
                 if (!r.isSuccessful) return@withContext null
                 val buf = ByteArray(2048); val n = r.body.byteStream().read(buf); if (n > 0) String(buf, 0, n) else null
@@ -270,7 +272,7 @@ class Admin(private val api: Jellyfin) {
     }
 
     /** Signs that device out (its sign-in stops working). */
-    suspend fun signOut(deviceId: String) { api.delete("/Devices?id=${java.net.URLEncoder.encode(deviceId, "UTF-8")}") }
+    suspend fun signOut(deviceId: String) { api.delete("/Devices?id=${urlEncode(deviceId)}") }
     suspend fun signOut(d: Device) { d.ids.forEach { signOut(it) } }
 
     suspend fun stop(sessionId: String) { api.post("/Sessions/$sessionId/Playing/Stop", JSONObject()) }

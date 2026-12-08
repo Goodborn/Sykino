@@ -3,6 +3,7 @@
 
 package app.sykino.client.data
 
+import app.sykino.sys.webAddress
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 
@@ -37,9 +38,9 @@ class Wiring(
     private var probing = false
     private fun link(s: Service) = keys[s]
     private fun insideUrl(s: Service) = inside[s] ?: link(s)?.url ?: error("No address for ${s.label}")
-    private fun host(url: String) = java.net.URI(url).host
-    private fun port(url: String, s: Service) = java.net.URI(url).port.takeIf { it > 0 } ?: s.port
-    private fun jellyfinPort() = java.net.URI(jellyfin.first).port.takeIf { it > 0 } ?: 8096
+    private fun host(url: String) = webAddress(url).host.orEmpty()
+    private fun port(url: String, s: Service) = webAddress(url).port.takeIf { it > 0 } ?: s.port
+    private fun jellyfinPort() = webAddress(jellyfin.first).port.takeIf { it > 0 } ?: 8096
 
     /** Everything, in order; returns the problems in words (empty = all connected). Later steps still run after one fails. */
     suspend fun all(): List<String> {
@@ -306,7 +307,7 @@ class Wiring(
     private fun routes(s: Service): List<String> {
         val saved = insideUrl(s)
         if (!probing) return listOf(saved)
-        val u = java.net.URI(saved)
+        val u = webAddress(saved)
         val scheme = u.scheme ?: "http"; val port = port(saved, s)
         val loopback = u.host in setOf("127.0.0.1", "localhost", "::1")
         val name = s.name.lowercase()

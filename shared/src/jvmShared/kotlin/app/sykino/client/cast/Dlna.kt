@@ -3,6 +3,14 @@
 
 package app.sykino.client.cast
 
+import app.sykino.sys.resolveUrl
+import app.sykino.sys.fmt
+import app.sykino.sys.nanoTime
+import app.sykino.sys.nowMs
+import app.sykino.sys.sysEnv
+import app.sykino.sys.webAddress
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.IO
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
@@ -40,12 +48,12 @@ data class DlnaDevice(val location: String, val name: String, val model: String?
             val base = root.text("URLBase") ?: location
             val services = root.getElementsByTagNameNS("*", "service").let { l -> (0 until l.length).map { l.item(it) as Element } }
             fun control(kind: String) = services.firstOrNull { it.text("serviceType")?.contains(":$kind:") == true }
-                ?.text("controlURL")?.let { java.net.URI(base).resolve(it).toString() }
+                ?.text("controlURL")?.let { resolveUrl(base, it) }
             val device = root.getElementsByTagNameNS("*", "device").item(0) as? Element ?: return null
             val transport = control("AVTransport") ?: return null
             DlnaDevice(location, device.text("friendlyName") ?: "TV",
                 listOfNotNull(device.text("manufacturer"), device.text("modelName")).joinToString(" ").ifEmpty { null },
-                java.net.URI(location).host, transport, control("RenderingControl"), control("ConnectionManager"))
+                webAddress(location).host.orEmpty(), transport, control("RenderingControl"), control("ConnectionManager"))
         }.getOrNull()
     }
 }
@@ -139,7 +147,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
             delay(600)
         }
         played?.let { throw it }
-        loadedAt = System.currentTimeMillis(); seenPlaying = false; lastPos = 0
+        loadedAt = nowMs(); seenPlaying = false; lastPos = 0
         progressed = false; lastRel = -1; movedAt = loadedAt
         val from = startMs - media.offsetMs
         // the resume point: TVs only take a jump once the film really plays (its clock moves), and some drop the first
@@ -148,7 +156,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
             repeat(60) { if (!progressed) delay(500) }
             if (!seekChecked(from)) {
                 log("dlna: the TV didn't jump to the resume point")
-                state.update { it.copy(positionMs = from, at = System.nanoTime(), failed = it.failed ?: "The TV couldn't jump in this stream") }
+                state.update { it.copy(positionMs = from, at = nanoTime(), failed = it.failed ?: "The TV couldn't jump in this stream") }
             }
         }
         poll = scope.launch { while (isActive) { runCatching { refresh() }.onFailure { log("dlna: $it") }; delay(1000) } }
@@ -160,20 +168,20 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
     private fun refresh() {
         val ts = transportState() ?: run {
             // never got going: the TV went away; playing: it plays on there, the phone just can't reach it for now
-            if (!seenPlaying && System.currentTimeMillis() - loadedAt > 15_000) state.update { it.copy(failed = "Lost the TV") }
+            if (!seenPlaying && nowMs() - loadedAt > 15_000) state.update { it.copy(failed = "Lost the TV") }
             else state.update { it.copy(unreachable = true) }
             return
         }
         if (state.value.unreachable) state.update { it.copy(unreachable = false) }
         val pos = soap(device.transport, AVT, "GetPositionInfo", "")
         val rel = tag(pos, "RelTime")?.let(::parseHms)
-        if (System.getenv("JB_DLNA_TRACE") != null) log("dlna: $ts rel=${tag(pos, "RelTime")} abs=${tag(pos, "AbsTime")} dur=${tag(pos, "TrackDuration")}")
+        if (sysEnv("JB_DLNA_TRACE") != null) log("dlna: $ts rel=${tag(pos, "RelTime")} abs=${tag(pos, "AbsTime")} dur=${tag(pos, "TrackDuration")}")
         val total = tag(pos, "TrackDuration")?.let(::parseHms)?.takeIf { it > 0 }
         val playing = ts == "PLAYING"
         val waiting = ts == "TRANSITIONING"
         if (playing) seenPlaying = true
         if (rel != null && rel > 0) lastPos = rel
-        val nowMs = System.currentTimeMillis()
+        val nowMs = nowMs()
         if (rel != null && rel != lastRel) {
             // the first report after a jump isn't the clock moving
             if (lastRel >= 0 && playing && kotlin.math.abs(rel - lastRel) < 5000) progressed = true
@@ -195,7 +203,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
                 closed = seenPlaying && stopped && !(dur > 0 && lastPos > dur - 90_000),
                 // opened but never played: the TV can't play this one
                 failed = if ((!seenPlaying && stopped && since > 8000) || stuck) "The TV couldn't play it" else it.failed,
-                at = System.nanoTime(),
+                at = nanoTime(),
             )
         }
         val rc = device.rendering
@@ -233,12 +241,12 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
     override suspend fun play() = withContext(Dispatchers.IO) {
         soap(device.transport, AVT, "Play", "<Speed>1</Speed>")
         if (!becomes { it == "PLAYING" || it == "TRANSITIONING" }) throw IOException("The TV didn't play")
-        state.update { it.copy(playing = true, at = System.nanoTime()) }; Unit
+        state.update { it.copy(playing = true, at = nanoTime()) }; Unit
     }
     override suspend fun pause() = withContext(Dispatchers.IO) {
         soap(device.transport, AVT, "Pause", "")
         if (!becomes { it == "PAUSED_PLAYBACK" || it == "PAUSED" || it == "STOPPED" }) throw IOException("The TV didn't pause")
-        state.update { it.copy(positionMs = it.positionNow(), playing = false, at = System.nanoTime()) }; Unit
+        state.update { it.copy(positionMs = it.positionNow(), playing = false, at = nanoTime()) }; Unit
     }
     private suspend fun becomes(ok: (String) -> Boolean): Boolean {
         var heard = false
@@ -247,7 +255,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         return !heard
     }
     override suspend fun seek(ms: Long) = withContext(Dispatchers.IO) {
-        state.update { it.copy(positionMs = ms, at = System.nanoTime()) }
+        state.update { it.copy(positionMs = ms, at = nanoTime()) }
         jumpingTo = ms
         try { if (!seekChecked(ms, tries = 2)) throw IOException("The TV didn't jump") } finally { if (jumpingTo == ms) jumpingTo = null }
     }
@@ -271,7 +279,7 @@ class Dlna(private val device: DlnaDevice, private val http: OkHttpClient = clie
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         private fun unesc(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
         internal fun tag(xml: String, name: String) = Regex("<(?:\\w+:)?$name(?:\\s[^>]*)?>([^<]*)</(?:\\w+:)?$name>").find(xml)?.groupValues?.get(1)?.let(::unesc)?.trim()
-        internal fun hms(ms: Long): String { val s = ms.coerceAtLeast(0) / 1000; return "%d:%02d:%02d".format(java.util.Locale.ROOT, s / 3600, s / 60 % 60, s % 60) }
+        internal fun hms(ms: Long): String { val s = ms.coerceAtLeast(0) / 1000; return "%d:%02d:%02d".fmt(s / 3600, s / 60 % 60, s % 60) }
         /** "1:02:03", "01:02:03.500" or "NOT_IMPLEMENTED" (null). */
         internal fun parseHms(t: String): Long? {
             val p = t.trim().split(':')
