@@ -231,7 +231,7 @@ class AndroidPlatform(
             val ready = file.exists() && (update.sha256 == null || sha(file).equals(update.sha256, ignoreCase = true))
             if (!ready) {
                 val part = java.io.File(dir, file.name + ".part")
-                api.http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
+                app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
                     if (!res.isSuccessful) return@withContext "Download failed (${res.code})."
                     val total = res.body.contentLength().coerceAtLeast(1)
                     part.outputStream().use { out ->
@@ -262,7 +262,7 @@ class AndroidPlatform(
             val profile = update.profiles.filter { it.sdk <= Build.VERSION.SDK_INT }.maxByOrNull { it.sdk }?.let { p ->
                 runCatching {
                     val f = java.io.File(dir, "update-${update.versionCode}.dm")
-                    api.http.newCall(Request.Builder().url(p.url).build()).execute().use { res ->
+                    app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(p.url).build()).execute().use { res ->
                         if (!res.isSuccessful) return@runCatching null
                         f.outputStream().use { out -> res.body.byteStream().use { it.copyTo(out) } }
                     }

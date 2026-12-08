@@ -32,7 +32,7 @@ class ServerSetupTest {
         assertEquals("/media", setup.parent("/media/Movies"))
 
         val err = setup.finish("Living room", "jbsetup", "setup-test-1111",
-            listOf(NewLibrary("Movies", "movies", listOf("/media/Movies")), NewLibrary("Shows", "tvshows", listOf("/media/Shows"))), java.util.Locale.UK)
+            listOf(NewLibrary("Movies", "movies", listOf("/media/Movies")), NewLibrary("Shows", "tvshows", listOf("/media/Shows"))), "en-GB")
         assertNull(err, "set up without a problem")
 
         assertTrue(api.session.signedIn, "signed in as the new admin")

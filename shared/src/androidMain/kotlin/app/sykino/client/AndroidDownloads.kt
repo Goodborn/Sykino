@@ -99,7 +99,7 @@ class AndroidDownloads(private val context: Context, private val prefs: Prefs) :
         val poster = runCatching {
             val url = api.poster(item, 300) ?: return@runCatching null
             val out = File(dir, "${item.id}.jpg")
-            api.http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) null else out.also { it.writeBytes(r.body.bytes()) } }
+            app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) null else out.also { it.writeBytes(r.body.bytes()) } }
         }.getOrNull()
         save(entries() + Entry(item.id, dmId, file.path, json.toString(), poster?.path))
         null

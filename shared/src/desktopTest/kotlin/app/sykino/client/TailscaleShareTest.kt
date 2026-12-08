@@ -50,7 +50,7 @@ class TailscaleShareTest {
             assertTrue(admin.getObj("/System/Configuration/branding").optString("CustomCss")
                 .contains(before.optString("CustomCss").replace(TAILSCALE_MARK, "").trim()), "the admin's own custom CSS is kept")
             // and nothing of it is left where anyone could read it without signing in
-            val public = admin.http.newCall(okhttp3.Request.Builder().url("$server/Branding/Css").build()).execute().use { it.body.string() }
+            val public = app.sykino.sys.JvmHttp.client.newCall(okhttp3.Request.Builder().url("$server/Branding/Css").build()).execute().use { it.body.string() }
             assertTrue("sykino-tailscale" !in public && "sykino-seerr" !in public, "public CSS: $public")
             // someone else's app picks them up, without being an admin
             val other = api()

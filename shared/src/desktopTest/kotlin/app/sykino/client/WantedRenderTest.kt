@@ -17,7 +17,7 @@ import app.sykino.client.ui.LocalSettings
 import app.sykino.client.ui.SykinoTheme
 import app.sykino.client.ui.WantedScreen
 import java.io.File
-import java.time.Instant
+import app.sykino.sys.time.*
 import kotlin.test.Test
 
 /** Paints the page of a film not on the server yet, in each state and on PC, TV and phone: JB_RENDER_DIR (and JB_WANTED_ART, a folder with backdrop.jpg and poster.jpg). */
@@ -40,7 +40,7 @@ class WantedRenderTest {
             "request" to (Wanted.None to null),
             "asked" to (Wanted.Asked to Standing(Wanted.Asked, null, null)),
             "ready" to (Wanted.Coming to Standing(Wanted.Coming, null, null)),
-            "downloading" to (Wanted.Coming to Standing(Wanted.Coming, Progress(0.43f, Instant.now().plusSeconds(12 * 60 + 20), 4_300_000_000, 2_451_000_000), null)),
+            "downloading" to (Wanted.Coming to Standing(Wanted.Coming, Progress(0.43f, kotlin.time.Clock.System.now().plusSeconds(12 * 60 + 20), 4_300_000_000, 2_451_000_000), null)),
             "here" to (Wanted.Here to Standing(Wanted.Here, null, "abc")),
         )
         // the About panel and the page of someone with nothing on the server

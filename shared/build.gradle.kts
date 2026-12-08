@@ -42,13 +42,18 @@ kotlin {
             implementation("io.ktor:ktor-client-websockets:$ktor")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
-            implementation("com.squareup.okio:okio:3.18.2")
+            api("com.squareup.okio:okio:3.18.2")
+            implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+            implementation("io.coil-kt.coil3:coil-network-ktor3:3.6.3")
+            // see-through blur behind the top bar and the search field
+            implementation("dev.chrisbanes.haze:haze:2.0.1")
+            implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
         }
         // the iPhone (and its simulator on a Mac)
         val iosMain = create("iosMain") {
             dependsOn(commonMain.get())
             dependencies {
-                implementation("io.ktor:ktor-client-darwin:$ktor")
+                implementation("io.ktor:ktor-client-darwin:$ktor"); implementation("io.ktor:ktor-network:$ktor")
             }
         }
         getByName("iosArm64Main").dependsOn(iosMain)
@@ -59,11 +64,6 @@ kotlin {
             dependencies {
                 implementation("io.ktor:ktor-client-okhttp:$ktor")
                 implementation("com.squareup.okhttp3:okhttp:5.5.0")
-                implementation("io.coil-kt.coil3:coil-compose:3.6.3")
-                // see-through blur behind the top bar and the search field
-                implementation("dev.chrisbanes.haze:haze:2.0.1")
-                implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
-                implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
                 implementation("org.json:json:20260814")
                 // the QR code a TV or PC shows for signing in with a phone (and the phone's own scanner reads)
                 implementation("com.google.zxing:core:3.5.3")

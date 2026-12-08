@@ -99,7 +99,7 @@ class FeatureShotsTest {
         paint(dir, "admin", true, api = api, settings = settings) { AdminScreen(api, onBack = {}, startTab = 0) }
 
         // the player over a still of the film itself
-        val still = api.http.newCall(okhttp3.Request.Builder().url("$url/Items/${bunny.id}/Images/Backdrop?maxWidth=1920&quality=92").build())
+        val still = app.sykino.sys.JvmHttp.client.newCall(okhttp3.Request.Builder().url("$url/Items/${bunny.id}/Images/Backdrop?maxWidth=1920&quality=92").build())
             .execute().use { it.body!!.bytes() }.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
         paint(dir, "player", true) { Player(bunny, still) }
         // on a PC: a TV's remote lands on the first tab and opens it, the Picture tab is the one to show here

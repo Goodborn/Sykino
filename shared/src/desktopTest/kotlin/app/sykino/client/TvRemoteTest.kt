@@ -43,7 +43,7 @@ class TvRemoteTest {
 
         init {
             val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-            val cert = CertificateFactory.getInstance("X.509").generateCertificate(TvRemote.selfSigned(pair.public.encoded, pair.private).inputStream()) as X509Certificate
+            val cert = CertificateFactory.getInstance("X.509").generateCertificate(app.sykino.client.cast.TvRemoteNet.selfSigned(pair.public.encoded, pair.private).inputStream()) as X509Certificate
             val store = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("tv", pair.private, CharArray(0), arrayOf(cert)) }
             val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, CharArray(0)) }
             val any = object : X509TrustManager {
@@ -120,7 +120,7 @@ class TvRemoteTest {
         val tv = FakeTv()
         thread(isDaemon = true) { while (true) { val l = tv.links.take(); println("TV opens $l"); sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", l) } }
         TvRemote.setUp(ScreensTest.MemoryPrefs(), beta = true)
-        TvRemote.ports = tv.remote.localPort to tv.pairing.localPort
+        app.sykino.client.cast.TvRemoteNet.ports = tv.remote.localPort to tv.pairing.localPort
         val api = app.sykino.client.data.Jellyfin(app.sykino.client.data.Session(ScreensTest.MemoryPrefs()).apply { setServer(server, "Test") }, "Cast test")
         assertTrue(api.login(System.getenv("JB_TEST_USER") ?: "Mia", System.getenv("JB_TEST_PASS") ?: "") == null)
         app.sykino.client.cast.Casting.log = { println("cast: $it") }
@@ -161,7 +161,7 @@ class TvRemoteTest {
     fun pairsThenOpensSykino() = runBlocking {
         val tv = FakeTv()
         TvRemote.setUp(ScreensTest.MemoryPrefs(), beta = true)
-        TvRemote.ports = tv.remote.localPort to tv.pairing.localPort
+        app.sykino.client.cast.TvRemoteNet.ports = tv.remote.localPort to tv.pairing.localPort
         val host = "127.0.0.1"
         assertTrue(TvRemote.reachable(host))
         assertFalse(TvRemote.hasSykino(host, serverHidesAddresses = false))

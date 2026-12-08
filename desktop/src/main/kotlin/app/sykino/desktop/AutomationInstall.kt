@@ -489,7 +489,7 @@ class LinuxAutomationInstaller(
      */
     internal fun mounts(folders: AutoFolders): List<String> {
         val all = listOf(folders.films, folders.shows, folders.downloads).map { File(it).absoluteFile.normalize() }
-        fun fit(f: File) = AutomationSetup.dedicated(f, home)
+        fun fit(f: File) = AutomationSetup.dedicated(f.path, home.path)
         val parent = all.map { it.parentFile ?: it }.reduce { a, b -> common(a, b) }
         if (fit(parent)) return listOf(parent.path)
         // never the whole home folder: films and downloads together where they can be (instant moves for films), the rest each on its own
@@ -530,9 +530,9 @@ class LinuxAutomationInstaller(
             Service.Seerr -> SeerrClient(l).version().isNotEmpty()
             Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
             Service.Sabnzbd -> app.sykino.client.data.Sabnzbd(l).version().isNotEmpty()
-            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: app.sykino.sys.HttpHeaders) { b.header("X-API-Key", l.key) } }
                 .obj("/api/v1/status").has("version")
-            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
+            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: app.sykino.sys.HttpHeaders) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
             Service.FlareSolverr -> ServiceHttp(l).obj("/").has("version")
             else -> false

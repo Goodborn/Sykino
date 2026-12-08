@@ -85,3 +85,74 @@ inline fun <T> synced(lock: Any, block: () -> T): T {
     kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }
     return stripes[(identityHash(lock) and 0x7fffffff) % stripes.size].locked(block)
 }
+
+/** Calls [onCrash] (the thread's name and what went wrong) when the app is about to go down with an error nobody caught. */
+expect fun onUncaughtCrash(onCrash: (String, Throwable) -> Unit)
+
+/** PBKDF2 with HMAC-SHA512 ([rounds] rounds, [bytes] long): how qBittorrent keeps its password. */
+expect fun pbkdf2Sha512(password: String, salt: ByteArray, rounds: Int, bytes: Int): ByteArray
+
+/** SHA-256 of [data]. */
+expect fun sha256(data: ByteArray): ByteArray
+
+/** How many processor cores the device has. */
+expect fun processorCount(): Int
+
+/** Prints [line] to the error output (the log a developer reads). */
+expect fun logError(line: String)
+
+/** Whether something listens at [host]:[port], within [timeoutMs]. */
+expect suspend fun canConnect(host: String, port: Int, timeoutMs: Int): Boolean
+
+/** This device's own network addresses (IPv4 and IPv6, without a zone). */
+expect fun ownAddresses(): List<String>
+
+/** A file built into the app ("sykino-notes.json"); null when there's none. */
+expect fun bundledResource(name: String): ByteArray?
+
+/** Three-letter language codes ("deu", "eng") to their two-letter ones. */
+val iso3To2: Map<String, String> by lazy { isoLanguages().mapNotNull { l -> iso3Language(l)?.let { it to l } }.toMap() }
+
+/** The writing systems a title's letters can give away. */
+enum class Script { Hiragana, Katakana, Hangul, Han, Cyrillic, Arabic, Hebrew, Greek, Thai, Devanagari, Tamil, Telugu, Bengali, Georgian, Armenian }
+
+/** Which of [Script] the letter [c] is written in; null for Latin and the rest. */
+fun scriptOf(c: Char): Script? = when (c.code) {
+    in 0x3040..0x309F -> Script.Hiragana
+    in 0x30A0..0x30FF, in 0x31F0..0x31FF, in 0xFF66..0xFF9D -> Script.Katakana
+    in 0x1100..0x11FF, in 0x3130..0x318F, in 0xA960..0xA97F, in 0xAC00..0xD7AF, in 0xD7B0..0xD7FF, in 0xFFA0..0xFFDC -> Script.Hangul
+    in 0x2E80..0x2FDF, in 0x3005..0x3007, in 0x3021..0x3029, in 0x3038..0x303B, in 0x3400..0x4DBF, in 0x4E00..0x9FFF, in 0xF900..0xFAFF -> Script.Han
+    in 0x0400..0x052F, in 0x1C80..0x1C8F, in 0x2DE0..0x2DFF, in 0xA640..0xA69F -> Script.Cyrillic
+    in 0x0600..0x06FF, in 0x0750..0x077F, in 0x08A0..0x08FF, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> Script.Arabic
+    in 0x0590..0x05FF, in 0xFB1D..0xFB4F -> Script.Hebrew
+    in 0x0370..0x03FF, in 0x1F00..0x1FFF -> Script.Greek
+    in 0x0E00..0x0E7F -> Script.Thai
+    in 0x0900..0x097F, in 0xA8E0..0xA8FF -> Script.Devanagari
+    in 0x0B80..0x0BFF -> Script.Tamil
+    in 0x0C00..0x0C7F -> Script.Telugu
+    in 0x0980..0x09FF -> Script.Bengali
+    in 0x10A0..0x10FF, in 0x2D00..0x2D2F, in 0x1C90..0x1CBF -> Script.Georgian
+    in 0x0530..0x058F, in 0xFB13..0xFB17 -> Script.Armenian
+    else -> null
+}
+
+/** This device's writing system when its language says one ("Hant" for traditional Chinese), else empty. */
+expect fun deviceScript(): String
+
+/** The device's own files. */
+expect val systemFiles: okio.FileSystem
+
+/** [child] inside the folder [parent], written the device's way. */
+expect fun pathJoin(parent: String, child: String): String
+
+/** The folder holding [path] (made absolute first); null at the top. */
+expect fun pathParent(path: String): String?
+
+/** [folder] is fit to hand out whole: not the home folder [home] or above it, and not a top folder like /mnt. */
+expect fun dedicatedFolder(folder: String, home: String): Boolean
+
+/** The size of the disk [path] is on and the space free on it, in bytes; zeros when it can't tell. */
+expect fun diskSpace(path: String): Pair<Long, Long>
+
+/** [text] as a QR code's squares, row by row (true is black), without its quiet edge; null when it can't be made. */
+expect fun qrSquares(text: String): List<BooleanArray>?

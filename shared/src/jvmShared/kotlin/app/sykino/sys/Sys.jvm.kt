@@ -48,3 +48,46 @@ actual fun shortTime(hour: Int, minute: Int, language: String): String =
         java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(java.util.Locale.forLanguageTag(language)))
 
 actual fun identityHash(o: Any): Int = System.identityHashCode(o)
+
+actual fun onUncaughtCrash(onCrash: (String, Throwable) -> Unit) {
+    val before = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+        runCatching { onCrash(t.name, e) }
+        before?.uncaughtException(t, e)
+    }
+}
+
+actual fun pbkdf2Sha512(password: String, salt: ByteArray, rounds: Int, bytes: Int): ByteArray =
+    javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512")
+        .generateSecret(javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, rounds, bytes * 8)).encoded
+
+actual fun sha256(data: ByteArray): ByteArray = java.security.MessageDigest.getInstance("SHA-256").digest(data)
+actual fun processorCount(): Int = Runtime.getRuntime().availableProcessors()
+actual fun logError(line: String) = System.err.println(line)
+
+actual suspend fun canConnect(host: String, port: Int, timeoutMs: Int): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), timeoutMs) }; true }.getOrDefault(false)
+}
+
+actual fun ownAddresses(): List<String> = runCatching {
+    java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress?.substringBefore('%') }
+}.getOrDefault(emptyList())
+
+private object Resources
+actual fun bundledResource(name: String): ByteArray? =
+    Resources::class.java.classLoader?.getResourceAsStream(name)?.use { it.readBytes() }
+actual fun deviceScript(): String = java.util.Locale.getDefault().script.orEmpty()
+actual val systemFiles: okio.FileSystem = okio.FileSystem.SYSTEM
+
+actual fun pathJoin(parent: String, child: String): String = java.io.File(parent, child).path
+actual fun pathParent(path: String): String? = java.io.File(path).absoluteFile.parentFile?.path
+actual fun dedicatedFolder(folder: String, home: String): Boolean {
+    val p = java.io.File(folder).absoluteFile.normalize(); val h = java.io.File(home).absoluteFile.normalize()
+    return p.toPath().nameCount >= 2 && p != h && !h.toPath().startsWith(p.toPath())
+}
+actual fun diskSpace(path: String): Pair<Long, Long> = java.io.File(path).let { it.totalSpace to it.usableSpace }
+
+actual fun qrSquares(text: String): List<BooleanArray>? = runCatching {
+    val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0)
+    (0 until m.height).map { y -> BooleanArray(m.width) { x -> m.get(x, y) } }
+}.getOrNull()

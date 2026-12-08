@@ -44,7 +44,7 @@ class CastRelayTest {
             Thread.sleep(500)
             val held = Thread.getAllStackTraces().keys.count { it.name == "cast-relay-req" } - before
             println("silent connections made: ${silent.size}, relay threads held: $held")
-            assertTrue(held <= CastRelay.PER_DEVICE, "one device held $held threads")
+            assertTrue(held <= app.sykino.client.cast.JvmCastRelay.PER_DEVICE, "one device held $held threads")
             // the TV's own address is served meanwhile
             assertEquals(200, open("${r.base}/System/Info/Public").responseCode)
             // and the silent ones are dropped after 15 s, so that device is served again too

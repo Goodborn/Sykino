@@ -39,7 +39,7 @@ class PersonRenderTest {
             parentIndexNumber = null, childCount = null, imageTags = emptyMap(), backdropTags = emptyList(), parentBackdropItemId = null,
             parentBackdropTags = emptyList(), parentThumbItemId = null, parentThumbTag = null, parentLogoItemId = null, parentLogoTag = null,
             communityRating = 6.8 + (i % 4) * 0.4, premiereDate = "$year-05-0${1 + i % 8}T00:00:00.0000000Z", tmdbId = 1000 + i)
-        val today = java.time.LocalDate.of(2026, 11, 21)
+        val today = kotlinx.datetime.LocalDate(2026, 11, 21)
         val films = (0 until 8).map { item(it, 2024 - it * 2, it % 3 == 0) }
         val works = (0 until 8).map { Work(find(it, 2024 - it * 2, "${2024 - it * 2}-05-01", Wanted.Here), "Role $it", emptyList(), 0, true) } +
             (8 until 22).map { Work(find(it, 2025 - (it - 8), "${2025 - (it - 8)}-09-12", if (it == 9) Wanted.Asked else Wanted.None, tv = it % 5 == 0), "Part $it", emptyList(), 6, true) } +

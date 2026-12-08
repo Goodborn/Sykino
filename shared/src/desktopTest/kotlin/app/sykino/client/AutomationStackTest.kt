@@ -18,7 +18,8 @@ import app.sykino.client.data.Wiring
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.saveAutomationKeys
 import kotlinx.coroutines.runBlocking
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
+import app.sykino.sys.time.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -91,7 +92,7 @@ class AutomationStackTest {
             assertEquals("forms", host.optString("authenticationMethod"))
         }
         val bazarr = object : app.sykino.client.data.ServiceHttp(keys()[Service.Bazarr]!!) {
-            override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", link.key) }
+            override fun headers(b: app.sykino.sys.HttpHeaders) { b.header("X-API-KEY", link.key) }
         }
         val auth = JSONObject(bazarr.ok("GET", "/api/system/settings")).getJSONObject("auth")
         assertEquals("form", auth.optString("type")); assertEquals(env("SY_TEST_QBIT_USER"), auth.optString("username"))

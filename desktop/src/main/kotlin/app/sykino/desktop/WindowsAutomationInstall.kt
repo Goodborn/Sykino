@@ -601,9 +601,9 @@ class WindowsAutomationInstaller(
             Service.Seerr -> SeerrClient(l).version().isNotEmpty()
             Service.QBittorrent -> QBittorrent(l).version().isNotEmpty()
             Service.Sabnzbd -> app.sykino.client.data.Sabnzbd(l).version().isNotEmpty()
-            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-Key", l.key) } }
+            Service.Downarr -> object : ServiceHttp(l) { override fun headers(b: app.sykino.sys.HttpHeaders) { b.header("X-API-Key", l.key) } }
                 .obj("/api/v1/status").has("version")
-            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", l.key) } }
+            Service.Bazarr -> object : ServiceHttp(l) { override fun headers(b: app.sykino.sys.HttpHeaders) { b.header("X-API-KEY", l.key) } }
                 .obj("/api/system/status").has("data")
             Service.FlareSolverr -> ServiceHttp(l).obj("/").has("version")
             else -> false

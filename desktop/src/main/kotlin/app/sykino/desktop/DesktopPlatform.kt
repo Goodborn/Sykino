@@ -226,7 +226,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         val file = File(cache, name)
         val sig = File(cache, file.name + ".sig")
         try {
-            val sum = api.http.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
+            val sum = app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(update.apkUrl).build()).execute().use { res ->
                 if (!res.isSuccessful) return@withContext "The update couldn't be downloaded. Try again in a moment."
                 val total = res.body.contentLength().coerceAtLeast(1)
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -253,7 +253,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             // is plain http on the home network, so whatever answers there could hand over any package. Without
             // a good signature nothing is installed (never the password-asking pacman instead)
             val signature = update.sigData ?: update.sigUrl?.let { url ->
-                runCatching { api.http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } }.getOrNull()
+                runCatching { app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } }.getOrNull()
             }
             if (signature == null || !signedBySykino(file.name, sum, signature)) {
                 file.delete()

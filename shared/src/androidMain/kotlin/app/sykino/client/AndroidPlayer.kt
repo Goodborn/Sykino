@@ -151,7 +151,7 @@ private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @OptIn(UnstableApi::class)
 private fun buildPlayer(context: Context, api: Jellyfin, passthrough: Boolean, dolbyVision: Boolean = true): ExoPlayer {
-    val http = OkHttpDataSource.Factory(api.http)
+    val http = OkHttpDataSource.Factory(app.sykino.sys.JvmHttp.client)
         .setDefaultRequestProperties(mapOf("Authorization" to api.authHeader()))
     // The device's own decoders (sound it can't decode is converted by the server, see DeviceCaps).
     // Passthrough off: pretend the output is plain stereo PCM, so surround audio is decoded here.

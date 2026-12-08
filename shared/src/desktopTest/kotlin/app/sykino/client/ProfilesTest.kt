@@ -46,25 +46,25 @@ class ProfilesTest {
     /** The admin's view of every user (the public list hides hidden ones). */
     private fun adminUsers(api: Jellyfin): List<JSONObject> {
         val base = """MediaBrowser Client="Sykino-test", Device="test", DeviceId="jb-test-check", Version="1""""
-        val auth = api.http.newCall(Request.Builder().url("$server/Users/AuthenticateByName").header("Authorization", base)
+        val auth = app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Users/AuthenticateByName").header("Authorization", base)
             .post(okhttp3.RequestBody.create(null, JSONObject().put("Username", adminName).put("Pw", adminPass).toString().toByteArray()))
             .header("Content-Type", "application/json").build()).execute().use { JSONObject(it.body.string()) }
         val token = auth.getString("AccessToken")
         val h = """$base, Token="$token""""
-        val arr = api.http.newCall(Request.Builder().url("$server/Users").header("Authorization", h).build()).execute().use { JSONArray(it.body.string()) }
-        api.http.newCall(Request.Builder().url("$server/Sessions/Logout").header("Authorization", h).post(okhttp3.RequestBody.create(null, ByteArray(0))).build()).execute().close()
+        val arr = app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Users").header("Authorization", h).build()).execute().use { JSONArray(it.body.string()) }
+        app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Sessions/Logout").header("Authorization", h).post(okhttp3.RequestBody.create(null, ByteArray(0))).build()).execute().close()
         return (0 until arr.length()).map { arr.getJSONObject(it) }
     }
 
     private fun remove(api: Jellyfin, name: String) {
         val u = adminUsers(api).firstOrNull { it.getString("Name") == name } ?: return
         val base = """MediaBrowser Client="Sykino-test", Device="test", DeviceId="jb-test-check", Version="1""""
-        val token = api.http.newCall(Request.Builder().url("$server/Users/AuthenticateByName").header("Authorization", base)
+        val token = app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Users/AuthenticateByName").header("Authorization", base)
             .post(okhttp3.RequestBody.create(null, JSONObject().put("Username", adminName).put("Pw", adminPass).toString().toByteArray()))
             .header("Content-Type", "application/json").build()).execute().use { JSONObject(it.body.string()).getString("AccessToken") }
         val h = """$base, Token="$token""""
-        api.http.newCall(Request.Builder().url("$server/Users/${u.getString("Id")}").header("Authorization", h).delete().build()).execute().close()
-        api.http.newCall(Request.Builder().url("$server/Sessions/Logout").header("Authorization", h).post(okhttp3.RequestBody.create(null, ByteArray(0))).build()).execute().close()
+        app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Users/${u.getString("Id")}").header("Authorization", h).delete().build()).execute().close()
+        app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url("$server/Sessions/Logout").header("Authorization", h).post(okhttp3.RequestBody.create(null, ByteArray(0))).build()).execute().close()
     }
 
     @Test

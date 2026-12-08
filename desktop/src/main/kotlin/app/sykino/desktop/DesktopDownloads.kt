@@ -91,7 +91,7 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
         val poster = runCatching {
             val url = api.poster(item, 300) ?: return@runCatching null
             val out = File(dir, "${item.id}.jpg")
-            api.http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) null else out.also { it.writeBytes(r.body.bytes()) } }
+            app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) null else out.also { it.writeBytes(r.body.bytes()) } }
         }.getOrNull()
         synchronized(this@DesktopDownloads) { save(entries() + Entry(item.id, file.path, json.toString(), poster?.path, src.size, false)) }
         resume(item.id)
@@ -116,7 +116,7 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
                     var total = e.total
                     val req = Request.Builder().url("${api.session.serverUrl}/Items/$id/Download").header("Authorization", api.authHeader())
                         .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
-                    api.http.newBuilder().readTimeout(java.time.Duration.ofMinutes(2)).build().newCall(req).execute().use { r ->
+                    app.sykino.sys.JvmHttp.client.newBuilder().readTimeout(java.time.Duration.ofMinutes(2)).build().newCall(req).execute().use { r ->
                         if (!r.isSuccessful && r.code != 206) throw java.io.IOException("HTTP ${r.code}")
                         // the server sent it all again (no part asked for, or it can't send parts): from the start
                         val from = if (r.code == 206) have else 0L

@@ -23,7 +23,7 @@ class SleepTimerTest {
     @Test
     fun menuSaysLengthsAndClockTimesPlainly() {
         assertEquals(listOf("15 minutes", "45 minutes", "1 hour", "2 hours"), listOf(15, 45, 60, 120).map(::sleepLength))
-        val ten = java.time.LocalTime.of(22, 50)
+        val ten = kotlinx.datetime.LocalTime(22, 50)
         assertEquals("23:20", sleepClock(30 * 60_000L, ten))
         assertEquals("00:20", sleepClock(90 * 60_000L, ten), "past midnight")
         assertEquals(null, sleepClock(Long.MAX_VALUE, ten), "no time when the film's length is unknown")

@@ -63,7 +63,7 @@ class ExtrasTest {
         // the pictures come once the server has taken them (Server admin → Features → Chapter pictures)
         chapters.withIndex().firstOrNull { it.value.imageTag != null }?.let { (i, c) ->
             val url = assertNotNull(api.chapterImage(api.film("Test Film (2020)").id, i, c, 320))
-            api.http.newCall(Request.Builder().url(url).header("Authorization", api.authHeader()).build()).execute().use {
+            app.sykino.sys.JvmHttp.client.newCall(Request.Builder().url(url).header("Authorization", api.authHeader()).build()).execute().use {
                 assertEquals(200, it.code)
                 assertTrue(it.header("Content-Type").orEmpty().startsWith("image/"))
             }

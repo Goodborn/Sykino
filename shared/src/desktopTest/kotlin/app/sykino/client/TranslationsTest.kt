@@ -26,7 +26,7 @@ class TranslationsTest {
     private val gap = Regex("""\$\{(?:[^{}]|\{[^{}]*\})*\}|\$[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*""")
 
     private fun sentences(): Map<String, String> {
-        val dirs = listOf("shared/src/jvmShared/kotlin", "shared/src/androidMain/kotlin", "desktop/src/main/kotlin").map { File(root, it) }
+        val dirs = listOf("shared/src/commonMain/kotlin", "shared/src/jvmShared/kotlin", "shared/src/iosMain/kotlin", "shared/src/androidMain/kotlin", "desktop/src/main/kotlin").map { File(root, it) }
         val found = linkedMapOf<String, String>()
         for (f in dirs.flatMap { d -> d.walkTopDown().filter { it.extension == "kt" }.toList() }) {
             for (m in said.findAll(f.readText())) {

@@ -14,8 +14,9 @@ import app.sykino.client.ui.HoursDialog
 import app.sykino.client.ui.SykinoTheme
 import app.sykino.client.ui.RestScreen
 import java.io.File
-import java.time.DayOfWeek.*
-import java.time.LocalDateTime
+import kotlinx.datetime.DayOfWeek.*
+import kotlinx.datetime.LocalDateTime
+import app.sykino.sys.time.*
 import kotlin.test.Test
 
 /**

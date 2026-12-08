@@ -5,20 +5,20 @@ package app.sykino.client
 
 import app.sykino.client.ui.Span
 import app.sykino.client.ui.buckets
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** "Films over time" on the profile: films counted by week, month and year. */
 class WatchGraphTest {
-    private val today = LocalDate.of(2026, 10, 14)   // a Wednesday
+    private val today = LocalDate(2026, 10, 14)   // a Wednesday
     private val days = listOf(
-        LocalDate.of(2026, 10, 12), LocalDate.of(2026, 10, 14),   // this week (Monday 12th on)
-        LocalDate.of(2026, 10, 11),                               // last week's Sunday
-        LocalDate.of(2026, 9, 3), LocalDate.of(2026, 9, 30),
-        LocalDate.of(2025, 11, 1),                                // 11 months back: still in the year of months
-        LocalDate.of(2025, 10, 31),                               // 12 months back: not
-        LocalDate.of(2019, 5, 5),
+        LocalDate(2026, 10, 12), LocalDate(2026, 10, 14),   // this week (Monday 12th on)
+        LocalDate(2026, 10, 11),                               // last week's Sunday
+        LocalDate(2026, 9, 3), LocalDate(2026, 9, 30),
+        LocalDate(2025, 11, 1),                                // 11 months back: still in the year of months
+        LocalDate(2025, 10, 31),                               // 12 months back: not
+        LocalDate(2019, 5, 5),
     )
 
     @Test fun weeksStartOnMonday() {
@@ -46,6 +46,6 @@ class WatchGraphTest {
         // a newcomer still sees five years
         assertEquals(5, buckets(listOf(today), Span.Year, today).size)
         // and a long history only the last twelve
-        assertEquals(12, buckets(listOf(LocalDate.of(1990, 1, 1)), Span.Year, today).size)
+        assertEquals(12, buckets(listOf(LocalDate(1990, 1, 1)), Span.Year, today).size)
     }
 }

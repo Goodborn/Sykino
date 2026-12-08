@@ -367,3 +367,40 @@ class JavaRandom(seed: Long) {
         return v1 * multiplier
     }
 }
+
+/** A counter several threads add to. */
+class AtomicCount(initial: Int = 0) {
+    private val lock = Lock()
+    private var v = initial
+    fun incrementAndGet(): Int = lock.locked { ++v }
+    fun getAndIncrement(): Int = lock.locked { v++ }
+    fun addAndGet(n: Int): Int = lock.locked { v += n; v }
+    fun get(): Int = lock.locked { v }
+    fun set(n: Int) = lock.locked { v = n }
+}
+
+/** A map that keeps only the [max] most recently used entries, dropping the oldest. Not thread-safe on its own. */
+class LruMap<K, V>(private val max: Int) {
+    private val map = LinkedHashMap<K, V>()
+    val size: Int get() = map.size
+    fun containsKey(k: K): Boolean = map.containsKey(k)
+    @Suppress("UNCHECKED_CAST")
+    operator fun get(k: K): V? {
+        if (!map.containsKey(k)) return null
+        val v = map.remove(k) as V
+        map[k] = v
+        return v
+    }
+    operator fun set(k: K, v: V) {
+        map.remove(k); map[k] = v
+        while (map.size > max) map.remove(map.keys.first())
+    }
+    fun remove(k: K): V? = map.remove(k)
+    fun clear() = map.clear()
+}
+
+/** [x] with at most [places] decimals and no trailing zeros ("0.5", "1.25", "2"). */
+fun decimals(x: Double, places: Int = 2): String = "%.${places}f".fmt(x).let { if ('.' in it) it.trimEnd('0').trimEnd('.') else it }
+
+fun toRadians(deg: Double): Double = deg * kotlin.math.PI / 180.0
+fun floorMod(a: Int, b: Int): Int = a.mod(b)

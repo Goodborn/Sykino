@@ -6,12 +6,13 @@ package app.sykino.client
 import app.sykino.client.data.Hours
 import app.sykino.client.ui.clockText
 import app.sykino.client.ui.hoursSummary
-import java.time.DayOfWeek
-import java.time.DayOfWeek.FRIDAY
-import java.time.DayOfWeek.MONDAY
-import java.time.DayOfWeek.SATURDAY
-import java.time.DayOfWeek.SUNDAY
-import java.time.LocalDateTime
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.DayOfWeek.FRIDAY
+import kotlinx.datetime.DayOfWeek.MONDAY
+import kotlinx.datetime.DayOfWeek.SATURDAY
+import kotlinx.datetime.DayOfWeek.SUNDAY
+import kotlinx.datetime.LocalDateTime
+import app.sykino.sys.time.*
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 import app.sykino.client.data.Jellyfin
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
 /** Watching hours: what Jellyfin is sent, reading it back, and who may watch when. */
 class WatchingHoursTest {
     private fun h(vararg d: Pair<DayOfWeek, Pair<Int, Int>>) = Hours(mapOf(*d))
-    private fun at(d: Int, hour: Int, min: Int = 0) = LocalDateTime.of(2026, 10, d, hour, min)   // 12 Oct 2026 is a Monday
+    private fun at(d: Int, hour: Int, min: Int = 0) = LocalDateTime(2026, 10, d, hour, min)   // 12 Oct 2026 is a Monday
 
     /** What Jellyfin hands back: the entries we sent, with ids. */
     private fun echo(h: Hours) = JSONArray().apply {
