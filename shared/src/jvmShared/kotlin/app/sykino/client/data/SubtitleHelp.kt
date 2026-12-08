@@ -4,8 +4,8 @@
 package app.sykino.client.data
 
 import kotlinx.coroutines.delay
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * What Bazarr can do for the subtitles playing: line them up with the film's speech ([fixTiming]) or make a copy in

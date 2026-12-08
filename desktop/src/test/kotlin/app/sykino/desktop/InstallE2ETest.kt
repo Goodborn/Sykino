@@ -85,7 +85,7 @@ class InstallE2ETest {
             found = runCatching {
                 val c = java.net.URI(installer.address + "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Limit=0").toURL().openConnection()
                 c.setRequestProperty("Authorization", api.authHeader())
-                org.json.JSONObject(c.getInputStream().bufferedReader().readText()).optInt("TotalRecordCount")
+                app.sykino.json.JSONObject(c.getInputStream().bufferedReader().readText()).optInt("TotalRecordCount")
             }.getOrDefault(0)
             if (found >= 5) break
             delay(2000)

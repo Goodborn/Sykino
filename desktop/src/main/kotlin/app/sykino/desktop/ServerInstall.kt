@@ -147,7 +147,7 @@ class LinuxServerInstaller(
 
     /** The container's folders: where each is on the PC (source) and what it's called inside (destination). */
     private fun mounts(container: String): List<Pair<String, String>> = runCatching {
-        val a = org.json.JSONArray(output(listOf("docker", "inspect", "-f", "{{json .Mounts}}", container)) ?: return emptyList())
+        val a = app.sykino.json.JSONArray(output(listOf("docker", "inspect", "-f", "{{json .Mounts}}", container)) ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("Type") == "bind" }
             .map { it.optString("Source") to it.optString("Destination") }.filter { it.second != "/config" }
     }.getOrDefault(emptyList())
@@ -170,7 +170,7 @@ class LinuxServerInstaller(
     private data class Compose(val file: File, val dir: String, val project: String, val service: String)
 
     private fun compose(container: String): Compose? = runCatching {
-        val l = org.json.JSONObject(output(listOf("docker", "inspect", "-f", "{{json .Config.Labels}}", container)) ?: return null)
+        val l = app.sykino.json.JSONObject(output(listOf("docker", "inspect", "-f", "{{json .Config.Labels}}", container)) ?: return null)
         val files = l.optString("com.docker.compose.project.config_files").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val dir = l.optString("com.docker.compose.project.working_dir")
         val file = files.singleOrNull()?.let { if (it.startsWith("/")) File(it) else File(dir, it) } ?: return null
@@ -282,7 +282,7 @@ class LinuxServerInstaller(
         val skip = setOf("swap", "crypto_LUKS", "LVM2_member", "linux_raid_member", "zfs_member", "bcache", "BitLocker", "iso9660", "udf", "squashfs")
         val system = listOf("efi", "microsoft reserved", "recovery", "bios boot", "swap")
         runCatching {
-            val all = org.json.JSONObject(output(listOf("lsblk", "-J", "-l", "-b", "-o", "PATH,LABEL,SIZE,FSTYPE,MOUNTPOINTS,HOTPLUG,RM,TYPE,MODEL,PARTTYPENAME"), seconds = 10)
+            val all = app.sykino.json.JSONObject(output(listOf("lsblk", "-J", "-l", "-b", "-o", "PATH,LABEL,SIZE,FSTYPE,MOUNTPOINTS,HOTPLUG,RM,TYPE,MODEL,PARTTYPENAME"), seconds = 10)
                 ?: return@withContext emptyList()).optJSONArray("blockdevices") ?: return@withContext emptyList()
             var model: String? = null
             (0 until all.length()).map { all.getJSONObject(it) }.mapNotNull { d ->
@@ -528,7 +528,7 @@ class LinuxServerInstaller(
     private fun answers() = runCatching {
         (java.net.URI("$address/System/Info/Public").toURL().openConnection() as java.net.HttpURLConnection).run {
             connectTimeout = 1500; readTimeout = 1500
-            responseCode == 200 && org.json.JSONObject(inputStream.bufferedReader().readText())
+            responseCode == 200 && app.sykino.json.JSONObject(inputStream.bufferedReader().readText())
                 .let { it.optString("ProductName").contains("Jellyfin") && it.optString("Id").isNotEmpty() }
         }
     }.getOrDefault(false)

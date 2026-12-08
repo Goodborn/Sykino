@@ -14,8 +14,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * Downloads through Android's download manager: they carry on in the background, survive the app

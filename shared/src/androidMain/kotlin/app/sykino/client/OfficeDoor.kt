@@ -10,8 +10,8 @@ import app.sykino.client.data.Session
 import app.sykino.client.data.letTvIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * The little door Sykino Office (a separate app) comes through: which server this Sykino is signed in to, and a yes

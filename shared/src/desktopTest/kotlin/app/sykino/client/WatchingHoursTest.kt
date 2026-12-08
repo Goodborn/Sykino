@@ -12,8 +12,8 @@ import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
 import java.time.DayOfWeek.SUNDAY
 import java.time.LocalDateTime
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import com.sun.net.httpserver.HttpServer

@@ -3,8 +3,8 @@
 
 package app.sykino.client.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * Never a bad copy, on any setup: nothing below 720p and nothing filmed in a cinema (CAM, TELESYNC and the like), in

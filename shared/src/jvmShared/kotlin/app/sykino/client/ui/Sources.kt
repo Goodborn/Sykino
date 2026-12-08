@@ -43,7 +43,7 @@ import app.sykino.client.data.reachFrom
 import app.sykino.client.keepsFocus
 import app.sykino.client.swallowsTaps
 import kotlinx.coroutines.launch
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /** Free and legal (public-domain and openly licensed films), by its name in Prowlarr's catalogue: offered before anything is typed. */
 private val FREE = listOf("Internet Archive")

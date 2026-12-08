@@ -3,8 +3,8 @@
 
 package app.sykino.client.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 data class ServerInfo(val id: String, val name: String, val address: String, val version: String = "", val lastUsed: Boolean = false,
                       /** False on a fresh Jellyfin whose first-time setup (in a browser) isn't finished. */

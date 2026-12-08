@@ -6,7 +6,7 @@ package app.sykino.client.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import java.net.URLDecoder
 import java.net.URLEncoder
 

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Sykino (or another Jellyfin app) open on a TV: Jellyfin passes it the film and every button press. It plays

@@ -3,7 +3,7 @@
 
 package app.sykino.client.data
 
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import kotlin.math.abs
 
 /**

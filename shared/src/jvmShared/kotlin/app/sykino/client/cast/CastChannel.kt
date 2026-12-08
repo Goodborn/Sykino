@@ -13,7 +13,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Google Cast's own connection (what Chromecasts and TVs with Chromecast built-in listen to on port 8009):

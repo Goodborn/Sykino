@@ -81,7 +81,7 @@ class TodaysPartsTest {
         try {
             Words.load(AppLanguage.German)
             val names = listOf("Up", "Home", "Frozen", "On the Waterfront", "Skip Tracer", "Watching the Detectives")
-            names.forEach { app.sykino.client.data.Item.from(org.json.JSONObject().put("Id", it).put("Name", it).put("Type", "Movie")) }
+            names.forEach { app.sykino.client.data.Item.from(app.sykino.json.JSONObject().put("Id", it).put("Name", it).put("Type", "Movie")) }
             assertEquals(names, names.map { Words.tr(it) })
             // Sykino's own words still change
             assertTrue(Words.tr("Settings") != "Settings")

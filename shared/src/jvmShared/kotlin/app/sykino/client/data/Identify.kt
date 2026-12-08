@@ -3,8 +3,8 @@
 
 package app.sykino.client.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /** Jellyfin's own "Identify": finds a film or show in the online databases and puts its details and pictures on the server's copy. Admins only. */
 class Identify(private val api: Jellyfin) {

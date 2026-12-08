@@ -8,7 +8,7 @@ import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import app.sykino.client.data.TAILSCALE_MARK
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

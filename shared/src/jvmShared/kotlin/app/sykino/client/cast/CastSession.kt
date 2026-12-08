@@ -34,7 +34,7 @@ object Casting {
     /** How far the skips jump (Settings), for the phone's lock screen controls. */
     var skipMs = 10_000L
     /** The person's subtitle size, height, dark box and Hush, as Sykino's player takes them (set by the app). */
-    var look: () -> org.json.JSONObject? = { null }
+    var look: () -> app.sykino.json.JSONObject? = { null }
     /** The server's address on this device, for the lock screen's poster. */
     var imageBase: String? = null
         private set
@@ -116,7 +116,7 @@ class CastSession internal constructor(
     }
 
     /** What Sykino's player on the TV is showing (null with Google's player). */
-    suspend fun tvStats(): org.json.JSONObject? = (receiver as? Chromecast)?.tvStats()
+    suspend fun tvStats(): app.sykino.json.JSONObject? = (receiver as? Chromecast)?.tvStats()
 
     /** The film's position now (counted on while it plays). */
     fun positionNow() = remote.positionNow()
@@ -412,7 +412,7 @@ class CastSession internal constructor(
                 val mm = media
                 if (mm != null && mm.converted && !s.playing && now() - pingedAt > 30_000) {
                     pingedAt = now()
-                    runCatching { api.post("/Sessions/Playing/Ping?playSessionId=${mm.playSessionId}", org.json.JSONObject()) }
+                    runCatching { api.post("/Sessions/Playing/Ping?playSessionId=${mm.playSessionId}", app.sykino.json.JSONObject()) }
                 }
                 // loading for ever partway (the server's conversion stopped, the TV gave up quietly): as a failure
                 if (s.buffering && !s.ended && s.failed == null) { if (loadingSince == 0L) loadingSince = now() } else loadingSince = 0L

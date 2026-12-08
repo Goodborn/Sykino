@@ -194,7 +194,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     // the password, which is never kept
     var automateKept by remember { mutableStateOf<Boolean?>(null) }
     remember {
-        prefs.getString("answers", null)?.let { kept -> runCatching { org.json.JSONObject(kept) }.getOrNull() }?.let { o ->
+        prefs.getString("answers", null)?.let { kept -> runCatching { app.sykino.json.JSONObject(kept) }.getOrNull() }?.let { o ->
             name = o.optString("name")
             automateKept = o.optBoolean("automate")
             val list = o.optJSONArray("folders")
@@ -270,8 +270,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
         if (asksAuto && automate) appSettings?.office = office
         check?.let { work.asks = it.asks }
         phase = Phase.Work
-        prefs.putString("answers", org.json.JSONObject().put("name", name.trim()).put("automate", automate)
-            .put("folders", org.json.JSONArray(folders.map { f -> org.json.JSONObject().put("path", f.path).put("name", f.name).put("kind", f.kind)
+        prefs.putString("answers", app.sykino.json.JSONObject().put("name", name.trim()).put("automate", automate)
+            .put("folders", app.sykino.json.JSONArray(folders.map { f -> app.sykino.json.JSONObject().put("path", f.path).put("name", f.name).put("kind", f.kind)
                 .apply { f.videos?.let { put("videos", it) } } })).toString())
         scope.launch {
             val address = if (here) {

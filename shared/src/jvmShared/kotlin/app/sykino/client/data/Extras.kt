@@ -6,9 +6,9 @@ package app.sykino.client.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
+import app.sykino.json.JSONArray
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /** A marked part of a film or episode that can be skipped: "Intro", "Outro" (credits) or "Recap". */
 data class Segment(val type: String, val startMs: Long, val endMs: Long)

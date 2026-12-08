@@ -6,7 +6,7 @@ package app.sykino.client.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /** In-app updates from Sykino's GitHub releases and the home update service on port 8097 (or <server>/web/sykino-app/). */
 object Updater {
@@ -91,7 +91,7 @@ object Updater {
     fun bundledReleases(): List<Release> = runCatching {
         val text = Updater::class.java.classLoader?.getResourceAsStream("sykino-notes.json")?.use { it.readBytes().decodeToString() }
             ?: return emptyList()
-        val a = org.json.JSONArray(text)
+        val a = app.sykino.json.JSONArray(text)
         (0 until a.length()).map { a.getJSONObject(it) }.map { Release(0, it.optString("versionName"), it.optString("notes")) }.filter { it.notes.isNotBlank() }
     }.getOrDefault(emptyList())
 

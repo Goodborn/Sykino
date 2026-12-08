@@ -3,6 +3,8 @@
 
 package app.sykino.desktop
 
+import app.sykino.json.JSONObject
+import app.sykino.json.JSONArray
 import app.sykino.client.data.KILL_SWITCH_HELD
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.AutoCheck
@@ -27,8 +29,6 @@ import app.sykino.client.data.findServices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 /**
@@ -629,14 +629,14 @@ object WindowsDocker {
      */
     fun noWindow() = runCatching {
         val f = settingsFile() ?: return@runCatching
-        val o = runCatching { org.json.JSONObject(f.readText()) }.getOrNull() ?: org.json.JSONObject()
+        val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: JSONObject()
         if (settled(o)) return@runCatching
         f.parentFile.mkdirs()
         f.writeText(o.put("OpenUIOnStartupDisabled", true).put("AutoStart", true).put("DisplayedOnboarding", true).toString(2))
     }
 
     private fun settingsFile() = System.getenv("APPDATA")?.let { java.io.File(it, "Docker\\settings-store.json") }
-    private fun settled(o: org.json.JSONObject) =
+    private fun settled(o: JSONObject) =
         o.optBoolean("OpenUIOnStartupDisabled") && o.optBoolean("AutoStart") && o.optBoolean("DisplayedOnboarding")
 
     /**
@@ -647,7 +647,7 @@ object WindowsDocker {
      */
     fun settle(up: () -> Boolean): Boolean {
         val f = settingsFile() ?: return true
-        if (runCatching { settled(org.json.JSONObject(f.readText())) }.getOrDefault(false)) return true
+        if (runCatching { settled(JSONObject(f.readText())) }.getOrDefault(false)) return true
         runCatching { ProcessBuilder("taskkill", "/IM", "Docker Desktop.exe", "/F").redirectErrorStream(true).start().waitFor() }
         Thread.sleep(5000)
         noWindow()

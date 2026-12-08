@@ -14,8 +14,8 @@ import app.sykino.client.data.str
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * How a film is sent to a TV, from the best picture to the surest: each try is a little easier for the TV

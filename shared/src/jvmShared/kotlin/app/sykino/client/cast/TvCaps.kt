@@ -4,8 +4,8 @@
 package app.sykino.client.cast
 
 import app.sykino.client.Prefs
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * What one TV can show, so every film goes to it in the best form it plays: asked of the TV by Sykino's player there

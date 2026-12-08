@@ -9,6 +9,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val ktor = "3.6.2"
+
 kotlin {
     android {
         namespace = "app.sykino.shared"
@@ -17,21 +19,45 @@ kotlin {
         androidResources { enable = true }
     }
     jvm("desktop")
+    // the iPhone app (iosApp/): the same screens in a framework, built on a Mac (the code compiles on Linux too)
+    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+        it.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+        }
+    }
     jvmToolchain(21)
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
 
     sourceSets {
-        // both apps run on the JVM, so the shared code can use JVM libraries (OkHttp, org.json)
+        // code every device shares (phone, TV, PC and iPhone): multiplatform libraries only
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
             implementation(compose.material3)
             implementation(compose.components.resources)
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation("io.ktor:ktor-client-core:$ktor")
+            implementation("io.ktor:ktor-client-websockets:$ktor")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
+            implementation("com.squareup.okio:okio:3.18.2")
         }
+        // the iPhone (and its simulator on a Mac)
+        val iosMain = create("iosMain") {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation("io.ktor:ktor-client-darwin:$ktor")
+            }
+        }
+        getByName("iosArm64Main").dependsOn(iosMain)
+        getByName("iosSimulatorArm64Main").dependsOn(iosMain)
+        // the phone/TV app and the PC app run on the JVM: what's left here still uses JVM libraries
         val jvmShared by creating {
             dependsOn(commonMain.get())
             dependencies {
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+                implementation("io.ktor:ktor-client-okhttp:$ktor")
                 implementation("com.squareup.okhttp3:okhttp:5.5.0")
                 implementation("io.coil-kt.coil3:coil-compose:3.6.3")
                 // see-through blur behind the top bar and the search field

@@ -3,7 +3,7 @@
 
 package app.sykino.client.data
 
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Things an admin's Sykino tells every profile's devices (where Seerr is, the server's Tailscale addresses), kept in

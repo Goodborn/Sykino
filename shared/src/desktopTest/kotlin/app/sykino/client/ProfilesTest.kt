@@ -7,8 +7,8 @@ import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

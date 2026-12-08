@@ -28,7 +28,7 @@ import app.sykino.client.data.Item
 import app.sykino.client.data.Settings
 import app.sykino.client.ui.SykinoTheme
 import app.sykino.client.ui.LocalIsTv
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import java.io.File
 import androidx.compose.foundation.background
 import kotlin.test.Test

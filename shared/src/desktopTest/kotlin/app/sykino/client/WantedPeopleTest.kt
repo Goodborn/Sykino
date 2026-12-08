@@ -7,7 +7,7 @@ import app.sykino.client.data.Credit
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

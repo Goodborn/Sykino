@@ -35,7 +35,7 @@ suspend fun autofill(link: ServiceLink): ServiceLink {
             Service.Radarr, Service.Sonarr, Service.Prowlarr -> {
                 if (link.key.isNotBlank()) return@runCatching link
                 val r = http().send("GET", "/initialize.json")
-                val key = if (r.code == 200) runCatching { org.json.JSONObject(r.text).optString("apiKey") }.getOrDefault("") else ""
+                val key = if (r.code == 200) runCatching { app.sykino.json.JSONObject(r.text).optString("apiKey") }.getOrDefault("") else ""
                 if (key.isNotBlank()) link.copy(key = key) else link
             }
             Service.Bazarr -> {

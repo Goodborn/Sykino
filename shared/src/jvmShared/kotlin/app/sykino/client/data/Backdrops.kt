@@ -8,7 +8,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Blurry backdrops (admins): the big picture behind a film or show, when the server only has a small one. [find] looks

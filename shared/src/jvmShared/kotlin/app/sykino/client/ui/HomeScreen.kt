@@ -1241,15 +1241,15 @@ private fun PartyTicket(api: Jellyfin, r: app.sykino.client.data.SyncPlay.Room, 
 private const val TOP_NEW_EVERY_MS = 24 * 60 * 60_000L
 
 /** Seerr's Top new releases list as kept on the device (see [keptTop]). */
-private fun keepTop(list: List<app.sykino.client.data.Findable>): String = org.json.JSONArray(list.map { f ->
-    org.json.JSONObject().put("id", f.tmdbId).put("title", f.title).put("year", f.year).put("overview", f.overview)
+private fun keepTop(list: List<app.sykino.client.data.Findable>): String = app.sykino.json.JSONArray(list.map { f ->
+    app.sykino.json.JSONObject().put("id", f.tmdbId).put("title", f.title).put("year", f.year).put("overview", f.overview)
         .put("poster", f.poster).put("backdrop", f.backdrop).put("wanted", f.wanted.name).put("mediaId", f.mediaId)
-        .put("date", f.date).put("original", f.original).put("genres", org.json.JSONArray(f.genreIds))
+        .put("date", f.date).put("original", f.original).put("genres", app.sykino.json.JSONArray(f.genreIds))
 }).toString()
 
 /** The list [keepTop] kept; empty when there's none (or it can't be read). */
 private fun keptTop(json: String?): List<app.sykino.client.data.Findable> = runCatching {
-    val a = org.json.JSONArray(json ?: return emptyList())
+    val a = app.sykino.json.JSONArray(json ?: return emptyList())
     (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
         fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifBlank { null }
         app.sykino.client.data.Findable(o.getInt("id"), false, o.optString("title"), str("year"), o.optString("overview"),

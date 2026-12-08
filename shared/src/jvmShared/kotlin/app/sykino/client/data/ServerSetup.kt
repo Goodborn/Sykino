@@ -3,8 +3,8 @@
 
 package app.sykino.client.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /** A folder, for picking where the films are; [drive] for the places at the top of the chooser. */
 data class ServerFolder(val name: String, val path: String, val drive: Boolean = false)

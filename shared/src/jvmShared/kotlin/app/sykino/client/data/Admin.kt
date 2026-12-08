@@ -6,8 +6,8 @@ package app.sykino.client.data
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /** Server admin: who's connected, who has an account, which devices are signed in. Admins only. */
 class Admin(private val api: Jellyfin) {
@@ -218,12 +218,12 @@ class Admin(private val api: Jellyfin) {
     /** Pausing blocks sign-in and streaming for that account until it's allowed again. */
     /** Their daily limit in minutes (0: none), kept with their policy so only an admin can change it. */
     suspend fun setDailyLimit(userId: String, minutes: Int) {
-        api.changePolicy(userId) { p -> p.put("BlockedTags", org.json.JSONArray(DailyLimit.withLimit(p.optJSONArray("BlockedTags").strings(), minutes))) }
+        api.changePolicy(userId) { p -> p.put("BlockedTags", app.sykino.json.JSONArray(DailyLimit.withLimit(p.optJSONArray("BlockedTags").strings(), minutes))) }
     }
 
     /** [minutes] more for them today, on top of their daily limit. */
     suspend fun giveMoreToday(userId: String, minutes: Int) {
-        api.changePolicy(userId) { p -> p.put("BlockedTags", org.json.JSONArray(DailyLimit.withMore(p.optJSONArray("BlockedTags").strings(), minutes))) }
+        api.changePolicy(userId) { p -> p.put("BlockedTags", app.sykino.json.JSONArray(DailyLimit.withMore(p.optJSONArray("BlockedTags").strings(), minutes))) }
     }
 
     /** Minutes they watched today, all devices together; null when it can't be read. */

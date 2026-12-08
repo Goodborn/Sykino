@@ -563,7 +563,7 @@ private fun CastLookSheet(s: CastSession, onDismiss: () -> Unit) {
 /** How the film reaches the TV: the file, what the TV gets of it and why, the way there, and (Sykino's player) what it shows. */
 @Composable
 private fun CastStatsSheet(s: CastSession, onDismiss: () -> Unit) {
-    var tv by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var tv by remember { mutableStateOf<app.sykino.json.JSONObject?>(null) }
     LaunchedEffect(s) { while (true) { tv = s.tvStats(); delay(2000) } }
     RemoteSheet("Playback statistics", onDismiss) {
         @Composable fun line(name: String, value: String?) {

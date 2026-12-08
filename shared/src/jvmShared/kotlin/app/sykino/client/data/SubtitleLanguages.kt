@@ -3,8 +3,8 @@
 
 package app.sykino.client.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 import java.util.Locale
 
 /**

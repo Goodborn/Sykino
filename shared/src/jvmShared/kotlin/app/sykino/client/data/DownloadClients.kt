@@ -8,8 +8,8 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /** What a download is doing. */
 enum class TransferState { Downloading, Waiting, Paused, Seeding, Done, Checking, Stuck, Failed }

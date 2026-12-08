@@ -4,7 +4,7 @@
 package app.sykino.client.data
 
 import app.sykino.client.Prefs
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * The films' drive filling up, looked after from an admin's app (and an admin's phone in the background): below

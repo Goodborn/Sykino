@@ -98,7 +98,7 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         val recent = api.getObj("/Items?userId=$userId&IncludeItemTypes=Movie,Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending" +
             "&Limit=40&Fields=DateCreated,People,ProviderIds,${Jellyfin.FIELDS}&EnableImageTypes=Primary&ImageTypeLimit=1")
             .optJSONArray("Items").objects()
-        fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
+        fun at(o: app.sykino.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
         val newest = recent.maxOfOrNull(::at) ?: 0L
         val mark = prefs.getString(starMarkKey, null)?.toLongOrNull()
         if (mark == null) prefs.putString(starMarkKey, newest.toString())
@@ -214,10 +214,10 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         val recent = api.getObj("/Items?userId=$userId&IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending" +
             "&Limit=30&IsMissing=false&LocationTypes=FileSystem&Fields=DateCreated,ProviderIds,${Jellyfin.FIELDS}&EnableImageTypes=Primary&ImageTypeLimit=1")
             .optJSONArray("Items").objects()
-        fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
+        fun at(o: app.sykino.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
         val newest = recent.maxOfOrNull(::at) ?: 0L
         val mark = prefs.getString(filmMarkKey, null)?.toLongOrNull()
-        fun tmdbOf(o: org.json.JSONObject) = o.optJSONObject("ProviderIds")?.optString("Tmdb")?.ifBlank { null }?.let { "tmdb:$it" }
+        fun tmdbOf(o: app.sykino.json.JSONObject) = o.optJSONObject("ProviderIds")?.optString("Tmdb")?.ifBlank { null }?.let { "tmdb:$it" }
         val seenBefore = seen()
         noteSeen(recent.mapNotNull(::tmdbOf))
         if (mark == null) { prefs.putString(filmMarkKey, newest.toString()); return emptyList() }
@@ -262,7 +262,7 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
                 "&Limit=60&IsMissing=false&LocationTypes=FileSystem&Fields=DateCreated,${Jellyfin.FIELDS}&EnableImageTypes=Primary,Thumb&ImageTypeLimit=1")
                 .optJSONArray("Items").objects()
         }.getOrNull() ?: return null
-        fun at(o: org.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
+        fun at(o: app.sykino.json.JSONObject) = runCatching { java.time.Instant.parse(o.optString("DateCreated")).toEpochMilli() }.getOrDefault(0L)
         val newest = recent.maxOfOrNull(::at) ?: 0L
         val mark = prefs.getString(markKey, null)?.toLongOrNull()
         val seenBefore = seen()
@@ -324,9 +324,9 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
     companion object {
         /** A list kept in order (a JSON array), so the oldest are the ones let go. */
         internal fun getList(prefs: Prefs, key: String): List<String> = prefs.getString(key, null)?.let { raw ->
-            runCatching { org.json.JSONArray(raw).let { a -> (0 until a.length()).map(a::getString) } }.getOrNull()
+            runCatching { app.sykino.json.JSONArray(raw).let { a -> (0 until a.length()).map(a::getString) } }.getOrNull()
         } ?: emptyList()
-        internal fun putList(prefs: Prefs, key: String, list: List<String>) = prefs.putString(key, org.json.JSONArray(list).toString())
+        internal fun putList(prefs: Prefs, key: String, list: List<String>) = prefs.putString(key, app.sykino.json.JSONArray(list).toString())
 
         /** "MobLand · S2:E3 · Its name", "MobLand · 3 new episodes". */
         fun sentence(n: News) = "${n.series} · ${n.line}"

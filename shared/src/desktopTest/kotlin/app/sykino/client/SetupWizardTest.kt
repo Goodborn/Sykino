@@ -38,7 +38,7 @@ import app.sykino.client.ui.railBackground
 import androidx.compose.foundation.layout.fillMaxSize
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.delay
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URLDecoder

@@ -230,7 +230,7 @@ class WindowsServerInstaller(
     private fun answers() = runCatching {
         (java.net.URI("$address/System/Info/Public").toURL().openConnection() as java.net.HttpURLConnection).run {
             connectTimeout = 1500; readTimeout = 1500
-            responseCode == 200 && org.json.JSONObject(inputStream.bufferedReader().readText())
+            responseCode == 200 && app.sykino.json.JSONObject(inputStream.bufferedReader().readText())
                 .let { it.optString("ProductName").contains("Jellyfin") && it.optString("Id").isNotEmpty() }
         }
     }.getOrDefault(false)

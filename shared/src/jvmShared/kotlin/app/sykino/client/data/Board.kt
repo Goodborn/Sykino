@@ -77,7 +77,7 @@ class Board(val keys: AutomationKeys) {
             api.getObj("/Items?userId=${api.session.userId}&IncludeItemTypes=Series&Recursive=true&Fields=ProviderIds&EnableImages=false&EnableUserData=false")
                 .optJSONArray("Items").objects()
         }.getOrNull() ?: return null
-        fun idOf(o: org.json.JSONObject, k: String) = o.optJSONObject("ProviderIds")?.optString(k)?.toIntOrNull()
+        fun idOf(o: app.sykino.json.JSONObject, k: String) = o.optJSONObject("ProviderIds")?.optString(k)?.toIntOrNull()
         val byTvdb = onServer.mapNotNull { o -> idOf(o, "Tvdb")?.let { it to o.optString("Id") } }.toMap()
         val byTmdb = onServer.mapNotNull { o -> idOf(o, "Tmdb")?.let { it to o.optString("Id") } }.toMap()
         val pairs = running.mapNotNull { (id, tvdb, tmdb) -> (byTvdb[tvdb].takeIf { tvdb > 0 } ?: byTmdb[tmdb].takeIf { tmdb > 0 })?.let { id to it } }

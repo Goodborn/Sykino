@@ -3,6 +3,8 @@
 
 package app.sykino.client
 
+import app.sykino.json.JSONObject
+import app.sykino.json.JSONArray
 import app.sykino.client.data.ArrClient
 import app.sykino.client.data.AutomationKeys
 import app.sykino.client.data.Downloader
@@ -16,7 +18,6 @@ import app.sykino.client.data.Wiring
 import app.sykino.client.data.automationKeys
 import app.sykino.client.data.saveAutomationKeys
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,7 +63,7 @@ class AutomationStackTest {
         val app = "Sykino Automation"
         fun find(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("AppName") == app }?.optString("AccessToken")
         getObj("/Auth/Keys").optJSONArray("Items")?.let(::find)?.let { return it }
-        post("/Auth/Keys?app=${java.net.URLEncoder.encode(app, "UTF-8")}", org.json.JSONObject())
+        post("/Auth/Keys?app=${java.net.URLEncoder.encode(app, "UTF-8")}", JSONObject())
         return find(getObj("/Auth/Keys").getJSONArray("Items"))!!
     }
 
@@ -92,7 +93,7 @@ class AutomationStackTest {
         val bazarr = object : app.sykino.client.data.ServiceHttp(keys()[Service.Bazarr]!!) {
             override fun headers(b: okhttp3.Request.Builder) { b.header("X-API-KEY", link.key) }
         }
-        val auth = org.json.JSONObject(bazarr.ok("GET", "/api/system/settings")).getJSONObject("auth")
+        val auth = JSONObject(bazarr.ok("GET", "/api/system/settings")).getJSONObject("auth")
         assertEquals("form", auth.optString("type")); assertEquals(env("SY_TEST_QBIT_USER"), auth.optString("username"))
         val p = ArrClient(keys()[Service.Prowlarr]!!)
         assertEquals(2, p.arr("${p.api}/applications").length())
@@ -173,13 +174,13 @@ class AutomationStackTest {
             assertNotNull(wrong)
             p.removeSource(wrongId)
         }
-        val named = org.json.JSONObject(kind.schema.toString()).put("name", "Sykino test")
+        val named = JSONObject(kind.schema.toString()).put("name", "Sykino test")
         val (id, problem) = p.addSource(kind.copy(schema = named), mapOf("baseUrl" to env("SY_TEST_TORZNAB"), "apiKey" to "test"))
         assertNull(problem); assertNotNull(id)
         assertNull(p.checkSource(id!!))
         assertTrue(p.indexers().any { it.name == "Sykino test" && it.enabled })
         // Prowlarr hands it to Radarr and Sonarr by itself
-        p.ok("POST", "${p.api}/command", org.json.JSONObject().put("name", "ApplicationIndexerSync"))
+        p.ok("POST", "${p.api}/command", JSONObject().put("name", "ApplicationIndexerSync"))
         for (s in listOf(Service.Radarr, Service.Sonarr)) {
             val a = ArrClient(keys()[s]!!)
             var n = 0
@@ -198,7 +199,7 @@ class AutomationStackTest {
         // a folder both containers have; taken away again at the end
         val library = api.getArr("/Library/VirtualFolders").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             .first { it.optString("CollectionType") == "movies" }.optString("Name")
-        api.post("/Library/VirtualFolders/Paths?refreshLibrary=false", org.json.JSONObject().put("Name", library).put("PathInfo", org.json.JSONObject().put("Path", "/tmp")))
+        api.post("/Library/VirtualFolders/Paths?refreshLibrary=false", JSONObject().put("Name", library).put("PathInfo", JSONObject().put("Path", "/tmp")))
         val owner = SeerrClient(keys()[Service.Seerr]!!)
         var movieId: Int? = null
         try {
@@ -278,7 +279,7 @@ class AutomationStackTest {
             } }
             assertNotNull(movieId, "Seerr never sent it to Radarr")
             // a release handed to Radarr as a magnet nobody shares: qBittorrent keeps it waiting in the queue
-            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+            radarr.ok("POST", "${radarr.api}/release/push", JSONObject()
                 .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
                 .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
                 .put("magnetUrl", "magnet:?xt=urn:btih:${"5" + "a".repeat(39)}&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
@@ -297,7 +298,7 @@ class AutomationStackTest {
         } finally {
             movieId?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
             owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
-            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", org.json.JSONObject().put("ids", JSONArray(
+            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", JSONObject().put("ids", JSONArray(
                 radarr.obj("${radarr.api}/blocklist?pageSize=100").getJSONArray("records").let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") } }))) }
         }
     }
@@ -354,7 +355,7 @@ class AutomationStackTest {
             var movieId: Int? = null
             repeat(30) { if (movieId == null) { movieId = radarr.filmId(film.tmdbId); if (movieId == null) kotlinx.coroutines.delay(1000) } }
             assertNotNull(movieId)
-            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+            radarr.ok("POST", "${radarr.api}/release/push", JSONObject()
                 .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
                 .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
                 .put("magnetUrl", "magnet:?xt=urn:btih:$hash&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
@@ -392,7 +393,7 @@ class AutomationStackTest {
                 movieId = radarr.filmId(film.tmdbId)
                 if (movieId == null) kotlinx.coroutines.delay(1000)
             } }
-            radarr.ok("POST", "${radarr.api}/release/push", org.json.JSONObject()
+            radarr.ok("POST", "${radarr.api}/release/push", JSONObject()
                 .put("title", "Big Buck Bunny 2008 1080p WEB-DL x265-SYKINO").put("protocol", "torrent").put("indexer", "Sykino test")
                 .put("publishDate", java.time.Instant.now().toString()).put("size", 300_000_000L)
                 .put("magnetUrl", "magnet:?xt=urn:btih:${"6" + "b".repeat(39)}&dn=Big.Buck.Bunny.2008.1080p.WEB-DL.x265-SYKINO"))
@@ -414,7 +415,7 @@ class AutomationStackTest {
         } finally {
             movieId?.let { runCatching { radarr.ok("DELETE", "${radarr.api}/movie/$it?deleteFiles=true") } }
             owner.details(film.tmdbId, false)?.mediaId?.let { owner.forget(it) }
-            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", org.json.JSONObject().put("ids", JSONArray(
+            runCatching { radarr.ok("DELETE", "${radarr.api}/blocklist/bulk", JSONObject().put("ids", JSONArray(
                 radarr.obj("${radarr.api}/blocklist?pageSize=100").getJSONArray("records").let { a -> (0 until a.length()).map { a.getJSONObject(it).optInt("id") } }))) }
         }
     }

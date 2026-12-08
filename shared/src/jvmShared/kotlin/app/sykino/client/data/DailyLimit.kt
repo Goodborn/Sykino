@@ -3,7 +3,7 @@
 
 package app.sykino.client.data
 
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * A daily watching limit for a profile (a child's, usually): so many minutes a day, on every device together.

@@ -163,9 +163,9 @@ class LinuxAutomationInstaller(
         record.parentFile.mkdirs()
         record.writeText(result.toJson())
         record.setReadable(false, false); record.setReadable(true, true)
-        made.writeText(org.json.JSONObject().put("mounts", org.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
+        made.writeText(app.sykino.json.JSONObject().put("mounts", app.sykino.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
             .put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
-            .put("images", org.json.JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
+            .put("images", app.sykino.json.JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
         result to null
     }
 
@@ -210,7 +210,7 @@ class LinuxAutomationInstaller(
                         .firstOrNull { it.trim().startsWith("apikey:") }?.substringAfter("apikey:")?.trim()?.trim('\'', '"')
                 }
                 Service.Seerr -> server.output(listOf("docker", "exec", name, "cat", "/app/config/settings.json"))
-                    ?.let { runCatching { org.json.JSONObject(it).getJSONObject("main").optString("apiKey") }.getOrNull() }
+                    ?.let { runCatching { app.sykino.json.JSONObject(it).getJSONObject("main").optString("apiKey") }.getOrNull() }
                 else -> null
             }
             if (key.isNullOrBlank()) l else l.copy(key = key.trim())
@@ -219,7 +219,7 @@ class LinuxAutomationInstaller(
 
     override suspend fun outdated(): List<Service> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext emptyList()
-        val have = runCatching { org.json.JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
+        val have = runCatching { app.sykino.json.JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
         // every one Sykino put here (the extras too), by what it was made with
         have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
     }
@@ -250,7 +250,7 @@ class LinuxAutomationInstaller(
     }
 
     override suspend fun update(progress: SetupProgress): String? = withContext(Dispatchers.IO) {
-        val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
+        val setup = runCatching { app.sykino.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext "Sykino doesn't know how these were set up."
         val vpn = VpnSettings.fromJson(setup.optJSONObject("vpn"))
         // a new VPN container means qBittorrent, which shares its network, is made again after it
         val todo = outdated().ifEmpty { return@withContext null }.let { t ->
@@ -282,7 +282,7 @@ class LinuxAutomationInstaller(
         if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
     }
 
-    override fun folders(): AutoFolders? = runCatching { org.json.JSONObject(made.readText()) }.getOrNull()?.let {
+    override fun folders(): AutoFolders? = runCatching { app.sykino.json.JSONObject(made.readText()) }.getOrNull()?.let {
         AutoFolders(it.optString("films").ifBlank { return@let null }, it.optString("shows"), it.optString("downloads"))
     }
 
@@ -316,7 +316,7 @@ class LinuxAutomationInstaller(
         val keys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
         val s = Service.FlareSolverr
         keys[s]?.let { return@withContext it to null }
-        val setup = runCatching { org.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext null to "Sykino doesn't know how these were set up."
+        val setup = runCatching { app.sykino.json.JSONObject(made.readText()) }.getOrNull() ?: return@withContext null to "Sykino doesn't know how these were set up."
         val port = (s.port + portOffset).let { want -> (want until want + 50).first { free(it) } }
         val key = AutomationStack.newKey()
         val run = AutomationStack.dockerRun(s, File(root, "flaresolverr").apply { mkdirs() }.path, emptyList(), setup.optInt("uid"), setup.optInt("gid"),
@@ -332,7 +332,7 @@ class LinuxAutomationInstaller(
     }
 
     /** [s]'s container as it's made now: qBittorrent inside the VPN's network when there is one, the VPN itself from its settings. */
-    private fun runFor(s: Service, setup: org.json.JSONObject, keys: AutomationKeys, mounts: List<String>, vpn: VpnSettings?): List<String> {
+    private fun runFor(s: Service, setup: app.sykino.json.JSONObject, keys: AutomationKeys, mounts: List<String>, vpn: VpnSettings?): List<String> {
         val tz = setup.optString("tz")
         val qbitPort = portOf(keys[Service.QBittorrent]?.url ?: "") ?: Service.QBittorrent.port
         val downarr = DownarrSettings.fromJson(setup.optJSONObject("downarr"))
@@ -444,10 +444,10 @@ class LinuxAutomationInstaller(
      * How the containers were made; set-ups from before Sykino kept it (October 19, 2026 and earlier) get it made now
      * from the [folders] and this person, with the versions Sykino installed then.
      */
-    private fun setupRecord(folders: AutoFolders): org.json.JSONObject = runCatching { org.json.JSONObject(made.readText()) }.getOrNull()
-        ?: org.json.JSONObject().put("mounts", org.json.JSONArray(mounts(folders))).put("uid", server.id("-u")).put("gid", server.id("-g"))
+    private fun setupRecord(folders: AutoFolders): app.sykino.json.JSONObject = runCatching { app.sykino.json.JSONObject(made.readText()) }.getOrNull()
+        ?: app.sykino.json.JSONObject().put("mounts", app.sykino.json.JSONArray(mounts(folders))).put("uid", server.id("-u")).put("gid", server.id("-g"))
             .put("tz", java.util.TimeZone.getDefault().id).put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
-            .put("images", org.json.JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
+            .put("images", app.sykino.json.JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
             .also { made.writeText(it.toString()) }
 
     /** [script] (POSIX sh, set -e is added) with Docker as this person, or as root when only root can use Docker. */
@@ -540,7 +540,7 @@ class LinuxAutomationInstaller(
     } catch (e: ServiceException) { false } catch (e: Exception) { false }
 
     private fun seerrKey(): String? = runCatching {
-        org.json.JSONObject(File(root, "seerr/settings.json").readText()).getJSONObject("main").optString("apiKey").ifBlank { null }
+        app.sykino.json.JSONObject(File(root, "seerr/settings.json").readText()).getJSONObject("main").optString("apiKey").ifBlank { null }
     }.getOrNull()
 
     private fun bazarrKey(): String? = runCatching {

@@ -10,8 +10,8 @@ import app.sykino.client.data.ServiceLink
 import app.sykino.client.data.keepGuard
 import app.sykino.client.data.objects
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

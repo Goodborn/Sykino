@@ -5,8 +5,8 @@ package app.sykino.client.data
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 

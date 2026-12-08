@@ -5,7 +5,7 @@ package app.sykino.client.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import app.sykino.json.JSONArray
 import java.io.File
 
 /**

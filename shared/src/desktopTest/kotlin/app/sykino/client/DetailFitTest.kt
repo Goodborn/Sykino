@@ -56,8 +56,8 @@ class DetailFitTest {
             api.login(System.getenv("JB_TEST_ADMIN"), System.getenv("JB_TEST_ADMIN_PASS"))
             val films = api.itemsOf("/Items?userId=${api.session.userId}&Recursive=true&IncludeItemTypes=Movie&Fields=${Jellyfin.FIELDS}")
             val pair = listOf("Big Buck Bunny", "Sintel").map { n -> films.first { it.name == n } }
-            val made = api.post("/Collections?Name=Blender%20test%20set&Ids=${pair.joinToString(",") { it.id }}", org.json.JSONObject())
-            pair[0] to org.json.JSONObject(made).getString("Id")
+            val made = api.post("/Collections?Name=Blender%20test%20set&Ids=${pair.joinToString(",") { it.id }}", app.sykino.json.JSONObject())
+            pair[0] to app.sykino.json.JSONObject(made).getString("Id")
         }
         val misfits = mutableListOf<String>()
         try {

@@ -9,7 +9,7 @@ import app.sykino.client.data.Session
 import app.sykino.client.data.objects
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

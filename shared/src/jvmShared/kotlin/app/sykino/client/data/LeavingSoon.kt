@@ -6,7 +6,7 @@ package app.sykino.client.data
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Leaving soon, an admin's choice under Server admin (off until switched on): films (and, if chosen, shows) nobody at

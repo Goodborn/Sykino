@@ -4,7 +4,7 @@
 package app.sykino.client.data
 
 import app.sykino.client.Prefs
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * Downloads that died, looked after from an admin's app (and an admin's phone in the background): a film or episode
@@ -83,7 +83,7 @@ class DeadDownloads(private val prefs: Prefs, serverId: String) {
 
     private fun write(marks: Map<String, Mark>) {
         val o = JSONObject()
-        marks.forEach { (k, m) -> o.put(k, org.json.JSONArray(listOf(m.left, m.still, m.failed))) }
+        marks.forEach { (k, m) -> o.put(k, app.sykino.json.JSONArray(listOf(m.left, m.still, m.failed))) }
         prefs.putString(marksKey, o.toString())
     }
 

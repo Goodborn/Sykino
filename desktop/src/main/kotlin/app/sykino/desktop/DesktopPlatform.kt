@@ -26,7 +26,7 @@ import java.util.Properties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import org.json.JSONArray
+import app.sykino.json.JSONArray
 
 class DesktopPlatform(override val versionName: String, override val versionCode: Long) : Platform {
     init {

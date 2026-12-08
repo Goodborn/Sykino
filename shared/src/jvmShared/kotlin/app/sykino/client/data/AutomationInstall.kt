@@ -26,11 +26,11 @@ data class VpnSettings(val provider: String, val wireguard: Boolean, val private
         if (countries.isNotBlank()) add("SERVER_COUNTRIES" to countries)
     }
 
-    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("provider", provider).put("wireguard", wireguard).put("privateKey", privateKey)
+    fun toJson(): app.sykino.json.JSONObject = app.sykino.json.JSONObject().put("provider", provider).put("wireguard", wireguard).put("privateKey", privateKey)
         .put("addresses", addresses).put("user", user).put("password", password).put("countries", countries)
 
     companion object {
-        fun fromJson(o: org.json.JSONObject?) = o?.let {
+        fun fromJson(o: app.sykino.json.JSONObject?) = o?.let {
             VpnSettings(it.optString("provider"), it.optBoolean("wireguard"), it.optString("privateKey"), it.optString("addresses"),
                 it.optString("user"), it.optString("password"), it.optString("countries"))
         }
@@ -47,11 +47,11 @@ data class VpnSettings(val provider: String, val wireguard: Boolean, val private
  * added in Downarr's page; Sykino comes with none.
  */
 data class DownarrSettings(val debrid: String, val debridKey: String, val myjdEmail: String, val myjdPassword: String) {
-    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("debrid", debrid).put("debridKey", debridKey)
+    fun toJson(): app.sykino.json.JSONObject = app.sykino.json.JSONObject().put("debrid", debrid).put("debridKey", debridKey)
         .put("myjdEmail", myjdEmail).put("myjdPassword", myjdPassword)
 
     companion object {
-        fun fromJson(o: org.json.JSONObject?) = o?.let {
+        fun fromJson(o: app.sykino.json.JSONObject?) = o?.let {
             DownarrSettings(it.optString("debrid"), it.optString("debridKey"), it.optString("myjdEmail"), it.optString("myjdPassword"))
         }
         /** What JDownloader calls itself in the MyJDownloader account. */

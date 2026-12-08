@@ -7,7 +7,6 @@ import app.sykino.client.data.Features
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.Session
 import app.sykino.client.data.loadFeatures
-import app.sykino.client.data.markOldFeatureSwitches
 import app.sykino.client.data.parseSrt
 import app.sykino.client.data.segments
 import app.sykino.client.data.setFeature
@@ -16,7 +15,7 @@ import app.sykino.client.data.subtitleLines
 import app.sykino.client.data.meaningful
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -131,32 +130,6 @@ class ExtrasTest {
             them.loadFeatures(f)
             assertFalse(f.requests, "still off")
             assertTrue(f.storySearch, "the others untouched")
-            them.logout()
-        } finally {
-            admin.setFeature(person.id, Features.REQUESTS, true)
-            admin.logout()
-        }
-    }
-
-    @Test
-    fun switchesFromBeforeTheMarkersGetThem() = runBlocking {
-        if (server == null) return@runBlocking
-        val admin = api()
-        assertEquals(null, admin.login(adminName, adminPass))
-        val person = app.sykino.client.data.Admin(admin).people().first { it.name == user }
-        // switched off the old way: only in their display preferences
-        val path = "/DisplayPreferences/sykino?userId=${person.id}&client=sykino"
-        val prefs = admin.getObj(path)
-        prefs.put("CustomPrefs", (prefs.optJSONObject("CustomPrefs") ?: JSONObject()).put(Features.REQUESTS, "false"))
-        admin.post(path, prefs.put("Id", "sykino").put("Client", "sykino"))
-        try {
-            assertTrue(admin.markOldFeatureSwitches())
-            val tags = admin.getObj("/Users/${person.id}").getJSONObject("Policy").getJSONArray("BlockedTags")
-            assertTrue((0 until tags.length()).any { tags.getString(it) == "sykino-off:requests" }, "marked in their policy")
-            // the marker hides nothing: they still see every film
-            val them = api()
-            assertEquals(null, them.login(user, userPass))
-            assertTrue(them.library("Movie,Series", 0).second > 0)
             them.logout()
         } finally {
             admin.setFeature(person.id, Features.REQUESTS, true)

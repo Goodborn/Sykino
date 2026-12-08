@@ -6,8 +6,8 @@ package app.sykino.client.data
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
-import org.json.JSONArray
-import org.json.JSONObject
+import app.sykino.json.JSONArray
+import app.sykino.json.JSONObject
 
 /**
  * Playlists, as Jellyfin keeps them: a running order of films and episodes, each person's own, or shared with

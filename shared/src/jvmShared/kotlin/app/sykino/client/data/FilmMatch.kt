@@ -6,7 +6,7 @@ package app.sykino.client.data
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
+import app.sykino.json.JSONObject
 
 /**
  * What film a file or folder name means, however it's written: "The.Matrix.1999.REMASTERED.2160p.UHD.BluRay.x265-GRP",

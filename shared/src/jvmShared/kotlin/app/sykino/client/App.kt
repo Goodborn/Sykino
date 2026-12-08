@@ -390,7 +390,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     remember { app.sykino.client.cast.TvRemote.setUp(platform.prefs("tvRemote"), platform.beta) }
     remember { app.sykino.client.cast.TvMemory.prefs = platform.prefs("castTvs") }
     app.sykino.client.cast.Casting.look = {
-        org.json.JSONObject().put("size", settings.subPercent).put("lift", settings.subLift).put("box", settings.subBackground).put("hush", settings.hush)
+        app.sykino.json.JSONObject().put("size", settings.subPercent).put("lift", settings.subLift).put("box", settings.subBackground).put("hush", settings.hush)
     }
     // problem reports: crashes kept for the next one, casting's notes in its log, a report that couldn't go goes now
     remember {

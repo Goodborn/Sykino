@@ -188,7 +188,7 @@ class ReadmeShotsTest {
         val admin = api()
         admin.login(System.getenv("JB_SHOT_USER"), System.getenv("JB_SHOT_PW"))?.let { error(it) }
         // a scan running, as right after setup
-        admin.post("/Library/Refresh", org.json.JSONObject())
+        admin.post("/Library/Refresh", app.sykino.json.JSONObject())
         paint(dir, "shot_films_going_in", 8) {
             Box(Modifier.fillMaxSize().railBackground()) { FilmsGoingIn(admin, false, {}, {}) }
         }
