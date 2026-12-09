@@ -52,7 +52,12 @@ jobs:
         run: |
           for _ in $(seq 1 120); do grep -q "test server ready" "$OUT/server-setup.txt" && break; sleep 5; done
           cat "$OUT/server-setup.txt"
-          grep -q "test server ready" "$OUT/server-setup.txt"
+          if ! grep -q "test server ready" "$OUT/server-setup.txt"; then
+            ps -axo pid,etime,command | grep -E "[c]i-ios-server|[j]ellyfin|[c]url|[f]fmpeg" || true
+            lsof -nP -iTCP -sTCP:LISTEN | grep -iE "jellyfin|8096" || true
+            curl -v --max-time 10 http://127.0.0.1:8096/System/Info/Public || true
+            exit 1
+          fi
 
       - name: UI tests on the Simulator
         working-directory: iosApp
@@ -69,7 +74,7 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -resultBundlePath "$OUT/Sykino.xcresult" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            | tee "$OUT/xcodebuild.txt" | xcbeautify
+            | tee "$OUT/xcodebuild.txt" | { if command -v xcbeautify >/dev/null; then xcbeautify; else cat; fi; }
 
       - name: Collect logs
         if: always()

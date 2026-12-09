@@ -59,11 +59,12 @@ args=(--datadir "$root/data" --configdir "$root/config" --cachedir "$root/cache"
 [ -n "$web" ] && args+=(--webdir "$web") || args+=(--nowebclient)
 nohup "$bin" "${args[@]}" > "$root/log/server-out.txt" 2>&1 &
 echo $! > "$root/server.pid"
-for _ in $(seq 1 90); do curl -sf "$url/System/Info/Public" >/dev/null 2>&1 && break; sleep 2; done
-curl -sf "$url/System/Info/Public"; echo
+# (each try with a time limit: a request made while the server is still starting can otherwise wait forever)
+for _ in $(seq 1 90); do curl -sf --max-time 5 "$url/System/Info/Public" >/dev/null 2>&1 && break; sleep 2; done
+curl -sf --max-time 10 --retry 5 --retry-all-errors "$url/System/Info/Public"; echo
 
 auth='MediaBrowser Client="sykino-ci", Device="mac", DeviceId="sykino-ci-setup", Version="1"'
-api() { curl -sf -X "$1" "$url$2" -H "Authorization: $auth${token:+, Token=\"$token\"}" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+api() { curl -sf --max-time 60 --retry 3 --retry-all-errors -X "$1" "$url$2" -H "Authorization: $auth${token:+, Token=\"$token\"}" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
 token=
 for _ in $(seq 1 60); do api GET /Startup/User >/dev/null 2>&1 && break; sleep 2; done
 api POST /Startup/Configuration '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en","ServerName":"Sykino Test Server"}'
