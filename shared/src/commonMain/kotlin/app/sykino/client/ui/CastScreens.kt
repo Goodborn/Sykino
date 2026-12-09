@@ -330,6 +330,8 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
                 Spacer(Modifier.height(8.dp))
                 if (s.phase == CastSession.Phase.Pairing) {
                     PairWithTv(s)
+                    Spacer(Modifier.height(18.dp))
+                    JbButton("Stop casting", { s.end(stopTv = true); onBack() }, icon = JbIcons.stop, light = true)
                 } else if (s.active) {
                     // dimmed until the TV plays it (pressed then, they did nothing good)
                     val dim = Modifier.alpha(if (s.ready) 1f else 0.4f)
@@ -407,7 +409,7 @@ fun CastRemote(api: Jellyfin, s: CastSession, skipMs: Long, onBack: () -> Unit, 
     }
 }
 
-/** A small bar while a film plays on a TV and the remote isn't open: what's on, play / pause, and a tap opens the remote. */
+/** A small bar while a film plays on a TV and the remote isn't open: what's on, play / pause, Stop, and a tap opens the remote. */
 @Composable
 fun CastBar(api: Jellyfin, s: CastSession, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     var tick by remember { mutableLongStateOf(0L) }
@@ -435,6 +437,8 @@ fun CastBar(api: Jellyfin, s: CastSession, onOpen: () -> Unit, modifier: Modifie
         }
         if (s.phase == CastSession.Phase.Playing) PlayerButton(if (r.playing) JbIcons.pause else JbIcons.play, if (r.playing) "Pause" else "Play", s::playPause)
         else Spinner(18.dp, Modifier.padding(horizontal = 12.dp))
+        // always there, also while it keeps trying and never gets going
+        PlayerButton(JbIcons.stop, "Stop casting", { s.end(stopTv = true) })
     }
 }
 

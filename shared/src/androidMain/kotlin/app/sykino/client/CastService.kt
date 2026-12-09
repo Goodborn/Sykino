@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.runtime.snapshotFlow
@@ -16,8 +17,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import app.sykino.client.cast.CastSession
 import app.sykino.client.cast.Casting
 import com.google.common.util.concurrent.Futures
@@ -46,7 +50,22 @@ class CastService : MediaSessionService() {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, 7301, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        session = MediaSession.Builder(this, player).setId("sykino-cast").apply { open?.let { setSessionActivity(it) } }.build()
+        // Stop casting in the notification and on the lock screen, there in every state (also while it keeps trying)
+        val stopButton = CommandButton.Builder(CommandButton.ICON_STOP).setDisplayName("Stop casting").setSessionCommand(STOP_CAST).build()
+        session = MediaSession.Builder(this, player).setId("sykino-cast").apply { open?.let { setSessionActivity(it) } }
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo) =
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP_CAST).build())
+                        .build()
+                override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand,
+                                             args: Bundle): ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == STOP_CAST.customAction) Casting.session?.end(stopTv = true)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+            })
+            .setMediaButtonPreferences(listOf(stopButton))
+            .build()
             .also { addSession(it) }
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sykino:cast")
             .apply { setReferenceCounted(false) }
@@ -88,6 +107,7 @@ class CastService : MediaSessionService() {
     }
 
     companion object {
+        private val STOP_CAST = SessionCommand("app.sykino.STOP_CAST", Bundle.EMPTY)
         fun start(context: Context) {
             runCatching { context.startService(Intent(context, CastService::class.java)) }
         }
