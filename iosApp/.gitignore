@@ -1,0 +1,4 @@
+# made on a Mac by xcodegen (see project.yml)
+*.xcodeproj/
+Sykino/Info.plist
+build/

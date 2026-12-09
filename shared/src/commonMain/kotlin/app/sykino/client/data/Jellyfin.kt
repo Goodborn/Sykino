@@ -1714,9 +1714,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         clarity: Settings.Clarity = Settings.Clarity.Full,
         // Settings' SDR only: an HDR film is converted to a plain picture by the server (tone mapped when it's set to)
         sdrOnly: Boolean = false,
+        // the kind of file this device's player opens (container name, e.g. "mkv"); if not, the server repackages it,
+        // copying the picture as it is (the iPhone's player opens MP4 and MOV only)
+        canOpen: (String) -> Boolean = { true },
+        // this device draws text subtitles itself and can't show picture ones (Blu-ray, DVD): a conversion burns those in
+        textSubtitlesOnly: Boolean = false,
     ): PlayInfo {
         val subs = JSONArray()
-        for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub"))
+        if (!textSubtitlesOnly) for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub"))
             subs.put(JSONObject().put("Format", fmt).put("Method", "Embed"))
         for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt"))
             subs.put(JSONObject().put("Format", fmt).put("Method", "External"))
@@ -1792,11 +1797,12 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         val audio = first?.codec?.lowercase()
         val soundOk = audio == null || canPlayAudio(audio)
         val pictureOk = codec == null || canDecode(codec, source.width, source.height, source.fps)
+        val fileOk = source.container.isEmpty() || canOpen(source.container.lowercase())
         // a film taller (or wider) than the Clarity picked, with a little room for odd sizes like 1920×1088
         smaller = allowConvert && clarity.lines > 0 &&
             (source.height > clarity.lines * 1.05 || source.width > clarity.lines * 16 / 9 * 1.05)
         toSdr = sdrOnly && allowConvert && source.range?.let { it != "SDR" && it != "Unknown" } == true
-        if ((pictureOk && soundOk && !smaller && !toSdr) || !allowConvert) {
+        if ((pictureOk && soundOk && fileOk && !smaller && !toSdr) || !allowConvert) {
             val sessionId = o.optString("PlaySessionId")
             return PlayInfo(
                 url = "${session.serverUrl}/Videos/${item.id}/stream?static=true&mediaSourceId=${source.id}" +
@@ -1817,6 +1823,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             subtitles = external, source = source, converted = true,
             soundOnly = soundOnly.isNotEmpty(),
             why = when {
+                soundOnly.isNotEmpty() && soundOk && !fileOk ->
+                    "${source.container.uppercase()} files can't play here, so the server repackages this one. The picture is untouched."
                 soundOnly.isNotEmpty() -> {
                     val name = source.audio.firstOrNull { it.index == convertAudio }?.format ?: audio.orEmpty().uppercase()
                     "$name can't play here, so the server converts the sound. The picture is untouched."

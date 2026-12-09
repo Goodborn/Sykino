@@ -1,0 +1,88 @@
+# Sykino for iPhone and iPad. The screens are the shared Kotlin code (../shared, built as Shared.framework by Gradle
+# during the Xcode build); this is only the thin iOS host around it. Make the Xcode project on a Mac with:
+#   brew install xcodegen && cd iosApp && xcodegen
+# Version numbers: SYKINO_VERSION_NAME (e.g. 2026.12) and SYKINO_VERSION_CODE (the Android number) when building.
+name: Sykino
+options:
+  bundleIdPrefix: app.sykino
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEAD_CODE_STRIPPING: YES
+targets:
+  Sykino:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sykino
+    info:
+      path: Sykino/Info.plist
+      properties:
+        CFBundleDisplayName: Sykino
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        # home servers are often plain http on the home network or over Tailscale
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Sykino looks for your Jellyfin server and for TVs to play on, on your home network.
+        NSBonjourServices: [_googlecast._tcp]
+        NSCameraUsageDescription: Sykino reads the QR code on your TV to sign it in.
+        NSPhotoLibraryAddUsageDescription: Sykino saves your year in films to your photos.
+        NSPhotoLibraryUsageDescription: Sykino lets you pick a photo for your profile.
+        # films go on in a small window over other apps (picture in picture), and the background look for what's ready
+        UIBackgroundModes: [audio, fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [app.sykino.refresh]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.sykino
+            CFBundleURLSchemes: [sykino]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sykino
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: $(inherited) -framework Shared
+    preBuildScripts:
+      - name: Build the shared Kotlin code
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew --no-configuration-cache :shared:embedAndSignAppleFrameworkForXcode
+  SykinoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SykinoUITests
+    dependencies:
+      - target: Sykino
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sykino.uitests
+        TEST_TARGET_NAME: Sykino
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Sykino:
+    build:
+      targets:
+        Sykino: all
+        SykinoUITests: [test]
+    test:
+      targets:
+        - SykinoUITests

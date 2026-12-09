@@ -112,7 +112,14 @@ fun UpdateBanner(api: Jellyfin, state: UpdateState, modifier: Modifier = Modifie
             JbButton("Later", { state.dismissed = true }, enabled = p == null)
             // a TV remote starts on Install, so both buttons are one press away
             val installFocus = rememberStartFocus(LocalIsTv.current)
-            JbButton(when { p == null -> if (state.error != null) "Try again" else "Install"; p >= 1f -> "Installing…"; else -> "Downloading ${(p * 100).toInt()}%" }, {
+            // an iPhone app can't install itself: the release page opens, where the new version is
+            val pageOnly = platform.updateChannel == "ios"
+            JbButton(when { pageOnly -> "Open the download page"; p == null -> if (state.error != null) "Try again" else "Install"; p >= 1f -> "Installing…"; else -> "Downloading ${(p * 100).toInt()}%" }, {
+                if (pageOnly) {
+                    scope.launch { platform.installUpdate(api, update) {} }
+                    state.dismissed = true
+                    return@JbButton
+                }
                 if (!platform.canInstallUpdates()) {
                     platform.requestInstallPermission()
                     return@JbButton

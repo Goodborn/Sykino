@@ -70,8 +70,8 @@ object Updater {
                 val text = res.text
                 val v = if (github(base) == null) JSONObject(text)
                     else JSONObject(text).optString("body").let { NOTES_DATA.find(it)?.groupValues?.get(1) }?.let(::JSONObject) ?: return@let null
-                // phones/TVs: the "app" entry, the PC app: "pc"
-                v.optJSONObject(when (channel) { "android" -> "app"; "linux" -> "pc"; "linux-portable" -> "pcPortable"; else -> channel })
+                // phones/TVs (and the iPhone, which has the same version numbers): the "app" entry, the PC app: "pc"
+                v.optJSONObject(when (channel) { "android", "ios" -> "app"; "linux" -> "pc"; "linux-portable" -> "pcPortable"; else -> channel })
             }
         }
     } catch (_: Exception) { null }

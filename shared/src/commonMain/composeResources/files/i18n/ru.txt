@@ -2002,3 +2002,7 @@ Not enough room for this one: it needs {} and only {} is free. Pick a smaller on
 Couldn't start it right now. Try another, or again in a moment.	Сейчас не удалось начать. Попробуйте другую или чуть позже.
 Radarr isn't connected.	Radarr не подключён.
 Sonarr isn't connected.	Sonarr не подключён.
+{} files can't play here, so the server repackages this one. The picture is untouched.	Файлы {} здесь не воспроизводятся, поэтому сервер переупаковывает этот. Картинка без изменений.
+Open the download page	Открыть страницу загрузки
+The download page is open. Install the new version from there.	Страница загрузки открыта. Установите новую версию оттуда.
+Request approved	Запрос одобрен

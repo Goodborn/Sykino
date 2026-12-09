@@ -2002,3 +2002,7 @@ Not enough room for this one: it needs {} and only {} is free. Pick a smaller on
 Couldn't start it right now. Try another, or again in a moment.	अभी शुरू नहीं हो सका। कोई और चुनें या थोड़ी देर में फिर कोशिश करें।
 Radarr isn't connected.	Radarr जुड़ा नहीं है।
 Sonarr isn't connected.	Sonarr जुड़ा नहीं है।
+{} files can't play here, so the server repackages this one. The picture is untouched.	{} फ़ाइलें यहाँ नहीं चल सकतीं, इसलिए सर्वर इसे नए सिरे से पैक करता है। तस्वीर वैसी ही रहती है।
+Open the download page	डाउनलोड पेज खोलें
+The download page is open. Install the new version from there.	डाउनलोड पेज खुला है। नया वर्ज़न वहीं से इंस्टॉल करें।
+Request approved	अनुरोध मंज़ूर हुआ

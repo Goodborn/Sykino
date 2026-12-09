@@ -2002,3 +2002,7 @@ Not enough room for this one: it needs {} and only {} is free. Pick a smaller on
 Couldn't start it right now. Try another, or again in a moment.	Nuk u nis dot tani. Provo një tjetër ose përsëri pas pak.
 Radarr isn't connected.	Radarr nuk është i lidhur.
 Sonarr isn't connected.	Sonarr nuk është i lidhur.
+{} files can't play here, so the server repackages this one. The picture is untouched.	Skedarët {} nuk luhen këtu, ndaj serveri e paketon këtë nga e para. Fotoja nuk preket.
+Open the download page	Hap faqen e shkarkimit
+The download page is open. Install the new version from there.	Faqja e shkarkimit është e hapur. Instalo versionin e ri prej andej.
+Request approved	Kërkesa u miratua

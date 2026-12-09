@@ -2002,3 +2002,7 @@ Not enough room for this one: it needs {} and only {} is free. Pick a smaller on
 Couldn't start it right now. Try another, or again in a moment.	Konnte es gerade nicht starten. Versuch eine andere oder gleich noch einmal.
 Radarr isn't connected.	Radarr ist nicht verbunden.
 Sonarr isn't connected.	Sonarr ist nicht verbunden.
+{} files can't play here, so the server repackages this one. The picture is untouched.	{}-Dateien lassen sich hier nicht abspielen, deshalb verpackt der Server diese neu. Das Bild bleibt unverändert.
+Open the download page	Downloadseite öffnen
+The download page is open. Install the new version from there.	Die Downloadseite ist offen. Installiere die neue Version von dort.
+Request approved	Anfrage genehmigt

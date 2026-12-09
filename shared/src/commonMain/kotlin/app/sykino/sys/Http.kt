@@ -101,15 +101,19 @@ class Http(val connectMs: Long = 6_000, val readMs: Long = 30_000) {
 
     /**
      * Reads [url]'s body as it comes (a big file, a speed test), [onBytes] getting each piece (the buffer and how much
-     * of it is new) and stopping early by returning false. Returns the answer's code and headers (body left empty).
+     * of it is new) and stopping early by returning false; [onAnswer] gets the code and headers first. Returns the
+     * answer's code and headers (body left empty).
      */
-    suspend fun stream(url: String, headers: Map<String, String> = emptyMap(), onBytes: suspend (ByteArray, Int) -> Boolean): HttpAnswer = try {
+    suspend fun stream(url: String, headers: Map<String, String> = emptyMap(), onAnswer: suspend (HttpAnswer) -> Unit = {},
+                       onBytes: suspend (ByteArray, Int) -> Boolean): HttpAnswer = try {
         client.prepareRequest(url) {
             method = HttpMethod.Get
             headers.forEach { (k, v) -> header(k, v) }
         }.execute { res ->
             val answer = HttpAnswer(res.status.value, ByteArray(0), res.headers.entries().associate { it.key.lowercase() to it.value })
             if (answer.isSuccessful) {
+                // (its code and headers before the body: where a resumed download starts writing)
+                onAnswer(answer)
                 val ch = res.bodyAsChannel()
                 val buf = ByteArray(64 * 1024)
                 while (true) {

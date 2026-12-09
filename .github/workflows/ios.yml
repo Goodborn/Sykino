@@ -1,0 +1,83 @@
+# Sykino for iPhone: builds the app and runs it on the iPhone Simulator against a throwaway Jellyfin with
+# generated films (tools/ci-ios-server.sh), never a real server. Started by hand only (Actions → iPhone → Run):
+# Mac minutes are scarce. Screenshots, the app's log and the server's log come back as the run's files.
+name: iPhone
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_arm64" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/ci-out" >> "$GITHUB_ENV"; echo "SERVER_DIR=$RUNNER_TEMP/ci-server" >> "$GITHUB_ENV"
+          OUT=$RUNNER_TEMP/ci-out SERVER_DIR=$RUNNER_TEMP/ci-server
+          brew install xcodegen ffmpeg
+          mkdir -p "$OUT/shots" "$SERVER_DIR"
+
+      - name: Test server (in the background while the app builds)
+        run: nohup bash tools/ci-ios-server.sh "$SERVER_DIR" > "$OUT/server-setup.txt" 2>&1 &
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ios-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ios-
+
+      - name: Shared code for iPhone
+        run: ./gradlew --no-configuration-cache :shared:linkDebugFrameworkIosSimulatorArm64
+
+      - name: Xcode project
+        working-directory: iosApp
+        run: xcodegen
+
+      - name: Wait for the test server
+        run: |
+          for _ in $(seq 1 120); do grep -q "test server ready" "$OUT/server-setup.txt" && break; sleep 5; done
+          cat "$OUT/server-setup.txt"
+          grep -q "test server ready" "$OUT/server-setup.txt"
+
+      - name: UI tests on the Simulator
+        working-directory: iosApp
+        env:
+          TEST_RUNNER_JB_TEST_SERVER: http://127.0.0.1:8096
+          TEST_RUNNER_JB_TEST_USER: jbadmin
+          TEST_RUNNER_JB_TEST_PASS: "1111"
+          TEST_RUNNER_JB_TEST_FILM_MP4: Toy Story
+          TEST_RUNNER_JB_TEST_FILM_MKV: Shrek
+        run: |
+          export TEST_RUNNER_JB_TEST_LOG="$OUT/app-log.txt" TEST_RUNNER_SHOTS_DIR="$OUT/shots"
+          set -o pipefail
+          xcodebuild test -project Sykino.xcodeproj -scheme Sykino \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath "$OUT/Sykino.xcresult" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee "$OUT/xcodebuild.txt" | xcbeautify
+
+      - name: Collect logs
+        if: always()
+        run: |
+          xcrun simctl spawn booted log show --last 90m --style compact \
+            --predicate 'process == "Sykino" OR eventMessage CONTAINS "jb-uitest"' > "$OUT/simulator-log.txt" 2>&1 || true
+          cp -R "$SERVER_DIR/log" "$OUT/server-log" 2>/dev/null || true
+          ls -la "$OUT" "$OUT/shots" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-results
+          path: ${{ runner.temp }}/ci-out
+          retention-days: 7
