@@ -86,6 +86,12 @@ final class SykinoUITests: XCTestCase {
         log("screenshot \(label)")
     }
 
+    /// iOS's one-time keyboard tip ("Speed up your typing…") covers half the screen on a fresh Simulator
+    private func dismissKeyboardTip() {
+        let ok = app.buttons["Continue"]
+        if ok.waitForExistence(timeout: 2) { ok.tap(); log("closed the keyboard tip") }
+    }
+
     private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     // ---- the tests, in the order a person meets the app
@@ -102,16 +108,19 @@ final class SykinoUITests: XCTestCase {
         if field.waitForExistence(timeout: 10) { field.tap() }
         type(server)
         shot("2-address")
-        tap("Connect")
+        dismissKeyboardTip()
+        // Go on the keyboard connects, as a person would do it
+        type("\n")
         see("Who's watching?", 60)
         shot("3-profiles")
         tap(user)
         wait(2)
         let pw = app.secureTextFields.firstMatch
         if pw.waitForExistence(timeout: 10) { pw.tap() }
+        dismissKeyboardTip()
         type(pass)
         shot("4-password")
-        tap("Sign in")
+        type("\n")
         see(filmMp4, 90)
         wait(4)
         shot("5-home")
@@ -203,7 +212,7 @@ final class SykinoUITests: XCTestCase {
 
     func test11ProfileAndAbout() {
         launch(open: "profile")
-        see("Log out", 60)
+        see("Administrator", 60)
         wait(3)
         shot("profile")
         app.terminate()
