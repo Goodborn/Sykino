@@ -58,7 +58,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
-        OTHER_LDFLAGS: $(inherited) -framework Shared
+        # the iOS parts the shared code uses, named so the static framework always links
+        OTHER_LDFLAGS: $(inherited) -framework Shared -framework AVFoundation -framework AVKit -framework BackgroundTasks -framework CoreMedia -framework CoreImage -framework Network -framework PhotosUI -framework Photos -framework Security -framework UserNotifications -framework VideoToolbox -framework QuartzCore -framework Metal -framework CoreText
     preBuildScripts:
       - name: Build the shared Kotlin code
         basedOnDependencyAnalysis: false

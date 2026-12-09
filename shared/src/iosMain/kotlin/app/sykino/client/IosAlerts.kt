@@ -77,7 +77,7 @@ object IosAlerts {
 
     /** At start (before the app finishes launching: iOS takes the background look's handler only then). */
     fun start() {
-        center.delegate = Delegate
+        center.delegate = delegate
         center.setNotificationCategories(setOf(UNNotificationCategory.categoryWithIdentifier(ASK,
             actions = listOf(
                 UNNotificationAction.actionWithIdentifier("yes", title = t("Yes"), options = 0u),
@@ -219,7 +219,10 @@ object IosAlerts {
         post("ask:$id", title.ifBlank { t("The request") },
             problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (yes) "Yes · on its way" else "Said no"), null, null, "asks")
 
-    private object Delegate : NSObject(), UNUserNotificationCenterDelegateProtocol {
+    // (one, kept here: the notification centre doesn't hold on to it; a class, as Kotlin can't make an iOS object a singleton)
+    private val delegate by lazy { Delegate() }
+
+    private class Delegate : NSObject(), UNUserNotificationCenterDelegateProtocol {
         // shown while Sykino is open too (it's what a "ready" alert asked for)
         override fun userNotificationCenter(center: UNUserNotificationCenter, willPresentNotification: UNNotification,
                                             withCompletionHandler: (UNNotificationPresentationOptions) -> Unit) {

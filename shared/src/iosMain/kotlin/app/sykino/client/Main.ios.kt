@@ -117,15 +117,17 @@ fun MainViewController(): UIViewController {
     }
     IosScreen.root = vc
     // Back: a swipe in from the left edge, as iPhone apps go back
-    val edge = UIScreenEdgePanGestureRecognizer(target = EdgeSwipe, action = sel_registerName("swiped:"))
+    val edge = UIScreenEdgePanGestureRecognizer(target = edgeSwipe, action = sel_registerName("swiped:"))
     edge.edges = UIRectEdgeLeft
     vc.view.addGestureRecognizer(edge)
     return vc
 }
 
+private val edgeSwipe by lazy { EdgeSwipe() }  // kept: a gesture doesn't hold on to its target
+
 /** Takes a finished swipe from the left edge as Back. */
 @OptIn(ExperimentalForeignApi::class)
-private object EdgeSwipe : NSObject() {
+private class EdgeSwipe : NSObject() {
     @ObjCAction
     fun swiped(g: UIScreenEdgePanGestureRecognizer) {
         if (g.state != UIGestureRecognizerStateEnded) return
