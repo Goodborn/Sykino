@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-26
+    # macos-26 Macs are often all taken; macos-15 has the same Xcode 26 and iPhone 17 simulators
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +23,7 @@ jobs:
       - name: Tools
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_arm64" >> "$GITHUB_ENV"
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$xcode"; xcodebuild -version
           echo "OUT=$RUNNER_TEMP/ci-out" >> "$GITHUB_ENV"; echo "SERVER_DIR=$RUNNER_TEMP/ci-server" >> "$GITHUB_ENV"
           OUT=$RUNNER_TEMP/ci-out SERVER_DIR=$RUNNER_TEMP/ci-server
           brew install xcodegen ffmpeg
