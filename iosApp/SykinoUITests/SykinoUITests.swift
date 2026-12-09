@@ -21,8 +21,13 @@ final class SykinoUITests: XCTestCase {
     }
 
     override func tearDown() {
-        if app != nil, testRun?.hasSucceeded == false { shot("failed") }
         app?.terminate()
+    }
+
+    /// a picture of the screen the moment a check fails
+    override func record(_ issue: XCTIssue) {
+        if app != nil { shot("failed") }
+        super.record(issue)
     }
 
     /// Opens Sykino; signedIn: signed in by the app itself (the test run), open: the page to go to (see TestRun).
@@ -88,8 +93,10 @@ final class SykinoUITests: XCTestCase {
     /// A fresh install: type the server's address, pick the profile, type the password, land on Home.
     func test1SignInByHand() {
         launch(signedIn: false)
-        wait(6)
-        shot("1-start")
+        // a fresh install asks for the language first
+        see("Language", 30)
+        shot("1-language")
+        tap("English")
         tap("Enter an address yourself", 60)
         let field = app.textFields.firstMatch
         if field.waitForExistence(timeout: 10) { field.tap() }
@@ -152,7 +159,7 @@ final class SykinoUITests: XCTestCase {
 
     func test6Search() {
         launch(open: "search")
-        wait(6)
+        see("Find your next favourite", 60)
         let field = app.textFields.firstMatch
         if field.waitForExistence(timeout: 15) { field.tap() }
         type(String(filmMkv.prefix(4)))
@@ -164,14 +171,16 @@ final class SykinoUITests: XCTestCase {
     /// Server admin: Requests and the rest of the owner's pages.
     func test7Admin() {
         launch(open: "admin")
-        wait(10)
+        see("Server admin", 60)
+        wait(3)
         shot("admin")
         if thing("Requests").waitForExistence(timeout: 5) { thing("Requests").tap(); wait(5); shot("requests") }
     }
 
     func test8Automation() {
         launch(open: "automation")
-        wait(10)
+        see("New films by themselves", 60)
+        wait(2)
         shot("automation")
     }
 
@@ -184,7 +193,8 @@ final class SykinoUITests: XCTestCase {
 
     func test10Settings() {
         launch(open: "settings")
-        wait(6)
+        see("Search settings", 60)
+        wait(2)
         shot("settings")
         app.swipeUp()
         wait(2)
@@ -193,11 +203,13 @@ final class SykinoUITests: XCTestCase {
 
     func test11ProfileAndAbout() {
         launch(open: "profile")
-        wait(8)
+        see("Log out", 60)
+        wait(3)
         shot("profile")
         app.terminate()
         launch(open: "about")
-        wait(6)
+        see("Version", 60)
+        wait(2)
         shot("about")
     }
 }
