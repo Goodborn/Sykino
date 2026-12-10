@@ -104,3 +104,13 @@ fun originalAudioStream(audio: List<Stream>, origin: List<String>): Stream? {
     }
     return undubbed.firstOrNull { it.isDefault } ?: undubbed.firstOrNull()
 }
+
+/**
+ * A conversion's address as the one stream that was asked for. The server's address is a list of streams (HLS
+ * "master"), and for an HDR film whose picture is copied as it is, the server adds a second, SDR H.264 one to that
+ * list by itself (when it has tone mapping on); a player then picks between them as it likes, and phones picked the
+ * SDR one, so a Dolby Vision or HDR10 film played flat on a screen that shows HDR. The stream itself ("main") is
+ * exactly what this device asked for: the film's own picture, stepped down only where the request said so.
+ */
+fun oneStream(transcodingUrl: String): String =
+    transcodingUrl.replaceFirst(Regex("/master\\.m3u8", RegexOption.IGNORE_CASE), "/main.m3u8")

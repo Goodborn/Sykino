@@ -141,7 +141,8 @@ object CastPlan {
         val msid = ms.optString("Id")
         val session = o.optString("PlaySessionId")
         val container = ms.optString("Container").substringBefore(',').lowercase()
-        val transcodeUrl = ms.str("TranscodingUrl")
+        // the one stream asked for, not the server's list with an SDR one added for HDR films ([oneStream])
+        val transcodeUrl = ms.str("TranscodingUrl")?.let { app.sykino.client.data.oneStream(it) }
         val direct = transcodeUrl == null && ms.optBoolean("SupportsDirectPlay", true)
         val url: String
         val type: String

@@ -1818,7 +1818,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             ?: throw IOException("No playable file")
         val url = cs.str("TranscodingUrl") ?: throw IOException("The server couldn't convert this file")
         return PlayInfo(
-            url = session.serverUrl + url,
+            url = session.serverUrl + oneStream(url),
             mediaSourceId = cs.optString("Id"), playSessionId = c.optString("PlaySessionId"), startSeconds = start,
             subtitles = external, source = source, converted = true,
             soundOnly = soundOnly.isNotEmpty(),
