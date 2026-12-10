@@ -245,19 +245,30 @@ function caps() {
   const dev = (() => { try { return ctx.getDeviceCapabilities() || {}; } catch (e) { return {}; } })();
   const v = 'video/mp4';
   const out = { type: "caps", video: [], audio: [], hdr: [], maxHeight: 1080, maxFps: 30, channels: 2 };
+  // each format asked by the names TVs answer to (hev1/hvc1, the usual flags and levels): a TV that only knows one
+  // spelling said no to the other, and a wrong no sends the film as a lesser copy (4K HDR made into 1080p or SDR)
+  const any = (mime, codecs, w, h, fps) => codecs.some(c => can(mime, c, w, h, fps));
+  const HEVC = ["hev1.1.6.L120.B0", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90", "hvc1.1.6.L120.90"];
+  const HEVC_4K = ["hev1.1.6.L153.B0", "hvc1.1.6.L153.B0", "hev1.1.6.L150.B0", "hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L150.90"];
+  const HEVC10 = ["hev1.2.4.L120.B0", "hvc1.2.4.L120.B0", "hev1.2.6.L120.B0", "hvc1.2.6.L120.B0", "hev1.2.4.L120.90", "hvc1.2.4.L120.90",
+                  "hev1.2.4.L153.B0", "hvc1.2.4.L153.B0", "hev1.2.6.L150.B0", "hvc1.2.6.L150.B0"];
+  const HEVC10_4K = ["hev1.2.4.L153.B0", "hvc1.2.4.L153.B0", "hev1.2.6.L150.B0", "hvc1.2.6.L150.B0", "hev1.2.4.L150.90", "hvc1.2.4.L150.90"];
+  // Dolby Vision (profile 5, or 8 on top of HDR10) and the framework's own HDR answer: a screen that shows either
+  // decodes 10-bit HEVC and shows HDR10, whatever it says to the names above
+  const dv = !!dev.is_dv_supported || any(v, ["dvhe.05.07", "dvh1.05.07", "dvhe.08.07", "dvh1.08.07", "dvhe.05.06", "dvh1.08.06"], 3840, 2160);
+  const hdrScreen = !!dev.is_hdr_supported || dv;
   if (can(v, "avc1.640028", 1920, 1080)) out.video.push("h264");
-  if (can(v, "hev1.1.6.L120.B0", 1920, 1080)) out.video.push("hevc");
+  if (any(v, HEVC, 1920, 1080) || hdrScreen) out.video.push("hevc");
   if (can("video/webm", "vp09.00.40.08", 1920, 1080)) out.video.push("vp9");
   if (can(v, "av01.0.08M.08", 1920, 1080)) out.video.push("av1");
-  const big = out.video.includes("hevc") ? "hev1.1.6.L153.B0" : "avc1.640033";
-  if (can(v, big, 3840, 2160)) out.maxHeight = 2160;
-  if (can(v, "avc1.640028", 1920, 1080, 60) || can(v, "hev1.1.6.L120.B0", 1920, 1080, 60)) out.maxFps = 60;
-  // HDR: the TV both decodes 10-bit HEVC and shows HDR (the framework's own answer first)
-  const ten = can(v, "hev1.2.4.L120.B0", 1920, 1080);
+  const ten = any(v, HEVC10, 1920, 1080) || hdrScreen;
   if (ten) out.video.push("hevc10");
-  if (ten && (dev.is_hdr_supported || can(v + "; eotf=smpte2084", "hev1.2.4.L153.B0", 3840, 2160))) out.hdr.push("HDR10");
-  if (ten && can(v + "; eotf=arib-std-b67", "hev1.2.4.L153.B0", 3840, 2160)) out.hdr.push("HLG");
-  if (dev.is_dv_supported || can(v, "dvhe.05.07", 3840, 2160) || can(v, "dvh1.08.07", 3840, 2160)) out.hdr.push("DOVI");
+  if (any(v, HEVC_4K, 3840, 2160) || any(v, HEVC10_4K, 3840, 2160) || can(v, "avc1.640033", 3840, 2160) || (dv && out.video.includes("hevc"))) out.maxHeight = 2160;
+  if (can(v, "avc1.640028", 1920, 1080, 60) || any(v, HEVC, 1920, 1080, 60)) out.maxFps = 60;
+  // HDR kinds: the best the TV shows stays (Dolby Vision, then HDR10/HLG); plain SDR only for a TV that shows none
+  if (ten && (hdrScreen || any(v + "; eotf=smpte2084", HEVC10_4K, 3840, 2160) || any(v + "; eotf=smpte2084", HEVC10, 1920, 1080))) out.hdr.push("HDR10");
+  if (ten && (any(v + "; eotf=arib-std-b67", HEVC10_4K, 3840, 2160) || any(v + "; eotf=arib-std-b67", HEVC10, 1920, 1080))) out.hdr.push("HLG");
+  if (dv) out.hdr.push("DOVI");
   const a = 'audio/mp4';
   if (can(a, "mp4a.40.2")) out.audio.push("aac");
   if (can(a, "ac-3")) { out.audio.push("ac3"); out.channels = 6; }

@@ -43,9 +43,15 @@ data class TvCaps(
     companion object {
         fun from(o: JSONObject): TvCaps? {
             fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
-            val video = set("video")
+            var video = set("video")
             if (video.isEmpty()) return null
-            return TvCaps(video, set("audio"), set("hdr"), o.optInt("maxHeight", 1080), o.optInt("maxFps", 30), o.optInt("channels", 2))
+            var hdr = set("hdr")
+            // a screen that shows Dolby Vision shows HDR10 too, and one that shows any HDR decodes 10-bit HEVC: a TV
+            // that said no to one spelling of those (or a list kept from before the TV was asked better) never sends
+            // an HDR film as SDR, or as 8-bit, for that alone
+            if ("DOVI" in hdr) hdr = hdr + "HDR10"
+            if (hdr.isNotEmpty()) video = video + "hevc" + "hevc10"
+            return TvCaps(video, set("audio"), hdr, o.optInt("maxHeight", 1080), o.optInt("maxFps", 30), o.optInt("channels", 2))
         }
     }
 }
