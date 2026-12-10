@@ -81,7 +81,12 @@ data class FilmRequest(
     val rootFolder: String? = null,
 ) {
     val waiting get() = state == 1
+    /** No real name could be found yet ([SeerrClient.named]): [title] is only a stand-in ("A film"), so it isn't announced yet. */
+    var unnamed = false
 }
+
+/** A request's name and poster from the Jellyfin server, by its Jellyfin id: for when Seerr can't reach TMDB. */
+typealias NameFromServer = suspend (jellyfinId: String) -> Pair<String, String?>?
 
 /** More about a film or show, from Seerr: [seasons] are (number, episodes); [size] and [quality] only once a download is running. */
 data class More(
@@ -478,12 +483,20 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
                 rootFolder = o.optString("rootFolder").takeIf { it.isNotBlank() && it != "null" })
         }
 
-    /** Fills in each request's title and poster (Seerr's list has only the TMDB id), [cache] kept across calls. */
-    suspend fun named(list: List<FilmRequest>, cache: MutableMap<String, Findable> = mutableMapOf()): List<FilmRequest> {
+    /**
+     * Fills in each request's title and poster (Seerr's list has only the TMDB id), [cache] kept across calls. When Seerr
+     * can't say (it lost TMDB for a moment), one already on the server takes its name and poster from there ([onServer]);
+     * failing that it gets a plain stand-in and is marked [FilmRequest.unnamed], never a bare TMDB number.
+     */
+    suspend fun named(list: List<FilmRequest>, cache: MutableMap<String, Findable> = mutableMapOf(), onServer: NameFromServer? = null): List<FilmRequest> {
         for (r in list) {
             val k = "${if (r.tv) "tv" else "movie"}/${r.tmdbId}"
-            val f = cache[k] ?: details(r.tmdbId, r.tv)?.also { cache[k] = it }
-            r.title = f?.title ?: "TMDB ${r.tmdbId}"; r.poster = f?.poster
+            val f = (cache[k] ?: details(r.tmdbId, r.tv)?.takeIf { it.title.isNotBlank() }?.also { cache[k] = it })
+            if (f != null) { r.title = f.title; r.poster = f.poster; r.unnamed = false; continue }
+            val there = r.jellyfinId?.let { id -> onServer?.let { runCatching { it(id) }.getOrNull() } }?.takeIf { it.first.isNotBlank() }
+            r.title = there?.first ?: if (r.tv) "A show" else "A film"
+            r.poster = there?.second
+            r.unnamed = there == null
         }
         return list
     }

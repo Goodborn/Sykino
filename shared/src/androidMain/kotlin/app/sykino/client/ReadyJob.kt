@@ -165,7 +165,7 @@ object ReadyAlerts {
         // new episodes of the shows they follow, whether or not Seerr answers
         if (p.prefs("settings").getBoolean("episodeAlerts", true)) runCatching { episodes(ctx, nm, p, session, requests) }
         val api = Jellyfin(session, p.deviceName)
-        val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return null
+        val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) ?: return null
         // opened meanwhile: the app's cards say it
         if (inFront(ctx)) return look.waiting
         val readyIds = look.fresh.map { it.id }.toSet()

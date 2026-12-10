@@ -13,6 +13,7 @@ import app.sykino.client.Prefs
 class AskCheck(private val prefs: Prefs, serverId: String, userId: String, channel: String = "app") {
     private val toldKey = "$channel-asks:$serverId:$userId"
     private val startedKey = "$channel-asks-started:$serverId:$userId"
+    private val hold = NameHold(prefs, "$channel-asks-unnamed:$serverId:$userId")
 
     /**
      * New requests waiting for a yes, with their names and posters; null when this person isn't an admin, there's no
@@ -29,7 +30,10 @@ class AskCheck(private val prefs: Prefs, serverId: String, userId: String, chann
         }
         val told = prefs.getStringSet(toldKey)
         val fresh = waiting.filter { it.id.toString() !in told }
-        return if (fresh.isEmpty()) fresh else runCatching { seerr.named(fresh, mutableMapOf()) }.getOrDefault(fresh)
+        if (fresh.isEmpty()) return fresh
+        // not on the server yet, so only Seerr can name them; nameless ones wait for a later look
+        val named = runCatching { seerr.named(fresh, mutableMapOf()) }.getOrNull() ?: return emptyList()
+        return hold.sayNow(named).let { now -> named.filter { it in now } }
     }
 
     fun told(list: List<FilmRequest>) {

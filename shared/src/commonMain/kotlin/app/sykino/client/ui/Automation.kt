@@ -289,10 +289,10 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
             board.seerr?.let { s ->
-                runCatching { s.named(s.requests("pending"), known) }
+                runCatching { s.named(s.requests("pending"), known, api.onServer) }
                     .onSuccess { waiting = it; seerrProblem = null }
                     .onFailure { seerrProblem = it.message ?: "Seerr didn't answer" }
-                recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known) }.getOrDefault(recent)
+                recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known, api.onServer) }.getOrDefault(recent)
                 if (recent.any { !it.tv }) noCopy = board.noCopyYet()
             }
             count(waiting?.size)

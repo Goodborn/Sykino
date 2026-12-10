@@ -480,7 +480,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         while (true) {
             // (its cards never show over a film that's playing, so it isn't looked for meanwhile)
             AppVisibility.awaitQuiet()
-            val look = runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) }.getOrNull()
+            val look = runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) }.getOrNull()
             if (look != null) {
                 // ready supersedes approved; the phone needn't say what the card already did
                 val readyIds = look.fresh.map { it.id }.toSet()
@@ -530,7 +530,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].link)
                 episodeCheck.told(news)
             }
-            runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) }.getOrNull()?.let { look ->
+            runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) }.getOrNull()?.let { look ->
                 val readyIds = look.fresh.map { it.id }.toSet()
                 val approved = app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds })
                 val fresh = app.sykino.client.data.ReadyCheck.together(look.fresh)

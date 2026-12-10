@@ -1984,6 +1984,9 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         else -> wideImage(it, width)
     }
 
+    /** A request's name and poster from this server, for when Seerr can't reach TMDB ([SeerrClient.named]). */
+    val onServer: NameFromServer get() = { id -> item(id)?.let { it.name to poster(it, 300) } }
+
     /** The upright poster (a show's poster for an episode). */
     fun poster(it: Item, width: Int): String? = when {
         !it.isEpisode && it.imageTags["Primary"] != null -> image(it.id, "Primary", width, it.imageTags["Primary"])

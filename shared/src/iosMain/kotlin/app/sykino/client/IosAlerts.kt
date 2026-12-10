@@ -146,7 +146,7 @@ object IosAlerts {
 
     private suspend fun ready(p: IosPlatform, session: Session, api: Jellyfin, requests: Requests) {
         val check = ReadyCheck(p.prefs("ready"), session.serverId, session.userId, "phone")
-        val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED)) ?: return
+        val look = check.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) ?: return
         if (AppVisibility.visible) return
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }

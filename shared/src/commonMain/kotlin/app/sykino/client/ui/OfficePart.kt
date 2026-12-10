@@ -142,7 +142,7 @@ internal fun OfficePart(api: Jellyfin, watching: List<Admin.Watching>?, failed: 
         val known = mutableMapOf<String, Findable>()
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
-            pending = runCatching { s.named(s.requests("pending"), known) }.getOrDefault(pending)
+            pending = runCatching { s.named(s.requests("pending"), known, api.onServer) }.getOrDefault(pending)
             delay(30_000)
         }
     }

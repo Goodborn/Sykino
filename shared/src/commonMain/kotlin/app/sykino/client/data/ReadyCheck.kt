@@ -38,6 +38,7 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
     /** "id=millis": when each said-yes request was first seen with nothing downloading. */
     private val idleKey = "${pre}idle:$serverId:$userId"
     private val stuckAtKey = "${pre}stuck-at:$serverId:$userId"
+    private val hold = NameHold(prefs, "${pre}unnamed:$serverId:$userId")
     private var me: Int? = null
 
     /** Ready ones the lists already loaded again for (once each, not on every look until they're told). */
@@ -45,7 +46,9 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
 
     /** Null when there's no Seerr to ask ([seerr] null: no way in yet), or it didn't answer. [known]: titles already looked up. */
     /** [muted]: the ones they said not to be told about ([readyKey]s): marked told without a word. */
-    suspend fun look(seerr: SeerrClient?, known: MutableMap<String, Findable> = mutableMapOf(), muted: Set<String> = emptySet()): Look? {
+    /** [onServer]: names and posters from the Jellyfin server when Seerr can't reach TMDB. */
+    suspend fun look(seerr: SeerrClient?, known: MutableMap<String, Findable> = mutableMapOf(), muted: Set<String> = emptySet(),
+                     onServer: NameFromServer? = null): Look? {
         if (seerr == null) return null
         val id = me ?: runCatching { seerr.me() }.getOrNull()?.id?.also { me = it } ?: return null
         val mine = runCatching { seerr.requests("all", take = 50, by = id) }.getOrNull() ?: return null
@@ -81,9 +84,13 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
         val approved = yes.filter { it.id.toString() !in toldYes && readyKey(it.tv, it.tmdbId) !in muted }
         val (stuck, notOut) = runCatching { stuck(seerr, mine.filter { it.state == 2 && !inNow(it) && it.wanted != Wanted.Blocked }, muted) }
             .getOrDefault(emptyList<FilmRequest>() to emptySet())
-        return Look(if (fresh.isEmpty()) fresh else seerr.named(fresh, known), waiting,
-            if (approved.isEmpty()) approved else seerr.named(approved, known), mine, mine.any { it.state == 1 },
-            if (stuck.isEmpty()) stuck else seerr.named(stuck, known), notOut)
+        val f = if (fresh.isEmpty()) fresh else seerr.named(fresh, known, onServer)
+        val a = if (approved.isEmpty()) approved else seerr.named(approved, known, onServer)
+        val s = if (stuck.isEmpty()) stuck else seerr.named(stuck, known, onServer)
+        // one whose name couldn't be found waits for a later look instead of being said with a stand-in
+        val sayNow = hold.sayNow(f + a + s)
+        return Look(f.filter { it in sayNow }, waiting, a.filter { it in sayNow }, mine, mine.any { it.state == 1 },
+            s.filter { it in sayNow }, notOut)
     }
 
     /**
@@ -146,6 +153,7 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
             val name = first.title.ifBlank { "Your request" }
             first.copy(seasons = seasons).also {
                 it.poster = first.poster
+                it.unnamed = first.unnamed
                 it.title = when (seasons.size) {
                     0 -> name
                     1 -> "$name \u00b7 Season ${seasons[0]}"
@@ -167,5 +175,27 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
                 else -> "${names.size} of your requests are ready to watch"
             }
         }
+    }
+}
+
+/**
+ * Requests whose name couldn't be found ([FilmRequest.unnamed]: Seerr lost TMDB for a moment and the server doesn't
+ * have them yet) aren't announced with a stand-in: they wait for a later look, which finds the name. Only one still
+ * nameless after six hours is said anyway, as "A film" or "A show", so nothing is held back for good. [key] keeps
+ * when each was first held.
+ */
+internal class NameHold(private val prefs: Prefs, private val key: String) {
+    fun sayNow(list: List<FilmRequest>): Set<FilmRequest> {
+        val now = nowMs()
+        val held = prefs.getStringSet(key).mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (id, t) -> t.toLongOrNull()?.let { id to it } } }.toMap()
+        val keep = mutableMapOf<String, Long>()
+        val out = list.filterTo(mutableSetOf()) { r ->
+            if (!r.unnamed) return@filterTo true
+            val since = held[r.id.toString()] ?: now
+            keep[r.id.toString()] = since
+            now - since >= 6 * 3600_000L
+        }
+        if (keep.keys != held.keys) prefs.putStringSet(key, keep.map { (k, v) -> "$k=$v" }.toSet())
+        return out
     }
 }

@@ -29,18 +29,20 @@ class ReadyCheckTest {
     }
 
     /** A Seerr that answers with whatever [requests] holds: (id, request status, media status, tmdb id). */
-    private fun serve(requests: () -> List<List<Int>>): Pair<HttpServer, SeerrClient> {
+    /** [tmdbDown]: Seerr can't reach TMDB, so its film and show pages fail; [onServer]: requests carry a Jellyfin id. */
+    private fun serve(tmdbDown: () -> Boolean = { false }, onServer: Boolean = false, requests: () -> List<List<Int>>): Pair<HttpServer, SeerrClient> {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         fun reply(e: com.sun.net.httpserver.HttpExchange, body: String) {
             val b = body.toByteArray(); e.responseHeaders.add("Content-Type", "application/json"); e.sendResponseHeaders(200, b.size.toLong()); e.responseBody.use { it.write(b) }
         }
         s.createContext("/api/v1/auth/me") { reply(it, """{"id":7,"displayName":"Mia","permissions":0}""") }
-        s.createContext("/api/v1/movie") { e -> reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"title":"Film ${e.requestURI.path.substringAfterLast('/')}"}""") }
-        s.createContext("/api/v1/tv") { e -> reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"name":"Show ${e.requestURI.path.substringAfterLast('/')}"}""") }
+        fun down(e: com.sun.net.httpserver.HttpExchange) = tmdbDown().also { if (it) { e.sendResponseHeaders(500, -1); e.close() } }
+        s.createContext("/api/v1/movie") { e -> if (!down(e)) reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"title":"Film ${e.requestURI.path.substringAfterLast('/')}"}""") }
+        s.createContext("/api/v1/tv") { e -> if (!down(e)) reply(e, """{"id":${e.requestURI.path.substringAfterLast('/')},"name":"Show ${e.requestURI.path.substringAfterLast('/')}"}""") }
         s.createContext("/api/v1/request") { e ->
             assertTrue(e.requestURI.query.contains("requestedBy=7"), "only their own requests are asked for")
             reply(e, """{"results":[""" + requests().joinToString(",") { (id, st, media, tmdb) ->
-                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"${if (tmdb >= 9000) "tv" else "movie"}","status":$media},"requestedBy":{"id":7,"displayName":"Mia"},"modifiedBy":{"id":${if (st == 2 && tmdb % 2 == 1) 1 else 7}}}""" } + "]}")
+                """{"id":$id,"status":$st,"media":{"tmdbId":$tmdb,"mediaType":"${if (tmdb >= 9000) "tv" else "movie"}","status":$media${if (onServer) ""","jellyfinMediaId":"jf$tmdb"""" else ""}},"requestedBy":{"id":7,"displayName":"Mia"},"modifiedBy":{"id":${if (st == 2 && tmdb % 2 == 1) 1 else 7}}}""" } + "]}")
         }
         s.start()
         return s to SeerrClient(ServiceLink(Service.Seerr, "http://127.0.0.1:${s.address.port}", key = "k"))
@@ -63,6 +65,33 @@ class ReadyCheckTest {
         check.told(second.fresh)
         assertTrue(check.look(seerr)!!.fresh.isEmpty())
         server.stop(0)
+    }
+
+    /** Seerr losing TMDB for a moment never puts a bare TMDB number on a card: the server's name, or a later look. */
+    @Test fun aRequestIsNeverAnnouncedWithoutItsName() = runBlocking {
+        var down = false
+        var list = listOf(listOf(1, 2, 3, 100))
+        val (server, seerr) = serve({ down }) { list }
+        val check = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        check.look(seerr)
+        // it arrives while TMDB is out of reach, and the server can't name it either: it waits
+        down = true; list = listOf(listOf(1, 2, 5, 100))
+        assertTrue(check.look(seerr)!!.fresh.isEmpty())
+        // TMDB is back: said with its real name
+        down = false
+        assertEquals(listOf("Film 100"), check.look(seerr)!!.fresh.map { it.title })
+        server.stop(0)
+
+        // on the server: its name comes from there straight away
+        var list2 = listOf(listOf(1, 2, 3, 100))
+        val (server2, seerr2) = serve({ true }, onServer = true) { list2 }
+        val check2 = ReadyCheck(MemoryPrefs(), "srv", "mia")
+        check2.look(seerr2)
+        list2 = listOf(listOf(1, 2, 5, 100))
+        val named = check2.look(seerr2, onServer = { id -> if (id == "jf100") "Heat" to "http://server/poster" else null })!!.fresh
+        assertEquals(listOf("Heat"), named.map { it.title }); assertEquals("http://server/poster", named[0].poster)
+        assertTrue(named.none { it.title.startsWith("TMDB") })
+        server2.stop(0)
     }
 
     @Test fun declinedRequestsAndPartialShowsAreNotAnnounced() = runBlocking {
