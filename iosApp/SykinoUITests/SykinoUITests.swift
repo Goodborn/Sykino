@@ -96,7 +96,7 @@ final class SykinoUITests: XCTestCase {
 
     // ---- the tests, in the order a person meets the app
 
-    /// A fresh install: type the server's address, pick the profile, type the password, land on Home.
+    /// A fresh install: type the server's address, pick the profile (or type the name), type the password, land on Home.
     func test1SignInByHand() {
         launch(signedIn: false)
         // a fresh install asks for the language first
@@ -111,13 +111,29 @@ final class SykinoUITests: XCTestCase {
         dismissKeyboardTip()
         // Go on the keyboard connects, as a person would do it
         type("\n")
-        see("Who's watching?", 60)
+        // a server that shows its profiles gets "Who's watching?"; one that hides them (Jellyfin hides its
+        // first admin) gets the name and password page
+        let picker = thing("Who's watching?")
+        let form = thing("Password or PIN")
+        var waited = 0.0
+        while !picker.exists && !form.exists && waited < 60 { wait(1); waited += 1 }
         shot("3-profiles")
-        tap(user)
-        wait(2)
-        let pw = app.secureTextFields.firstMatch
-        if pw.waitForExistence(timeout: 10) { pw.tap() }
-        dismissKeyboardTip()
+        if picker.exists && thing(user).exists {
+            log("profile picker")
+            tap(user)
+            wait(2)
+            let pw = app.secureTextFields.firstMatch
+            if pw.waitForExistence(timeout: 10) { pw.tap() }
+            dismissKeyboardTip()
+        } else {
+            log("name and password page")
+            let name = app.textFields.firstMatch
+            if name.waitForExistence(timeout: 10) { name.tap() }
+            dismissKeyboardTip()
+            type(user)
+            type("\n")   // Go on the name goes on to the password
+            wait(1)
+        }
         type(pass)
         shot("4-password")
         type("\n")
