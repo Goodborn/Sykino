@@ -131,6 +131,7 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         if (loading && player == "IDLE") return
         if (sid != 0 && (mediaSessionId ?: 0) > sid) return
         mediaSessionId = sid.takeIf { it != 0 } ?: mediaSessionId
+        st.optJSONObject("media")?.let { md -> (md.optString("contentId", null) ?: md.optString("contentUrl", null))?.let { playingUrl = it } }
         val duration = st.optJSONObject("media")?.optDouble("duration")?.takeIf { !it.isNaN() && it > 0 }
         state.update {
             it.copy(
@@ -244,13 +245,36 @@ class Chromecast(private val host: String, private val port: Int = 8009, private
         if (r.optString("type") != "MEDIA_STATUS") throw IOException("The TV said ${r.optString("type").ifEmpty { "no" }}")
     }
 
-    /** Back on a film already playing on the TV (after the connection dropped): its player and where it is. */
-    suspend fun rejoin() {
-        val t = launch()
+    /**
+     * Back on a film already playing on the TV (after the connection dropped, or this app started again): its player
+     * and where it is. Never opens a player there. [url] / [playSessionId]: only when it's that film still.
+     */
+    suspend fun rejoin(url: String? = null, playSessionId: String? = null) {
+        val t = transportId ?: joinOpen() ?: throw IOException("Nothing playing on the TV")
         val r = request(CastChannel.NS_MEDIA, JSONObject().put("type", "GET_STATUS"), t)
         if (mediaSessionId == null) throw IOException("Nothing playing on the TV")
         mediaStatus(r)
+        if (url != null) {
+            val now = playingUrl
+            if (now == null || (now != url && (playSessionId.isNullOrEmpty() || playSessionId !in now))) throw IOException("The TV plays something else now")
+        }
     }
+
+    /** The player already open on the TV (Sykino's or Google's), connected to; null when neither is open. */
+    private suspend fun joinOpen(): String? {
+        val running = apps(request(CastChannel.NS_RECEIVER, JSONObject().put("type", "GET_STATUS")))
+        val own = sykinoAppId()
+        val app = running.firstOrNull { own.isNotEmpty() && it.optString("appId") == own } ?: running.firstOrNull { it.optString("appId") == APP_ID } ?: return null
+        appId = app.optString("appId")
+        val t = app.optString("transportId").ifEmpty { return null }
+        sessionId = app.optString("sessionId")
+        withContext(Dispatchers.IO) { channel!!.send(CastChannel.NS_CONNECTION, JSONObject().put("type", "CONNECT").put("userAgent", "Sykino"), t) }
+        transportId = t
+        return t
+    }
+
+    /** The address of the film the TV has open, as its player last said. */
+    @Volatile private var playingUrl: String? = null
 
     private fun media(body: JSONObject) {
         val t = transportId ?: throw IOException("Nothing playing on the TV")

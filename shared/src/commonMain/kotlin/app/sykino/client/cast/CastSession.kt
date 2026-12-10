@@ -60,7 +60,22 @@ object Casting {
 
     internal fun ended(s: CastSession) {
         s.relay?.close(); s.relay = null
-        if (session === s) { session = null; onSession?.invoke(null) }
+        if (session === s) { session = null; CastResume.clear(); onSession?.invoke(null) }
+    }
+
+    /**
+     * Picks up the film this device was casting when the app last closed (an update, the system ending it), when
+     * the TV still plays it: its remote and mini bar come back. Nothing when there was none or the TV moved on.
+     */
+    suspend fun resume(api: Jellyfin) {
+        if (session == null) runCatching { CastResume.resume(api) }.onFailure { log("picking up the cast: $it") }
+    }
+
+    /** [s], a film picked up again ([resume]), is the one on the TV now. */
+    internal fun picked(api: Jellyfin, s: CastSession) {
+        imageBase = api.session.serverUrl.trimEnd('/')
+        session = s
+        onSession?.invoke(s)
     }
 }
 
@@ -165,6 +180,7 @@ class CastSession internal constructor(
                 receiver = r
                 phase = Phase.Starting
                 note = null
+                keep(Way.App(app.sessionId, app.deviceId, "Sykino", target.name), null)
                 if (runCatching { r.playItem(item.id, startMs, item.runTimeTicks / 10_000, sourceId, audioIndex, subtitleIndex) }.isSuccess && waitStarted(r, 30_000)) {
                     playing(r, null); return
                 }
@@ -177,6 +193,7 @@ class CastSession internal constructor(
             receiver = r
             phase = Phase.Starting
             if (r is AppRemote) {
+                keep(w, null)
                 val ok = runCatching { r.playItem(item.id, startMs, item.runTimeTicks / 10_000, sourceId, audioIndex, subtitleIndex) }.isSuccess && waitStarted(r, 30_000)
                 if (ok) { playing(r, null); return }
                 note = "Trying another way…"
@@ -216,6 +233,7 @@ class CastSession internal constructor(
                 // the person's subtitle look and Hush go with the film
                 if (r is Chromecast) Casting.look()?.let { r.setStyle(it.put("delayMs", subDelayMs)) }
                 media = sent
+                keep(w, sent)
                 val loaded = runCatching { r.load(sent, startMs) }.onFailure { log("load failed: $it") }.isSuccess
                 if (loaded && waitStarted(r, if (m.converted) 45_000 else 30_000)) { playing(r, m); return }
                 if (r.state.value.closed) { stopped("Stopped on the TV"); return }
@@ -245,6 +263,28 @@ class CastSession internal constructor(
         api.stopConversion(info(media))
         runCatching { receiver?.close() }
         Casting.ended(this)
+    }
+
+    /** What's on the TV now, kept on this device: an app closed meanwhile picks it up again ([CastResume]). */
+    private fun keep(w: Way, m: CastMedia?) {
+        val kept = if (w is Way.Cast) w.copy(host = castHost ?: w.host, alts = (w.hosts - (castHost ?: w.host)).distinct()) else w
+        runCatching { CastResume.save(api, target, kept, item.id, sourceId, audioIndex, subtitleIndex, m) }
+    }
+
+    /** Takes up [m], still on the TV from before this app closed ([CastResume]): followed as if just started. */
+    internal fun rejoin(w: Way, r: Receiver, m: CastMedia?) {
+        way = w; receiver = r; media = m; reachedTv = true
+        if (w is Way.Cast) castHost = w.host
+        source = item.sources.firstOrNull { it.id == sourceId } ?: item.sources.firstOrNull()
+        phase = Phase.Starting
+        run = scope.launch {
+            if (waitStarted(r, 45_000)) { playing(r, m); return@launch }
+            if (r.state.value.closed) { stopped("Stopped on the TV"); return@launch }
+            // still loading there after all this time: started again from where it is, as after any failed try
+            api.stopConversion(info(m))
+            note = "Trying again…"
+            startSomewhere(remote.positionNow(), 0, m?.rung ?: 0)
+        }
     }
 
     /** This TV, for what it can show (kept per TV, see [TvMemory]). */

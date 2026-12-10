@@ -70,6 +70,19 @@ class AppRemote(
             subtitle?.let { append("&subtitleStreamIndex=$it") }
         }
         api.post(q, JSONObject())
+        follow()
+    }
+
+    /** Follows [id], already playing in the app (this device's app started again meanwhile); false when it isn't. */
+    suspend fun follow(id: String, durationMs: Long): Boolean {
+        if (now()?.optJSONObject("NowPlayingItem")?.optString("Id") != id) return false
+        itemId = id; seen = true; gotIt = true; lastTicks = -1; sentAt = nowMs()
+        state.value = RemoteState(durationMs = durationMs, volume = 1f)
+        follow()
+        return true
+    }
+
+    private fun follow() {
         poll?.cancel()
         poll = scope.launch {
             var aliveAt = 0L

@@ -151,6 +151,27 @@ class Dlna(private val device: DlnaDevice, private val http: Http = client, priv
         Unit
     }
 
+    /**
+     * Back on [media], given to this TV before this app closed: true when the TV still plays it (or has it paused),
+     * then it's followed as after [load].
+     */
+    suspend fun rejoin(media: CastMedia): Boolean = withContext(Dispatchers.IO) {
+        val ts = transportState() ?: return@withContext false
+        if (ts != "PLAYING" && ts != "PAUSED_PLAYBACK" && ts != "PAUSED" && ts != "TRANSITIONING") return@withContext false
+        // what it has open: its address (or the description given with it) holds this film's play session
+        val open = listOfNotNull(
+            runCatching { soap(device.transport, AVT, "GetPositionInfo", "").let { tag(it, "TrackURI").orEmpty() + tag(it, "TrackMetaData").orEmpty() } }.getOrNull(),
+            runCatching { soap(device.transport, AVT, "GetMediaInfo", "").let { tag(it, "CurrentURI").orEmpty() + tag(it, "CurrentURIMetaData").orEmpty() } }.getOrNull(),
+        ).joinToString(" ")
+        if (!(media.url in open || (media.playSessionId.isNotEmpty() && media.playSessionId in open))) return@withContext false
+        poll?.cancel()
+        state.value = RemoteState(durationMs = media.durationMs, volume = state.value.volume)
+        loadedAt = nowMs(); seenPlaying = true; lastPos = 0
+        progressed = true; lastRel = -1; movedAt = loadedAt
+        poll = scope.launch { while (isActive) { runCatching { refresh() }.onFailure { log("dlna: $it") }; delay(1000) } }
+        true
+    }
+
     private fun transportState() = runCatching { tag(soap(device.transport, AVT, "GetTransportInfo", ""), "CurrentTransportState") }.getOrNull()
 
     private fun refresh() {
