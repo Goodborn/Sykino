@@ -226,7 +226,11 @@ fun HomeScreen(
         return rows.filterNot { it.key == "top-new" } + kept
     }
     /** The list Seerr gave last time, as a row; null when none was kept. */
-    suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowOf(it) }
+    suspend fun keptRow(): HomeRow? = if (!canAskNow) null else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { list ->
+        // its pictures by way of Seerr's relay as Seerr is reached now (TMDB's own when Seerr can't be asked)
+        val seerr = requestsNow?.let { r -> runCatching { r.seerr() }.getOrNull() }
+        rowOf(seerr?.let { s -> runCatching { s.pictures(list) }.getOrNull() } ?: list)
+    }
     /** Seerr's list now, else (with [orKept]) the last one it gave; null when there's neither. */
     suspend fun topNewRow(orKept: Boolean = false): HomeRow? {
         // screenshots: JB_TEST_TOP (or the debug "top" extra) fills the row from the server's own films, shown as not here
@@ -1249,7 +1253,8 @@ private const val TOP_NEW_EVERY_MS = 24 * 60 * 60_000L
 /** Seerr's Top new releases list as kept on the device (see [keptTop]). */
 private fun keepTop(list: List<app.sykino.client.data.Findable>): String = app.sykino.json.JSONArray(list.map { f ->
     app.sykino.json.JSONObject().put("id", f.tmdbId).put("title", f.title).put("year", f.year).put("overview", f.overview)
-        .put("poster", f.poster).put("backdrop", f.backdrop).put("wanted", f.wanted.name).put("mediaId", f.mediaId)
+        // TMDB's own addresses: a Seerr's relay address may stop answering by the next time (see [SeerrClient.pictures])
+        .put("poster", f.poster?.let { app.sykino.client.data.tmdbAddress(it) }).put("backdrop", f.backdrop?.let { app.sykino.client.data.tmdbAddress(it) }).put("wanted", f.wanted.name).put("mediaId", f.mediaId)
         .put("date", f.date).put("original", f.original).put("genres", app.sykino.json.JSONArray(f.genreIds))
 }).toString()
 
@@ -1259,7 +1264,7 @@ private fun keptTop(json: String?): List<app.sykino.client.data.Findable> = runC
     (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
         fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifBlank { null }
         app.sykino.client.data.Findable(o.getInt("id"), false, o.optString("title"), str("year"), o.optString("overview"),
-            str("poster"), str("backdrop"), runCatching { app.sykino.client.data.Wanted.valueOf(o.optString("wanted")) }.getOrDefault(app.sykino.client.data.Wanted.None),
+            str("poster")?.let { app.sykino.client.data.tmdbAddress(it) }, str("backdrop")?.let { app.sykino.client.data.tmdbAddress(it) }, runCatching { app.sykino.client.data.Wanted.valueOf(o.optString("wanted")) }.getOrDefault(app.sykino.client.data.Wanted.None),
             if (o.isNull("mediaId")) null else o.optInt("mediaId"), str("date"), str("original"),
             o.optJSONArray("genres")?.let { g -> (0 until g.length()).map { g.optInt(it) } }.orEmpty())
     }

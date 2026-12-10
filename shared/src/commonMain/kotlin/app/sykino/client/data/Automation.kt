@@ -165,6 +165,13 @@ open class ServiceHttp(val link: ServiceLink, val http: Http = client) {
     /** Headers every call to this service carries (its key, a session cookie). */
     protected open fun headers(b: HttpHeaders) {}
 
+    /**
+     * The address this service answered at last: its saved one, or the server's ([ServiceLink.alt]) when the saved
+     * one is out of reach (away from home, or the computer's home-network address changed). Addresses handed to
+     * something else to open (a picture) go by it, so they work wherever the calls themselves do.
+     */
+    val reachedAt: String get() = link.alt?.let { working[link.base] } ?: link.base
+
     suspend fun send(method: String, path: String, body: Any? = null, form: Map<String, Any>? = null,
                      extra: Map<String, String> = emptyMap()): Response = withContext(Dispatchers.IO) {
         val alt = link.alt?.takeIf { !path.startsWith("http") }

@@ -152,6 +152,13 @@ private val NOT_A_PART = setOf(10763, 10764, 10767)
 /** Playing themselves (a documentary, an awards night). */
 private val SELF = Regex("(?i)^\\s*(self|himself|herself|themselves|themself)\\b.*")
 
+/** Where Seerr's picture relay sits, after its address: TMDB's own picture paths follow it. */
+private const val RELAY = "/imageproxy/tmdb/t/p"
+
+/** A picture's own TMDB address, also when it was handed out by way of a Seerr's relay (any Seerr, any address). */
+fun tmdbAddress(url: String): String =
+    if (url.startsWith(Findable.IMAGES) || !url.contains("$RELAY/")) url else Findable.IMAGES + url.substringAfter("$RELAY/")
+
 /** Whether each Seerr (by address) has a picture relay, once known. */
 private val relays = ConcurrentMap<String, Boolean>()
 
@@ -278,21 +285,32 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
      * by itself. Older Seerrs without the relay keep TMDB's own addresses.
      */
     private suspend fun relayed(list: List<Findable>): List<Findable> {
-        val via = relay(list.firstNotNullOfOrNull { it.poster ?: it.backdrop }) ?: return list
-        return list.map { it.copy(poster = it.poster?.let(via), backdrop = it.backdrop?.let(via)) }
+        // (a list kept from before may carry a relay's address that no longer answers: back to TMDB's own first)
+        val plain = list.map { it.copy(poster = it.poster?.let(::tmdbAddress), backdrop = it.backdrop?.let(::tmdbAddress)) }
+        val via = relay(plain.firstNotNullOfOrNull { it.poster ?: it.backdrop }) ?: return plain
+        return plain.map { it.copy(poster = it.poster?.let(via), backdrop = it.backdrop?.let(via)) }
     }
 
-    /** What turns a TMDB picture address into Seerr's relay of it; null when this Seerr has no relay (or can't say yet). */
+    /** [list]'s pictures by way of this Seerr's relay as it's reached now (for a list kept on the device). */
+    suspend fun pictures(list: List<Findable>): List<Findable> = relayed(list)
+
+    /**
+     * What turns a TMDB picture address into Seerr's relay of it; null when this Seerr has no relay (or can't say yet).
+     * The relay goes by the address Seerr answers at now ([reachedAt]), not only the saved one: away from home, or once
+     * the computer's home-network address changed, the saved one is out of reach while the server's still answers.
+     */
     private suspend fun relay(sample: String?): ((String) -> String)? {
-        val to = link.base + "/imageproxy/tmdb/t/p/"
-        fun via(u: String) = if (u.startsWith(Findable.IMAGES)) to + u.removePrefix(Findable.IMAGES) else u
-        relays[link.base]?.let { return if (it) ::via else null }
-        val path = sample?.takeIf { it.startsWith(Findable.IMAGES) }?.substringAfter(Findable.IMAGES)?.substringAfter('/') ?: return null
-        // a small picture it should have; only a sure answer is kept (a moment offline asks again next time)
-        val r = runCatching { send("GET", to + "w92/" + path) }.getOrNull() ?: return null
-        val has = r.code == 200 && !r.text.trimStart().startsWith("<")
-        if (r.code == 200 || r.code == 404) relays[link.base] = has
-        return if (has) ::via else null
+        val has = relays[link.base] ?: run {
+            val path = sample?.takeIf { it.startsWith(Findable.IMAGES) }?.substringAfter(Findable.IMAGES)?.substringAfter('/') ?: return null
+            // a small picture it should have; only a sure answer is kept (a moment offline asks again next time)
+            val r = runCatching { send("GET", "$RELAY/w92/$path") }.getOrNull() ?: return null
+            val has = r.code == 200 && !r.text.trimStart().startsWith("<")
+            if (r.code == 200 || r.code == 404) relays[link.base] = has
+            has
+        }
+        if (!has) return null
+        val to = "$reachedAt$RELAY/"
+        return { u -> if (u.startsWith(Findable.IMAGES)) to + u.removePrefix(Findable.IMAGES) else u }
     }
 
     /** Clears Seerr's record of a film it wrongly thinks is on the server (its files are never touched). True when done. */
