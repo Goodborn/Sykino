@@ -299,7 +299,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     var castGain by remember { mutableFloatStateOf(1f) }
     var sleepLength by remember { mutableLongStateOf(1L) }  // how long the running timer was set for, ms
     var sleepAfterEpisode by remember { mutableStateOf(false) }
-    var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fill)) }
+    var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fit)) }
     var brightness by remember { mutableFloatStateOf(-1f) }   // -1 = the phone's own setting
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var showChapters by remember { mutableStateOf(false) }

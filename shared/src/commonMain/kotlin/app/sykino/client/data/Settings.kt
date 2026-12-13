@@ -125,7 +125,7 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
 
     private val _controlsAt = mutableStateOf(runCatching { ControlsAt.valueOf(prefs.getString("controlsAt", "Middle")!!) }.getOrDefault(ControlsAt.Middle))
 
-    private val _viewMode = mutableStateOf(prefs.getString("viewMode", "Fill")!!)
+    private val _viewMode = mutableStateOf(prefs.getString("viewMode", "Fit")!!)
 
     /** Player picture mode (Fit / Fill); Stretch and Original, gone since 2026-11, read as Fit. */
     var viewMode: String
@@ -133,13 +133,13 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         set(v) { _viewMode.value = v; prefs.putString("viewMode", v) }
 
     /**
-     * The picture mode each kind of screen starts with: Fit on TVs and PCs (the whole picture, no
-     * cropping), Fill on phones. Set once for everyone, new and existing; later changes are kept.
+     * Every screen starts on Fit (the whole picture, no cropping), as the big streaming apps do.
+     * Set once for everyone, new and existing (phones used to start on Fill); later changes are kept.
      */
-    fun defaultViewModeOnce(tvOrPc: Boolean) {
-        if (prefs.getBoolean("viewModeDefaulted", false)) return
-        viewMode = if (tvOrPc) "Fit" else "Fill"
-        prefs.putBoolean("viewModeDefaulted", true)
+    fun defaultViewModeOnce() {
+        if (prefs.getBoolean("viewModeFitDefault", false)) return
+        viewMode = "Fit"
+        prefs.putBoolean("viewModeFitDefault", true)
     }
 
     private val _skipSeconds = mutableStateOf(prefs.getInt("skipSeconds", 10))

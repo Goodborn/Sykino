@@ -214,7 +214,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // Updates: one check when the app opens; the card on the home screen offers Install or Later.
     // Nothing installs or restarts by itself (Settings → Check for updates shows the same card).
     val updatePrefs = remember { platform.prefs("updates") }
-    remember { settings.defaultViewModeOnce(platform.isTv || platform.isPc) }
+    remember { settings.defaultViewModeOnce() }
     updates.remember = { u ->
         // the notes, shown once after the restart until "Got it"
         updatePrefs.putString("from", platform.versionCode.toString())

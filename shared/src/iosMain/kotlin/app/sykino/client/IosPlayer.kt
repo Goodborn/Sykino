@@ -237,7 +237,7 @@ fun IosPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: B
     var castGain by remember { mutableFloatStateOf(1f) }
     var sleepLength by remember { mutableLongStateOf(1L) }
     var sleepAfterEpisode by remember { mutableStateOf(false) }
-    var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fill)) }
+    var viewMode by remember { mutableStateOf(runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.Fit)) }
     val screenBrightness = remember { UIScreen.mainScreen.brightness.toFloat() }
     var brightness by remember { mutableFloatStateOf(-1f) }
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
