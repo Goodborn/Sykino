@@ -425,7 +425,6 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     val fullscreen = mutableStateOf(false)
     /** The film in a small window in a corner, over everything else (Main.kt shrinks the window, the player its controls). */
     val smallWindow = mutableStateOf(false)
-    override fun wholeScreen(on: Boolean) { fullscreen.value = on }
     // a PC: the picture onto the clipboard, to paste into Instagram, Facebook or a chat in the browser
     override val canSharePicture: Boolean get() = true
     override suspend fun sharePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String, text: String): String? = runCatching {
@@ -448,9 +447,6 @@ class DesktopPlatform(override val versionName: String, override val versionCode
         java.io.File(dir, "$name.png").writeBytes(png)
         dir.absolutePath.replace(System.getProperty("user.home"), "~")
     }
-    private val docker by lazy { DockerApp.find() }
-    override val dockerApp: String? get() = docker?.name
-    override fun openDocker(): Boolean = docker?.open() ?: false
 
     @Composable
     override fun Player(api: Jellyfin, settings: Settings, item: Item, fromStart: Boolean, sourceId: String?, onClose: () -> Unit) =

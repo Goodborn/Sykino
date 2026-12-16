@@ -82,12 +82,6 @@ class IosPlatform : Platform {
         UIApplication.sharedApplication.openURL(u, emptyMap<Any?, Any>(), null)
     }
 
-    override fun wholeScreen(on: Boolean) {
-        IosScreen.landscape(on)
-        IosScreen.hideBars(on)
-        IosScreen.keepAwake(on)
-    }
-
     @Composable
     override fun keyboardShown(): Boolean =
         androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0

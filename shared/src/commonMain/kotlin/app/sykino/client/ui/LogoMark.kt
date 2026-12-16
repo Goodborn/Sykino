@@ -775,9 +775,6 @@ fun LogoLoader(size: Dp = 64.dp, modifier: Modifier = Modifier, dim: Boolean = f
  * The logo standing still (what [LogoLoader] flickers from). With [halo], a warm glow spills out
  * behind it (for big, calm places like sign-in; it reaches past the mark's own edges).
  */
-/** The mark drawn [side] across from the top-left (the office's big screen). */
-internal fun DrawScope.sykinoMark(side: Float) = gaze(side = side)
-
 @Composable
 fun LogoMark(size: Dp = 64.dp, modifier: Modifier = Modifier, halo: Boolean = false) {
     Canvas(modifier.size(size)) { if (halo) halo(this.size.minDimension, 1f); gaze() }

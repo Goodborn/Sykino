@@ -46,7 +46,7 @@ object GenericAvatars {
 
     fun isKids(name: String, id: String? = null) = app.sykino.client.data.KidProfiles.isKid(id, name)
 
-    /** The two colours of a face (its gradient), for drawings that dress someone in them (Server admin's Office). */
+    /** The two colours of a face (its gradient), for drawings that dress someone in them. */
     fun colourOf(index: Int): Pair<Color, Color> = colours[app.sykino.sys.floorMod(index, colours.size)]
 
     /** The face for a profile; one not seen yet (a hidden one) still gets a steady face of its own. */

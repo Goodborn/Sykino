@@ -22,11 +22,11 @@ internal object IosScreen {
     /** Sykino's own view controller (set as it's made). */
     var root: UIViewController? = null
 
-    /** The status bar is hidden (a film, the office's full view). */
+    /** The status bar is hidden (a film). */
     var barsHidden = false
         private set
 
-    /** Only sideways (a film, the office), else any way up but upside down. */
+    /** Only sideways (a film), else any way up but upside down. */
     var landscapeOnly = false
         private set
 

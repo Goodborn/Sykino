@@ -258,9 +258,6 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     // why automation didn't finish (Jellyfin's setup carries on without it)
     var autoProblem by remember { mutableStateOf<String?>(null) }
 
-    // with automation: whether to watch the apps at work in 3D (not now unless they pick it)
-    val appSettings = LocalSettings.current
-    var office by remember { mutableStateOf(app.sykino.client.data.Settings.OfficeMode.Off) }
     var openFirewall by remember { mutableStateOf(false) }
     // with automation, under Advanced: qBittorrent keeps unfinished downloads out of Jellyfin (on unless they untick it)
     var hideUnfinished by remember { mutableStateOf(true) }
@@ -274,7 +271,6 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             if (asksAuto && automate) { add(SetupStep.Automation); add(SetupStep.Connect) }
         }
         work.reset(steps)
-        if (asksAuto && automate) appSettings?.office = office
         check?.let { work.asks = it.asks }
         phase = Phase.Work
         prefs.putString("answers", app.sykino.json.JSONObject().put("name", name.trim()).put("automate", automate)
@@ -360,7 +356,6 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                         }
                         if (asksAuto) Question(++n, "New films by themselves?", true, last = true, Modifier.rise(5)) {
                             Automate(automate) { automate = it }
-                            if (automate) OfficeChoice(office) { office = it }
                             if (automate) AdvancedFold {
                                 ToggleRow("Hide films until they've downloaded", hideUnfinished) { hideUnfinished = it }
                                 Text(UNFINISHED_ABOUT, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
@@ -546,22 +541,6 @@ private fun Automate(on: Boolean, onPick: (Boolean) -> Unit) {
     if (!on) Text(if (open) "Less" else "What's this?", fontSize = 13.sp, color = lavender, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(50)).clickable { open = !open }.padding(vertical = 4.dp))
     AnimatedVisibility(on || open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Summary() }
-}
-
-/** With automation: the apps at work as a little 3D office, here in Sykino, in its own app, or not now. */
-@Composable
-private fun OfficeChoice(now: app.sykino.client.data.Settings.OfficeMode, onPick: (app.sykino.client.data.Settings.OfficeMode) -> Unit) {
-    Text("Watch the apps at work in a little 3D office?", fontSize = 14.sp, color = Jb.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Not now", now == app.sykino.client.data.Settings.OfficeMode.Off) { onPick(app.sykino.client.data.Settings.OfficeMode.Off) }
-        Pill("In Sykino", now == app.sykino.client.data.Settings.OfficeMode.Inside) { onPick(app.sykino.client.data.Settings.OfficeMode.Inside) }
-        Pill("Its own app", now == app.sykino.client.data.Settings.OfficeMode.App) { onPick(app.sykino.client.data.Settings.OfficeMode.App) }
-    }
-    Text(when (now) {
-        app.sykino.client.data.Settings.OfficeMode.Off -> "You can add it any time in Server admin → Office."
-        app.sykino.client.data.Settings.OfficeMode.Inside -> "Server admin → Office shows each app as a person at work."
-        app.sykino.client.data.Settings.OfficeMode.App -> "Sykino Office, for a phone, a PC or any browser, shows it instead. Server admin → Office says how to connect it."
-    }, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
 }
 
 /** An answer as a pill: lavender to rose when it's the one. */

@@ -80,7 +80,6 @@ private fun whyFailed(e: Throwable) = when ((e as? app.sykino.client.data.ApiExc
 @Composable
 fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: 0) {
     BackHandler(onBack = onBack)
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { OfficeFull.on.value = false } }
     val admin = remember { Admin(api) }
     val scope = rememberActionScope()
     var watching by remember { mutableStateOf<List<Admin.Watching>?>(null) }
@@ -209,7 +208,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
                 }
             }
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
-            7 -> OfficePart(api, watching, failed, compact)
+            7 -> AppsPart(api, watching, failed)
             6 -> LeavingSoonPart(api, compact) { t, bad -> tell(t, bad) }
             8 -> AdvancedPart(api, admin, ::tell, onConnect = { connecting = true }, askChapters = { yes ->
                 ask = Ask("Make chapter pictures?", "The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or " +
@@ -221,7 +220,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
             }
         }
     }
-    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 office, 8 advanced (last, out of the way); 3 was App features,
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 apps, 8 advanced (last, out of the way); 3 was App features,
     // gone now every feature is on for everyone); Watching now first
     // a page asked for by name (the health light's Fix, a test) opens straight on it; otherwise a phone starts on its list
     val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: sysEnv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
@@ -239,7 +238,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
         AdminPart("Library Folders", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
         AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
         AdminPart("Leaving soon", "Films nobody watches make room, after a warning on everyone's Home", JbIcons.trash, null),
-        AdminPart("Office", "Your apps at work, live: who's busy, who's on a break, who isn't answering", JbIcons.server, null),
+        AdminPart("Apps", "Your apps, live: which are working, which need a look, which aren't answering", JbIcons.server, null),
         AdminPart("Advanced", "Settings most people never need", JbIcons.gear, null),
     )
     // grouped as Settings is: what's going on now, then what the server holds
