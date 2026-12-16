@@ -11,6 +11,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "1.0"
+    SYKINO_STORE: "NO"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -27,6 +28,8 @@ targets:
         CFBundleDisplayName: Sykino
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # YES in the TestFlight/App Store build: Apple brings its updates (the app then offers none of its own)
+        SykinoStore: $(SYKINO_STORE)
         UILaunchScreen:
           UIColorName: ""
         UIRequiresFullScreen: false

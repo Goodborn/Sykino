@@ -53,6 +53,9 @@ class IosPlatform : Platform {
     override val versionCode: Long = (bundle.objectForInfoDictionaryKey("CFBundleVersion") as? String)?.toLongOrNull() ?: 0L
     override val isTv: Boolean = false
     override val updateChannel = "ios"
+    // from TestFlight or the App Store (the store build says so in its Info.plist): Apple brings the new versions,
+    // so no "new version" offer and no download page
+    override val canUpdate: Boolean = (bundle.objectForInfoDictionaryKey("SykinoStore") as? String) != "YES"
     // Sykino Beta is app.sykino.beta, beside the stable app.sykino
     override val beta: Boolean = bundle.bundleIdentifier?.endsWith(".beta") == true
     override var onForeground: (() -> Unit)? = null
