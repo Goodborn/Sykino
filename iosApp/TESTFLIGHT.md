@@ -1,7 +1,8 @@
 # Sykino on TestFlight
 
 The iPhone app is ready for TestFlight. GitHub's Mac builds it, signs it and sends it to Apple, so no Mac is
-needed here. What's left can only be done with the Apple Developer account. It's a one-time setup, about 30 minutes.
+needed here, and the form Apple's reviewer needs is filled in by itself. What's left can only be done with the Apple
+Developer account. It's a one-time setup, about 30 minutes.
 
 ## 1. The Apple Developer account
 
@@ -33,9 +34,9 @@ needed here. What's left can only be done with the Apple Developer account. It's
 2. **Download the key** (a `.p8` file). Apple lets you download it only once, so keep it somewhere safe.
 3. Note the **Key ID** (next to the key) and the **Issuer ID** (above the list).
 
-## 4. Put the four values on GitHub
+## 4. Put the values on GitHub
 
-Go to https://github.com/Goodborn/Sykino/settings/secrets/actions → **New repository secret**, four times:
+Go to https://github.com/Goodborn/Sykino/settings/secrets/actions → **New repository secret**, once for each:
 
 | Name | Value |
 |---|---|
@@ -43,8 +44,17 @@ Go to https://github.com/Goodborn/Sykino/settings/secrets/actions → **New repo
 | `ASC_KEY_ID` | the Key ID |
 | `ASC_ISSUER_ID` | the Issuer ID |
 | `ASC_KEY_P8` | the whole text of the `.p8` file (open it in a text editor; copy everything, including the BEGIN and END lines) |
+| `REVIEW_CONTACT` | who Apple's reviewer can contact, as `First Last, email, phone`, for example `Ann Example, ann@example.com, +44 7700 900000`. The email also gets testers' feedback. Testers don't see the phone number. |
+| `REVIEW_PASSWORD` | the password for the reviewer's sign-in (see below) |
 
 GitHub keeps secrets hidden: nobody can read them back, and the build never prints them.
+
+**The reviewer's sign-in.** Sykino shows nothing without a Jellyfin server, so Apple's reviewer is given one to sign
+in to. The default is Jellyfin's public demo server, `https://demo.jellyfin.org/stable`, user `demo`, which holds
+only free films. `REVIEW_PASSWORD` is that user's password: the demo's sign-in page no longer shows it, so get it
+from the Jellyfin team (their chat at https://jellyfin.org/contact). To use a different server, also add
+`REVIEW_SERVER` (its address, reachable from the internet) and `REVIEW_USER`, and give a user that can't change
+anything.
 
 ## 5. Send a build
 
@@ -54,27 +64,24 @@ Push a tag:
 git tag ios-testflight-1 refs/heads/main && git push origin refs/tags/ios-testflight-1
 ```
 
-The build takes about 11 minutes on GitHub's Mac, which is about 110 of the 2,000 free Mac minutes a month. It takes
-the version number of the release with the same code; TestFlight needs a higher number each time, which Sykino's
-numbers always are. Delete the tag afterwards. Apple then checks the build, usually within minutes, and it appears in
-App Store Connect → Sykino → TestFlight.
+What happens, all by itself:
+1. GitHub's Mac builds and signs the app and sends it to Apple: about 11 minutes, which is about 110 of the 2,000
+   free Mac minutes a month. It takes the version number of the release with the same code; TestFlight needs a
+   higher number each time, which Sykino's numbers always are.
+2. Once Apple has processed it (usually 5 to 30 minutes), a cheap Linux step fills in everything Apple's review
+   asks for: what Sykino is, the feedback email, the contact, the reviewer's sign-in and how to use it. It puts the
+   build in a group called **Public** with its public link on, and sends it to Beta App Review.
+
+Delete the tag afterwards. If a secret is missing, the build says which one.
 
 ## 6. Get it on phones
 
 **You, and up to 100 people on your App Store Connect team:** TestFlight → Internal Testing → **+** → add yourself.
-There's no review, so it's ready to install straight away.
+There's no review, so it's ready to install as soon as Apple has processed it.
 
-**Anyone else, through a link (up to 10,000 people):**
-1. TestFlight → External Testing → **+** → a group called `Friends` → add the build.
-2. Fill in Test Information:
-   - a feedback email
-   - a line on what to test, for example "Watching films from your own Jellyfin server"
-   - **Sign-in information for Apple's reviewer.** Sykino needs a Jellyfin server, so give them a server address
-     that works from the internet and an account on it. You could make a separate user with a few films on your
-     own server, or use https://demo.jellyfin.org/stable if its sign-in works for you. Without a server they can
-     sign in to, Apple turns the build down.
-3. Submit for review. The first build takes about a day; later builds are usually quicker.
-4. Turn on **Public Link** and share it.
+**Anyone else, through the public link (up to 10,000 people):** the first review takes about a day; later builds are
+usually quicker. Once Apple approves, the link is in App Store Connect → Sykino → TestFlight → **Public**. It stays the
+same for every build, so share it once.
 
 **What the other person does:** install **TestFlight** from the App Store, open the link, tap **Install**. New builds
 show up in TestFlight by themselves. Each build lasts 90 days, so send a new one at least that often.
