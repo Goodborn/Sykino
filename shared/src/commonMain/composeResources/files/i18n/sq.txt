@@ -2006,3 +2006,177 @@ Sonarr isn't connected.	Sonarr nuk është i lidhur.
 Open the download page	Hap faqen e shkarkimit
 The download page is open. Install the new version from there.	Faqja e shkarkimit është e hapur. Instalo versionin e ri prej andej.
 Request approved	Kërkesa u miratua
+Slow connection? A lower quality plays without the waits.	Lidhje e ngadaltë? Një cilësi më e ulët luan pa pritje.
+Advanced	Të avancuara
+Hide films until they've downloaded	Fshihi filmat derisa të shkarkohen
+Hide unfinished downloads	Fshihi shkarkimet e papërfunduara
+Settings most people never need. Everything works without touching them.	Cilësime që shumica nuk i duhen kurrë. Gjithçka punon pa i prekur.
+Where Sykino finds each app, and its key. "Link them together" tells Radarr and Sonarr about the download program and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.	Ku e gjen Sykino çdo aplikacion, dhe çelësin e tij. "Lidhi bashkë" u tregon sërish Radarr dhe Sonarr për programin e shkarkimit dhe Prowlarr për Radarr e Sonarr, nëse diçka u ndryshua me dorë.
+Some films can't be reached	Disa filma nuk arrihen
+Films on a drive that isn't plugged in, or in a folder Jellyfin can't open, aren't found until that's sorted. Plug the drive in (or press Fix it beside the folder) first.	Filmat në një disk të palidhur, ose në një dosje që Jellyfin s'e hap dot, nuk gjenden derisa të rregullohet. Lidhe diskun (ose shtyp Rregulloje pranë dosjes) më parë.
+The drive “{}” isn't plugged in, so its films are hidden until it's back. Plug it in and Sykino does the rest.	Disku “{}” nuk është i lidhur, prandaj filmat e tij janë të fshehur derisa të kthehet. Lidhe dhe Sykino bën pjesën tjetër.
+Jellyfin can't open this folder, so its films don't show.	Jellyfin s'e hap dot këtë dosje, prandaj filmat e saj nuk shfaqen.
+One moment…	Një moment…
+NEW	E RE
+Ends {}	Mbaron {}
+These are the server's folders. Open folders until you're in the one with your films, then press Use this folder.	Këto janë dosjet e serverit. Hap dosje derisa të jesh te ajo me filmat e tu, pastaj shtyp Përdor këtë dosje.
+{} GB	{} GB
+Drives on the server	Disqet në server
+{} · plugged in, press to open	{} · i lidhur, shtyp për ta hapur
+Plug in a USB drive or an external disk and it shows up here by itself.	Lidh një USB ose një disk të jashtëm dhe shfaqet këtu vetë.
+Nothing found by itself. Open the place where your films are.	Nuk u gjet asgjë vetë. Hap vendin ku i ke filmat.
+No more folders in here	S'ka më dosje këtu
+If your films are right here, press Use this folder.	Nëse filmat i ke pikërisht këtu, shtyp Përdor këtë dosje.
+Use	Përdor
+Now: {}	Tani: {}
+The databases have no other {}s for this one.	Bazat e të dhënave s'kanë tjetër për këtë ({}).
+The drive “{}” with your films isn't there, so its films are hidden. Plug it in, or see what's wrong.	Disku “{}” me filmat e tu mungon, prandaj filmat e tij janë fshehur. Lidhe, ose shiko çfarë s'shkon.
+Jellyfin can't open one of your films folders, so its films are hidden.	Jellyfin s'e hap dot një nga dosjet e filmave, prandaj filmat e saj janë fshehur.
+Jellyfin can't open {} of your films folders, so their films are hidden.	Jellyfin s'i hap dot {} nga dosjet e filmave, prandaj filmat e tyre janë fshehur.
+Turn on new episode alerts in Settings to be told about them.	Ndiz njoftimet për episode të reja te Cilësimet që të njoftohesh.
+You'll be told when something with them comes onto the server.	Do të njoftohesh kur diçka me këtë person vjen në server.
+You'll be told when something new with them is out.	Do të njoftohesh kur del diçka e re me këtë person.
+None of these seen yet.	Asnjë nga këto s'është parë ende.
+You've seen them all.	I ke parë të gjitha.
+Nothing of theirs on your server yet.	Ende asgjë me këtë person në serverin tënd.
+Nothing to show here.	S'ka asgjë për të treguar këtu.
+SEEN OF ALL	PARË NGA TË GJITHA
+SEEN ONLY	VETËM TË PARAT
+NOT SEEN ONLY	VETËM TË PAPARAT
+Not here	Jo këtu
+{} picked	{} të zgjedhur
+Not watched	E paparë
+12am	00:00
+6am	06:00
+12pm	12:00
+6pm	18:00
+Anything	Çfarëdo
+Interface size	Madhësia e ndërfaqes
+Nothing matches “{}”	Asgjë s'përputhet me “{}”
+Tap a row to see it on a film before you pick	Prek një rresht për ta parë mbi një film para se ta zgjedhësh
+Add a language	Shto një gjuhë
+No language by that name	S'ka gjuhë me atë emër
+Fetched by themselves for every film and show, in these languages, the first one first. You can change them later in Server admin.	Merren vetë për çdo film e serial, në këto gjuhë, e para më parë. Mund t'i ndryshosh më vonë te Administrimi i serverit.
+Subtitles: none yet	Titra: ende asnjë
+Subtitles: {}	Titra: {}
+Fetched by Bazarr for every film and show, the first language first	I merr Bazarr për çdo film e serial, gjuha e parë më parë
+The next episode	Episodi tjetër
+{} aired today · on its way	{} doli sot · në rrugë
+{} aired yesterday · on its way	{} doli dje · në rrugë
+{} aired {} days ago · on its way	{} doli {} ditë më parë · në rrugë
+{} aired {} days ago · not here yet	{} doli {} ditë më parë · ende s'është këtu
+Aired today	Doli sot
+Aired yesterday	Doli dje
+Aired {} days ago	Doli {} ditë më parë
+In {} days	Pas {} ditësh
+New episode alerts off	Njoftimet për episode të reja të fikura
+Films that aren't here yet	Filma që s'janë ende këtu
+Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.	Kërkimi i filmave është fikur për këtë profil. Pronari i serverit mund ta ndezë te Administrimi i serverit, te ky profil.
+These subtitles come from the disc as pictures, so the server draws them into the film and their size and box can't change. Text subtitles (SRT) can: Bazarr can download them for this film.	Këto titra vijnë nga disku si figura, prandaj serveri i vizaton në film dhe madhësia e kutia s'ndryshohen. Te titrat me tekst (SRT) po: Bazarr mund t'i shkarkojë për këtë film.
+{} waiting	{} në pritje
+{} need a look	{} duan një sy
+All of Automation	E gjithë Automatizimi
+More settings like this are in Advanced, at the bottom of Server admin.	Më shumë cilësime si kjo janë te Të avancuara, në fund të Administrimit të serverit.
+Open Advanced	Hap Të avancuara
+Not enough room. {}	S'ka vend të mjaftueshëm. {}
+Clear finished	Pastro të përfunduarat
+No copy yet	Ende asnjë kopje
+Not on the server	Jo në server
+Show · S{}	Serial · S{}
+It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Punon dhe Prowlarr e arrin, por iu desh mbi një minutë për një faqe. Prapë ndihmon; nëse faqet vazhdojnë të dështojnë, jepi kontejnerit Docker më shumë memorie ose CPU.
+Prowlarr has it	Prowlarr e ka
+Test it	Provoje
+Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.	E ke tashmë FlareSolverr në Docker? Sykino i thotë Prowlarr ta kërkojë dhe e lidh me burimet e tua.
+Find and connect it	Gjeje dhe lidhe
+Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, then press Find and connect it.	Ende s'punon? Nise në Docker me imazhin ghcr.io/flaresolverr/flaresolverr (porta 8191), ose me këtë komandë, pastaj shtyp Gjeje dhe lidhe.
+Started. It shows as working here within a minute.	U nis. Brenda një minute shfaqet këtu si në punë.
+Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino plotëson ç'mundet. Për të tjerat: gjeje, hap faqen e çelësit, ngjite çelësin. Lëri jashtë ato që s'i ke.
+Find it	Gjeje
+Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Deri tani këtu punon vetëm Jellyfin. Lidhi aplikacionet te Automatizimi dhe secili merr një pllakë.
+Not answering	Nuk përgjigjet
+Nobody's watching	Askush s'po shikon
+Checked on the server	U kontrollua në server
+Updating	Po përditësohet
+All quiet	Gjithçka e qetë
+1 waiting for a yes	1 pret një po
+to the library	në bibliotekë
+sources ready	burime gati
+Adding subtitles	Po shton titra
+Keeping downloads private	I mban shkarkimet private
+On the door	Te dera
+downloading	po shkarkohet
+On a break	Në pushim
+Starting	Po niset
+Stuck	I ngecur
+Queued	Në radhë
+Restarted. It's back within a minute.	U rinis. Kthehet brenda një minute.
+Started. It shows as working within a minute.	U nis. Brenda një minute shfaqet si në punë.
+Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	A është ndezur, dhe a është kjo pajisje në të njëjtin Wi-Fi? Sykino vazhdon vetë sapo të përgjigjet.
+Another server	Server tjetër
+Please sign in again: the server no longer knows this device.	Hyr sërish, të lutem: serveri nuk e njeh më këtë pajisje.
+When someone asks for a film or show (admins)	Kur dikush kërkon një film a serial (adminët)
+Requests approved	Kërkesat u miratuan
+Something went wrong on the way. Try again: it carries on where it was.	Diçka shkoi keq gjatë rrugës. Provo sërish: vazhdon aty ku ishte.
+Automation: {}	Automatizimi: {}
+No films yet? Make a folder	Ende pa filma? Krijo një dosje
+{}, ready to watch.	{}, gati për t'u parë.
+Pick a place or a drive, open folders until you're in the one with your films, then press Use this folder.	Zgjidh një vend ose disk, hap dosje derisa të jesh te ajo me filmat e tu, pastaj shtyp Përdor këtë dosje.
+Up one folder	Një dosje lart
+The server didn't accept that name. Pick another one.	Serveri s'e pranoi atë emër. Zgjidh një tjetër.
+This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then.	Ky Jellyfin ka tashmë një pronar, nga një provë e mëparshme. Përdor emrin dhe fjalëkalimin që zgjodhe atëherë.
+Signed in, but the server stopped answering. Try again.	U hyre, por serveri s'përgjigjet më. Provo sërish.
+Names can't have emoji in them.	Emrat s'mund të kenë emoji.
+The server can't open this folder.	Serveri s'e hap dot këtë dosje.
+This folder isn't on this PC any more. Was it moved or renamed?	Kjo dosje s'është më në këtë PC. A u zhvendos apo u riemërtua?
+Jellyfin can't open this folder.	Jellyfin s'e hap dot këtë dosje.
+Jellyfin isn't allowed into this folder.	Jellyfin s'ka leje në këtë dosje.
+Jellyfin still can't open this folder. Restart the PC, then try again; if it stays like this, the files may belong to another account on this PC.	Jellyfin ende s'e hap dot këtë dosje. Rinise PC-në dhe provo sërish; nëse mbetet kështu, skedarët ndoshta i përkasin një llogarie tjetër në këtë PC.
+The drive “{}” went away. Plug it in and try again.	Disku “{}” u shkëput. Lidhe dhe provo sërish.
+Giving Jellyfin the new folders…	Po i japim Jellyfin dosjet e reja…
+SABnzbd couldn't be installed.	SABnzbd s'u instalua dot.
+FlareSolverr couldn't be installed.	FlareSolverr s'u instalua dot.
+Docker's download service is busy right now. Try again in an hour.	Shërbimi i shkarkimit i Docker është i zënë tani. Provo pas një ore.
+Sykino can't write to {}.	Sykino s'mund të shkruajë te {}.
+Docker Compose is missing on this PC.	Docker Compose mungon në këtë PC.
+Docker didn't take the change, so nothing was changed.	Docker s'e pranoi ndryshimin, prandaj asgjë s'ndryshoi.
+This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead.	Në këtë PC Sykino s'i hap dot disqet (mungon udisks). Hape te menaxheri i skedarëve.
+The drive is open already.	Disku është tashmë i hapur.
+The drive wasn't opened: no password was given.	Disku s'u hap: s'u dha fjalëkalim.
+This PC can't read that drive's format.	Ky PC s'e lexon dot formatin e atij disku.
+The drive was opened, but Sykino couldn't find where.	Disku u hap, por Sykino s'e gjeti ku.
+The drive couldn't be opened. Try it in the file manager.	Disku s'u hap dot. Provoje te menaxheri i skedarëve.
+Trying the download again…	Po e provojmë shkarkimin sërish…
+This PC can't ask for its password (pkexec is missing).	Ky PC s'mund ta kërkojë fjalëkalimin (mungon pkexec).
+Asking for this computer's password…	Po kërkojmë fjalëkalimin e këtij kompjuteri…
+This desktop couldn't show the password window.	Ky desktop s'e shfaqi dot dritaren e fjalëkalimit.
+Getting this PC ready stopped with an error.	Përgatitja e këtij PC-je u ndal me një gabim.
+The download didn't work. Is the internet on?	Shkarkimi s'funksionoi. A ka internet?
+This PC is installing something else right now. Wait until that's done, then try again.	Ky PC po instalon diçka tjetër tani. Prit të mbarojë, pastaj provo sërish.
+Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself.	Windows s'u rinis. Rinise nga menyja Start; Sykino hapet vetë sërish.
+This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again.	Ky PC s'e nis dot Docker Desktop. Ndiz virtualizimin (VT-x ose SVM) te cilësimet e firmware-it, pastaj provo sërish.
+Docker couldn't make its network for the apps.	Docker s'e krijoi dot rrjetin për aplikacionet.
+Downloading {}…	Po shkarkohet {}…
+Waiting for {}…	Po presim {}…
+Letting the apps reach Jellyfin…	Po i lejojmë aplikacionet te Jellyfin…
+Getting Docker Desktop ready stopped with an error.	Përgatitja e Docker Desktop u ndal me një gabim.
+Starting Docker Desktop…	Po niset Docker Desktop…
+Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again.	Docker Desktop u instalua. Rinise këtë PC, pastaj hap Sykino dhe shtyp sërish Konfiguroje.
+Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again.	Docker Desktop s'u nis. Hape nga menyja Start, prano ç'të kërkojë, pastaj provo sërish.
+Docker Desktop didn't start. Open it from the Start menu, then try again.	Docker Desktop s'u nis. Hape nga menyja Start, pastaj provo sërish.
+Docker couldn't make a place for {}'s settings.	Docker s'krijoi dot vend për cilësimet e {}.
+{}'s settings couldn't be put in place.	Cilësimet e {} s'u vendosën dot.
+{} couldn't be started in Docker.	{} s'u nis dot në Docker.
+{} couldn't be stopped.	{} s'u ndal dot.
+The update couldn't start: {}'s old version couldn't be set aside.	Përditësimi s'nisi dot: versioni i vjetër i {} s'u la dot mënjanë.
+SABnzbd was installed but didn't start.	SABnzbd u instalua por s'u nis.
+Downarr was installed but didn't start.	Downarr u instalua por s'u nis.
+FlareSolverr was installed but didn't start.	FlareSolverr u instalua por s'u nis.
+Docker couldn't download the apps. Is the internet on?	Docker s'i shkarkoi dot aplikacionet. A ka internet?
+Docker Desktop's disk is full.	Disku i Docker Desktop është plot.
+Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here.	Windows ka nevojë për një rinisje që të përfundojë. Shtyp Rinis tani: pastaj Sykino hapet vetë dhe vazhdon nga këtu.
+This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead.	Ky PC e përdor Docker pa root, që s'e ndan dot rrjetin e PC-së. Lidh shërbimet që i mban vetë.
+This PC runs Docker rootless, which Sykino's automation doesn't support.	Ky PC e përdor Docker pa root, gjë që automatizimi i Sykino s'e mbështet.
+The update couldn't start: {}	Përditësimi s'nisi dot: {}
+Docker stopped with an error.	Docker u ndal me një gabim.
+Jellyfin's installer: {}	Instaluesi i Jellyfin: {}
+Asking Windows for permission…	Po i kërkojmë leje Windows…

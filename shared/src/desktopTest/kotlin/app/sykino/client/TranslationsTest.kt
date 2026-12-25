@@ -17,10 +17,10 @@ class TranslationsTest {
     private val i18n = File(root, "shared/src/commonMain/composeResources/files/i18n")
 
     /** Not Sykino's words: names, and the language picker's line that's in every language already. */
-    private val names = setOf("Sykino", "FlareSolverr", "AllDebrid", "Real-Debrid", "OpenVPN", "WireGuard", "Language · Sprache · Gjuha · Язык · भाषा · 语言")
+    private val names = setOf("Sykino", "sykino", "FlareSolverr", "AllDebrid", "Real-Debrid", "OpenVPN", "WireGuard", "Language · Sprache · Gjuha · Язык · भाषा · 语言")
 
     private val lit = """"((?:[^"\\$\n]|\\.|\$\{(?:[^{}\n]|\{[^{}\n]*\})*\}|\$[a-zA-Z_][\w.]*)*)""""
-    private val said = Regex("""(?:\bText|JbButton|\bt|Words\.tr|RailDialog|ConfirmDialog|InboxAction|ToggleRow|Hint|eyebrow\s*=|title\s*=|line\s*=|detail\s*=|notice\s*=|NotifyAsk\.ask|\bSetting|\bGroupRow|\bGlassButton|\bChip|\bRailPill|\bAlertPill|->|\belse)\s*\(?\s*""" +
+    private val said = Regex("""(?:\bText|JbButton|\bChip\([\w.]+,|\bt|Words\.tr|RailDialog|ConfirmDialog|InboxAction|ToggleRow|Hint|eyebrow\s*=|title\s*=|line\s*=|detail\s*=|notice\s*=|NotifyAsk\.ask|\bSetting|\bGroupRow|\bGlassButton|\bChip|\bRailPill|\bAlertPill|->|\belse)\s*\(?\s*""" +
         lit + """((?:\s*\+\s*$lit)*)(\s*\+\s*[^"\s])?""")
     private val more = Regex(lit)
     private val gap = Regex("""\$\{(?:[^{}]|\{[^{}]*\})*\}|\$[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*""")
@@ -33,7 +33,7 @@ class TranslationsTest {
                 val whole = m.groupValues[1] + more.findAll(m.groupValues[2]).joinToString("") { it.groupValues[1] } +
                     // (group 3 is the last joined piece inside group 2; 4: the sentence goes on with a name or number)
                     (if (m.groupValues[4].isNotEmpty()) "\${}" else "")
-                val s = whole.replace(gap, "{}").replace("\\n", "\n").replace("\\\"", "\"").replace("\\u00b7", "·")
+                val s = whole.replace(gap, "{}").replace("\\n", "\n").replace("\\\"", "\"").replace(Regex("""\\u([0-9a-fA-F]{4})""")) { it.groupValues[1].toInt(16).toChar().toString() }
                 // code caught by the pattern (a call's arguments, a comment marker), names, and nothing to say
                 if (!Regex("[A-Za-z]{2}").containsMatchIn(s) || s.trim() == "{}" || s in names) continue
                 if (listOf(").", "put(", "/*", ".contains(", "{ ", "\n    ").any { it in s }) continue

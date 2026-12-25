@@ -2006,3 +2006,177 @@ Sonarr isn't connected.	Sonarr ist nicht verbunden.
 Open the download page	Downloadseite öffnen
 The download page is open. Install the new version from there.	Die Downloadseite ist offen. Installiere die neue Version von dort.
 Request approved	Anfrage genehmigt
+Slow connection? A lower quality plays without the waits.	Langsame Verbindung? Eine niedrigere Qualität läuft ohne Warten.
+Advanced	Erweitert
+Hide films until they've downloaded	Filme verstecken, bis sie heruntergeladen sind
+Hide unfinished downloads	Unfertige Downloads verstecken
+Settings most people never need. Everything works without touching them.	Einstellungen, die die meisten nie brauchen. Alles läuft auch ohne sie.
+Where Sykino finds each app, and its key. "Link them together" tells Radarr and Sonarr about the download program and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.	Wo Sykino jede App findet, und ihr Schlüssel. „Miteinander verbinden“ sagt Radarr und Sonarr erneut, welches Download-Programm es gibt, und Prowlarr, wo Radarr und Sonarr sind, falls etwas von Hand geändert wurde.
+Some films can't be reached	Manche Filme sind nicht erreichbar
+Films on a drive that isn't plugged in, or in a folder Jellyfin can't open, aren't found until that's sorted. Plug the drive in (or press Fix it beside the folder) first.	Filme auf einem nicht angeschlossenen Laufwerk oder in einem Ordner, den Jellyfin nicht öffnen kann, werden erst gefunden, wenn das behoben ist. Schließ zuerst das Laufwerk an (oder drück neben dem Ordner auf Beheben).
+The drive “{}” isn't plugged in, so its films are hidden until it's back. Plug it in and Sykino does the rest.	Das Laufwerk „{}“ ist nicht angeschlossen, deshalb sind seine Filme versteckt, bis es wieder da ist. Schließ es an, den Rest macht Sykino.
+Jellyfin can't open this folder, so its films don't show.	Jellyfin kann diesen Ordner nicht öffnen, deshalb erscheinen seine Filme nicht.
+One moment…	Einen Moment…
+NEW	NEU
+Ends {}	Endet {}
+These are the server's folders. Open folders until you're in the one with your films, then press Use this folder.	Das sind die Ordner des Servers. Öffne Ordner, bis du in dem mit deinen Filmen bist, und drück dann auf Diesen Ordner verwenden.
+{} GB	{} GB
+Drives on the server	Laufwerke am Server
+{} · plugged in, press to open	{} · angeschlossen, zum Öffnen drücken
+Plug in a USB drive or an external disk and it shows up here by itself.	Schließ einen USB-Stick oder eine externe Festplatte an, sie erscheint hier von selbst.
+Nothing found by itself. Open the place where your films are.	Von selbst wurde nichts gefunden. Öffne den Ort, an dem deine Filme liegen.
+No more folders in here	Hier sind keine weiteren Ordner
+If your films are right here, press Use this folder.	Wenn deine Filme genau hier liegen, drück auf Diesen Ordner verwenden.
+Use	Nehmen
+Now: {}	Jetzt: {}
+The databases have no other {}s for this one.	In den Datenbanken gibt es dafür nichts anderes ({}).
+The drive “{}” with your films isn't there, so its films are hidden. Plug it in, or see what's wrong.	Das Laufwerk „{}“ mit deinen Filmen fehlt, deshalb sind seine Filme versteckt. Schließ es an oder sieh nach, was los ist.
+Jellyfin can't open one of your films folders, so its films are hidden.	Jellyfin kann einen deiner Filmordner nicht öffnen, deshalb sind seine Filme versteckt.
+Jellyfin can't open {} of your films folders, so their films are hidden.	Jellyfin kann {} deiner Filmordner nicht öffnen, deshalb sind deren Filme versteckt.
+Turn on new episode alerts in Settings to be told about them.	Schalte in den Einstellungen die Hinweise auf neue Folgen ein, um davon zu erfahren.
+You'll be told when something with them comes onto the server.	Du erfährst es, wenn etwas mit dieser Person auf den Server kommt.
+You'll be told when something new with them is out.	Du erfährst es, wenn etwas Neues mit dieser Person erscheint.
+None of these seen yet.	Davon noch nichts gesehen.
+You've seen them all.	Du hast alle gesehen.
+Nothing of theirs on your server yet.	Auf deinem Server ist noch nichts mit dieser Person.
+Nothing to show here.	Hier gibt es nichts zu zeigen.
+SEEN OF ALL	VON ALLEN GESEHEN
+SEEN ONLY	NUR GESEHENE
+NOT SEEN ONLY	NUR UNGESEHENE
+Not here	Nicht hier
+{} picked	{} ausgewählt
+Not watched	Nicht gesehen
+12am	0 Uhr
+6am	6 Uhr
+12pm	12 Uhr
+6pm	18 Uhr
+Anything	Egal was
+Interface size	Größe der Oberfläche
+Nothing matches “{}”	Nichts passt zu „{}“
+Tap a row to see it on a film before you pick	Tippe auf eine Zeile, um es an einem Film zu sehen, bevor du wählst
+Add a language	Sprache hinzufügen
+No language by that name	Keine Sprache mit diesem Namen
+Fetched by themselves for every film and show, in these languages, the first one first. You can change them later in Server admin.	Sie kommen für jeden Film und jede Serie von selbst, in diesen Sprachen, die erste zuerst. Später änderbar unter Server-Admin.
+Subtitles: none yet	Untertitel: noch keine
+Subtitles: {}	Untertitel: {}
+Fetched by Bazarr for every film and show, the first language first	Bazarr holt sie für jeden Film und jede Serie, die erste Sprache zuerst
+The next episode	Die nächste Folge
+{} aired today · on its way	{} lief heute · ist unterwegs
+{} aired yesterday · on its way	{} lief gestern · ist unterwegs
+{} aired {} days ago · on its way	{} lief vor {} Tagen · ist unterwegs
+{} aired {} days ago · not here yet	{} lief vor {} Tagen · noch nicht hier
+Aired today	Lief heute
+Aired yesterday	Lief gestern
+Aired {} days ago	Lief vor {} Tagen
+In {} days	In {} Tagen
+New episode alerts off	Hinweise auf neue Folgen aus
+Films that aren't here yet	Filme, die noch nicht hier sind
+Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.	Filme wünschen ist für dieses Profil aus. Wem der Server gehört, der kann es in Server-Admin bei diesem Profil einschalten.
+These subtitles come from the disc as pictures, so the server draws them into the film and their size and box can't change. Text subtitles (SRT) can: Bazarr can download them for this film.	Diese Untertitel sind Bilder von der Disc, der Server zeichnet sie in den Film, und Größe und Kasten lassen sich nicht ändern. Bei Text-Untertiteln (SRT) geht das: Bazarr kann sie für diesen Film herunterladen.
+{} waiting	{} warten
+{} need a look	{} brauchen einen Blick
+All of Automation	Die ganze Automatisierung
+More settings like this are in Advanced, at the bottom of Server admin.	Mehr solche Einstellungen gibt es unter Erweitert, ganz unten in Server-Admin.
+Open Advanced	Erweitert öffnen
+Not enough room. {}	Nicht genug Platz. {}
+Clear finished	Fertige entfernen
+No copy yet	Noch keine Kopie
+Not on the server	Nicht auf dem Server
+Show · S{}	Serie · S{}
+It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Es läuft und Prowlarr erreicht es, aber eine Seite brauchte über eine Minute. Es hilft trotzdem; wenn Seiten weiter scheitern, gib seinem Docker-Container mehr Speicher oder CPU.
+Prowlarr has it	Prowlarr hat es
+Test it	Testen
+Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.	Läuft FlareSolverr schon in Docker? Sykino lässt Prowlarr danach suchen und verbindet es mit deinen Quellen.
+Find and connect it	Finden und verbinden
+Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, then press Find and connect it.	Läuft es noch nicht? Starte es in Docker mit dem Image ghcr.io/flaresolverr/flaresolverr (Port 8191) oder mit diesem Befehl und drück dann auf Finden und verbinden.
+Started. It shows as working here within a minute.	Gestartet. In einer Minute steht hier, dass es läuft.
+Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino füllt aus, was es kann. Für den Rest: finden, die Schlüsselseite öffnen, Schlüssel einfügen. Lass weg, was du nicht hast.
+Find it	Finden
+Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Bisher läuft hier nur Jellyfin. Verbinde deine Apps unter Automatisierung, dann bekommt jede eine Kachel.
+Not answering	Antwortet nicht
+Nobody's watching	Niemand schaut
+Checked on the server	Auf dem Server geprüft
+Updating	Wird aktualisiert
+All quiet	Alles ruhig
+1 waiting for a yes	1 wartet auf ein Ja
+to the library	in die Bibliothek
+sources ready	Quellen bereit
+Adding subtitles	Fügt Untertitel hinzu
+Keeping downloads private	Hält Downloads privat
+On the door	An der Tür
+downloading	lädt herunter
+On a break	Macht Pause
+Starting	Startet
+Stuck	Hängt
+Queued	In der Warteschlange
+Restarted. It's back within a minute.	Neu gestartet. In einer Minute ist es wieder da.
+Started. It shows as working within a minute.	Gestartet. In einer Minute steht da, dass es läuft.
+Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	Ist er an, und ist dieses Gerät im selben WLAN? Sykino macht von selbst weiter, sobald er antwortet.
+Another server	Anderer Server
+Please sign in again: the server no longer knows this device.	Bitte melde dich neu an: Der Server kennt dieses Gerät nicht mehr.
+When someone asks for a film or show (admins)	Wenn sich jemand einen Film oder eine Serie wünscht (Admins)
+Requests approved	Anfragen genehmigt
+Something went wrong on the way. Try again: it carries on where it was.	Unterwegs ging etwas schief. Versuch es noch einmal: Es macht da weiter, wo es war.
+Automation: {}	Automatisierung: {}
+No films yet? Make a folder	Noch keine Filme? Ordner anlegen
+{}, ready to watch.	{}, bereit zum Anschauen.
+Pick a place or a drive, open folders until you're in the one with your films, then press Use this folder.	Wähl einen Ort oder ein Laufwerk, öffne Ordner, bis du in dem mit deinen Filmen bist, und drück dann auf Diesen Ordner verwenden.
+Up one folder	Einen Ordner nach oben
+The server didn't accept that name. Pick another one.	Der Server hat diesen Namen nicht angenommen. Nimm einen anderen.
+This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then.	Dieser Jellyfin hat schon jemanden als Besitzer, von einem früheren Versuch. Nimm den Namen und das Passwort von damals.
+Signed in, but the server stopped answering. Try again.	Angemeldet, aber der Server antwortet nicht mehr. Versuch es noch einmal.
+Names can't have emoji in them.	Namen dürfen keine Emojis enthalten.
+The server can't open this folder.	Der Server kann diesen Ordner nicht öffnen.
+This folder isn't on this PC any more. Was it moved or renamed?	Diesen Ordner gibt es auf diesem PC nicht mehr. Wurde er verschoben oder umbenannt?
+Jellyfin can't open this folder.	Jellyfin kann diesen Ordner nicht öffnen.
+Jellyfin isn't allowed into this folder.	Jellyfin darf nicht in diesen Ordner.
+Jellyfin still can't open this folder. Restart the PC, then try again; if it stays like this, the files may belong to another account on this PC.	Jellyfin kann diesen Ordner immer noch nicht öffnen. Starte den PC neu und versuch es noch einmal; bleibt es so, gehören die Dateien vielleicht einem anderen Konto auf diesem PC.
+The drive “{}” went away. Plug it in and try again.	Das Laufwerk „{}“ ist weg. Schließ es an und versuch es noch einmal.
+Giving Jellyfin the new folders…	Jellyfin bekommt die neuen Ordner…
+SABnzbd couldn't be installed.	SABnzbd ließ sich nicht installieren.
+FlareSolverr couldn't be installed.	FlareSolverr ließ sich nicht installieren.
+Docker's download service is busy right now. Try again in an hour.	Der Download-Dienst von Docker ist gerade überlastet. Versuch es in einer Stunde noch einmal.
+Sykino can't write to {}.	Sykino kann nicht in {} schreiben.
+Docker Compose is missing on this PC.	Auf diesem PC fehlt Docker Compose.
+Docker didn't take the change, so nothing was changed.	Docker hat die Änderung nicht angenommen, also blieb alles, wie es war.
+This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead.	Auf diesem PC kann Sykino keine Laufwerke öffnen (udisks fehlt). Öffne es stattdessen im Dateimanager.
+The drive is open already.	Das Laufwerk ist schon offen.
+The drive wasn't opened: no password was given.	Das Laufwerk wurde nicht geöffnet: Es wurde kein Passwort eingegeben.
+This PC can't read that drive's format.	Dieser PC kann das Format dieses Laufwerks nicht lesen.
+The drive was opened, but Sykino couldn't find where.	Das Laufwerk wurde geöffnet, aber Sykino findet nicht, wo.
+The drive couldn't be opened. Try it in the file manager.	Das Laufwerk ließ sich nicht öffnen. Versuch es im Dateimanager.
+Trying the download again…	Der Download wird noch einmal versucht…
+This PC can't ask for its password (pkexec is missing).	Dieser PC kann nicht nach dem Passwort fragen (pkexec fehlt).
+Asking for this computer's password…	Das Passwort dieses Computers wird abgefragt…
+This desktop couldn't show the password window.	Dieser Desktop konnte das Passwortfenster nicht zeigen.
+Getting this PC ready stopped with an error.	Beim Vorbereiten dieses PCs trat ein Fehler auf.
+The download didn't work. Is the internet on?	Der Download hat nicht geklappt. Ist das Internet an?
+This PC is installing something else right now. Wait until that's done, then try again.	Dieser PC installiert gerade etwas anderes. Warte, bis das fertig ist, und versuch es dann noch einmal.
+Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself.	Windows wurde nicht neu gestartet. Starte es über das Startmenü neu; Sykino öffnet sich von selbst wieder.
+This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again.	Dieser PC kann Docker Desktop nicht ausführen. Schalte in den Firmware-Einstellungen (BIOS) die Virtualisierung (VT-x oder SVM) ein und versuch es noch einmal.
+Docker couldn't make its network for the apps.	Docker konnte sein Netzwerk für die Apps nicht anlegen.
+Downloading {}…	{} wird heruntergeladen…
+Waiting for {}…	Warten auf {}…
+Letting the apps reach Jellyfin…	Die Apps bekommen Zugang zu Jellyfin…
+Getting Docker Desktop ready stopped with an error.	Beim Vorbereiten von Docker Desktop trat ein Fehler auf.
+Starting Docker Desktop…	Docker Desktop wird gestartet…
+Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again.	Docker Desktop ist installiert. Starte diesen PC neu, öffne dann Sykino und drück noch einmal auf Einrichten.
+Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again.	Docker Desktop startete nicht. Öffne es über das Startmenü, bestätige, was es fragt, und versuch es noch einmal.
+Docker Desktop didn't start. Open it from the Start menu, then try again.	Docker Desktop startete nicht. Öffne es über das Startmenü und versuch es noch einmal.
+Docker couldn't make a place for {}'s settings.	Docker konnte keinen Platz für die Einstellungen von {} anlegen.
+{}'s settings couldn't be put in place.	Die Einstellungen von {} konnten nicht abgelegt werden.
+{} couldn't be started in Docker.	{} ließ sich in Docker nicht starten.
+{} couldn't be stopped.	{} ließ sich nicht anhalten.
+The update couldn't start: {}'s old version couldn't be set aside.	Das Update konnte nicht beginnen: Die alte Version von {} ließ sich nicht beiseitelegen.
+SABnzbd was installed but didn't start.	SABnzbd wurde installiert, startete aber nicht.
+Downarr was installed but didn't start.	Downarr wurde installiert, startete aber nicht.
+FlareSolverr was installed but didn't start.	FlareSolverr wurde installiert, startete aber nicht.
+Docker couldn't download the apps. Is the internet on?	Docker konnte die Apps nicht herunterladen. Ist das Internet an?
+Docker Desktop's disk is full.	Der Speicher von Docker Desktop ist voll.
+Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here.	Windows braucht einen Neustart, um fertig zu werden. Drück auf Jetzt neu starten: Sykino öffnet sich danach von selbst, und du machst hier weiter.
+This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead.	Docker läuft auf diesem PC ohne Root-Rechte und kann das Netzwerk des PCs nicht mitnutzen. Verbinde stattdessen Dienste, die du selbst betreibst.
+This PC runs Docker rootless, which Sykino's automation doesn't support.	Docker läuft auf diesem PC ohne Root-Rechte, das unterstützt Sykinos Automatisierung nicht.
+The update couldn't start: {}	Das Update konnte nicht beginnen: {}
+Docker stopped with an error.	Docker brach mit einem Fehler ab.
+Jellyfin's installer: {}	Jellyfins Installation: {}
+Asking Windows for permission…	Windows wird um Erlaubnis gefragt…

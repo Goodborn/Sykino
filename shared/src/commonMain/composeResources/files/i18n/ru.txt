@@ -2006,3 +2006,177 @@ Sonarr isn't connected.	Sonarr не подключён.
 Open the download page	Открыть страницу загрузки
 The download page is open. Install the new version from there.	Страница загрузки открыта. Установите новую версию оттуда.
 Request approved	Запрос одобрен
+Slow connection? A lower quality plays without the waits.	Медленное соединение? В качестве пониже фильм идёт без пауз.
+Advanced	Дополнительно
+Hide films until they've downloaded	Скрывать фильмы, пока они не скачаются
+Hide unfinished downloads	Скрывать незаконченные загрузки
+Settings most people never need. Everything works without touching them.	Настройки, которые большинству не нужны. Всё работает и без них.
+Where Sykino finds each app, and its key. "Link them together" tells Radarr and Sonarr about the download program and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.	Где Sykino находит каждое приложение и его ключ. «Связать их» снова сообщает Radarr и Sonarr о программе загрузки, а Prowlarr — о Radarr и Sonarr, если что-то меняли вручную.
+Some films can't be reached	До некоторых фильмов не добраться
+Films on a drive that isn't plugged in, or in a folder Jellyfin can't open, aren't found until that's sorted. Plug the drive in (or press Fix it beside the folder) first.	Фильмы на неподключённом диске или в папке, которую Jellyfin не может открыть, не найдутся, пока это не исправить. Сначала подключите диск (или нажмите «Исправить» рядом с папкой).
+The drive “{}” isn't plugged in, so its films are hidden until it's back. Plug it in and Sykino does the rest.	Диск «{}» не подключён, поэтому его фильмы скрыты, пока он не вернётся. Подключите его, остальное сделает Sykino.
+Jellyfin can't open this folder, so its films don't show.	Jellyfin не может открыть эту папку, поэтому её фильмы не видны.
+One moment…	Секунду…
+NEW	НОВОЕ
+Ends {}	Конец в {}
+These are the server's folders. Open folders until you're in the one with your films, then press Use this folder.	Это папки сервера. Открывайте их, пока не окажетесь в папке с фильмами, затем нажмите «Использовать эту папку».
+{} GB	{} ГБ
+Drives on the server	Диски на сервере
+{} · plugged in, press to open	{} · подключён, нажмите, чтобы открыть
+Plug in a USB drive or an external disk and it shows up here by itself.	Подключите флешку или внешний диск, и он появится здесь сам.
+Nothing found by itself. Open the place where your films are.	Само ничего не нашлось. Откройте место, где лежат ваши фильмы.
+No more folders in here	Здесь больше нет папок
+If your films are right here, press Use this folder.	Если фильмы лежат прямо здесь, нажмите «Использовать эту папку».
+Use	Выбрать
+Now: {}	Сейчас: {}
+The databases have no other {}s for this one.	В базах для этого нет других вариантов ({}).
+The drive “{}” with your films isn't there, so its films are hidden. Plug it in, or see what's wrong.	Диска «{}» с вашими фильмами нет, поэтому они скрыты. Подключите его или посмотрите, что случилось.
+Jellyfin can't open one of your films folders, so its films are hidden.	Jellyfin не может открыть одну из папок с фильмами, поэтому они скрыты.
+Jellyfin can't open {} of your films folders, so their films are hidden.	Jellyfin не может открыть папки с фильмами ({}), поэтому их фильмы скрыты.
+Turn on new episode alerts in Settings to be told about them.	Чтобы узнавать о них, включите в настройках уведомления о новых сериях.
+You'll be told when something with them comes onto the server.	Вы узнаете, когда на сервере появится что-то с этим человеком.
+You'll be told when something new with them is out.	Вы узнаете, когда выйдет что-то новое с этим человеком.
+None of these seen yet.	Из этого пока ничего не просмотрено.
+You've seen them all.	Вы посмотрели всё.
+Nothing of theirs on your server yet.	На вашем сервере пока ничего с этим человеком нет.
+Nothing to show here.	Здесь нечего показать.
+SEEN OF ALL	ИЗ ВСЕХ ПРОСМОТРЕНО
+SEEN ONLY	ТОЛЬКО ПРОСМОТРЕННЫЕ
+NOT SEEN ONLY	ТОЛЬКО НЕПРОСМОТРЕННЫЕ
+Not here	Здесь нет
+{} picked	Выбрано: {}
+Not watched	Не просмотрено
+12am	0:00
+6am	6:00
+12pm	12:00
+6pm	18:00
+Anything	Что угодно
+Interface size	Размер интерфейса
+Nothing matches “{}”	Ничего не найдено по «{}»
+Tap a row to see it on a film before you pick	Нажмите на строку, чтобы увидеть её на фильме перед выбором
+Add a language	Добавить язык
+No language by that name	Языка с таким названием нет
+Fetched by themselves for every film and show, in these languages, the first one first. You can change them later in Server admin.	Скачиваются сами для каждого фильма и сериала на этих языках, первый — в первую очередь. Позже можно изменить в «Админ сервера».
+Subtitles: none yet	Субтитры: пока нет
+Subtitles: {}	Субтитры: {}
+Fetched by Bazarr for every film and show, the first language first	Bazarr скачивает их для каждого фильма и сериала, сначала на первом языке
+The next episode	Следующая серия
+{} aired today · on its way	{} вышла сегодня · уже в пути
+{} aired yesterday · on its way	{} вышла вчера · уже в пути
+{} aired {} days ago · on its way	{} вышла {} дн. назад · уже в пути
+{} aired {} days ago · not here yet	{} вышла {} дн. назад · пока её нет
+Aired today	Вышла сегодня
+Aired yesterday	Вышла вчера
+Aired {} days ago	Вышла {} дн. назад
+In {} days	Через {} дн.
+New episode alerts off	Уведомления о новых сериях выключены
+Films that aren't here yet	Фильмы, которых здесь пока нет
+Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.	Для этого профиля запросы фильмов выключены. Владелец сервера может включить их в «Админ сервера», в этом профиле.
+These subtitles come from the disc as pictures, so the server draws them into the film and their size and box can't change. Text subtitles (SRT) can: Bazarr can download them for this film.	Эти субтитры на диске — картинки: сервер рисует их прямо в фильм, поэтому размер и фон не изменить. У текстовых (SRT) можно: Bazarr может скачать их для этого фильма.
+{} waiting	Ждут: {}
+{} need a look	Требуют внимания: {}
+All of Automation	Вся автоматизация
+More settings like this are in Advanced, at the bottom of Server admin.	Другие такие настройки — в разделе «Дополнительно» внизу раздела «Админ сервера».
+Open Advanced	Открыть «Дополнительно»
+Not enough room. {}	Не хватает места. {}
+Clear finished	Убрать завершённые
+No copy yet	Копии пока нет
+Not on the server	Нет на сервере
+Show · S{}	Сериал · S{}
+It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Работает, и Prowlarr его видит, но страница шла больше минуты. Он всё равно помогает; если сайты по-прежнему не открываются, дайте его контейнеру Docker больше памяти или процессора.
+Prowlarr has it	У Prowlarr он есть
+Test it	Проверить
+Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.	FlareSolverr уже работает в Docker? Sykino попросит Prowlarr найти его и подключит к вашим источникам.
+Find and connect it	Найти и подключить
+Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, then press Find and connect it.	Ещё не запущен? Запустите его в Docker из образа ghcr.io/flaresolverr/flaresolverr (порт 8191) или этой командой, затем нажмите «Найти и подключить».
+Started. It shows as working here within a minute.	Запущено. Через минуту здесь будет видно, что оно работает.
+Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino заполняет, что может. Остальное: найдите приложение, откройте его страницу с ключом, вставьте ключ. Чего нет — пропустите.
+Find it	Найти
+Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Пока здесь только Jellyfin. Подключите приложения в «Автоматизации», и у каждого появится плитка.
+Not answering	Не отвечает
+Nobody's watching	Никто не смотрит
+Checked on the server	Проверено на сервере
+Updating	Обновляется
+All quiet	Всё спокойно
+1 waiting for a yes	1 ждёт разрешения
+to the library	в библиотеку
+sources ready	источников готово
+Adding subtitles	Добавляет субтитры
+Keeping downloads private	Скрывает загрузки
+On the door	На входе
+downloading	скачивается
+On a break	На паузе
+Starting	Запускается
+Stuck	Застряло
+Queued	В очереди
+Restarted. It's back within a minute.	Перезапущено. Вернётся через минуту.
+Started. It shows as working within a minute.	Запущено. Через минуту будет видно, что оно работает.
+Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	Он включён, и это устройство в той же сети Wi-Fi? Sykino продолжит сам, как только сервер ответит.
+Another server	Другой сервер
+Please sign in again: the server no longer knows this device.	Войдите снова: сервер больше не помнит это устройство.
+When someone asks for a film or show (admins)	Когда кто-то просит фильм или сериал (для админов)
+Requests approved	Запросы одобрены
+Something went wrong on the way. Try again: it carries on where it was.	По пути что-то пошло не так. Попробуйте ещё раз: всё продолжится с того же места.
+Automation: {}	Автоматизация: {}
+No films yet? Make a folder	Ещё нет фильмов? Создать папку
+{}, ready to watch.	{}: можно смотреть.
+Pick a place or a drive, open folders until you're in the one with your films, then press Use this folder.	Выберите место или диск, открывайте папки, пока не окажетесь в папке с фильмами, затем нажмите «Использовать эту папку».
+Up one folder	На папку выше
+The server didn't accept that name. Pick another one.	Сервер не принял это имя. Выберите другое.
+This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then.	У этого Jellyfin уже есть владелец с прошлой попытки. Введите имя и пароль, выбранные тогда.
+Signed in, but the server stopped answering. Try again.	Вход выполнен, но сервер перестал отвечать. Попробуйте ещё раз.
+Names can't have emoji in them.	В имени не может быть эмодзи.
+The server can't open this folder.	Сервер не может открыть эту папку.
+This folder isn't on this PC any more. Was it moved or renamed?	Этой папки на компьютере больше нет. Её переместили или переименовали?
+Jellyfin can't open this folder.	Jellyfin не может открыть эту папку.
+Jellyfin isn't allowed into this folder.	У Jellyfin нет доступа к этой папке.
+Jellyfin still can't open this folder. Restart the PC, then try again; if it stays like this, the files may belong to another account on this PC.	Jellyfin всё ещё не может открыть эту папку. Перезагрузите компьютер и попробуйте снова; если не поможет, файлы, возможно, принадлежат другой учётной записи.
+The drive “{}” went away. Plug it in and try again.	Диск «{}» отключился. Подключите его и попробуйте снова.
+Giving Jellyfin the new folders…	Передаём Jellyfin новые папки…
+SABnzbd couldn't be installed.	Не удалось установить SABnzbd.
+FlareSolverr couldn't be installed.	Не удалось установить FlareSolverr.
+Docker's download service is busy right now. Try again in an hour.	Служба загрузок Docker сейчас занята. Попробуйте через час.
+Sykino can't write to {}.	Sykino не может записать в {}.
+Docker Compose is missing on this PC.	На этом компьютере нет Docker Compose.
+Docker didn't take the change, so nothing was changed.	Docker не принял изменение, поэтому всё осталось как было.
+This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead.	На этом компьютере Sykino не может открывать диски (нет udisks). Откройте его в файловом менеджере.
+The drive is open already.	Диск уже открыт.
+The drive wasn't opened: no password was given.	Диск не открыт: пароль не введён.
+This PC can't read that drive's format.	Этот компьютер не читает формат этого диска.
+The drive was opened, but Sykino couldn't find where.	Диск открыт, но Sykino не нашёл, где именно.
+The drive couldn't be opened. Try it in the file manager.	Не удалось открыть диск. Попробуйте в файловом менеджере.
+Trying the download again…	Пробуем скачать ещё раз…
+This PC can't ask for its password (pkexec is missing).	Этот компьютер не может запросить пароль (нет pkexec).
+Asking for this computer's password…	Запрашиваем пароль этого компьютера…
+This desktop couldn't show the password window.	Рабочий стол не смог показать окно пароля.
+Getting this PC ready stopped with an error.	Подготовка компьютера прервалась с ошибкой.
+The download didn't work. Is the internet on?	Скачать не удалось. Интернет работает?
+This PC is installing something else right now. Wait until that's done, then try again.	Компьютер сейчас устанавливает что-то другое. Дождитесь окончания и попробуйте снова.
+Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself.	Windows не перезагрузилась. Перезагрузите через меню «Пуск»; Sykino откроется сам.
+This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again.	На этом компьютере Docker Desktop не запускается. Включите виртуализацию (VT-x или SVM) в настройках BIOS и попробуйте снова.
+Docker couldn't make its network for the apps.	Docker не смог создать сеть для приложений.
+Downloading {}…	Скачиваем {}…
+Waiting for {}…	Ждём {}…
+Letting the apps reach Jellyfin…	Открываем приложениям доступ к Jellyfin…
+Getting Docker Desktop ready stopped with an error.	Подготовка Docker Desktop прервалась с ошибкой.
+Starting Docker Desktop…	Запускаем Docker Desktop…
+Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again.	Docker Desktop установлен. Перезагрузите компьютер, затем откройте Sykino и снова нажмите «Настроить».
+Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again.	Docker Desktop не запустился. Откройте его через меню «Пуск», согласитесь с его вопросами и попробуйте снова.
+Docker Desktop didn't start. Open it from the Start menu, then try again.	Docker Desktop не запустился. Откройте его через меню «Пуск» и попробуйте снова.
+Docker couldn't make a place for {}'s settings.	Docker не смог создать место для настроек {}.
+{}'s settings couldn't be put in place.	Не удалось записать настройки {}.
+{} couldn't be started in Docker.	{} не удалось запустить в Docker.
+{} couldn't be stopped.	{} не удалось остановить.
+The update couldn't start: {}'s old version couldn't be set aside.	Обновление не началось: не удалось отложить старую версию {}.
+SABnzbd was installed but didn't start.	SABnzbd установлен, но не запустился.
+Downarr was installed but didn't start.	Downarr установлен, но не запустился.
+FlareSolverr was installed but didn't start.	FlareSolverr установлен, но не запустился.
+Docker couldn't download the apps. Is the internet on?	Docker не смог скачать приложения. Интернет работает?
+Docker Desktop's disk is full.	Диск Docker Desktop заполнен.
+Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here.	Windows нужна одна перезагрузка, чтобы закончить подготовку. Нажмите «Перезапустить сейчас»: потом Sykino откроется сам, и вы продолжите отсюда.
+This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead.	Docker здесь работает без прав root и не может использовать сеть компьютера. Подключите службы, которые запускаете сами.
+This PC runs Docker rootless, which Sykino's automation doesn't support.	Docker здесь работает без прав root, автоматизация Sykino это не поддерживает.
+The update couldn't start: {}	Обновление не началось: {}
+Docker stopped with an error.	Docker остановился с ошибкой.
+Jellyfin's installer: {}	Установщик Jellyfin: {}
+Asking Windows for permission…	Запрашиваем разрешение Windows…

@@ -2006,3 +2006,177 @@ Sonarr isn't connected.	Sonarr जुड़ा नहीं है।
 Open the download page	डाउनलोड पेज खोलें
 The download page is open. Install the new version from there.	डाउनलोड पेज खुला है। नया वर्ज़न वहीं से इंस्टॉल करें।
 Request approved	अनुरोध मंज़ूर हुआ
+Slow connection? A lower quality plays without the waits.	धीमा कनेक्शन? कम क्वालिटी बिना रुके चलती है।
+Advanced	उन्नत
+Hide films until they've downloaded	डाउनलोड पूरा होने तक फ़िल्में छिपाएँ
+Hide unfinished downloads	अधूरे डाउनलोड छिपाएँ
+Settings most people never need. Everything works without touching them.	ऐसी सेटिंग जिनकी ज़्यादातर लोगों को ज़रूरत नहीं पड़ती। इन्हें छुए बिना सब चलता है।
+Where Sykino finds each app, and its key. "Link them together" tells Radarr and Sonarr about the download program and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.	Sykino को हर ऐप कहाँ मिलता है, और उसकी कुंजी। अगर कुछ हाथ से बदला गया हो, तो "इन्हें आपस में जोड़ें" Radarr और Sonarr को डाउनलोड प्रोग्राम और Prowlarr को Radarr और Sonarr के बारे में फिर से बताता है।
+Some films can't be reached	कुछ फ़िल्मों तक नहीं पहुँचा जा सकता
+Films on a drive that isn't plugged in, or in a folder Jellyfin can't open, aren't found until that's sorted. Plug the drive in (or press Fix it beside the folder) first.	जो ड्राइव लगी नहीं है, या जिस फ़ोल्डर को Jellyfin खोल नहीं सकता, उसकी फ़िल्में यह ठीक होने तक नहीं मिलतीं। पहले ड्राइव लगाएँ (या फ़ोल्डर के पास ठीक करें दबाएँ)।
+The drive “{}” isn't plugged in, so its films are hidden until it's back. Plug it in and Sykino does the rest.	ड्राइव “{}” लगी नहीं है, इसलिए उसके वापस आने तक उसकी फ़िल्में छिपी हैं। उसे लगाएँ, बाकी Sykino कर देगा।
+Jellyfin can't open this folder, so its films don't show.	Jellyfin यह फ़ोल्डर नहीं खोल सकता, इसलिए इसकी फ़िल्में नहीं दिखतीं।
+One moment…	एक पल…
+NEW	नया
+Ends {}	{} पर खत्म
+These are the server's folders. Open folders until you're in the one with your films, then press Use this folder.	ये सर्वर के फ़ोल्डर हैं। अपनी फ़िल्मों वाले फ़ोल्डर तक खोलते जाएँ, फिर यह फ़ोल्डर इस्तेमाल करें दबाएँ।
+{} GB	{} GB
+Drives on the server	सर्वर की ड्राइव
+{} · plugged in, press to open	{} · लगी है, खोलने के लिए दबाएँ
+Plug in a USB drive or an external disk and it shows up here by itself.	USB ड्राइव या बाहरी डिस्क लगाएँ, वह यहाँ अपने आप दिखेगी।
+Nothing found by itself. Open the place where your films are.	अपने आप कुछ नहीं मिला। वह जगह खोलें जहाँ आपकी फ़िल्में हैं।
+No more folders in here	यहाँ और फ़ोल्डर नहीं हैं
+If your films are right here, press Use this folder.	अगर आपकी फ़िल्में यहीं हैं, तो यह फ़ोल्डर इस्तेमाल करें दबाएँ।
+Use	चुनें
+Now: {}	अभी: {}
+The databases have no other {}s for this one.	डेटाबेस में इसके लिए कोई और नहीं है ({})।
+The drive “{}” with your films isn't there, so its films are hidden. Plug it in, or see what's wrong.	आपकी फ़िल्मों वाली ड्राइव “{}” नहीं मिल रही, इसलिए उसकी फ़िल्में छिपी हैं। उसे लगाएँ या देखें कि क्या गड़बड़ है।
+Jellyfin can't open one of your films folders, so its films are hidden.	Jellyfin आपका एक फ़िल्म फ़ोल्डर नहीं खोल सकता, इसलिए उसकी फ़िल्में छिपी हैं।
+Jellyfin can't open {} of your films folders, so their films are hidden.	Jellyfin आपके {} फ़िल्म फ़ोल्डर नहीं खोल सकता, इसलिए उनकी फ़िल्में छिपी हैं।
+Turn on new episode alerts in Settings to be told about them.	इनके बारे में जानने के लिए सेटिंग में नए एपिसोड की सूचना चालू करें।
+You'll be told when something with them comes onto the server.	जब इनकी कोई चीज़ सर्वर पर आएगी, आपको बताया जाएगा।
+You'll be told when something new with them is out.	जब इनकी कोई नई चीज़ आएगी, आपको बताया जाएगा।
+None of these seen yet.	इनमें से अभी कुछ नहीं देखा।
+You've seen them all.	आपने सब देख लिया है।
+Nothing of theirs on your server yet.	आपके सर्वर पर अभी इनका कुछ नहीं है।
+Nothing to show here.	यहाँ दिखाने को कुछ नहीं है।
+SEEN OF ALL	कुल में से देखा
+SEEN ONLY	सिर्फ़ देखे हुए
+NOT SEEN ONLY	सिर्फ़ बिना देखे
+Not here	यहाँ नहीं है
+{} picked	{} चुने गए
+Not watched	नहीं देखा
+12am	रात 12 बजे
+6am	सुबह 6 बजे
+12pm	दोपहर 12 बजे
+6pm	शाम 6 बजे
+Anything	कुछ भी
+Interface size	इंटरफ़ेस का आकार
+Nothing matches “{}”	“{}” से कुछ मेल नहीं खाता
+Tap a row to see it on a film before you pick	चुनने से पहले फ़िल्म पर देखने के लिए किसी पंक्ति पर टैप करें
+Add a language	भाषा जोड़ें
+No language by that name	इस नाम की कोई भाषा नहीं है
+Fetched by themselves for every film and show, in these languages, the first one first. You can change them later in Server admin.	हर फ़िल्म और शो के लिए इन भाषाओं में अपने आप आते हैं, पहली भाषा सबसे पहले। बाद में सर्वर एडमिन में बदल सकते हैं।
+Subtitles: none yet	सबटाइटल: अभी कोई नहीं
+Subtitles: {}	सबटाइटल: {}
+Fetched by Bazarr for every film and show, the first language first	Bazarr हर फ़िल्म और शो के लिए लाता है, पहली भाषा सबसे पहले
+The next episode	अगला एपिसोड
+{} aired today · on its way	{} आज आया · रास्ते में है
+{} aired yesterday · on its way	{} कल आया · रास्ते में है
+{} aired {} days ago · on its way	{} {} दिन पहले आया · रास्ते में है
+{} aired {} days ago · not here yet	{} {} दिन पहले आया · अभी यहाँ नहीं है
+Aired today	आज आया
+Aired yesterday	कल आया
+Aired {} days ago	{} दिन पहले आया
+In {} days	{} दिन में
+New episode alerts off	नए एपिसोड की सूचना बंद
+Films that aren't here yet	फ़िल्में जो अभी यहाँ नहीं हैं
+Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.	इस प्रोफ़ाइल के लिए फ़िल्में माँगना बंद है। सर्वर का मालिक इसे सर्वर एडमिन में इस प्रोफ़ाइल के नीचे चालू कर सकता है।
+These subtitles come from the disc as pictures, so the server draws them into the film and their size and box can't change. Text subtitles (SRT) can: Bazarr can download them for this film.	ये सबटाइटल डिस्क से तस्वीरों के रूप में आते हैं, इसलिए सर्वर इन्हें फ़िल्म में ही बना देता है और इनका आकार और बॉक्स नहीं बदल सकता। टेक्स्ट सबटाइटल (SRT) में बदल सकता है: Bazarr इन्हें इस फ़िल्म के लिए डाउनलोड कर सकता है।
+{} waiting	{} इंतज़ार में
+{} need a look	{} को देखना ज़रूरी है
+All of Automation	पूरा ऑटोमेशन
+More settings like this are in Advanced, at the bottom of Server admin.	ऐसी और सेटिंग सर्वर एडमिन में सबसे नीचे उन्नत में हैं।
+Open Advanced	उन्नत खोलें
+Not enough room. {}	जगह कम है। {}
+Clear finished	पूरे हुए हटाएँ
+No copy yet	अभी कोई कॉपी नहीं
+Not on the server	सर्वर पर नहीं है
+Show · S{}	शो · S{}
+It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	यह चल रहा है और Prowlarr इस तक पहुँचता है, लेकिन एक पेज लाने में एक मिनट से ज़्यादा लगा। फिर भी यह मदद करता है; अगर साइटें बार-बार विफल हों, तो इसके Docker कंटेनर को ज़्यादा मेमोरी या CPU दें।
+Prowlarr has it	Prowlarr के पास है
+Test it	जाँचें
+Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.	क्या FlareSolverr पहले से Docker में चल रहा है? Sykino Prowlarr से उसे खोजवाकर आपके स्रोतों से जोड़ देता है।
+Find and connect it	खोजें और जोड़ें
+Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, then press Find and connect it.	अभी नहीं चल रहा? इसे Docker में ghcr.io/flaresolverr/flaresolverr इमेज (पोर्ट 8191) से, या इस कमांड से शुरू करें, फिर खोजें और जोड़ें दबाएँ।
+Started. It shows as working here within a minute.	शुरू हो गया। एक मिनट में यहाँ चालू दिखेगा।
+Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino जो भर सकता है भर देता है। बाकी के लिए: खोजें, उसका कुंजी पेज खोलें, कुंजी चिपकाएँ। जो आपके पास नहीं है उसे छोड़ दें।
+Find it	खोजें
+Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	अभी यहाँ सिर्फ़ Jellyfin चलता है। ऑटोमेशन में अपने ऐप जोड़ें, हर एक को एक टाइल मिलेगी।
+Not answering	जवाब नहीं दे रहा
+Nobody's watching	कोई नहीं देख रहा
+Checked on the server	सर्वर पर जाँचा गया
+Updating	अपडेट हो रहा है
+All quiet	सब शांत है
+1 waiting for a yes	1 को मंज़ूरी का इंतज़ार है
+to the library	लाइब्रेरी में
+sources ready	स्रोत तैयार
+Adding subtitles	सबटाइटल जोड़ रहा है
+Keeping downloads private	डाउनलोड निजी रखता है
+On the door	दरवाज़े पर
+downloading	डाउनलोड हो रहा है
+On a break	विराम पर
+Starting	शुरू हो रहा है
+Stuck	अटका हुआ
+Queued	कतार में
+Restarted. It's back within a minute.	फिर से शुरू किया। एक मिनट में वापस आ जाएगा।
+Started. It shows as working within a minute.	शुरू हो गया। एक मिनट में चालू दिखेगा।
+Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	क्या वह चालू है, और क्या यह डिवाइस उसी Wi-Fi पर है? जवाब मिलते ही Sykino अपने आप आगे बढ़ेगा।
+Another server	दूसरा सर्वर
+Please sign in again: the server no longer knows this device.	कृपया फिर से साइन इन करें: सर्वर अब इस डिवाइस को नहीं पहचानता।
+When someone asks for a film or show (admins)	जब कोई फ़िल्म या शो माँगे (एडमिन)
+Requests approved	अनुरोध मंज़ूर हुए
+Something went wrong on the way. Try again: it carries on where it was.	बीच में कुछ गड़बड़ हो गई। फिर कोशिश करें: यह वहीं से आगे बढ़ेगा।
+Automation: {}	ऑटोमेशन: {}
+No films yet? Make a folder	अभी कोई फ़िल्म नहीं? फ़ोल्डर बनाएँ
+{}, ready to watch.	{}, देखने के लिए तैयार।
+Pick a place or a drive, open folders until you're in the one with your films, then press Use this folder.	कोई जगह या ड्राइव चुनें, अपनी फ़िल्मों वाले फ़ोल्डर तक खोलते जाएँ, फिर यह फ़ोल्डर इस्तेमाल करें दबाएँ।
+Up one folder	एक फ़ोल्डर ऊपर
+The server didn't accept that name. Pick another one.	सर्वर ने वह नाम स्वीकार नहीं किया। दूसरा चुनें।
+This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then.	इस Jellyfin का पिछली कोशिश से पहले ही एक मालिक है। तब चुना गया नाम और पासवर्ड इस्तेमाल करें।
+Signed in, but the server stopped answering. Try again.	साइन इन हो गया, पर सर्वर ने जवाब देना बंद कर दिया। फिर कोशिश करें।
+Names can't have emoji in them.	नाम में इमोजी नहीं हो सकते।
+The server can't open this folder.	सर्वर यह फ़ोल्डर नहीं खोल सकता।
+This folder isn't on this PC any more. Was it moved or renamed?	यह फ़ोल्डर अब इस PC पर नहीं है। क्या इसे हटाया या इसका नाम बदला गया?
+Jellyfin can't open this folder.	Jellyfin यह फ़ोल्डर नहीं खोल सकता।
+Jellyfin isn't allowed into this folder.	Jellyfin को इस फ़ोल्डर की अनुमति नहीं है।
+Jellyfin still can't open this folder. Restart the PC, then try again; if it stays like this, the files may belong to another account on this PC.	Jellyfin अब भी यह फ़ोल्डर नहीं खोल सकता। PC फिर से शुरू करें और दोबारा कोशिश करें; अगर ऐसा ही रहे, तो फ़ाइलें इस PC के किसी दूसरे खाते की हो सकती हैं।
+The drive “{}” went away. Plug it in and try again.	ड्राइव “{}” हट गई। उसे लगाकर फिर कोशिश करें।
+Giving Jellyfin the new folders…	Jellyfin को नए फ़ोल्डर दे रहे हैं…
+SABnzbd couldn't be installed.	SABnzbd इंस्टॉल नहीं हो सका।
+FlareSolverr couldn't be installed.	FlareSolverr इंस्टॉल नहीं हो सका।
+Docker's download service is busy right now. Try again in an hour.	Docker की डाउनलोड सेवा अभी व्यस्त है। एक घंटे बाद फिर कोशिश करें।
+Sykino can't write to {}.	Sykino {} में नहीं लिख सकता।
+Docker Compose is missing on this PC.	इस PC पर Docker Compose नहीं है।
+Docker didn't take the change, so nothing was changed.	Docker ने बदलाव नहीं लिया, इसलिए कुछ नहीं बदला।
+This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead.	इस PC पर Sykino से ड्राइव नहीं खुल सकती (udisks नहीं है)। इसे फ़ाइल मैनेजर में खोलें।
+The drive is open already.	ड्राइव पहले से खुली है।
+The drive wasn't opened: no password was given.	ड्राइव नहीं खुली: पासवर्ड नहीं दिया गया।
+This PC can't read that drive's format.	यह PC उस ड्राइव का फ़ॉर्मैट नहीं पढ़ सकता।
+The drive was opened, but Sykino couldn't find where.	ड्राइव खुल गई, पर Sykino को पता नहीं चला कहाँ।
+The drive couldn't be opened. Try it in the file manager.	ड्राइव नहीं खुल सकी। फ़ाइल मैनेजर में कोशिश करें।
+Trying the download again…	डाउनलोड फिर से कर रहे हैं…
+This PC can't ask for its password (pkexec is missing).	यह PC पासवर्ड नहीं माँग सकता (pkexec नहीं है)।
+Asking for this computer's password…	इस कंप्यूटर का पासवर्ड माँग रहे हैं…
+This desktop couldn't show the password window.	यह डेस्कटॉप पासवर्ड विंडो नहीं दिखा सका।
+Getting this PC ready stopped with an error.	इस PC को तैयार करना गड़बड़ी से रुक गया।
+The download didn't work. Is the internet on?	डाउनलोड नहीं हुआ। क्या इंटरनेट चालू है?
+This PC is installing something else right now. Wait until that's done, then try again.	यह PC अभी कुछ और इंस्टॉल कर रहा है। उसके पूरा होने तक रुकें, फिर कोशिश करें।
+Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself.	Windows फिर से शुरू नहीं हुआ। Start मेनू से शुरू करें; Sykino अपने आप खुल जाएगा।
+This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again.	यह PC Docker Desktop नहीं चला सकता। PC की फ़र्मवेयर सेटिंग में वर्चुअलाइज़ेशन (VT-x या SVM) चालू करें, फिर कोशिश करें।
+Docker couldn't make its network for the apps.	Docker ऐप्स के लिए अपना नेटवर्क नहीं बना सका।
+Downloading {}…	{} डाउनलोड हो रहा है…
+Waiting for {}…	{} का इंतज़ार…
+Letting the apps reach Jellyfin…	ऐप्स को Jellyfin तक पहुँचने दे रहे हैं…
+Getting Docker Desktop ready stopped with an error.	Docker Desktop को तैयार करना गड़बड़ी से रुक गया।
+Starting Docker Desktop…	Docker Desktop शुरू हो रहा है…
+Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again.	Docker Desktop इंस्टॉल हो गया। PC फिर से शुरू करें, फिर Sykino खोलकर दोबारा सेट करें दबाएँ।
+Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again.	Docker Desktop शुरू नहीं हुआ। Start मेनू से खोलें, जो पूछे उसे स्वीकार करें, फिर कोशिश करें।
+Docker Desktop didn't start. Open it from the Start menu, then try again.	Docker Desktop शुरू नहीं हुआ। Start मेनू से खोलें, फिर कोशिश करें।
+Docker couldn't make a place for {}'s settings.	Docker {} की सेटिंग के लिए जगह नहीं बना सका।
+{}'s settings couldn't be put in place.	{} की सेटिंग नहीं रखी जा सकीं।
+{} couldn't be started in Docker.	{} Docker में शुरू नहीं हो सका।
+{} couldn't be stopped.	{} को रोका नहीं जा सका।
+The update couldn't start: {}'s old version couldn't be set aside.	अपडेट शुरू नहीं हो सका: {} का पुराना वर्शन अलग नहीं रखा जा सका।
+SABnzbd was installed but didn't start.	SABnzbd इंस्टॉल हुआ पर शुरू नहीं हुआ।
+Downarr was installed but didn't start.	Downarr इंस्टॉल हुआ पर शुरू नहीं हुआ।
+FlareSolverr was installed but didn't start.	FlareSolverr इंस्टॉल हुआ पर शुरू नहीं हुआ।
+Docker couldn't download the apps. Is the internet on?	Docker ऐप्स डाउनलोड नहीं कर सका। क्या इंटरनेट चालू है?
+Docker Desktop's disk is full.	Docker Desktop की डिस्क भर गई है।
+Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here.	तैयारी पूरी करने के लिए Windows को एक बार फिर से शुरू करना होगा। अभी रीस्टार्ट करें दबाएँ: उसके बाद Sykino अपने आप खुलेगा और आप यहीं से आगे बढ़ेंगे।
+This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead.	इस PC पर Docker rootless चलता है, जो PC का नेटवर्क साझा नहीं कर सकता। इसके बजाय अपनी चलाई सेवाएँ जोड़ें।
+This PC runs Docker rootless, which Sykino's automation doesn't support.	इस PC पर Docker rootless चलता है, जिसे Sykino का ऑटोमेशन सपोर्ट नहीं करता।
+The update couldn't start: {}	अपडेट शुरू नहीं हो सका: {}
+Docker stopped with an error.	Docker गड़बड़ी से रुक गया।
+Jellyfin's installer: {}	Jellyfin का इंस्टॉलर: {}
+Asking Windows for permission…	Windows से अनुमति माँग रहे हैं…

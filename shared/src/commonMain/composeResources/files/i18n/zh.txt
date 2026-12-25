@@ -2006,3 +2006,177 @@ Sonarr isn't connected.	Sonarr 未连接。
 Open the download page	打开下载页面
 The download page is open. Install the new version from there.	下载页面已打开，请从那里安装新版本。
 Request approved	请求已批准
+Slow connection? A lower quality plays without the waits.	网速慢？选低一点的画质就不用等。
+Advanced	高级
+Hide films until they've downloaded	下载完成前隐藏影片
+Hide unfinished downloads	隐藏未完成的下载
+Settings most people never need. Everything works without touching them.	大多数人用不到的设置。不动它们也一切正常。
+Where Sykino finds each app, and its key. "Link them together" tells Radarr and Sonarr about the download program and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.	Sykino 在哪里找到每个应用及其密钥。如果有人手动改过，“把它们连起来”会重新告诉 Radarr 和 Sonarr 下载程序在哪，并告诉 Prowlarr Radarr 和 Sonarr 在哪。
+Some films can't be reached	有些影片无法访问
+Films on a drive that isn't plugged in, or in a folder Jellyfin can't open, aren't found until that's sorted. Plug the drive in (or press Fix it beside the folder) first.	未插上的硬盘或 Jellyfin 打不开的文件夹里的影片，要先解决才能找到。请先插上硬盘（或点文件夹旁的“修复”）。
+The drive “{}” isn't plugged in, so its films are hidden until it's back. Plug it in and Sykino does the rest.	硬盘“{}”没有插上，所以里面的影片先隐藏，等它回来再显示。插上它，其余交给 Sykino。
+Jellyfin can't open this folder, so its films don't show.	Jellyfin 打不开这个文件夹，所以里面的影片不显示。
+One moment…	请稍等…
+NEW	新
+Ends {}	{} 结束
+These are the server's folders. Open folders until you're in the one with your films, then press Use this folder.	这些是服务器上的文件夹。一路打开到存放影片的那个，然后点“使用此文件夹”。
+{} GB	{} GB
+Drives on the server	服务器上的硬盘
+{} · plugged in, press to open	{} · 已插上，点按打开
+Plug in a USB drive or an external disk and it shows up here by itself.	插上 U 盘或移动硬盘，它会自动出现在这里。
+Nothing found by itself. Open the place where your films are.	没有自动找到。请打开存放影片的位置。
+No more folders in here	这里没有更多文件夹了
+If your films are right here, press Use this folder.	如果影片就在这里，点“使用此文件夹”。
+Use	使用
+Now: {}	当前：{}
+The databases have no other {}s for this one.	资料库里没有其他匹配项（{}）。
+The drive “{}” with your films isn't there, so its films are hidden. Plug it in, or see what's wrong.	存放影片的硬盘“{}”不在，所以里面的影片已隐藏。请插上它，或看看出了什么问题。
+Jellyfin can't open one of your films folders, so its films are hidden.	Jellyfin 打不开你的一个影片文件夹，所以里面的影片已隐藏。
+Jellyfin can't open {} of your films folders, so their films are hidden.	Jellyfin 打不开你的 {} 个影片文件夹，所以里面的影片已隐藏。
+Turn on new episode alerts in Settings to be told about them.	在设置里打开新剧集提醒，就会通知你。
+You'll be told when something with them comes onto the server.	服务器上有了此人的作品时会通知你。
+You'll be told when something new with them is out.	此人有新作品时会通知你。
+None of these seen yet.	这些都还没看过。
+You've seen them all.	你全都看过了。
+Nothing of theirs on your server yet.	你的服务器上还没有此人的作品。
+Nothing to show here.	这里没有可显示的内容。
+SEEN OF ALL	全部中已看
+SEEN ONLY	仅看过的
+NOT SEEN ONLY	仅没看过的
+Not here	这里没有
+{} picked	已选 {} 项
+Not watched	未观看
+12am	0点
+6am	6点
+12pm	12点
+6pm	18点
+Anything	随便
+Interface size	界面大小
+Nothing matches “{}”	没有与“{}”匹配的内容
+Tap a row to see it on a film before you pick	点一行，先在影片上看看效果再选
+Add a language	添加语言
+No language by that name	没有这个名称的语言
+Fetched by themselves for every film and show, in these languages, the first one first. You can change them later in Server admin.	会自动为每部影片和剧集获取这些语言的字幕，第一种优先。以后可在服务器管理中更改。
+Subtitles: none yet	字幕：还没有
+Subtitles: {}	字幕：{}
+Fetched by Bazarr for every film and show, the first language first	由 Bazarr 为每部影片和剧集获取，第一种语言优先
+The next episode	下一集
+{} aired today · on its way	{} 今天播出 · 正在路上
+{} aired yesterday · on its way	{} 昨天播出 · 正在路上
+{} aired {} days ago · on its way	{} 于 {} 天前播出 · 正在路上
+{} aired {} days ago · not here yet	{} 于 {} 天前播出 · 还没到
+Aired today	今天播出
+Aired yesterday	昨天播出
+Aired {} days ago	{} 天前播出
+In {} days	{} 天后
+New episode alerts off	新剧集提醒已关闭
+Films that aren't here yet	还没有的影片
+Asking for films is off for this profile. The server's owner can turn it on in Server admin, under this profile.	此个人资料不能求片。服务器的主人可以在服务器管理中的此个人资料下打开。
+These subtitles come from the disc as pictures, so the server draws them into the film and their size and box can't change. Text subtitles (SRT) can: Bazarr can download them for this film.	这些字幕是光盘里的图片，由服务器直接画进影片，所以大小和底框不能改。文字字幕（SRT）可以改：Bazarr 能为这部影片下载。
+{} waiting	{} 个等待中
+{} need a look	{} 个需要看一下
+All of Automation	全部自动化
+More settings like this are in Advanced, at the bottom of Server admin.	更多此类设置在服务器管理底部的“高级”里。
+Open Advanced	打开高级
+Not enough room. {}	空间不足。{}
+Clear finished	清除已完成
+No copy yet	还没有副本
+Not on the server	不在服务器上
+Show · S{}	剧集 · S{}
+It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	它在运行，Prowlarr 也能连上，但打开一个页面花了一分多钟。它仍然有用；如果网站一直失败，请给它的 Docker 容器更多内存或 CPU。
+Prowlarr has it	Prowlarr 已有
+Test it	测试
+Already running FlareSolverr in Docker? Sykino has Prowlarr look for it and connects it to your sources.	已经在 Docker 里运行 FlareSolverr？Sykino 会让 Prowlarr 找到它并连接到你的来源。
+Find and connect it	查找并连接
+Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flaresolverr (port 8191), or with this command, then press Find and connect it.	还没运行？在 Docker 中用镜像 ghcr.io/flaresolverr/flaresolverr（端口 8191）或用此命令启动，然后点“查找并连接”。
+Started. It shows as working here within a minute.	已启动。一分钟内这里会显示正常。
+Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino 会填好它能填的。其余的：找到它，打开密钥页面，粘贴密钥。没有的就留空。
+Find it	查找
+Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	目前这里只有 Jellyfin。在“自动化”里连接你的应用，每个都会有一个方块。
+Not answering	没有响应
+Nobody's watching	没有人在看
+Checked on the server	已在服务器上检查
+Updating	正在更新
+All quiet	一切平静
+1 waiting for a yes	1 个等待批准
+to the library	到媒体库
+sources ready	个来源就绪
+Adding subtitles	正在添加字幕
+Keeping downloads private	保护下载隐私
+On the door	守门中
+downloading	正在下载
+On a break	休息中
+Starting	正在启动
+Stuck	卡住了
+Queued	排队中
+Restarted. It's back within a minute.	已重启。一分钟内恢复。
+Started. It shows as working within a minute.	已启动。一分钟内会显示正常。
+Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	它开着吗？这台设备连的是同一个 Wi-Fi 吗？一有响应 Sykino 就会自动继续。
+Another server	其他服务器
+Please sign in again: the server no longer knows this device.	请重新登录：服务器已不认识这台设备。
+When someone asks for a film or show (admins)	有人求片或求剧时（管理员）
+Requests approved	请求已批准
+Something went wrong on the way. Try again: it carries on where it was.	中途出了点问题。再试一次：会从刚才的地方继续。
+Automation: {}	自动化：{}
+No films yet? Make a folder	还没有影片？新建文件夹
+{}, ready to watch.	{}，可以观看了。
+Pick a place or a drive, open folders until you're in the one with your films, then press Use this folder.	选一个位置或硬盘，一路打开到存放影片的文件夹，然后点“使用此文件夹”。
+Up one folder	上一级文件夹
+The server didn't accept that name. Pick another one.	服务器不接受这个名字。请换一个。
+This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then.	这个 Jellyfin 在之前的尝试中已有主人。请使用当时设置的名字和密码。
+Signed in, but the server stopped answering. Try again.	已登录，但服务器停止响应。请再试一次。
+Names can't have emoji in them.	名字里不能有表情符号。
+The server can't open this folder.	服务器打不开这个文件夹。
+This folder isn't on this PC any more. Was it moved or renamed?	这个文件夹已不在这台电脑上。是被移动或改名了吗？
+Jellyfin can't open this folder.	Jellyfin 打不开这个文件夹。
+Jellyfin isn't allowed into this folder.	Jellyfin 没有权限进入这个文件夹。
+Jellyfin still can't open this folder. Restart the PC, then try again; if it stays like this, the files may belong to another account on this PC.	Jellyfin 仍然打不开这个文件夹。请重启电脑再试；如果还是这样，这些文件可能属于这台电脑上的另一个账户。
+The drive “{}” went away. Plug it in and try again.	硬盘“{}”断开了。请插上再试。
+Giving Jellyfin the new folders…	正在把新文件夹交给 Jellyfin…
+SABnzbd couldn't be installed.	无法安装 SABnzbd。
+FlareSolverr couldn't be installed.	无法安装 FlareSolverr。
+Docker's download service is busy right now. Try again in an hour.	Docker 的下载服务现在很忙。请一小时后再试。
+Sykino can't write to {}.	Sykino 无法写入 {}。
+Docker Compose is missing on this PC.	这台电脑上没有 Docker Compose。
+Docker didn't take the change, so nothing was changed.	Docker 没有接受更改，所以什么都没变。
+This PC can't open drives from Sykino (udisks is missing). Open it in the file manager instead.	这台电脑无法从 Sykino 打开硬盘（缺少 udisks）。请在文件管理器中打开。
+The drive is open already.	硬盘已经打开。
+The drive wasn't opened: no password was given.	硬盘没有打开：没有输入密码。
+This PC can't read that drive's format.	这台电脑读不了该硬盘的格式。
+The drive was opened, but Sykino couldn't find where.	硬盘已打开，但 Sykino 找不到它的位置。
+The drive couldn't be opened. Try it in the file manager.	无法打开硬盘。请在文件管理器中试试。
+Trying the download again…	正在重新下载…
+This PC can't ask for its password (pkexec is missing).	这台电脑无法询问密码（缺少 pkexec）。
+Asking for this computer's password…	正在请求这台电脑的密码…
+This desktop couldn't show the password window.	桌面无法显示密码窗口。
+Getting this PC ready stopped with an error.	准备这台电脑时出错停止了。
+The download didn't work. Is the internet on?	下载失败。网络连着吗？
+This PC is installing something else right now. Wait until that's done, then try again.	这台电脑正在安装其他东西。等它完成后再试。
+Windows didn't restart. Restart it from the Start menu; Sykino opens again by itself.	Windows 没有重启。请从开始菜单重启；Sykino 会自动重新打开。
+This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again.	这台电脑无法运行 Docker Desktop。请在固件（BIOS）设置中打开虚拟化（VT-x 或 SVM），然后再试。
+Docker couldn't make its network for the apps.	Docker 无法为应用创建网络。
+Downloading {}…	正在下载 {}…
+Waiting for {}…	正在等待 {}…
+Letting the apps reach Jellyfin…	正在让应用连上 Jellyfin…
+Getting Docker Desktop ready stopped with an error.	准备 Docker Desktop 时出错停止了。
+Starting Docker Desktop…	正在启动 Docker Desktop…
+Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again.	Docker Desktop 已安装。请重启电脑，然后打开 Sykino 再点一次“设置”。
+Docker Desktop didn't start. Open it from the Start menu, accept anything it asks, then try again.	Docker Desktop 没有启动。请从开始菜单打开它，同意它的提示，然后再试。
+Docker Desktop didn't start. Open it from the Start menu, then try again.	Docker Desktop 没有启动。请从开始菜单打开它，然后再试。
+Docker couldn't make a place for {}'s settings.	Docker 无法为 {} 的设置创建存放位置。
+{}'s settings couldn't be put in place.	无法写入 {} 的设置。
+{} couldn't be started in Docker.	无法在 Docker 中启动 {}。
+{} couldn't be stopped.	无法停止 {}。
+The update couldn't start: {}'s old version couldn't be set aside.	更新无法开始：无法保留 {} 的旧版本。
+SABnzbd was installed but didn't start.	SABnzbd 已安装但没有启动。
+Downarr was installed but didn't start.	Downarr 已安装但没有启动。
+FlareSolverr was installed but didn't start.	FlareSolverr 已安装但没有启动。
+Docker couldn't download the apps. Is the internet on?	Docker 无法下载应用。网络连着吗？
+Docker Desktop's disk is full.	Docker Desktop 的磁盘已满。
+Windows needs one restart to finish getting ready. Press Restart now: Sykino opens again by itself afterwards and you carry on from here.	Windows 需要重启一次才能准备好。点“立即重启”：之后 Sykino 会自动打开，你从这里继续。
+This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead.	这台电脑的 Docker 以 rootless 方式运行，无法共享电脑的网络。请改为连接你自己运行的服务。
+This PC runs Docker rootless, which Sykino's automation doesn't support.	这台电脑的 Docker 以 rootless 方式运行，Sykino 的自动化不支持。
+The update couldn't start: {}	更新无法开始：{}
+Docker stopped with an error.	Docker 出错停止了。
+Jellyfin's installer: {}	Jellyfin 安装程序：{}
+Asking Windows for permission…	正在请求 Windows 许可…
