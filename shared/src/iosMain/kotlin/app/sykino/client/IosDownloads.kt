@@ -159,8 +159,13 @@ class IosDownloads(private val prefs: Prefs) : Downloads {
             try {
                 // a repackaged one can't carry on from the middle: it starts again
                 if (e.remux != null && fs.exists(part)) fs.delete(part)
+                // (a size that isn't this file's: from the start)
+                if (e.total > 0 && size(part.toString()) > e.total) fs.delete(part)
                 val have = if (fs.exists(part)) size(part.toString()) else 0L
                 var total = e.total
+                // all here already (Sykino closed just as it finished): only its name is left to give. Asked for the
+                // rest, a server says there is none, and the download never came to its end
+                if (e.remux != null || total <= 0 || have < total) {
                 val url = if (e.remux != null) "${api.session.serverUrl}${e.remux}" else "${api.session.serverUrl}/Items/$id/Download"
                 val headers = mutableMapOf("Authorization" to api.authHeader())
                 if (have > 0) headers["Range"] = "bytes=$have-"
@@ -180,8 +185,10 @@ class IosDownloads(private val prefs: Prefs) : Downloads {
                         lock.locked { progress[id] = got to total }
                         true
                     }
+                    if (res.code == 416) runCatching { fs.delete(part) }
                     if (!res.isSuccessful) throw kotlinx.io.IOException("HTTP ${res.code}")
                 } finally { runCatching { sink?.close() } }
+                }
                 // the server stopped before the end (a dropped connection can look like a finished file): carry on
                 val now = size(part.toString())
                 if (now == 0L || (e.remux == null && total > 0 && now < total)) throw kotlinx.io.IOException("cut off at $now of $total")

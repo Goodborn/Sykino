@@ -112,11 +112,17 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
             var tries = 0
             while (isActive) {
                 try {
+                    // (a size that isn't this file's: from the start)
+                    if (e.total > 0 && part.length() > e.total) part.delete()
                     val have = part.length()
                     var total = e.total
+                    // all here already (Sykino closed just as it finished): only its name is left to give. Asked for the
+                    // rest, a server says there is none, and the download never came to its end
+                    if (total <= 0 || have < total) {
                     val req = Request.Builder().url("${api.session.serverUrl}/Items/$id/Download").header("Authorization", api.authHeader())
                         .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
                     app.sykino.sys.JvmHttp.client.newBuilder().readTimeout(java.time.Duration.ofMinutes(2)).build().newCall(req).execute().use { r ->
+                        if (r.code == 416) part.delete()
                         if (!r.isSuccessful && r.code != 206) throw java.io.IOException("HTTP ${r.code}")
                         // the server sent it all again (no part asked for, or it can't send parts): from the start
                         val from = if (r.code == 206) have else 0L
@@ -134,6 +140,7 @@ class DesktopDownloads(private val prefs: Prefs) : Downloads {
                                 }
                             }
                         }
+                    }
                     }
                     if (!isActive) break
                     // the server stopped sending before the end (a dropped connection can look like a finished file):

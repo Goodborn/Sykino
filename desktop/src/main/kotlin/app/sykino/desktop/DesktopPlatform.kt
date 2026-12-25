@@ -352,7 +352,14 @@ class DesktopPlatform(override val versionName: String, override val versionCode
 
     /** Waits (up to half an hour) while the PC's own package manager is busy. */
     private suspend fun waitForPacman() {
-        repeat(360) { if (!pacmanLock.exists()) return; kotlinx.coroutines.delay(5_000) }
+        // (a lock from before this PC started, or hours old, was left by an update cut short: not waited for, the helper
+        // takes it away when nobody holds it)
+        val up = runCatching { File("/proc/uptime").readText().substringBefore('.').toLong() * 1000 }.getOrDefault(Long.MAX_VALUE)
+        repeat(360) {
+            val age = System.currentTimeMillis() - pacmanLock.lastModified()
+            if (!pacmanLock.exists() || age > minOf(up, 3 * 3_600_000L)) return
+            kotlinx.coroutines.delay(5_000)
+        }
     }
 
     /**
@@ -477,7 +484,7 @@ private val prefsWriter = java.util.concurrent.Executors.newSingleThreadSchedule
  * a busy or slow drive (a film downloading, a hard disk waking) held up the screen. A burst of changes is one write.
  * A file that can't be read (damaged) or written (a full disk) never stops the app: it carries on with what it has.
  */
-private class FilePrefs(private val file: File) : Prefs {
+internal class FilePrefs(private val file: File) : Prefs {
     private val p = Properties().apply {
         if (file.exists()) runCatching { file.inputStream().use { load(it) } }
             .onFailure { System.err.println("settings: ${file.name} couldn't be read ($it), starting it afresh") }

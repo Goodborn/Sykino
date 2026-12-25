@@ -29,4 +29,8 @@ new=$(printf '%s\n' "$info" | sed -n 's/^pkgver = //p')
 old=$(pacman -Q sykino 2>/dev/null | cut -d' ' -f2 || true)
 if [ -n "$old" ] && [ "$(vercmp "$new" "$old")" -le 0 ]; then echo "not newer than $old" >&2; exit 6; fi
 
+# a lock nobody holds any more (an update cut short by a crash or a power cut) would stop every update from now on
+lock=/var/lib/pacman/db.lck
+if [ -e "$lock" ] && ! ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q "$lock"; then rm -f "$lock"; fi
+
 pacman -U --noconfirm "$work/$name"
