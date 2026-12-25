@@ -56,7 +56,7 @@ class WindowsServerInstaller(
 
     override fun ownerName(): String? {
         // the full name on the account (a Microsoft account's own name), else the sign-in name
-        val full = output(WindowsInstall.powershell("([adsi]\"WinNT://\$env:USERDOMAIN/\$env:USERNAME,user\").FullName"))?.trim()
+        val full = output(WindowsInstall.powershell("try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}; ([adsi]\"WinNT://\$env:USERDOMAIN/\$env:USERNAME,user\").FullName"))?.trim()
         val user = System.getProperty("user.name").orEmpty()
         return full?.split(' ')?.firstOrNull { it.isNotBlank() } ?: user.replaceFirstChar { it.uppercase() }.takeIf { it.isNotBlank() }
     }
@@ -65,7 +65,7 @@ class WindowsServerInstaller(
         if (!portFree() && !answers()) return@withContext "Something else on this PC already uses Jellyfin's port ($port)."
         recent.clear()
         progress.step(SetupStep.Prepare)
-        val url = latestInstaller() ?: return@withContext "Jellyfin couldn't be downloaded. Is the internet on?"
+        val url = latestInstaller() ?: return@withContext NO_DOWNLOAD
         progress.log("Jellyfin's installer: $url")
         val firewall = if (openFirewall) WindowsInstall.firewallCommands(port, Discovery.hasTailscale()) else emptyList()
         asAdmin(WindowsInstall.setupScript(url, folders, firewall), progress)?.let { return@withContext it }
@@ -75,7 +75,7 @@ class WindowsServerInstaller(
     override suspend fun share(folders: List<String>, force: Boolean): String? = withContext(Dispatchers.IO) {
         if (run(listOf("sc.exe", "query", WindowsInstall.SERVICE), quiet = true) != 0) return@withContext null
         // their own folders they can open up themselves; the rest (a drive's top, another account's) needs the Yes
-        val left = folders.distinct().filter { run(WindowsInstall.grant(it)) != 0 }
+        val left = folders.distinct().filter { keepsRights(it) && run(WindowsInstall.grant(it), seconds = 900) != 0 }
         if (left.isEmpty()) return@withContext null
         val quiet = object : SetupProgress {
             override fun step(s: SetupStep) {}
@@ -84,6 +84,14 @@ class WindowsServerInstaller(
         }
         asAdmin(WindowsInstall.shareScript(left), quiet)?.let { "Jellyfin couldn't be given that folder." }
     }
+
+    /**
+     * Whether [folder]'s drive keeps who may read what at all. A USB drive in the exFAT or FAT32 format doesn't: everyone
+     * may read it, so there's nothing to give Jellyfin and nothing to ask Windows' permission for.
+     */
+    private fun keepsRights(folder: String) = runCatching {
+        java.nio.file.Files.getFileStore(File(folder).toPath()).supportsFileAttributeView(java.nio.file.attribute.AclFileAttributeView::class.java)
+    }.getOrDefault(true)
 
     // --- the administrator part ----------------------------------------------------------------------
 
@@ -188,8 +196,9 @@ class WindowsServerInstaller(
     private fun explain(otherwise: String): String {
         val text = recent.text()
         return when {
-            listOf("remote name could not be resolved", "unable to connect", "could not establish trust", "the operation has timed out",
-                "underlying connection was closed").any { it in text } -> "Jellyfin couldn't be downloaded. Is the internet on?"
+            WindowsInstall.DISK_FULL.lowercase() in text -> "This PC's disk is full."
+            WindowsInstall.NO_DOWNLOAD.lowercase() in text || listOf("remote name could not be resolved", "unable to connect", "could not establish trust",
+                "the operation has timed out", "underlying connection was closed").any { it in text } -> NO_DOWNLOAD
             "not enough space" in text || "disk is full" in text -> "This PC's disk is full."
             "installer stopped" in text -> "Jellyfin's installer stopped with an error."
             else -> otherwise
@@ -199,14 +208,18 @@ class WindowsServerInstaller(
     // --- Jellyfin itself -----------------------------------------------------------------------------
 
     /** The current Windows installer's address, from Jellyfin's download folder (its name has the version in it). */
-    private fun latestInstaller(): String? = runCatching {
-        val page = (java.net.URI(WindowsInstall.DOWNLOADS).toURL().openConnection() as java.net.HttpURLConnection).run {
-            connectTimeout = 10_000; readTimeout = 15_000
-            if (responseCode != 200) return null
-            inputStream.bufferedReader().readText()
+    private suspend fun latestInstaller(): String? {
+        for (i in 0 until 3) {
+            if (i > 0) delay(3000)
+            runCatching {
+                (java.net.URI(WindowsInstall.DOWNLOADS).toURL().openConnection() as java.net.HttpURLConnection).run {
+                    connectTimeout = 10_000; readTimeout = 15_000
+                    if (responseCode == 200) inputStream.bufferedReader().readText() else null
+                }?.let(WindowsInstall::installerIn)
+            }.onFailure { remember("$it") }.getOrNull()?.let { return WindowsInstall.DOWNLOADS + it }
         }
-        WindowsInstall.installerIn(page)?.let { WindowsInstall.DOWNLOADS + it }
-    }.getOrElse { remember("$it"); null }
+        return null
+    }
 
     /**
      * Waits for Jellyfin to answer, twice in a row: while it starts, a stand-in page answers for a moment
@@ -215,7 +228,8 @@ class WindowsServerInstaller(
     private suspend fun waitForJellyfin(progress: SetupProgress): String? {
         progress.step(SetupStep.Start)
         var good = 0
-        repeat(240) {
+        // (its first start on a slow or busy PC takes minutes)
+        repeat(480) {
             if (answers()) { if (++good >= 2) return null } else good = 0
             delay(1000)
         }
@@ -265,6 +279,8 @@ class WindowsServerInstaller(
     }.getOrDefault(-1)
 }
 
+private const val NO_DOWNLOAD = "The download didn't work. Is the internet on?"
+
 /**
  * The PowerShell behind the Windows setup, kept apart from running it so it can be checked. Plain
  * Windows PowerShell 5.1 (on every Windows 10 and 11), single-quoted words only.
@@ -282,6 +298,48 @@ object WindowsInstall {
     const val GROUP = "Jellyfin (Sykino)"
     /** "@@% 45": how far the download is. */
     const val PERCENT = "@@% "
+    /** What the script says when a download failed for good, or the disk is full: the same in every language Windows speaks. */
+    const val NO_DOWNLOAD = "DOWNLOAD-FAILED"
+    const val DISK_FULL = "DISK-FULL"
+
+    /** The firewall's lines, one that fails only noted: Jellyfin still works on this PC without them. */
+    fun firewallLines(commands: List<String>) = commands.map { "try { $it } catch { Say 'The firewall did not take this step.' }" }
+
+    /**
+     * A PowerShell function, `Fetch <address> <file>`: the download with its bar, three tries, and whole or not at all
+     * (all its bytes there, its signature not broken). A program half downloaded is never started.
+     */
+    val FETCH = """
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        function Fetch([string]${'$'}url, [string]${'$'}file) {
+          for (${'$'}try = 1; ; ${'$'}try++) {
+            ${'$'}res = ${'$'}null; ${'$'}in = ${'$'}null; ${'$'}out = ${'$'}null
+            try {
+              ${'$'}req = [Net.WebRequest]::Create(${'$'}url); ${'$'}req.Timeout = 30000; ${'$'}req.ReadWriteTimeout = 60000
+              ${'$'}res = ${'$'}req.GetResponse()
+              ${'$'}total = ${'$'}res.ContentLength; ${'$'}in = ${'$'}res.GetResponseStream(); ${'$'}out = [IO.File]::Create(${'$'}file)
+              ${'$'}buf = New-Object byte[] 1048576; ${'$'}done = 0; ${'$'}shown = -1
+              while ((${'$'}n = ${'$'}in.Read(${'$'}buf, 0, ${'$'}buf.Length)) -gt 0) {
+                ${'$'}out.Write(${'$'}buf, 0, ${'$'}n); ${'$'}done += ${'$'}n
+                if (${'$'}total -gt 0) { ${'$'}pct = [int](100 * ${'$'}done / ${'$'}total); if (${'$'}pct -ne ${'$'}shown) { ${'$'}shown = ${'$'}pct; Say ('$PERCENT' + ${'$'}pct) } }
+              }
+              ${'$'}out.Close(); ${'$'}in.Close(); ${'$'}res.Close()
+              if (${'$'}total -gt 0 -and ${'$'}done -ne ${'$'}total) { throw 'The download stopped halfway.' }
+              ${'$'}sig = Get-AuthenticodeSignature -LiteralPath ${'$'}file
+              Say ('Installer signature: ' + ${'$'}sig.Status + ' ' + ${'$'}sig.SignerCertificate.Subject)
+              if (${'$'}sig.Status -eq 'HashMismatch') { throw 'The download was damaged.' }
+              return
+            } catch {
+              ${'$'}e = ${'$'}_.Exception; while (${'$'}e.InnerException) { ${'$'}e = ${'$'}e.InnerException }
+              foreach (${'$'}c in ${'$'}out, ${'$'}in, ${'$'}res) { if (${'$'}c) { try { ${'$'}c.Close() } catch { } } }
+              if (${'$'}e.HResult -eq -2147024784) { Say '$DISK_FULL'; exit 6 }
+              if (${'$'}try -ge 3) { Say ('$NO_DOWNLOAD ' + ${'$'}e.Message); exit 5 }
+              Say 'Trying the download again…'
+              Start-Sleep -Seconds 5
+            }
+          }
+        }
+    """.trimIndent()
 
     /** A PowerShell word: the text in single quotes, its own single quotes doubled. */
     fun quote(s: String) = "'" + s.replace("'", "''") + "'"
@@ -324,24 +382,15 @@ object WindowsInstall {
      */
     fun setupScript(url: String, folders: List<String>, firewall: List<String>): String = buildString {
         appendLine("Say ${quote(JellyfinInstall.MARK + "Prepare")}")
-        firewall.forEach(::appendLine)
+        firewallLines(firewall).forEach(::appendLine)
         grantLines(folders).forEach(::appendLine)
         appendLine("Say ${quote(JellyfinInstall.MARK + "Download")}")
         appendLine("\$dir = Join-Path \$env:ProgramData ('Sykino-setup-' + [guid]::NewGuid())")
         appendLine("New-Item -ItemType Directory -Path \$dir | Out-Null")
         appendLine("\$exe = Join-Path \$dir 'jellyfin-setup.exe'")
-        appendLine("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12")
-        appendLine("\$res = [Net.WebRequest]::Create(${quote(url)}).GetResponse()")
-        appendLine("\$total = \$res.ContentLength; \$in = \$res.GetResponseStream(); \$out = [IO.File]::Create(\$exe)")
-        appendLine("\$buf = New-Object byte[] 1048576; \$done = 0; \$shown = -1")
-        appendLine("while ((\$n = \$in.Read(\$buf, 0, \$buf.Length)) -gt 0) {")
-        appendLine("  \$out.Write(\$buf, 0, \$n); \$done += \$n")
-        appendLine("  if (\$total -gt 0) { \$pct = [int](100 * \$done / \$total); if (\$pct -ne \$shown) { \$shown = \$pct; Say ('$PERCENT' + \$pct) } }")
-        appendLine("}")
-        appendLine("\$out.Close(); \$in.Close(); \$res.Close()")
+        appendLine(FETCH)
+        appendLine("Fetch ${quote(url)} \$exe")
         appendLine("Say ${quote(JellyfinInstall.MARK + "Start")}")
-        appendLine("\$sig = Get-AuthenticodeSignature -LiteralPath \$exe")
-        appendLine("Say ('Installer signature: ' + \$sig.Status + ' ' + \$sig.SignerCertificate.Subject)")
         // its own answers when silent: a service, started now and with the computer, as Network Service
         appendLine("\$p = Start-Process -FilePath \$exe -ArgumentList '/S' -Wait -PassThru")
         appendLine("Remove-Item -LiteralPath \$dir -Recurse -Force -ErrorAction SilentlyContinue")
@@ -359,6 +408,8 @@ object WindowsInstall {
     fun withLog(script: String, log: String): String = buildString {
         appendLine("\$ErrorActionPreference = 'Stop'")
         appendLine("\$ProgressPreference = 'SilentlyContinue'")
+        // Windows' own messages in English whatever its language, so what went wrong can be read from them
+        appendLine("try { [Threading.Thread]::CurrentThread.CurrentUICulture = 'en-US' } catch { }")
         // shared with Sykino, which reads it meanwhile; tried again for a moment when it's busy (an antivirus scan…)
         appendLine("function Say([string]\$line) {")
         appendLine("  \$bytes = [Text.Encoding]::UTF8.GetBytes(\$line + [Environment]::NewLine)")

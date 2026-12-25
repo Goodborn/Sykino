@@ -60,7 +60,7 @@ object WindowsAutomationHarness {
                 println("INSTALL ${server.install(InstallWay.Windows, listOf(folders.films, folders.shows), true, Printed())}")
                 val a = Jellyfin(Session(MemoryPrefs()), "e2e")
                 println("SETUP " + ServerSetup(a, jellyfin).finish("Sykino e2e", "jordan", "e2e-popcorn",
-                    listOf(NewLibrary("Movies", "movies", listOf(folders.films)), NewLibrary("Shows", "tvshows", listOf(folders.shows))), java.util.Locale.UK) { println("STEP $it") })
+                    listOf(NewLibrary("Movies", "movies", listOf(folders.films)), NewLibrary("Shows", "tvshows", listOf(folders.shows))), java.util.Locale.UK.toLanguageTag()) { println("STEP $it") })
             }
             "auto" -> {
                 val a = api()

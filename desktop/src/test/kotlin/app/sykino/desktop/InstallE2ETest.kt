@@ -77,7 +77,7 @@ class InstallE2ETest {
         // the films' folder above them shows only what was given, nothing else beside it
         assertEquals(setOf("Kids TV", "My Films"), setup.folders(media.path).map { it.name }.toSet())
         assertNull(setup.finish("Sykino e2e", "jordan", "e2e-popcorn",
-            listOf(NewLibrary("Movies", "movies", listOf(films)), NewLibrary("Kids TV", "tvshows", listOf(kids))), java.util.Locale.UK) { println("STEP $it") })
+            listOf(NewLibrary("Movies", "movies", listOf(films)), NewLibrary("Kids TV", "tvshows", listOf(kids))), java.util.Locale.UK.toLanguageTag()) { println("STEP $it") })
         assertTrue(api.session.signedIn && api.session.isAdmin)
         // the scan finds the films and episodes in the folders it was given
         var found = 0

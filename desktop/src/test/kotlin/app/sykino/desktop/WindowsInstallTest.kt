@@ -39,6 +39,9 @@ class WindowsInstallTest {
         val marks = Regex("Say '@@ (\\w+)'").findAll(script).map { it.groupValues[1] }.toList()
         assertEquals(listOf("Prepare", "Download", "Start"), marks)
         assertTrue("-ArgumentList '/S'" in script)
+        // the installer only runs once all of it is there
+        assertTrue(script.indexOf("Fetch 'https://repo.jellyfin.org/x.exe' \$exe") in 0 until script.indexOf("-ArgumentList '/S'"))
+        assertTrue("-ne \$total" in script)
     }
 
     @Test fun anErrorEndsTheScriptWithItsReasonInTheLog() {
