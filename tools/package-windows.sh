@@ -60,7 +60,9 @@ mpv="$deps/mpv-x/${MPV_7Z%.7z}"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 app="$work/Sykino" build="$work/build"
 mkdir -p "$app" "$build"
-"$JAVA_HOME/bin/jlink" --module-path "$jdk/jmods" --add-modules "$MODULES" --strip-debug --no-header-files --no-man-pages \
+# (without java.exe, javaw.exe and keytool.exe: Sykino.exe runs Java itself, and jlink breaks their signatures, which is
+# what Windows and virus scanners are wary of)
+"$JAVA_HOME/bin/jlink" --module-path "$jdk/jmods" --add-modules "$MODULES" --strip-debug --strip-native-commands --no-header-files --no-man-pages \
   --compress=zip-6 --output "$app/runtime" >&2
 cp -a desktop/build/windows/lib "$app/lib"
 cp "$mpv/libmpv-2.dll" "$app/"
