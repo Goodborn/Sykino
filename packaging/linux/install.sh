@@ -39,7 +39,9 @@ exec "$root/current/bin/sykino" "\$@"
 EOF
 chmod 755 "$bin/sykino"
 cp "$here/sykino.png" "$data/icons/hicolor/512x512/apps/sykino.png"
-sed "s|^Exec=.*|Exec=$bin/sykino %U|" "$here/sykino.desktop" > "$data/applications/sykino.desktop"
+# (in quotes: a home folder may have a space in its name)
+exec_line=$(printf 'Exec="%s/sykino" %%U' "$bin" | sed 's/[&|\\]/\\&/g')
+sed "s|^Exec=.*|$exec_line|" "$here/sykino.desktop" > "$data/applications/sykino.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data/applications" >/dev/null 2>&1 || true
 
 echo "Sykino $version is installed. Open it from your app menu."

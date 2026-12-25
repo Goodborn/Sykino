@@ -28,7 +28,7 @@ MPV_URL="https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261
 MPV_SHA=7d9dd506da6b77e6054f56052f7423d9f7eed764f85154a6221925aba37dbfb2
 MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.security.sasl,java.naming,jdk.crypto.ec,jdk.unsupported,java.management,jdk.management
 
-for tool in clang lld-link llvm-rc llvm-dlltool wixl wixl-heat magick 7z bsdtar; do
+for tool in clang lld-link llvm-rc llvm-dlltool wixl wixl-heat msibuild msiinfo magick 7z bsdtar; do
   command -v "$tool" >/dev/null || { echo "missing $tool (clang, lld, llvm, msitools, imagemagick, 7zip, libarchive)" >&2; exit 1; }
 done
 # jlink only cuts a runtime from jmods of its own exact version
@@ -85,4 +85,10 @@ sed -e "s/@MAIN_GUID@/$(python3 -c 'import uuid; print(uuid.uuid4())')/" -e "s/N
 mkdir -p build/windows
 msi="build/windows/${product// /}-$name.msi"
 wixl -a x64 -D SourceDir="$app" -D Version="$v1.$v2.$v3" -D Win64=yes -o "$msi" "$build/Sykino.wxs" "$build/runtime.wxs" "$build/lib.wxs" >&2
+# the old version is taken away inside the install's own transaction (wixl puts it before): an update that fails
+# halfway (a full disk, a file in use) puts the old Sykino back instead of leaving none
+msibuild "$msi" -q "UPDATE InstallExecuteSequence SET Sequence = 1501 WHERE Action = 'RemoveExistingProducts'" >&2
+order() { msiinfo export "$msi" InstallExecuteSequence | tr -d '\r' | awk -F'\t' -v a="$1" '$1 == a { print $3 }'; }
+[ "$(order InstallInitialize)" -lt "$(order RemoveExistingProducts)" ] && [ "$(order RemoveExistingProducts)" -lt "$(order ProcessComponents)" ] ||
+  { echo "the .msi would take the old version away outside its transaction" >&2; exit 1; }
 echo "$msi"
