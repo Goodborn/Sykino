@@ -79,6 +79,10 @@ class Session(private val prefs: Prefs) {
     val deviceId: String = prefs.getString("deviceId", null)
         ?: ("sykino-" + @OptIn(kotlin.uuid.ExperimentalUuidApi::class) kotlin.uuid.Uuid.random().toHexString().take(16)).also { prefs.putString("deviceId", it) }
 
+    // a sign-in without its server or profile (an iPhone keeps the one, in its Keychain, when Sykino is deleted, and not
+    // the others) belongs to nothing here: it must not go to the server that's connected to next
+    init { if (token.isNotEmpty() && (serverUrl.isEmpty() || userId.isEmpty())) { token = ""; prefs.putString("token", "") } }
+
     val signedIn get() = serverUrl.isNotEmpty() && token.isNotEmpty() && userId.isNotEmpty()
 
     /** Family-friendly poster URLs for the sign-in screen's wall, saved while signed in. */
@@ -315,6 +319,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         // anything changed on the server: what was fetched ahead may be out of date (before and after: a question
         // asked while the change was on its way may have the answer from before it)
         if (method != "GET") {
+            // (one that only says what this device is doing changes nothing anybody asks for: pages fetched ahead stay)
+            if (JUST_SAYS.any { key.startsWith(it) } || "/PlaybackInfo" in key) return fetch(method, url, body)
             forget()
             return try { fetch(method, url, body) } finally { forget() }
         }
@@ -332,6 +338,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
+    private val JUST_SAYS = listOf("/Sessions/Viewing", "/Sessions/Playing/Progress", "/Sessions/Playing/Ping", "/Sessions/Capabilities", "/SyncPlay/")
     @Volatile private var keptFor = ""
     /** Goes up with every change sent to the server: an answer asked for before it is never kept after it. */
     private val changes = app.sykino.sys.Counter()
@@ -408,7 +415,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         val code = res.code
         val text = res.text
         if (NET_LOG) app.sykino.sys.logError("jb-net $method ${url.removePrefix(session.serverUrl).substringBefore("&api_key")} ${(nanoTime() - t0) / 1_000_000} ms ${text.length} B")
-        if ((code == 403 || code == 401) && session.signedIn && !session.isAdmin && ownServer(url)) maybeShutOut.tryEmit(Unit)
+        if ((code == 403 || code == 401) && session.signedIn && ownServer(url)) {
+            if (code == 401) notKnown = true
+            if (code == 401 || !session.isAdmin) maybeShutOut.tryEmit(Unit)
+        }
         if (code !in 200..299) throw ApiException(code, "HTTP $code")
         text
     }
@@ -886,6 +896,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
 
     var resting by mutableStateOf<Rest?>(null)
 
+    /** The server doesn't know this device's sign-in any more: back to "Who's watching?" (App), instead of pages that never load. */
+    var signedOutThere by mutableStateOf(false)
+    /** Something was just refused as not signed in; [checkRest] finds out why. */
+    @Volatile private var notKnown = false
+
     /** The signed-in profile's daily limit, as this device keeps to it (null: none, or not known yet). See [DailyLimit]. */
     @Volatile internal var limit: LimitToday? = null
     /** Today's watching time just ran out while playing: the player closes (App), and the rest screen follows. */
@@ -986,7 +1001,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
      * keeps its hours up to date while it can, and shows or lifts the rest screen.
      */
     suspend fun checkRest(): Boolean? {
-        if (!session.signedIn || session.isAdmin) { resting = null; limit = null; return true }
+        if (!session.signedIn) { resting = null; limit = null; return true }
+        if (session.isAdmin) {
+            resting = null; limit = null
+            // nothing keeps an admin from watching, but the server may not know this device's sign-in any more
+            if (notKnown) try { getObj("/Users/Me"); notKnown = false } catch (e: ApiException) { if (e.status == 401) signedOutThere = true } catch (_: Exception) {}
+            return true
+        }
         return try {
             val policy = getObj("/Users/Me").optJSONObject("Policy") ?: JSONObject()
             val hours = Hours.from(policy.optJSONArray("AccessSchedules"))
@@ -996,7 +1017,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             resting = null
             true
         } catch (e: ApiException) {
-            if (e.status == 403 || e.status == 401) { learnHours(session.userName); rest(session.userName, signedIn = true, status = e.status); false } else null
+            // still on "Who's watching?" and not paused, but refused as unknown: the server forgot this device's sign-in (it
+            // was put back from a backup, the password was changed, an admin removed the device). Signing in again is all it takes
+            if (e.status == 401 && learnHours(session.userName)?.second == false) { signedOutThere = true; null }
+            else if (e.status == 403 || e.status == 401) { learnHours(session.userName); rest(session.userName, signedIn = true, status = e.status); false } else null
         } catch (_: Exception) { null }
     }
 
@@ -1411,14 +1435,19 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
     }
 
     /** Film series with 2+ films: Jellyfin collections plus TMDB series, named from the shared title. */
-    suspend fun franchises(): List<Franchise> = coroutineScope {
+    suspend fun franchises(): List<Franchise> = franchisesOrNull().orEmpty()
+
+    /** [franchises], or null when the server couldn't be asked (rather than none, which was then believed for ten minutes). */
+    suspend fun franchisesOrNull(): List<Franchise>? = try { readFranchises() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+
+    private suspend fun readFranchises(): List<Franchise> = coroutineScope {
         val u = "userId=${session.userId}"
         val img = "&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1"
         val sets = async {
-            itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=BoxSet&Fields=ChildCount,ProviderIds$img")
+            itemsAt("/Items?$u&Recursive=true&IncludeItemTypes=BoxSet&Fields=ChildCount,ProviderIds$img")
         }
         val movies = async {
-            itemsOf("/Items?$u&Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds,$FIELDS&SortBy=PremiereDate,ProductionYear$img")
+            itemsAt("/Items?$u&Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds,$FIELDS&SortBy=PremiereDate,ProductionYear$img")
         }
         val all = movies.await()
         // a few at a time: a big library has hundreds of collections, and asking for all at once swamps a small server
@@ -1454,7 +1483,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
                 // film list at once; the ones that waited take what the first one read
                 franchiseCache?.takeIf { it.first == owner && nowMs() - it.second < 10 * 60_000 }?.third
                     // a library with no film series is kept too: it read the whole film list again on every film page
-                    ?: (try { franchises() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null })
+                    ?: (franchisesOrNull() ?: return null)
                         .also { franchiseCache = Triple(owner, nowMs(), it) }
             }
     }
@@ -1625,11 +1654,15 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
     } catch (_: Exception) { emptyList() }
 
     /** Up to 10 genre rows (8+ films each), each film in one row only, short rows dropped. */
-    suspend fun genreRows(): List<HomeRow> {
+    suspend fun genreRows(): List<HomeRow> = genreRowsOrNull().orEmpty()
+
+    /** [genreRows], or null when the server couldn't be asked. */
+    suspend fun genreRowsOrNull(): List<HomeRow>? {
         // a random 1500 at most (600 on a low-memory device, see DeviceClass): the rows are a shuffled pick anyway, and a big library (10 000+ films) no longer
         // sends thousands of films with their stories each time Home loads (nor only its first ones by name)
-        val movies = itemsOf("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=${DeviceClass.genreSample}" +
+        val movies = try { itemsAt("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=${DeviceClass.genreSample}" +
             "&Fields=Genres,ProductionYear,OfficialRating,Overview&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
         return withContext(Dispatchers.Default) { genreRowsOf(movies) }
     }
 
@@ -1696,8 +1729,11 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         }.toSet()
     } catch (_: Exception) { null }
 
+    /** [itemsOf], failing when the server couldn't be asked. */
+    private suspend fun itemsAt(path: String): List<Item> = getObj(path).optJSONArray("Items").objects().parsedOff()
+
     internal suspend fun itemsOf(path: String): List<Item> = try {
-        getObj(path).optJSONArray("Items").objects().parsedOff()
+        itemsAt(path)
     } catch (_: Exception) {
         emptyList()
     }
@@ -1853,7 +1889,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             .filter { it.optString("Type") == "Subtitle" && it.optBoolean("IsExternal") && it.str("DeliveryUrl") != null }
             .map {
                 ExternalSubtitle(
-                    url = session.serverUrl + it.getString("DeliveryUrl"),
+                    // (one that lives somewhere else comes with its whole address)
+                    url = it.getString("DeliveryUrl").let { d -> if (d.startsWith("http")) d else session.serverUrl + d },
                     codec = it.optString("Codec").lowercase(),
                     language = it.str("Language"),
                     title = it.str("DisplayTitle") ?: it.str("Title") ?: "External",

@@ -81,7 +81,10 @@ fun FranchisesScreen(
     BackHandler { onSection(Section.Home) }
     var list by memory::list
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(Unit) { if (list == null) list = api.franchises() }
+    LaunchedEffect(Unit) {
+        // (asked again until the server answers: "none found" is only said when that's what it says)
+        while (list == null) { list = api.franchisesOrNull(); if (list == null) kotlinx.coroutines.delay(4000) }
+    }
     // (a tab has no fill of its own: it lies on the colours the tabs share, see App)
     BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalSharedAmbient.current) Modifier else Modifier.background(Jb.bg))) {
         // the soft colours of the film last on Home's banner, as on Movies, Series and Search
@@ -114,7 +117,7 @@ fun FranchisesScreen(
         NavBar(Section.Franchises, { 0f }, compact, gutter, onSection, onSettings, onSwitchProfile, page,
             reachable = { memory.grid.firstVisibleItemIndex == 0 }, haze = haze,
             // the logo: the film series looked up fresh (what's shown stays until the new list is in)
-            onLogo = { runCatching { api.franchises() }.getOrNull()?.let { list = it } },
+            onLogo = { api.franchisesOrNull()?.let { list = it } },
             // Franchises pressed again: back to the top
             onTop = { scope.launch { runCatching { memory.grid.animateScrollToItem(0) } } })
     }

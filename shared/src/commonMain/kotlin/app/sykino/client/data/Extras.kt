@@ -73,7 +73,8 @@ fun activeLines(lines: List<TimedLine>, positionMs: Long, delayMs: Long): List<T
 }
 
 internal fun parseSrtTimed(text: String): List<TimedLine> {
-    val time = Regex("""(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)""")
+    // (at most nine digits: a damaged file's longer ones can't be read as a number, and took every line down with them)
+    val time = Regex("""\b(\d{1,9}):(\d{1,9}):(\d{1,9})[,.](\d{1,9})\s*-->\s*(\d{1,9}):(\d{1,9}):(\d{1,9})[,.](\d{1,9})""")
     fun ms(h: String, m: String, s: String, f: String) = ((h.toLong() * 60 + m.toLong()) * 60 + s.toLong()) * 1000 + f.padEnd(3, '0').take(3).toLong()
     return text.replace("\r", "").split(Regex("\n\\s*\n")).mapNotNull { block ->
         val rows = block.trim().lines()
@@ -86,7 +87,7 @@ internal fun parseSrtTimed(text: String): List<TimedLine> {
 }
 
 internal fun parseSrt(text: String): List<Line> {
-    val time = Regex("""(\d+):(\d+):(\d+)[,.](\d+)\s*-->""")
+    val time = Regex("""\b(\d{1,9}):(\d{1,9}):(\d{1,9})[,.](\d{1,9})\s*-->""")
     return text.replace("\r", "").split(Regex("\n\\s*\n")).mapNotNull { block ->
         val rows = block.trim().lines()
         val at = rows.indexOfFirst { time.containsMatchIn(it) }.takeIf { it >= 0 } ?: return@mapNotNull null

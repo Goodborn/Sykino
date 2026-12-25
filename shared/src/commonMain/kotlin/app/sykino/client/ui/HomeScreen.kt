@@ -351,7 +351,7 @@ fun HomeScreen(
             state.rows = arrange(state.loaded!!, state.genres, order())
         }
         if (state.genres == null) {
-            state.genres = api.genreRows()
+            state.genres = api.genreRowsOrNull()
             kotlinx.coroutines.withTimeoutOrNull(8000) { androidx.compose.runtime.snapshotFlow { Intro.playing }.first { !it } }
             state.rows = arrange(state.loaded ?: rows, state.genres, order())
         }
@@ -442,7 +442,7 @@ fun HomeScreen(
             // disk can take a minute, and the rows shouldn't wait for it
             requests?.let { r -> app.sykino.client.data.Requests.background.launch { runCatching { r.clearDeleted() } } }
         }
-        runCatching { state.genres = api.genreRows() }
+        runCatching { state.genres = api.genreRowsOrNull() }
         runCatching { load() }
         runCatching { api.refreshWallPosters() }
         state.refreshes++

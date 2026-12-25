@@ -719,6 +719,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.withTimeoutOrNull(if (api.resting != null) 20_000L else 60_000L) { api.maybeShutOut.first() }
         }
     }
+    // the server doesn't know this device's sign-in any more: "Who's watching?", with why
+    LaunchedEffect(api.signedOutThere) {
+        if (!api.signedOutThere) return@LaunchedEffect
+        api.signedOutThere = false
+        if (!session.signedIn) return@LaunchedEffect
+        notice = "Please sign in again: the server no longer knows this device."
+        signOut()
+    }
     // shut out for hours: still look for app updates now and then (they don't need the sign-in), so
     // the rest screen can offer one
     LaunchedEffect(api.resting != null) {
@@ -779,7 +787,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 syncPlay.leave()
                 return@collect
             }
-            if (cur is Screen.Player) stack.removeAt(stack.lastIndex)
+            // (looked at again: the player may have closed while the server was asked)
+            if (stack.last() is Screen.Player && stack.size > 1) stack.removeAt(stack.lastIndex)
             go(Screen.Player(film.copy(positionTicks = q.startMs * 10_000, played = false), fromStart = q.startMs == 0L))
         }
     }
