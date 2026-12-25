@@ -91,6 +91,14 @@ if [ $do_linux = 1 ] || [ $do_windows = 1 ] || [ "$github" = 1 ]; then
   [ -f "$key" ] || { echo "PC update key not found ($key): set JB_UPDATE_KEY" >&2; exit 1; }
 fi
 
+# with SignPath switched on (packaging/windows/SIGNING.md) the Windows app is built and signed on GitHub, else here and
+# unsigned. JB_SIGN_WINDOWS=0 leaves the signing out once (SignPath out of order)
+sign_windows=0
+if [ $do_windows = 1 ] && [ "$github" = 1 ] && [ "${JB_SIGN_WINDOWS:-1}" = 1 ]; then
+  on=0; tools/sign-windows.sh --on || on=$?
+  case $on in 0) sign_windows=1 ;; 1) ;; *) echo "try again, or JB_SIGN_WINDOWS=0 to publish it unsigned" >&2; exit 1 ;; esac
+fi
+
 code=$(( 3000000 + $(date +%s) / 60 - 29453760 ))
 # what people see: 1.0, 1.1, 1.2 … one step up with every Sykino Beta; Sykino takes the number of the Beta it
 # was promoted from (updates go by $code, never by this). JB_VERSION=2.0 starts a new main number.
@@ -177,7 +185,7 @@ fi
 windows=""
 if [ $do_windows = 1 ]; then
   bake_notes windows
-  msi=$(tools/package-windows.sh "$code" "$name")
+  if [ $sign_windows = 1 ]; then msi=$(tools/sign-windows.sh "$code" "$name"); else msi=$(tools/package-windows.sh "$code" "$name"); fi
   windows=$(basename "$msi")
   cp "$msi" "$tmp/$windows"
   sign "$windows"

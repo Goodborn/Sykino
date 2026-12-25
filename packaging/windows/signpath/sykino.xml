@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What SignPath signs in Sykino's installer: Sykino.exe and the .msi itself. Pasted into SignPath's project as the
+     artifact configuration "sykino" (packaging/windows/SIGNING.md). Java's files come signed by their makers, and libmpv-2.dll
+     isn't Sykino's own to sign. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <msi-file path="*.msi" subject="Sykino" author="Goodborn">
+      <pe-file path="**/Sykino.exe" product-name="Sykino" product-version="${version}" company-name="Goodborn">
+        <authenticode-sign description="Sykino" description-url="https://github.com/Goodborn/Sykino" />
+      </pe-file>
+      <authenticode-sign description="Sykino" description-url="https://github.com/Goodborn/Sykino" />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

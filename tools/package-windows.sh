@@ -28,6 +28,8 @@ MPV_URL="https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261
 MPV_SHA=7d9dd506da6b77e6054f56052f7423d9f7eed764f85154a6221925aba37dbfb2
 MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.security.sasl,java.naming,jdk.crypto.ec,jdk.unsupported,java.management,jdk.management
 
+# ImageMagick 6 (Ubuntu, so GitHub's machines too) has no "magick", only "convert"
+command -v magick >/dev/null || { command -v convert >/dev/null && magick() { convert "$@"; }; }
 for tool in clang lld-link llvm-rc llvm-dlltool wixl wixl-heat msibuild msiinfo magick 7z bsdtar; do
   command -v "$tool" >/dev/null || { echo "missing $tool (clang, lld, llvm, msitools, imagemagick, 7zip, libarchive)" >&2; exit 1; }
 done

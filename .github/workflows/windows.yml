@@ -1,0 +1,121 @@
+# Sykino's Windows installer, built on GitHub and signed by SignPath (packaging/windows/SIGNING.md), so Windows shows a
+# verified publisher and its trust in Sykino carries over from release to release. SignPath only signs what GitHub built
+# from this repository. Never runs by itself: tools/sign-windows.sh starts it for a release with a tag and deletes the tag again.
+# - win-sign-<code>: builds and has it signed (someone has to approve it at SignPath)
+# - win-test-<code>: the same with a throwaway certificate nobody trusts, to try the whole way without SignPath
+# The tag's message says what to build: {"code", "name", "beta", "notes"}.
+name: Windows
+
+on:
+  push:
+    tags: ["win-sign-*", "win-test-*"]
+
+concurrency:
+  group: ${{ github.ref }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.ref_name }}
+      SIGNPATH_ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What to build
+        id: what
+        run: |
+          git fetch -q --depth 1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          git for-each-ref --format='%(contents)' "refs/tags/$TAG" > "$RUNNER_TEMP/what.json"
+          mkdir -p build/release-notes
+          python3 - "$RUNNER_TEMP/what.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys
+          w = json.load(open(sys.argv[1]))
+          code, name = str(w["code"]), str(w["name"])
+          # these go into commands: numbers only
+          assert re.fullmatch(r"\d{1,9}", code) and re.fullmatch(r"\d+(\.\d+)+", name), "not a version"
+          json.dump(w["notes"], open("build/release-notes/sykino-notes.json", "w"))
+          print(f"code={code}\nname={name}\nbeta={1 if w['beta'] else 0}\nid={'sykino-beta' if w['beta'] else 'sykino'}")
+          PY
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld llvm wixl msitools imagemagick 7zip libarchive-tools osslsigncode
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/Android/sykino-windows-deps
+            ~/Android/sykino-jdk
+          key: windows-${{ hashFiles('tools/package-windows.sh', 'tools/ci-jdk.sh', 'gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: windows-
+
+      - name: The installer
+        id: build
+        env:
+          CODE: ${{ steps.what.outputs.code }}
+          NAME: ${{ steps.what.outputs.name }}
+          JB_BETA: ${{ steps.what.outputs.beta }}
+        run: |
+          JAVA_HOME=$(tools/ci-jdk.sh); export JAVA_HOME
+          msi=$(tools/package-windows.sh "$CODE" "$NAME")
+          ls -l "$msi"; echo "msi=$msi" >> "$GITHUB_OUTPUT"
+
+      - name: For SignPath
+        id: unsigned
+        if: startsWith(github.ref, 'refs/tags/win-sign-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: ${{ steps.build.outputs.msi }}
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Signed by SignPath (waits for the approval)
+        if: startsWith(github.ref, 'refs/tags/win-sign-')
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: sykino
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: ${{ steps.what.outputs.id }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.what.outputs.name }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Signed with a throwaway certificate
+        if: startsWith(github.ref, 'refs/tags/win-test-')
+        env:
+          MSI: ${{ steps.build.outputs.msi }}
+        run: |
+          mkdir signed
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Sykino test, not trusted" -addext "extendedKeyUsage=codeSigning" \
+            -keyout "$RUNNER_TEMP/test.key" -out "$RUNNER_TEMP/test.crt" 2>/dev/null
+          osslsigncode sign -certs "$RUNNER_TEMP/test.crt" -key "$RUNNER_TEMP/test.key" -n Sykino -h sha256 -in "$MSI" -out "signed/$(basename "$MSI")"
+
+      - name: The signature is whole
+        run: |
+          ca=/etc/ssl/certs/ca-certificates.crt; case "$TAG" in win-test-*) ca="$RUNNER_TEMP/test.crt" ;; esac
+          for f in signed/*.msi; do osslsigncode verify -CAfile "$ca" -in "$f" > verify.txt 2>&1 || true; done
+          grep -E "Signature verification|Subject|digest" verify.txt || cat verify.txt
+          grep -iqE "message digest.*mismatch|MISMATCH" verify.txt && { echo "the file and its signature don't match"; exit 1; }
+          grep -q "Signature verification: ok" verify.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: signed/*.msi
+          if-no-files-found: error
+          retention-days: 5
