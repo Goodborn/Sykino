@@ -109,7 +109,8 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         try { return if (destroyed.get()) null else block() } finally { l.unlock() }
     }
 
-    fun command(vararg args: String) { call { mpv.mpv_command(h, arrayOf(*args, null)) } }
+    /** Under 0 when mpv refused it; null while closing. */
+    fun command(vararg args: String): Int? = call { mpv.mpv_command(h, arrayOf(*args, null)) }
     fun set(name: String, value: String) { call { mpv.mpv_set_property_string(h, name, value) } }
     fun get(name: String): String? = call {
         val p = mpv.mpv_get_property_string(h, name) ?: return@call null
@@ -121,7 +122,14 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
      * too (setting pause beforehand doesn't hold: still at the end, mpv pauses again at once).
      */
     fun load(url: String, start: Double, paused: Boolean = false) {
-        command("loadfile", url, "replace", "-1", "start=$start,pause=${if (paused) "yes" else "no"}")
+        val how = "start=$start,pause=${if (paused) "yes" else "no"}"
+        // mpv 0.38 put a place in the playlist before the options; an older one (Ubuntu 24.04, Mint 22 and Debian 12 have
+        // those) refuses the whole command with it, and no film ever started there
+        val refused = command("loadfile", url, "replace", "-1", how) ?: return
+        if (refused >= 0) return
+        val r = command("loadfile", url, "replace", how) ?: return
+        log("older mpv: opened its way ($r)")
+        if (r < 0) runCatching { onEnded(4, r) }
     }
     fun double(name: String) = get(name)?.toDoubleOrNull()
     fun flag(name: String) = get(name) == "yes"

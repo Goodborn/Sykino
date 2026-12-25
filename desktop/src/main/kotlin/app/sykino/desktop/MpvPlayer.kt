@@ -529,7 +529,7 @@ private fun PlayerBody(
             override val isBuffering get() = engine.flag("paused-for-cache") || engine.flag("seeking") || engine.get("time-pos") == null
             override fun play() = engine.set("pause", "no")
             override fun pause() = engine.set("pause", "yes")
-            override fun seekTo(ms: Long) = run { jumpedAt = System.currentTimeMillis() }.let { engine.command("seek", "%.3f".format(Locale.ROOT, ms / 1000.0), "absolute") }
+            override fun seekTo(ms: Long) { jumpedAt = System.currentTimeMillis(); engine.command("seek", "%.3f".format(Locale.ROOT, ms / 1000.0), "absolute") }
         }).start(scope)
         onDispose { job.cancel() }
     }
@@ -1151,7 +1151,8 @@ private val mpvThere: Boolean by lazy { runCatching { Mpv.lib; true }.getOrDefau
 
 /** The way to get libmpv on this Linux, by the package tool it has; null when it can't tell. */
 internal fun mpvInstallHint(has: (String) -> Boolean = { tool -> System.getenv("PATH").orEmpty().split(':').any { java.io.File(it, tool).canExecute() } }): String? = when {
-    has("apt-get") -> "sudo apt install libmpv2"
+    // (Ubuntu 22.04 and its relatives still call it libmpv1)
+    has("apt-get") -> "sudo apt install libmpv2 || sudo apt install libmpv1"
     has("dnf") -> "sudo dnf install mpv-libs"
     has("zypper") -> "sudo zypper install libmpv2"
     has("pacman") -> "sudo pacman -S mpv"
