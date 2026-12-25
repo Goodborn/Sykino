@@ -1008,8 +1008,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             if (notKnown) try { getObj("/Users/Me"); notKnown = false } catch (e: ApiException) { if (e.status == 401) signedOutThere = true } catch (_: Exception) {}
             return true
         }
+        // signed out (or someone else signed in) while the server was asked: its answer is about nobody here any more, and
+        // read as this profile's it said "paused" to someone who'd only been asked to sign in again
+        val token = session.token; val name = session.userName
+        fun gone() = session.token != token
         return try {
             val policy = getObj("/Users/Me").optJSONObject("Policy") ?: JSONObject()
+            if (gone()) return null
             val hours = Hours.from(policy.optJSONArray("AccessSchedules"))
             session.rememberHours(session.userName, hours, policy.optBoolean("IsDisabled"))
             // within the hours, but today's watching time may be used up
@@ -1019,8 +1024,13 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         } catch (e: ApiException) {
             // still on "Who's watching?" and not paused, but refused as unknown: the server forgot this device's sign-in (it
             // was put back from a backup, the password was changed, an admin removed the device). Signing in again is all it takes
-            if (e.status == 401 && learnHours(session.userName)?.second == false) { signedOutThere = true; null }
-            else if (e.status == 403 || e.status == 401) { learnHours(session.userName); rest(session.userName, signedIn = true, status = e.status); false } else null
+            if (gone() || (e.status != 403 && e.status != 401)) return null
+            val listed = learnHours(name)
+            when {
+                gone() -> null
+                e.status == 401 && listed?.second == false -> { signedOutThere = true; null }
+                else -> { rest(name, signedIn = true, status = e.status); false }
+            }
         } catch (_: Exception) { null }
     }
 

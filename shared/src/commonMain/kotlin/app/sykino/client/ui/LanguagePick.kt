@@ -35,7 +35,7 @@ internal fun LanguagePicture(modifier: Modifier) = Box(modifier.background(Jb.su
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AppLanguage.entries.forEach { l ->
             val on = l == Words.language
-            androidx.compose.material3.Text(l.native, fontSize = if (on) 26.sp else 18.sp, color = if (on) Jb.accent else Jb.textDim,
+            androidx.compose.material3.Text(asIs(l.native), fontSize = if (on) 26.sp else 18.sp, color = if (on) Jb.accent else Jb.textDim,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
         }
     }
@@ -52,7 +52,7 @@ fun LanguageFirst(current: AppLanguage, onPick: (AppLanguage) -> Unit) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.compose.material3.Text("Sykino", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Jb.text)
-            androidx.compose.material3.Text("Language · Sprache · Gjuha · Язык · भाषा · 语言", fontSize = 13.sp, color = Jb.textFaint,
+            androidx.compose.material3.Text(asIs("Language · Sprache · Gjuha · Язык · भाषा · 语言"), fontSize = 13.sp, color = Jb.textFaint,
                 modifier = Modifier.padding(bottom = 10.dp))
             AppLanguage.entries.forEach { l ->
                 val source = remember { MutableInteractionSource() }
@@ -64,10 +64,13 @@ fun LanguageFirst(current: AppLanguage, onPick: (AppLanguage) -> Unit) {
                     .focusRing(focused && LocalIsTv.current, shape)
                     .clickable(interactionSource = source, indication = null) { onPick(l) }
                     .padding(horizontal = 20.dp, vertical = 15.dp)) {
-                    androidx.compose.material3.Text(l.native, fontSize = 18.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    androidx.compose.material3.Text(asIs(l.native), fontSize = 18.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         color = if (on) Jb.onAccent else Jb.text)
                 }
             }
         }
     }
 }
+
+/** A language's own name, never translated. */
+private fun asIs(name: String) = withScriptFonts(name) ?: androidx.compose.ui.text.AnnotatedString(name)

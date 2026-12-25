@@ -15,9 +15,11 @@ import kotlin.test.assertNull
 
 /** A server that no longer knows this device's sign-in sends it back to sign in; one that paused a profile still says so. */
 class ForgottenSignInTest {
+    private var asked: (String) -> Unit = {}
     private fun run(users: String, admin: Boolean, block: suspend (Jellyfin) -> Unit) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { ex ->
+                asked(ex.requestURI.path)
                 val open = ex.requestURI.path == "/Users/Public"
                 val out = (if (open) users else "").toByteArray()
                 ex.sendResponseHeaders(if (open) 200 else 401, if (out.isEmpty()) -1 else out.size.toLong())
@@ -47,6 +49,16 @@ class ForgottenSignInTest {
         assertNull(api.homeRowsOrNull())
         api.checkRest()
         assertEquals(true, api.signedOutThere)
+    }
+
+    /** Two checks at once: the first signs out while the second still waits for its answer, which said "paused". */
+    @Test
+    fun signedOutMeanwhileIsNotPaused() {
+        for (at in listOf("/Users/Me", "/Users/Public")) run(mia(false), admin = false) { api ->
+            asked = { if (it == at) api.session.setUser("", "", "") }
+            assertNull(api.checkRest(), at)
+            assertNull(api.resting, "not told it was paused ($at)")
+        }
     }
 
     @Test
