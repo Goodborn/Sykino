@@ -26,6 +26,8 @@ class LocalFolders(
      * ~/.config/user-dirs.dirs puts it (its name is in the PC's language: "Vidéos", "Schreibtisch"), else the usual one.
      */
     fun userDir(key: String, usual: String): File {
+        // Windows itself knows (OneDrive or the person may have moved it to another place or drive)
+        if (windows && home.path == sysProp("user.home").orEmpty()) runCatching { knownFolder?.invoke(key) }.getOrNull()?.takeIf { it.isDirectory }?.let { return it }
         if (!windows) runCatching {
             // XDG_CONFIG_HOME is the signed-in person's: only for their own home (tests use another)
             val config = sysEnv("XDG_CONFIG_HOME")?.ifEmpty { null }?.takeIf { home.path == sysProp("user.home").orEmpty() }?.let(::File)
@@ -35,6 +37,11 @@ class LocalFolders(
             }?.replace("\$HOME", home.path)?.let(::File)?.takeIf { it.isDirectory && it != home }?.let { return it }
         }
         return File(home, usual)
+    }
+
+    override suspend fun makeFolders(): List<String> = withContext(Dispatchers.IO) {
+        val videos = userDir("VIDEOS", "Videos")
+        listOf("Films", "Shows").map { File(videos, it) }.filter { runCatching { it.isDirectory || it.mkdirs() }.getOrDefault(false) }.map { it.path }
     }
 
     override suspend fun places(): List<ServerFolder> = withContext(Dispatchers.IO) {
@@ -94,6 +101,9 @@ class LocalFolders(
     override fun quickLook(path: String): FolderLook = look(File(path), budgetMs = 160, maxDepth = 4)
 
     companion object {
+        /** Windows' own answer to where the person's "VIDEOS", "PICTURES", "DOWNLOAD" or "DESKTOP" folder is (set by the PC app). */
+        var knownFolder: ((String) -> File?)? = null
+
         fun isVideo(f: File) = isVideoName(f.name)
         fun isVideoName(name: String) = FolderNames.isVideoName(name)
         fun episodeName(name: String) = FolderNames.episodeName(name)

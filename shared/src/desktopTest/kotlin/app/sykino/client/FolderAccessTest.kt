@@ -103,3 +103,12 @@ class FolderAccessTest {
         } finally { dir.deleteRecursively() }
     }
 }
+
+class ProfileNameTest {
+    /** What Jellyfin 12 itself takes and refuses (tried on a real one). */
+    @kotlin.test.Test
+    fun namesJellyfinTakes() {
+        for (n in listOf("Mia", "O'Brien", "Jürgen Ñ", "山田", "x@y.nl", "a+b_c-d.e", "Ali\u0301")) kotlin.test.assertNull(app.sykino.client.data.nameProblem(n), n)
+        for (n in listOf("Mia/Tom", "Mia \uD83D\uDE42", "Mia (home)", "M:ia", "a&b", "a,b", "a!b")) kotlin.test.assertNotNull(app.sykino.client.data.nameProblem(n), n)
+    }
+}

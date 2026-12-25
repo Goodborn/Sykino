@@ -220,7 +220,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             mine.setUp -> if (target == null) already = mine
             target == null || target?.id == mine.id -> { target = mine; ours = again != null }
         }
-        check = installer.check().also { c -> if (way !in c.ways) c.ways.firstOrNull()?.let { way = it } }
+        // (a look that fails says this PC can't, rather than taking the app down)
+        check = runCatching { installer.check() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; PcCheck(emptyList()) }.also { c -> if (way !in c.ways) c.ways.firstOrNull()?.let { way = it } }
     }
     // films already on this PC, ready to go in
     LaunchedEffect(here) {
@@ -246,7 +247,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     // a fresh Jellyfin already here (put on some other way) is set up as it is
     val asksInstall = installer != null && target == null
     val q1 = !asksInstall || check?.let { way in it.ways && !it.portTaken } == true && already == null
-    val q2 = name.isNotBlank() && password.isNotEmpty()
+    val oddName = app.sykino.client.data.nameProblem(name)
+    val q2 = name.isNotBlank() && password.isNotEmpty() && oddName == null
     val q3 = folders.isNotEmpty()
     val password4pc = here && check?.let { way in it.password } == true
 
@@ -265,6 +267,8 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     var found by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(phase) { if (phase == Phase.Done) found = runCatching { foundWords(api) }.getOrNull() }
     fun start() {
+        // one at a time: a double click must not set two going
+        if (phase == Phase.Work && work.problem == null) return
         val steps = buildList {
             if (here) { if (password4pc || openFirewall) add(SetupStep.Prepare); add(SetupStep.Download); add(SetupStep.Start) }
             add(SetupStep.Owner); add(SetupStep.Films)
@@ -276,17 +280,23 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
         prefs.putString("answers", app.sykino.json.JSONObject().put("name", name.trim()).put("automate", automate)
             .put("folders", app.sykino.json.JSONArray(folders.map { f -> app.sykino.json.JSONObject().put("path", f.path).put("name", f.name).put("kind", f.kind)
                 .apply { f.videos?.let { put("videos", it) } } })).toString())
-        scope.launch {
+        // whatever goes wrong ends in words and a Try again, never in the app closing
+        fun attempt(block: suspend () -> Unit) = scope.launch {
+            try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+                work.log("$e"); work.fail("Something went wrong on the way. Try again: it carries on where it was.")
+            }
+        }
+        attempt work@{
             val address = if (here) {
                 // remembered first, so a setup cut short (the app closed halfway) carries on the same way next time
                 prefs.putString("way", way.name)
                 // the automation's Docker and firewall too, so the password is asked once for everything
                 val extra = if (asksAuto && automate) runCatching { autoInstaller?.rootNeeds(openFirewall) }.getOrNull() else null
-                installer.install(way, folders.map { it.path }.distinct(), openFirewall, work, extra)?.let { work.fail(it); return@launch }
+                installer.install(way, folders.map { it.path }.distinct(), openFirewall, work, extra)?.let { work.fail(it); return@work }
                 installer.address
-            } else target?.address ?: return@launch
+            } else target?.address ?: return@work
             ServerSetup(api, address).finish(null, name.trim(), password, librariesOf(folders), app.sykino.sys.deviceLanguage() + app.sykino.sys.deviceCountry().let { if (it.isEmpty()) "" else "-$it" }) { work.step(it) }
-                ?.let { work.fail(it); return@launch }
+                ?.let { work.fail(it); return@work }
             // the PC's own server goes by its home-network address from now on (127.0.0.1 kept as a spare)
             reachAt = (if (here) api.adoptHomeAddress() else address.takeIf { app.sykino.client.data.isHomeNetwork(it) })?.let(::shortAddress)
             // new films by themselves: the apps next to Jellyfin, connected to it; a problem there doesn't stop the rest
@@ -343,6 +353,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                         Question(++n, "What should we call you?", q2, last = false, Modifier.rise(3)) {
                             var show by remember { mutableStateOf(false) }
                             JbField(name, { name = it }, "Your name", Modifier.fillMaxWidth())
+                            oddName?.let { Text(it, fontSize = 13.sp, color = rose) }
                             JbField(password, { password = it }, "And a password for you", Modifier.fillMaxWidth(), password = !show,
                                 trailing = {
                                     Box(Modifier.size(42.dp).clip(CircleShape).clickable { show = !show }, contentAlignment = Alignment.Center) {
@@ -352,7 +363,13 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                                 })
                         }
                         Question(++n, "Where are your films?", q3, last = !asksAuto, Modifier.rise(4)) {
-                            Folders(folders, looking, onEdit = { editing = it }, onRemove = { folders.removeAt(it) }, onAdd = { choosing = true })
+                            Folders(folders, looking, onEdit = { editing = it }, onRemove = { folders.removeAt(it) }, onAdd = { choosing = true },
+                                onMake = if (here && local != null) ({
+                                    scope.launch {
+                                        for (f in local.makeFolders()) if (folders.none { it.path == f })
+                                            folders += PickedFolder(f, folderName(f), if (folderName(f) == "Shows") "tvshows" else "movies")
+                                    }
+                                }) else null)
                         }
                         if (asksAuto) Question(++n, "New films by themselves?", true, last = true, Modifier.rise(5)) {
                             Automate(automate) { automate = it }
@@ -581,7 +598,9 @@ private fun WayTile(icon: ImageVector, title: String, line: String, recommended:
 /** The folders going in, as chips (click one to rename it or say it's shows), and "Add a folder". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Folders(folders: List<PickedFolder>, looking: Boolean, onEdit: (Int) -> Unit, onRemove: (Int) -> Unit, onAdd: () -> Unit) {
+private fun Folders(folders: List<PickedFolder>, looking: Boolean, onEdit: (Int) -> Unit, onRemove: (Int) -> Unit, onAdd: () -> Unit,
+                    /** Makes empty Films and Shows folders, for someone who has nothing yet; null where that can't be done. */
+                    onMake: (() -> Unit)? = null) {
     FlowRow(Modifier.fillMaxWidth().animateContentSize(tween(300, easing = ease)), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         folders.forEachIndexed { i, f -> FolderChip(f, { onEdit(i) }, { onRemove(i) }) }
@@ -589,6 +608,7 @@ private fun Folders(folders: List<PickedFolder>, looking: Boolean, onEdit: (Int)
             Spinner(16.dp); Spacer(Modifier.width(10.dp)); Text("Looking for your films…", fontSize = 13.sp, color = Jb.textFaint)
         }
         Chip(JbIcons.plus, "Add a folder", strong = folders.isEmpty() && !looking, onClick = onAdd)
+        if (folders.isEmpty() && !looking && onMake != null) Chip(JbIcons.film, "No films yet? Make a folder", strong = false, onClick = onMake)
     }
     if (folders.isNotEmpty()) Text("Click one to rename it, or to say it holds TV shows.", fontSize = 12.5.sp, color = Jb.textFaint)
 }

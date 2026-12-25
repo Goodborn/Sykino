@@ -33,6 +33,8 @@ import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 import kotlinx.io.IOException
 
+internal const val WRONG_SIGN_IN = "Wrong name or password."
+
 class ApiException(val status: Int, message: String) : IOException(message)
 
 /** A film or show's page as [Jellyfin.fetchedAhead] found it. */
@@ -309,23 +311,31 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         // another server or profile now: what was kept was the last one's answers ("/Users/Public" of the server just
         // left, for 15 s, showed its profiles on the new server's sign-in)
         val owner = session.serverUrl + "|" + session.token
-        if (owner != keptFor) { keptFor = owner; early.clear(); brief.clear() }
-        // anything changed on the server: what was fetched ahead may be out of date
-        if (method != "GET") { early.clear(); brief.clear() }
+        if (owner != keptFor) { keptFor = owner; forget() }
+        // anything changed on the server: what was fetched ahead may be out of date (before and after: a question
+        // asked while the change was on its way may have the answer from before it)
+        if (method != "GET") {
+            forget()
+            return try { fetch(method, url, body) } finally { forget() }
+        }
         else if (answers == null) early[key]?.takeIf { nowMs() < it.first }?.let { return it.second }
         // the server's small settings answers, asked by several parts at once as the app starts and pages open (the
         // branding note 5 times, the shared notes 4, who's signed in twice at once): the same answer for a few seconds
         val short = method == "GET" && answers == null && BRIEF.any { key.startsWith(it) }
         if (short) {
             brief[key]?.takeIf { nowMs() < it.first }?.let { return it.second }
-            // asked twice at the same moment: one question, both get its answer
-            val job = briefAsking.computeIfAbsent(key) { briefScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { fetch(method, url, body) } }
-            if (job.start()) job.invokeOnCompletion { briefAsking.remove(key, job) }
-            return job.await().also { brief[key] = nowMs() + 15_000 to it }
+            // asked twice at the same moment: one question, both get its answer (not one from before a change)
+            val since = changes.get(); val asking = "$since $key"
+            val job = briefAsking.computeIfAbsent(asking) { briefScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) { fetch(method, url, body) } }
+            if (job.start()) job.invokeOnCompletion { briefAsking.remove(asking, job) }
+            return job.await().also { if (changes.get() == since) brief[key] = nowMs() + 15_000 to it }
         }
         return fetch(method, url, body).also { answers?.saved?.set(key, it) }
     }
     @Volatile private var keptFor = ""
+    /** Goes up with every change sent to the server: an answer asked for before it is never kept after it. */
+    private val changes = app.sykino.sys.Counter()
+    private fun forget() { changes.up(); early.clear(); brief.clear() }
     private val briefAsking = ConcurrentMap<String, kotlinx.coroutines.Deferred<String>>()
     private val briefScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
@@ -339,9 +349,10 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
     suspend fun <T> ahead(forMs: Long, block: suspend () -> T): T? {
         if (early.size > 300) { val now = nowMs(); early.removeIf { it.value.first < now } }
         val got = Answers(ConcurrentMap(), reuse = false)
+        val since = changes.get()
         val result = runCatching { withContext(got) { block() } }.getOrNull()
         val until = nowMs() + forMs
-        got.saved.forEach { (k, v) -> early[k] = until to v }
+        if (changes.get() == since) got.saved.forEach { (k, v) -> early[k] = until to v }
         return result
     }
 
@@ -507,6 +518,51 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
                 setUp = o.optBoolean("StartupWizardCompleted", true))
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /**
+     * The server at an address someone typed, tried the ways people's servers are reached: "192.168.1.5" is Jellyfin's
+     * own port, "films.example.com" is usually behind https. The likeliest that answers within a moment.
+     */
+    suspend fun probeTyped(input: String): ServerInfo? = coroutineScope {
+        val ways = typedAddresses(input)
+        if (ways.size < 2) return@coroutineScope ways.firstOrNull()?.let { probe(it) }
+        val asked = ways.map { async { probe(it) } }
+        var since = 0L
+        var best: ServerInfo? = null
+        while (true) {
+            // the first in the list that answers, once those before it have had their chance
+            val i = asked.indexOfFirst { it.isCompleted && it.getCompletedOrNull() != null }
+            if (i >= 0) {
+                best = asked[i].getCompletedOrNull()
+                if (since == 0L) since = nowMs()
+                if (asked.take(i).all { it.isCompleted } || nowMs() - since > 2500) break
+            } else if (asked.all { it.isCompleted }) break
+            kotlinx.coroutines.delay(30)
+        }
+        asked.forEach { it.cancel() }
+        best
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun <T> kotlinx.coroutines.Deferred<T>.getCompletedOrNull(): T? = if (isCompleted && !isCancelled) runCatching { getCompleted() }.getOrNull() else null
+
+    /** Where a typed address may lead, likeliest first (see [probeTyped]). */
+    internal fun typedAddresses(input: String): List<String> {
+        val url = normalize(input)
+        if (url.isEmpty()) return emptyList()
+        val scheme = Regex("^(https?)://", RegexOption.IGNORE_CASE).find(input.trim())?.groupValues?.get(1)?.lowercase()
+        val rest = url.substringAfter("://")
+        val at = rest.substringBefore('/'); val path = rest.removePrefix(at)
+        val typedPort = ':' in input.trim().substringAfter("://").substringBefore('/')
+        val host = if (typedPort) at else at.removeSuffix(":8096")
+        return when {
+            typedPort -> if (scheme != null) listOf(url) else listOf(url, "https://$at$path")
+            // http that a server sends on to https: signing in only works straight at the https address
+            scheme == "http" -> listOf("https://$host$path", url, "http://$host:8096$path")
+            scheme == "https" -> listOf(url, "https://$host:8920$path")
+            else -> listOf(url, "https://$host$path", "https://$host:8920$path", "http://$host$path")
         }
     }
 
@@ -686,7 +742,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         // every address a known server has (home, Tailscale…), so it's found wherever you are
         val known = session.recentServers.flatMap { r -> listOf(r.address) + session.addresses(r.id) }.distinct()
         val recent = known.map { a -> async { probe(a) } }
-        val broadcast = async { Discovery.search(multicastLock).map { async { probe(it.address) ?: it } }.awaitAll() }
+        val broadcast = async { Discovery.search(multicastLock).map { async { probe(it.address) ?: nextTo(it) } }.awaitAll().filterNotNull() }
         val scanned = async { Discovery.scan().map { async { probe(it) } }.awaitAll().filterNotNull() }
         // one entry per server, under its quickest address; the others are kept for switching
         val found = recent.awaitAll().filterNotNull().mapIndexed { i, s -> s.copy(lastUsed = i == 0) } + broadcast.await() + scanned.await()
@@ -697,6 +753,17 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
             routes.forEach { r -> if (r.id.isNotEmpty()) session.addAddress(r.id, r.address) }
             routes.minWith(compareBy({ order.indexOf(it.where) }, { ipOrder(it.address) })).copy(lastUsed = routes.any { it.lastUsed })
         }.sortedWith(compareBy({ !it.lastUsed }, { order.indexOf(it.where) }, { ipOrder(it.address) }))
+    }
+
+    /**
+     * A server that answered the call but not at the address it gave (inside Docker it only knows its address in
+     * there): looked for where the answer came from. Null when it isn't there either, rather than a server in the list
+     * that can't be opened.
+     */
+    private suspend fun nextTo(s: ServerInfo): ServerInfo? {
+        if (s.heardAt.isEmpty()) return null
+        val port = runCatching { webAddress(s.address).port }.getOrNull()?.takeIf { it > 0 } ?: 8096
+        return listOf(port, 8096).distinct().firstNotNullOfOrNull { probe("http://${s.heardAt}:$it")?.takeIf { p -> s.id.isEmpty() || p.id == s.id } }
     }
 
     suspend fun publicUsers(): List<PublicUser> = try {
@@ -723,7 +790,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         null
     } catch (e: ApiException) {
         when (e.status) {
-            401 -> "Wrong name or password."
+            401 -> WRONG_SIGN_IN
             // paused by the admin, or outside the watching hours they set
             403 -> { rest(name, listed = learnHours(name) != null); "This profile can't watch right now. Your Administrator can tell you when 🙂" }
             else -> "Sign-in failed (${e.status})."
@@ -772,6 +839,7 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
      * Returns null on success, or what to tell the admin.
      */
     suspend fun addProfile(name: String, password: String, kids: Boolean): String? {
+        nameProblem(name)?.let { return it }
         val user = try {
             JSONObject(post("/Users/New", JSONObject().put("Name", name).put("Password", password)))
         } catch (e: ApiException) {

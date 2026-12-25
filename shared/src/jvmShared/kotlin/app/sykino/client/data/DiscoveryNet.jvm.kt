@@ -46,7 +46,7 @@ internal actual object DiscoveryNet {
                         val address = o.optString("Address")
                         if (address.isNotEmpty())
                             found.getOrPut(o.optString("Id").ifEmpty { address }) {
-                                ServerInfo(o.optString("Id"), o.optString("Name"), address.trimEnd('/'))
+                                ServerInfo(o.optString("Id"), o.optString("Name"), address.trimEnd('/'), heardAt = p.address?.hostAddress.orEmpty())
                             }
                     } catch (_: SocketTimeoutException) {
                     } catch (_: Exception) {
@@ -99,28 +99,47 @@ internal actual object DiscoveryNet {
      * Docker, VMs, Tailscale or VPN tunnels. What the TV and phones at home reach it by.
      */
     actual fun homeAddresses(): List<Discovery.HomeAddress> = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { n -> n.isUp && !n.isLoopback && !n.isVirtual && listOf("docker", "br-", "veth", "podman", "cni", "flannel", "virbr",
-                "vmnet", "vboxnet", "lxc", "incus", "tailscale", "tun", "tap", "wg", "zt").none { n.name.startsWith(it) } }
+        val main = mainAddress()
+        cards().filter { n -> n.isUp && !n.isLoopback && !n.isVirtual && !madeUp(n, main) && !tunnel(n) }
             .flatMap { it.interfaceAddresses }
             .filter { it.address is java.net.Inet4Address && it.address.isSiteLocalAddress && it.networkPrefixLength in 8..30 }
             .map { Discovery.HomeAddress(it.address.hostAddress, Discovery.subnetOf(it.address.hostAddress, it.networkPrefixLength.toInt())) }
-            .distinctBy { it.ip }.sortedBy { ipOrder("http://${it.ip}") }
+            // the one this device reaches the rest of the world by comes first: that's the home network's
+            .distinctBy { it.ip }.sortedWith(compareBy({ it.ip != main }, { ipOrder("http://${it.ip}") }))
     } catch (_: Exception) { emptyList() }
+
+    private fun cards(): List<NetworkInterface> = NetworkInterface.getNetworkInterfaces().toList()
+
+    /** The address this device uses towards the internet (nothing is sent: only the way there is looked up), or null. */
+    private fun mainAddress(): String? = runCatching {
+        DatagramSocket().use { it.connect(InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)), 53); it.localAddress?.hostAddress }
+    }.getOrNull()
+
+    /**
+     * A Docker or VM network's card, by its name on Linux and its description on Windows (where they're all called
+     * eth0, eth1…). Hyper-V gives its own networks and its switch to the home network the same description: the one
+     * that leads to the internet ([main]) is the real one.
+     */
+    private fun madeUp(n: NetworkInterface, main: String?): Boolean {
+        val about = n.displayName.orEmpty()
+        return listOf("docker", "br-", "veth", "podman", "cni", "flannel", "virbr", "vmnet", "vboxnet", "lxc", "incus").any { n.name.startsWith(it) } ||
+            listOf("(WSL", "(Default Switch)", "VirtualBox", "VMware Virtual Ethernet").any { about.contains(it, true) } ||
+            about.contains("Hyper-V Virtual Ethernet", true) && n.inetAddresses.toList().none { it.hostAddress == main }
+    }
+
+    /** Tailscale and other VPNs' cards. */
+    private fun tunnel(n: NetworkInterface): Boolean = listOf("tailscale", "tun", "tap", "wg", "zt").any { n.name.startsWith(it) } ||
+        listOf("Tailscale", "WireGuard", "Wintun", "OpenVPN", "TAP-", "ZeroTier", "NordLynx", "VPN", "Hamachi").any { n.displayName.orEmpty().contains(it, true) }
 
     /** Whether this device is in a Tailscale network right now. */
     actual fun hasTailscale(): Boolean = try {
-        NetworkInterface.getNetworkInterfaces().toList().any { it.isUp && it.name.startsWith("tailscale") }
+        cards().any { it.isUp && (it.name.startsWith("tailscale") || it.displayName.orEmpty().contains("Tailscale", true)) }
     } catch (_: Exception) { false }
 
     /** This device's own address on a Docker/VM network: just itself again, not another server. */
     private fun ownBridgeAddresses(): Set<String> = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { n -> listOf("docker", "br-", "veth", "podman", "cni", "flannel", "virbr", "vmnet", "vboxnet", "lxc", "incus").any { n.name.startsWith(it) } ||
-                // Windows names its cards eth0, eth1…: the virtual ones say what they are in their display name (not
-                // "vEthernet" alone: Hyper-V's switch to the home network has that name too, and it's the PC's real address)
-                listOf("(WSL", "(Default Switch)", "VirtualBox Host-Only", "VMware Virtual Ethernet").any { n.displayName.orEmpty().contains(it) } }
-            .flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress }.toSet()
+        val main = mainAddress()
+        cards().filter { madeUp(it, main) }.flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress }.toSet()
     } catch (_: Exception) { emptySet() }
 
     private fun isTailscaleIp(ip: String?) = Discovery.isTailscaleIp(ip)

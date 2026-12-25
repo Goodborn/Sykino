@@ -124,11 +124,27 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
     val shake = remember { Animatable(0f) }
     var busy by remember { mutableStateOf(false) }
     var probing by remember { mutableStateOf(false) }
+    // the server doesn't answer (off, or this device is somewhere else): said so, and asked again until it does. An
+    // empty sign-in box looked as if the family's profiles were gone
+    var away by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // Kids profile last, like Netflix
-        users = api.publicUsers().sortedBy { GenericAvatars.isKids(it.name, it.id) }
-        if (users.isNullOrEmpty()) manual = true
+        while (true) {
+            val found = api.publicUsers()
+            if (found.isNotEmpty() || api.status(api.session.serverUrl) != null) {
+                // (it only just came up: the profiles are asked for once more)
+                val list = found.ifEmpty { api.publicUsers() }
+                // Kids profile last, like Netflix
+                users = list.sortedBy { GenericAvatars.isKids(it.name, it.id) }
+                if (list.isEmpty()) manual = true
+                away = false
+                break
+            }
+            // another of its addresses may work from here (Tailscale, when away from home)
+            if (runCatching { api.pickAddress() }.getOrDefault(false)) continue
+            away = true
+            delay(4000)
+        }
     }
 
     val slots = remember(users) { GenericAvatars.assign(users.orEmpty().filterNot { GenericAvatars.isKids(it.name, it.id) }.map { it.id }) }
@@ -203,6 +219,7 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
             Brand(compact, Modifier.padding(start = if (compact) 18.dp else 30.dp, top = if (compact) 16.dp else 22.dp))
 
             val step = when {
+                users == null && away -> 3
                 users == null -> 0
                 chosen == null && !manual -> 1
                 else -> 2
@@ -220,6 +237,7 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when (s) {
                         0 -> Spinner()
+                        3 -> Away(api.session.serverName, onChangeServer)
                         1 -> Picker(api, users.orEmpty(), compact, error, onPick = ::pick, onOther = { manual = true })
                         else -> PasswordStep(
                             api, chosen, compact, name, { name = it }, password, { password = it }, error, busy, probing, shake.value,
@@ -235,6 +253,18 @@ fun LoginScreen(api: Jellyfin, onSignedIn: () -> Unit, onChangeServer: () -> Uni
         }
     }
 }
+}
+
+/** The server doesn't answer: which one, what to look at, and another one to pick. It goes on by itself once it does. */
+@Composable
+private fun Away(server: String, onChangeServer: () -> Unit) {
+    Column(Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Can't reach ${server.ifBlank { "your server" }}", color = Jb.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.",
+            color = Jb.textDim, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 22.dp))
+        Spinner()
+        JbButton("Another server", onChangeServer, modifier = Modifier.padding(top = 24.dp).startFocus(rememberStartFocus()))
+    }
 }
 
 // --- poster wall ---------------------------------------------------------------

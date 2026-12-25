@@ -107,10 +107,10 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
         error = null
         busy = true
         scope.launch {
-            val info = api.probe(addr)
+            val info = api.probeTyped(addr)
             busy = false
             if (info == null) {
-                error = "No Jellyfin server answered at ${api.normalize(addr).ifEmpty { addr }}"
+                error = "No Jellyfin server answered at ${addr.trim()}. Is it on, and is this device on the same network?"
             } else if (!info.setUp) {
                 // a brand-new Jellyfin: its owner and film folders, once, right here
                 notSetUp = info

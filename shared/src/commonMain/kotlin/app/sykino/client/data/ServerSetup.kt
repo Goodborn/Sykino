@@ -80,19 +80,27 @@ class ServerSetup(private val api: Jellyfin, val url: String) : FolderSource {
                 .apply { if (!serverName.isNullOrBlank()) put("ServerName", serverName) })
             // the server makes a placeholder first user on the first ask; this renames it and sets the password
             get("/Startup/User")
-            post("/Startup/User", JSONObject().put("Name", name).put("Password", password))
+            try { post("/Startup/User", JSONObject().put("Name", name).put("Password", password)) } catch (e: ApiException) {
+                // a try that was cut off after this gave the owner their password already, and Jellyfin takes it only
+                // once: carried on from there (the sign-in below says so when it's another password now)
+                if (e.status != 403) throw e
+            }
             // other devices at home can reach it; nothing is opened on the router
             post("/Startup/RemoteAccess", JSONObject().put("EnableRemoteAccess", true).put("EnableAutomaticPortMapping", false))
             post("/Startup/Complete")
         } catch (e: ApiException) {
-            return "The server didn't accept the setup (${e.status})."
+            return if (e.status == 400) "The server didn't accept that name. Pick another one." else "The server didn't accept the setup (${e.status})."
         } catch (e: Exception) {
             return "Can't reach the server."
         }
         // set up: from here it's the normal signed-in way
         val info = soon() ?: return "The server stopped answering."
         api.session.setServer(info.address, info.name, info.id)
-        api.login(name, password)?.let { return it }
+        api.login(name, password)?.let { said ->
+            // its owner was made in an earlier try, with the answers given then
+            return if (api.session.signedIn || said != WRONG_SIGN_IN) said
+                else "This Jellyfin already has an owner, from an earlier try. Use the name and password you picked then."
+        }
         // Jellyfin hides its first admin from the login screen; here the owner is a circle on "Who's watching?" like everyone
         runCatching {
             val id = api.session.userId
@@ -102,19 +110,34 @@ class ServerSetup(private val api: Jellyfin, val url: String) : FolderSource {
         // and a Kids profile beside it: family films only, one tap in, no password
         if (api.publicUsers().none { it.name.equals("Kids", true) }) api.addProfile("Kids", "", kids = true)
         onStep(SetupStep.Films)
-        // a second try leaves the libraries the first one made
-        val have = runCatching { api.getArr("/Library/VirtualFolders").let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("Name") } } }
-            .getOrDefault(emptyList()).toSet()
-        val todo = libraries.filter { it.paths.isNotEmpty() && it.name !in have }
-        for ((i, lib) in todo.withIndex()) {
-            try {
-                val paths = lib.paths.joinToString("") { "&paths=${enc(it)}" }
-                api.post("/Library/VirtualFolders?name=${enc(lib.name)}&collectionType=${lib.kind}$paths&refreshLibrary=${i == todo.lastIndex}",
-                    JSONObject().put("LibraryOptions", newLibraryOptions(lib.kind)))
-            } catch (e: Exception) {
-                return "Signed in, but “${lib.name}” couldn't be added."
+        // a second try leaves the libraries the first one made, and only adds the folders they don't have yet
+        val have = runCatching { api.getArr("/Library/VirtualFolders").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+            .getOrDefault(emptyList()).associate { it.optString("Name").lowercase() to it.optJSONArray("Locations").strings().map(::plain).toSet() }
+        val refused = mutableListOf<String>()
+        for (lib in libraries.filter { it.paths.isNotEmpty() }) {
+            val there = have[lib.name.lowercase()]
+            // one folder at a time after the first, so one that can't be opened doesn't keep the others out
+            var made = there != null
+            for (path in lib.paths) {
+                if (there != null && plain(path) in there) continue
+                try {
+                    if (!made) {
+                        api.post("/Library/VirtualFolders?name=${enc(lib.name)}&collectionType=${lib.kind}&paths=${enc(path)}&refreshLibrary=false",
+                            JSONObject().put("LibraryOptions", newLibraryOptions(lib.kind)))
+                        made = true
+                    } else api.post("/Library/VirtualFolders/Paths?refreshLibrary=false",
+                        JSONObject().put("Name", lib.name).put("PathInfo", JSONObject().put("Path", path)))
+                } catch (e: ApiException) {
+                    refused += path
+                } catch (e: Exception) {
+                    return "Signed in, but the server stopped answering. Try again."
+                }
             }
         }
+        // whatever went in is looked through, also when something else didn't
+        runCatching { api.post("/Library/Refresh", JSONObject()) }
+        if (refused.isNotEmpty()) return "Jellyfin can't open ${refused.joinToString(" and ")}. Is the drive plugged in? A folder on another computer " +
+            "(a network drive) can't be used this way. Leave it out with Change answers, then try again."
         return null
     }
 
@@ -125,4 +148,17 @@ class ServerSetup(private val api: Jellyfin, val url: String) : FolderSource {
     }
 
     private fun enc(s: String) = urlEncode(s)
+
+    /** A folder as it's compared: without the slash some write at its end. */
+    private fun plain(path: String) = path.trimEnd('/', '\\')
+}
+
+/**
+ * What's wrong with [name] as a profile's name, in words, or null: Jellyfin takes letters and numbers (of any
+ * language), spaces and - ' . _ @ + and refuses the rest, emoji too.
+ */
+fun nameProblem(name: String): String? {
+    val marks = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.CONNECTOR_PUNCTUATION)
+    val odd = name.trim().filterNot { it.isLetterOrDigit() || it.category in marks || it in " -'.@+" }
+    return if (odd.isEmpty()) null else if (odd.any { it.isSurrogate() }) "Names can't have emoji in them." else "Names can't have ${odd.toSet().joinToString(" ")} in them."
 }

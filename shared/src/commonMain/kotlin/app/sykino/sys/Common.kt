@@ -13,6 +13,14 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 
+/** A number several threads may raise. */
+class Counter {
+    private val lock = Lock()
+    private var n = 0L
+    fun get(): Long = lock.locked { n }
+    fun up() { lock.locked { n++ } }
+}
+
 /** A map several threads use at once (the same on every device). Reading it gives a copy taken at that moment. */
 class ConcurrentMap<K, V> : MutableMap<K, V> {
     private val lock = Lock()

@@ -152,7 +152,7 @@ fun PinnedServers(
                     JbButton("Pin", {
                         busy = true
                         scope.launch {
-                            val info = api.probe(typed)
+                            val info = api.probeTyped(typed)
                             busy = false
                             if (info == null) addError = "No Jellyfin answered there. ${hintFor(api.normalize(typed))}"
                             else if (!session.pin(ServerInfo(info.id, info.name, info.address))) addError = "Already pinned."

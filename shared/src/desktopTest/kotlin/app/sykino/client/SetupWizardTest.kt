@@ -93,6 +93,48 @@ class SetupWizardTest {
         val address = "http://127.0.0.1:${server.address.port}"
     }
 
+    /** A set-up cut off halfway (a power cut), then tried again with one folder more, one of them gone. */
+    @Test
+    fun aSecondTryCarriesOn() = kotlinx.coroutines.runBlocking {
+        val calls = mutableListOf<String>()
+        var setUp = false
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                val path = ex.requestURI.path
+                val body = ex.requestBody.readBytes().decodeToString()
+                val query = ex.requestURI.rawQuery?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty()
+                synchronized(calls) { calls += "${ex.requestMethod} $path $query $body".trim() }
+                var code = 200
+                val out = when {
+                    path == "/System/Info/Public" -> """{"Id":"f1","ServerName":"","ProductName":"Jellyfin Server","Version":"12.4.0","StartupWizardCompleted":$setUp}"""
+                    // Jellyfin takes the owner's password only once
+                    path == "/Startup/User" && ex.requestMethod == "POST" -> { code = 403; "" }
+                    path == "/Startup/Complete" -> { setUp = true; "" }
+                    path == "/Users/AuthenticateByName" -> if (JSONObject(body).optString("Pw") == "popcorn") """{"AccessToken":"t","User":{"Id":"u1","Name":"Mia","Policy":{"IsAdministrator":true}}}"""
+                        else { code = 401; "" }
+                    path == "/Users/Public" -> """[{"Id":"u1","Name":"Mia"},{"Id":"u2","Name":"Kids"}]"""
+                    path == "/Library/VirtualFolders" && ex.requestMethod == "GET" -> """[{"Name":"Movies","Locations":["/a"]}]"""
+                    path == "/Library/VirtualFolders/Paths" && "/gone" in body -> { code = 404; "" }
+                    else -> ""
+                }.toByteArray()
+                ex.sendResponseHeaders(code, if (out.isEmpty()) -1 else out.size.toLong())
+                if (out.isNotEmpty()) ex.responseBody.use { it.write(out) } else ex.close()
+            }
+            start()
+        }
+        val url = "http://127.0.0.1:${server.address.port}"
+        fun setup() = app.sykino.client.data.ServerSetup(Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test"), url)
+        val libs = listOf(app.sykino.client.data.NewLibrary("Movies", "movies", listOf("/a", "/gone", "/b")))
+        val said = setup().finish(null, "Mia", "popcorn", libs, "en-US")
+        assertTrue(said != null && "/gone" in said, said)
+        val posts = synchronized(calls) { calls.filter { it.startsWith("POST /Library") } }
+        assertEquals(3, posts.size, posts.toString())   // /gone, /b, then the scan; /a was there and Movies isn't made twice
+        assertTrue("\"/b\"" in posts[1].replace("\\/", "/") && posts[2].startsWith("POST /Library/Refresh"), posts.toString())
+        // with another password than the first time: said so, rather than only "wrong password"
+        assertTrue("already has an owner" in setup().finish(null, "Mia", "other", libs, "en-US").orEmpty())
+        server.stop(0)
+    }
+
     /** Installs nothing: walks the steps a real install says, then the pretend server answers. */
     private class FakeInstaller(private val live: String, private val ways: List<InstallWay> = listOf(InstallWay.Flatpak, InstallWay.OwnDocker),
                                 private val firewall: List<String> = app.sykino.client.data.JellyfinInstall.firewallCommands(
@@ -170,7 +212,7 @@ class SetupWizardTest {
         assertTrue(libs.any { "name=Movies" in it && "collectionType=movies" in it && "paths=${home.path}/Videos/Movies" in it }, libs.toString())
         assertTrue(libs.any { "name=Cartoons" in it && "collectionType=tvshows" in it }, libs.toString())
         // the scan starts once, after the last one
-        assertEquals(1, libs.count { "refreshLibrary=true" in it })
+        assertEquals(1, synchronized(jf.calls) { jf.calls.count { it == "POST /Library/Refresh" } })
         jf.server.stop(0); home.deleteRecursively()
     }
 

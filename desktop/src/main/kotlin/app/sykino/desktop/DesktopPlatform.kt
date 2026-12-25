@@ -360,6 +360,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
      * unit for this app ends when we quit, taking anything we started with it.
      */
     override fun restart() {
+        OneCopy.release()
         if (Os.windows) WindowsUpdate.restart() else relaunch()
         kotlin.system.exitProcess(0)
     }
@@ -442,7 +443,7 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override suspend fun savePicture(image: androidx.compose.ui.graphics.ImageBitmap, name: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val png = org.jetbrains.skia.Image.makeFromBitmap(image.asSkiaBitmap())
             .encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)?.bytes ?: return@withContext null
-        val pictures = java.io.File(System.getProperty("user.home"), "Pictures").takeIf { it.isDirectory } ?: java.io.File(System.getProperty("user.home"))
+        val pictures = app.sykino.client.data.LocalFolders().userDir("PICTURES", "Pictures").takeIf { it.isDirectory } ?: java.io.File(System.getProperty("user.home"))
         val dir = java.io.File(pictures, "Sykino").apply { mkdirs() }
         java.io.File(dir, "$name.png").writeBytes(png)
         dir.absolutePath.replace(System.getProperty("user.home"), "~")

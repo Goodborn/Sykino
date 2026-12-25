@@ -11,7 +11,9 @@ import app.sykino.json.JSONObject
 
 data class ServerInfo(val id: String, val name: String, val address: String, val version: String = "", val lastUsed: Boolean = false,
                       /** False on a fresh Jellyfin whose first-time setup (in a browser) isn't finished. */
-                      val setUp: Boolean = true) {
+                      val setUp: Boolean = true,
+                      /** The device its answer to the network's call came from (an IP), "" when it wasn't found that way. */
+                      val heardAt: String = "") {
     /** Home, Docker, Virtual machine, Tailscale or Internet: where this address is. */
     val where: String get() = Discovery.whereIs(address)
 }

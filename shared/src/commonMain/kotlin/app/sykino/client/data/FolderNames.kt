@@ -24,6 +24,8 @@ interface HereFolders : FolderSource {
     val homePath: String
     /** Folders that probably hold films or shows, with what's in them. */
     suspend fun suggestedHere(budgetMs: Long = 4000): List<Pair<String, FolderLook>>
+    /** For someone with no films yet: a Films and a Shows folder in their Videos folder, made now. Empty when that can't be done. */
+    suspend fun makeFolders(): List<String> = emptyList()
     /** A brief look at what's in [path] (the chooser's rows). */
     fun quickLook(path: String): FolderLook
 }

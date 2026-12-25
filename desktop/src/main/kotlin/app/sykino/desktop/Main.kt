@@ -39,6 +39,18 @@ fun main(args: Array<String>) {
     val version = Properties().apply {
         Thread.currentThread().contextClassLoader.getResourceAsStream("sykino-version.properties")?.use { load(it) }
     }
+    // open already: that window comes to the front instead of a second Sykino (not for test runs and the search tool)
+    if (System.getenv("JB_TEST_SERVER") == null && System.getenv("JB_TEST_SIZE") == null && "--find-servers" !in args && !OneCopy.first()) return
+    // Windows: where the person's Videos, Pictures and Downloads really are (OneDrive often moves them)
+    if (Os.windows) app.sykino.client.data.LocalFolders.knownFolder = { key ->
+        when (key) {
+            "VIDEOS" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Videos
+            "PICTURES" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Pictures
+            "DOWNLOAD" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Downloads
+            "DESKTOP" -> com.sun.jna.platform.win32.KnownFolders.FOLDERID_Desktop
+            else -> null
+        }?.let { java.io.File(com.sun.jna.platform.win32.Shell32Util.getKnownFolderPath(it)) }
+    }
     val platform = DesktopPlatform(version.getProperty("versionName", "dev"), version.getProperty("versionCode", "0").toLong())
     // Windows: an update that waited for Sykino to close goes in now
     if (Os.windows) Runtime.getRuntime().addShutdownHook(Thread(WindowsUpdate::onQuit, "update-on-quit"))
@@ -153,6 +165,18 @@ fun main(args: Array<String>) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(s * 1000); platform.closePlayer?.invoke(); leaving = true }
             }
             platform.window = window
+            // Sykino opened again while it's open: this window comes up
+            androidx.compose.runtime.DisposableEffect(window) {
+                OneCopy.show = {
+                    java.awt.EventQueue.invokeLater {
+                        window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
+                        // on top for a moment: a desktop that guards against windows pushing in only takes it this way
+                        val top = window.isAlwaysOnTop
+                        window.isAlwaysOnTop = true; window.toFront(); window.requestFocus(); window.isAlwaysOnTop = top
+                    }
+                }
+                onDispose { OneCopy.show = null }
+            }
             // a PC drawing without its graphics chip (no driver, a bare VM, remote desktop) gets the lighter drawing a
             // slow phone or TV gets: blurs and soft shadows drawn in software cost tens of ms a frame
             androidx.compose.runtime.LaunchedEffect(window) {
@@ -175,7 +199,7 @@ fun main(args: Array<String>) {
             CompositionLocalProvider(LocalPlatform provides platform) {
                 SykinoTheme {
                     SykinoApp(api, settings, test)
-                    if (leaving) androidx.compose.runtime.LaunchedEffect(Unit) { exitApplication() }
+                    if (leaving) androidx.compose.runtime.LaunchedEffect(Unit) { OneCopy.release(); exitApplication() }
                 }
             }
         }
