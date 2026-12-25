@@ -51,7 +51,7 @@ if ! { ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p; } 2>/dev/null 
   echo
   echo "One more thing: Sykino plays films with mpv. Install it from your software store, or:"
   if command -v apt-get >/dev/null 2>&1; then echo "  sudo apt install libmpv2      (older systems: libmpv1)"
-  elif command -v dnf >/dev/null 2>&1; then echo "  sudo dnf install mpv-libs     (Fedora: enable RPM Fusion first)"
+  elif command -v dnf >/dev/null 2>&1; then echo "  sudo dnf install mpv-libs     (if some films then stay black: Fedora has their formats in RPM Fusion)"
   elif command -v zypper >/dev/null 2>&1; then echo "  sudo zypper install libmpv2"
   elif command -v pacman >/dev/null 2>&1; then echo "  sudo pacman -S mpv"
   else echo "  the 'libmpv' (or 'mpv') package"
