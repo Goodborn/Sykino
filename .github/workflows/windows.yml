@@ -64,6 +64,7 @@ jobs:
           CODE: ${{ steps.what.outputs.code }}
           NAME: ${{ steps.what.outputs.name }}
           JB_BETA: ${{ steps.what.outputs.beta }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           JAVA_HOME=$(tools/ci-jdk.sh); export JAVA_HOME
           msi=$(tools/package-windows.sh "$CODE" "$NAME")

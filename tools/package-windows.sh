@@ -39,7 +39,13 @@ done
 
 fetch() {  # $1 file, $2 url, $3 sha256
   mkdir -p "$deps"
-  [ -f "$deps/$1" ] || curl -fsSL -o "$deps/$1.part" "$2" && { [ -f "$deps/$1" ] || mv "$deps/$1.part" "$deps/$1"; }
+  # (makers delete older downloads: Sykino's own copy, on its "build-parts" release, is asked next)
+  [ -f "$deps/$1" ] || {
+    { curl -fsSL --retry 3 -o "$deps/$1.part" "$2" 2>/dev/null \
+      || curl -fsSL --retry 3 -o "$deps/$1.part" "https://github.com/Goodborn/Sykino/releases/download/build-parts/$1" 2>/dev/null \
+      || gh release download build-parts --repo Goodborn/Sykino -p "$1" -O "$deps/$1.part" --clobber >&2; } \
+      && mv "$deps/$1.part" "$deps/$1" || { echo "$1 couldn't be downloaded" >&2; exit 1; }
+  }
   echo "$3  $deps/$1" | sha256sum -c --quiet - >&2 || { echo "$1 doesn't match its checksum" >&2; rm -f "$deps/$1"; exit 1; }
 }
 fetch "$JDK_ZIP" "$JDK_URL" "$JDK_SHA"
