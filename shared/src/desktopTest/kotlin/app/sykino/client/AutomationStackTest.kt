@@ -472,4 +472,11 @@ class AutomationStackTest {
         assertNull(mia.login("mia", "mia-pass"))
         assertNull(mia.automationKeys())
     }
+
+    /** Bazarr's page moves to another port; other apps' ports in the same file stay. */
+    @Test
+    fun bazarrMovesOnlyItsOwnPort() {
+        val old = "auth:\n  apikey: x\ngeneral:\n  ip: '*'\n  port: 6767\nradarr:\n  ip: 127.0.0.1\n  port: 7878\n"
+        assertEquals(old.replace("6767", "6768"), app.sykino.client.data.AutomationStack.bazarrPort(old, 6768))
+    }
 }

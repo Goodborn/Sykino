@@ -88,8 +88,8 @@ class WindowsServerInstaller(
     // --- the administrator part ----------------------------------------------------------------------
 
     /** The lines most recently seen, to say why something stopped. */
-    internal val recent = ArrayDeque<String>()
-    internal fun remember(line: String) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
+    internal val recent = LastLines()
+    internal fun remember(line: String) = recent.add(line)
     private var step: SetupStep? = null
 
     /** A line from the script: "@@ Step" moves the checklist on, "@@% 45" its bar. */
@@ -186,7 +186,7 @@ class WindowsServerInstaller(
 
     /** What went wrong, in words, from the last lines seen; [otherwise] when they don't say. */
     private fun explain(otherwise: String): String {
-        val text = recent.joinToString("\n").lowercase()
+        val text = recent.text()
         return when {
             listOf("remote name could not be resolved", "unable to connect", "could not establish trust", "the operation has timed out",
                 "underlying connection was closed").any { it in text } -> "Jellyfin couldn't be downloaded. Is the internet on?"

@@ -59,7 +59,45 @@ class LinuxAutomationInstaller(
     /** How the containers were made (folders, person, time zone, each one's image), to make them again for an update. */
     private val made = File(root, "setup.json")
 
+    /**
+     * The keys and ports of a set-up that isn't there (yet): one that stopped halfway, or one removed with its settings
+     * kept. The apps' own settings hold the same ones, so the next go must use them again, or nothing could reach them.
+     */
+    private val kept = File(root, "keys.kept.json")
+
     override fun installed() = record.exists()
+
+    /** [root], for this person only: the apps' keys are in it. */
+    private fun privateRoot() {
+        root.mkdirs()
+        runCatching { java.nio.file.Files.setPosixFilePermissions(root.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }
+    }
+
+    /** What an earlier set-up used, finished or not. */
+    private fun before(): AutomationKeys = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull()).takeIf { it.links.isNotEmpty() }
+        ?: AutomationKeys.fromJson(runCatching { kept.readText() }.getOrNull())
+
+    /**
+     * The settings [s] starts with. The ones already there stay when their key is known ([known]), with the port and
+     * key put right; ones nobody has the key of (a set-up that stopped halfway, before Sykino kept its keys) are made anew.
+     */
+    private fun seed(s: Service, dir: File, known: Boolean, port: Int, key: String, user: String, password: String, downloads: String) {
+        fun put(path: String, fresh: String, fix: (String) -> String) {
+            val f = File(dir, path).apply { parentFile.mkdirs() }
+            val old = if (known && f.exists()) runCatching { f.readText() }.getOrNull()?.takeIf { it.isNotBlank() } else null
+            val text = old?.let(fix) ?: fresh
+            if (text != old) f.writeText(text)
+        }
+        when (s) {
+            Service.Radarr, Service.Sonarr, Service.Prowlarr -> put("config.xml", AutomationStack.servarrConfig(s, port, key)) {
+                it.replace(Regex("<Port>\\d*</Port>"), "<Port>$port</Port>").replace(Regex("<ApiKey>[^<]*</ApiKey>"), "<ApiKey>$key</ApiKey>")
+            }
+            // (its page's port comes with the container)
+            Service.QBittorrent -> put("qBittorrent/qBittorrent.conf", AutomationStack.qbitConfig(port, user, password, downloads)) { it }
+            Service.Bazarr -> put("config/config.yaml", AutomationStack.bazarrConfig(port)) { AutomationStack.bazarrPort(it, port) }
+            else -> {}
+        }
+    }
 
     override suspend fun check(folders: AutoFolders): AutoCheck = withContext(Dispatchers.IO) {
         val f = server.facts()
@@ -75,7 +113,7 @@ class LinuxAutomationInstaller(
             else -> null
         }
         val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
-        val ports = ports()
+        val ports = ports(before())
         AutoCheck(docker, password, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
             firewall = firewallFor(f, ports.filterKeys { it != Service.FlareSolverr }.values.toList(), sudo = true))
     }
@@ -87,7 +125,7 @@ class LinuxAutomationInstaller(
         val f = server.facts()
         if (f.dockerRootless || installed()) return@withContext null
         // FlareSolverr only answers Prowlarr on this PC: never opened to the house
-        val ports = ports().filterKeys { it != Service.FlareSolverr }.values.toList()
+        val ports = ports(before()).filterKeys { it != Service.FlareSolverr }.values.toList()
         val firewall = if (openFirewall) firewallFor(f, ports) else emptyList()
         val pm = f.packages
         val job = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
@@ -106,24 +144,22 @@ class LinuxAutomationInstaller(
         // downloads kept inside the films folder: Jellyfin skips a folder with an .ignore file in it
         File(folders.downloads).takeIf { it.name == AutomationSetup.HIDDEN_DOWNLOADS }?.let { runCatching { File(it, ".ignore").createNewFile() } }
         // a second go keeps the keys and ports of the first (the services already have them)
-        val before = AutomationKeys.fromJson(runCatching { record.readText() }.getOrNull())
-        val ports = AutomationStack.services.associateWith { s -> before[s]?.url?.let { portOf(it) } ?: ports().getValue(s) }
+        val before = before()
+        val ports = ports(before)
         val keys = AutomationStack.services.associateWith { s -> before[s]?.key?.ifBlank { null } ?: AutomationStack.newKey() }
         val qbitUser = before[Service.QBittorrent]?.user?.ifBlank { null } ?: "sykino"
         val qbitPassword = before[Service.QBittorrent]?.password?.ifBlank { null } ?: AutomationStack.newPassword()
+        privateRoot()
         // settings before their first start, as this person (so the files stay theirs)
         for (s in AutomationStack.services) {
             val dir = File(root, s.name.lowercase()).apply { mkdirs() }
-            when (s) {
-                Service.Radarr, Service.Sonarr, Service.Prowlarr -> File(dir, "config.xml").takeIf { !it.exists() }
-                    ?.writeText(AutomationStack.servarrConfig(s, ports.getValue(s), keys.getValue(s)))
-                Service.QBittorrent -> File(dir, "qBittorrent").apply { mkdirs() }.resolve("qBittorrent.conf").takeIf { !it.exists() }
-                    ?.writeText(AutomationStack.qbitConfig(ports.getValue(s), qbitUser, qbitPassword, folders.downloads))
-                Service.Bazarr -> File(dir, "config").apply { mkdirs() }.resolve("config.yaml").takeIf { !it.exists() }
-                    ?.writeText(AutomationStack.bazarrConfig(ports.getValue(s)))
-                else -> {}
-            }
+            seed(s, dir, before[s] != null, ports.getValue(s), keys.getValue(s), qbitUser, qbitPassword, folders.downloads)
         }
+        // kept from here on: when this stops halfway, the next go still knows them
+        if (!record.exists()) kept.writeSafely(AutomationKeys(AutomationStack.services.map { s ->
+            val url = "http://127.0.0.1:${ports.getValue(s)}"
+            if (s == Service.QBittorrent) ServiceLink(s, url, user = qbitUser, password = qbitPassword) else ServiceLink(s, url, keys.getValue(s))
+        }).toJson())
         val shared = mounts(folders)
         val tz = java.util.TimeZone.getDefault().id
         val uid = server.id("-u"); val gid = server.id("-g")
@@ -145,7 +181,7 @@ class LinuxAutomationInstaller(
         if (!dockerAsRoot) {
             val file = server.scriptFile(script)
             try {
-                if (server.run(server.withDocker(f, file), seconds = 3600) { line -> server.progressLine(line, progress) } != 0)
+                if (server.run(server.withDocker(f, file), seconds = LONG_DOWNLOAD) { line -> server.progressLine(line, progress) } != 0)
                     return@withContext null to server.explain("The automation apps couldn't be started in Docker.")
             } finally { file.parentFile.deleteRecursively() }
         }
@@ -160,10 +196,9 @@ class LinuxAutomationInstaller(
             links += link
         }
         val result = AutomationKeys(links, installed = true)
-        record.parentFile.mkdirs()
-        record.writeText(result.toJson())
-        record.setReadable(false, false); record.setReadable(true, true)
-        made.writeText(app.sykino.json.JSONObject().put("mounts", app.sykino.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
+        record.writeSafely(result.toJson())
+        kept.delete()
+        made.writeSafely(app.sykino.json.JSONObject().put("mounts", app.sykino.json.JSONArray(shared)).put("uid", uid).put("gid", gid).put("tz", tz)
             .put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
             .put("images", app.sykino.json.JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
         result to null
@@ -187,7 +222,8 @@ class LinuxAutomationInstaller(
             try { if (server.run(server.withDocker(f, file), seconds = 300) != 0) return@withContext "The automation apps couldn't be removed." }
             finally { file.parentFile.deleteRecursively() }
         }
-        if (!settings) record.delete()
+        // the settings stay, so their keys do too
+        if (!settings && record.exists()) { kept.writeSafely(record.readText()); record.delete() }
         null
     }
 
@@ -219,6 +255,7 @@ class LinuxAutomationInstaller(
 
     override suspend fun outdated(): List<Service> = withContext(Dispatchers.IO) {
         if (!installed()) return@withContext emptyList()
+        privateRoot()   // set-ups from before it was
         val have = runCatching { app.sykino.json.JSONObject(made.readText()).getJSONObject("images") }.getOrNull() ?: return@withContext emptyList()
         // every one Sykino put here (the extras too), by what it was made with
         have.keys().asSequence().mapNotNull { Service.named(it) }.filter { s -> images[s]?.let { have.optString(s.name) != it } == true }.toList()
@@ -278,7 +315,7 @@ class LinuxAutomationInstaller(
         if (dead.isNotEmpty()) return@withContext "${dead.joinToString(" and ") { it.label }} didn't start after updating, and the old version didn't come back either. Restarting the computer usually sorts it out."
         val images = setup.getJSONObject("images")
         for (s in todo - back.toSet()) images.put(s.name, this@LinuxAutomationInstaller.images.getValue(s))
-        made.writeText(setup.toString())
+        made.writeSafely(setup.toString())
         if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
     }
 
@@ -303,9 +340,9 @@ class LinuxAutomationInstaller(
         docker(AutomationStack.script(mapOf(s to run), prefix, label), server.facts().dockerMine, progress)?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "SABnzbd was installed but didn't start."
-        record.writeText(keys.with(link).toJson())
+        record.writeSafely(keys.with(link).toJson())
         setup.getJSONObject("images").put(s.name, images.getValue(s))
-        made.writeText(setup.toString())
+        made.writeSafely(setup.toString())
         link to null
     }
 
@@ -325,9 +362,9 @@ class LinuxAutomationInstaller(
         docker(AutomationStack.script(mapOf(s to run), prefix, label), server.facts().dockerMine, progress)?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "FlareSolverr was installed but didn't start."
-        record.writeText(keys.with(link).toJson())
+        record.writeSafely(keys.with(link).toJson())
         setup.getJSONObject("images").put(s.name, images.getValue(s))
-        made.writeText(setup.toString())
+        made.writeSafely(setup.toString())
         link to null
     }
 
@@ -364,7 +401,7 @@ class LinuxAutomationInstaller(
             setup.remove("downarr")
             setup.getJSONObject("images").apply { remove(Service.Downarr.name); remove(Service.JDownloader.name) }
             docker(off, server.facts().dockerMine, progress)?.let { return@withContext null to it }
-            record.writeText(keys.toJson()); made.writeText(setup.toString())
+            record.writeSafely(keys.toJson()); made.writeSafely(setup.toString())
             return@withContext null to null
         }
         val port = keys[Service.Downarr]?.url?.let { portOf(it) } ?: (AutomationStack.DOWNARR_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
@@ -383,9 +420,8 @@ class LinuxAutomationInstaller(
             ?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         waitFor(Service.Downarr, link.url, link.key, "", "") ?: return@withContext null to "Downarr was installed but didn't start."
-        record.writeText(keys.toJson())
-        made.writeText(setup.toString())
-        made.setReadable(false, false); made.setReadable(true, true)
+        record.writeSafely(keys.toJson())
+        made.writeSafely(setup.toString())
         link to null
     }
 
@@ -428,15 +464,14 @@ class LinuxAutomationInstaller(
         progress.step(SetupStep.Automation)
         // kill switch: a VPN being turned on counts as on from here, so a failure below leaves downloads stopped
         // rather than going out without it
-        if (vpn != null) { record.writeText(keys.toJson()); made.writeText(setup.toString()); made.setReadable(false, false); made.setReadable(true, true) }
+        if (vpn != null) { record.writeSafely(keys.toJson()); made.writeSafely(setup.toString()) }
         docker(off + AutomationStack.script(runs, prefix, label).removePrefix("set -e\n"), server.facts().dockerMine, progress)
             ?.let { return@withContext keys[Service.Vpn] to it }
         progress.step(SetupStep.Connect)
         // qBittorrent answers on its usual address either way (through the VPN's container when it's on)
         waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext keys[Service.Vpn] to "qBittorrent didn't start again."
-        record.writeText(keys.toJson())
-        made.writeText(setup.toString())
-        made.setReadable(false, false); made.setReadable(true, true)
+        record.writeSafely(keys.toJson())
+        made.writeSafely(setup.toString())
         keys[Service.Vpn] to null
     }
 
@@ -448,7 +483,7 @@ class LinuxAutomationInstaller(
         ?: app.sykino.json.JSONObject().put("mounts", app.sykino.json.JSONArray(mounts(folders))).put("uid", server.id("-u")).put("gid", server.id("-g"))
             .put("tz", java.util.TimeZone.getDefault().id).put("downloads", folders.downloads).put("films", folders.films).put("shows", folders.shows)
             .put("images", app.sykino.json.JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
-            .also { made.writeText(it.toString()) }
+            .also { made.writeSafely(it.toString()) }
 
     /** [script] (POSIX sh, set -e is added) with Docker as this person, or as root when only root can use Docker. */
     private fun docker(script: String, mine: Boolean, progress: SetupProgress): String? {
@@ -456,16 +491,24 @@ class LinuxAutomationInstaller(
         if (!mine && !group) return server.asRoot("set -e\n$script", progress)
         val file = server.scriptFile("set -e\n$script")
         return try {
-            if (server.run(if (group) server.inGroup(file) else listOf("/bin/sh", file.path), seconds = 1800) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
+            if (server.run(if (group) server.inGroup(file) else listOf("/bin/sh", file.path), seconds = LONG_DOWNLOAD) { line -> server.progressLine(line, progress) } != 0) server.explain("Docker stopped with an error.") else null
         } finally { file.parentFile.deleteRecursively() }
     }
 
     // --- shared -----------------------------------------------------------------------------------
 
-    /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */
-    private fun ports(): Map<Service, Int> {
+    /**
+     * Each service's port: the one it had [before], when that's free or still its own, else its usual one (plus the
+     * tests' offset), else the next free one when something else has it.
+     */
+    private fun ports(before: AutomationKeys): Map<Service, Int> {
         val taken = mutableSetOf<Int>()
+        // ours that run now: they hold their own ports, and are made again there
+        val running = if (before.links.isEmpty()) emptySet() else
+            server.output(server.docker("ps", "--filter", "label=$label=yes", "--format", "{{.Names}}"))?.lines()?.map { it.trim() }?.toSet().orEmpty()
         return AutomationStack.services.associateWith { s ->
+            val had = before[s]?.url?.let { portOf(it) }?.takeIf { it !in taken && (free(it) || AutomationStack.container(s, prefix) in running) }
+            if (had != null) { taken += had; return@associateWith had }
             val want = s.port + portOffset
             val p = (want until want + 50).firstOrNull { it !in taken && free(it) } ?: want
             taken += p

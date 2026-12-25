@@ -129,12 +129,24 @@ object JellyfinInstall {
                 // then the keys and the system are brought up to date first, Arch's own safe way, and it's tried again
                 Pacman -> listOf("pacman -S --needed --noconfirm $n || { echo 'Updating this PC first…'; " +
                     "pacman -Sy --needed --noconfirm archlinux-keyring; pacman -Su --noconfirm && pacman -S --needed --noconfirm $n; }")
-                Apt -> listOf("apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get install -y $n")
+                // another program installing something (a fresh system updates itself in the background) is waited for
+                Apt -> listOf("apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y $n")
                 Dnf -> listOf("dnf install -y $n")
-                Zypper -> listOf("zypper --non-interactive install $n")
-            }
+                Zypper -> listOf("ZYPP_LOCK_TIMEOUT=300 zypper --non-interactive install $n")
+            }.let { if (this == Pacman) PACMAN_LOCK + it else it }
         }
     }
+
+    /**
+     * pacman doesn't wait for another install itself: up to five minutes for whoever holds its lock, and a lock nobody
+     * holds any more (an update cut short by a crash or a power cut) is taken away, or nothing could ever be installed.
+     */
+    private val PACMAN_LOCK = listOf(
+        "lock=/var/lib/pacman/db.lck",
+        "held() { [ -e \"\$lock\" ] && ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q \"\$lock\"; }",
+        "i=0; while held && [ \"\$i\" -lt 150 ]; do [ \"\$i\" -gt 0 ] || echo 'Waiting for another update to finish…'; i=\$((i+1)); sleep 2; done",
+        "held || rm -f \"\$lock\"",
+    )
 
     enum class Firewall { Ufw, Firewalld }
 
@@ -197,11 +209,15 @@ object JellyfinInstall {
         // pkexec starts with a bare environment
         appendLine("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         appendLine("export PATH")
+        // the programs' own messages in English, so what went wrong can be read from them (see explain)
+        appendLine("LC_ALL=C.UTF-8")
+        appendLine("export LC_ALL")
         appendLine("echo '${MARK}Prepare'")
         if (job.install.isNotEmpty()) job.packages?.installLines(job.install)?.forEach(::appendLine)
         // the running kernel's drivers are gone (an update, Sykino's or the PC's own, replaced the kernel and it wasn't
         // restarted yet): Docker and the firewall can't start until it is, so stop here and say so (RESTART_CODE)
-        appendLine("[ -d \"/usr/lib/modules/\$(uname -r)\" ] || [ ! -d /usr/lib/modules ] || { echo 'This PC needs a restart to finish its updates'; exit $RESTART_CODE; }")
+        if (job.startDocker || job.firewall.isNotEmpty())
+            appendLine("[ -d \"/usr/lib/modules/\$(uname -r)\" ] || [ ! -d /usr/lib/modules ] || { echo 'This PC needs a restart to finish its updates'; exit $RESTART_CODE; }")
         job.joinDocker?.let {
             appendLine("getent group docker >/dev/null 2>&1 || groupadd -r docker")
             appendLine("usermod -aG docker ${quote(it)}")
@@ -211,7 +227,8 @@ object JellyfinInstall {
             appendLine("i=0")
             appendLine("until docker info >/dev/null 2>&1; do i=\$((i+1)); [ \"\$i\" -lt 30 ] || break; sleep 1; done")
         }
-        job.firewall.forEach(::appendLine)
+        // a firewall that won't take its entry doesn't stop the rest: Jellyfin still works on this PC
+        job.firewall.forEach { appendLine("{ $it; } || echo 'The firewall did not take this step.'") }
         job.linger?.let { appendLine("loginctl enable-linger ${quote(it)} || true") }
         append(then)
     }
@@ -384,7 +401,7 @@ object JellyfinInstall {
 
     /** …for the Flatpak started at sign-in (no systemd). */
     fun flatpakWhenBackNoSystemd(flatpak: String = "flatpak") =
-        "${quote(flatpak)} kill $FLATPAK_ID >/dev/null 2>&1; sleep 2; setsid ${quote(flatpak)} run --user --command=jellyfin $FLATPAK_ID --service >/dev/null 2>&1 < /dev/null &"
+        "${quote(flatpak)} kill $FLATPAK_ID >/dev/null 2>&1; sleep 2; setsid ${quote(flatpak)} run --command=jellyfin $FLATPAK_ID --service >/dev/null 2>&1 < /dev/null &"
 
     /** …for a Jellyfin container: started when it isn't running, restarted when it can't see the folder. */
     fun dockerWhenBack(container: String) = "c=${quote(container)}; " +
@@ -447,6 +464,8 @@ object JellyfinInstall {
         val rootless: Boolean = false,
         /** The graphics chip, for converting films quickly when a device needs it. */
         val gpu: Boolean = false,
+        /** Those of [folders] that aren't there right now (their drive is unplugged): kept, without stopping the rest. */
+        val missing: Set<String> = emptySet(),
         /** Names to try, in order; one that's taken by a container Sykino didn't make is skipped. */
         val names: List<String> = listOf("jellyfin", "jellyfin-sykino"),
     )
@@ -458,9 +477,20 @@ object JellyfinInstall {
             (propagation?.let { listOf("bind-propagation=$it") } ?: emptyList())).joinToString(",")
     }
 
+    /**
+     * SELinux (Fedora and its family) keeps a container out of the person's own folders unless they're relabelled,
+     * which would touch their files; this turns that off for the one container instead. Ignored without SELinux.
+     */
+    val NO_LABELS = listOf("--security-opt", "label=disable")
+
+    /** A sh function, `pull <image>`: three tries, and an image that's already here will do when the download won't. */
+    const val PULL = "pull() { for t in 1 2 3; do docker pull \"\$1\" && return 0; [ \"\$t\" = 3 ] || { echo 'Trying the download again…'; sleep 5; }; done; " +
+        "docker image inspect \"\$1\" >/dev/null 2>&1; }"
+
     /** The `docker run` words (already quoted for sh); the name comes from the script's `$name`. */
     fun dockerRun(job: DockerJob): List<String> = buildList {
         addAll(listOf("docker", "run", "-d", "--name", "\"\$name\"", "--label", "$LABEL=yes", "--restart", "unless-stopped"))
+        addAll(NO_LABELS)
         addAll(listOf("-e", "PUID=${job.uid}", "-e", "PGID=${job.gid}", "-e", quote("TZ=${job.timeZone}")))
         if (job.rootless) addAll(listOf("-p", "${job.port}:8096", "-p", "$DISCOVERY:$DISCOVERY/udp"))
         else addAll(listOf("--network", "host"))
@@ -469,7 +499,9 @@ object JellyfinInstall {
         for (f in shareRoots(job.folders)) {
             // the drives' place: made when it isn't there yet (no drive plugged in since the PC started), and drives
             // mounted later show up inside too (rslave), so a drive plugged in after Jellyfin started is seen
-            if (f in DRIVE_PLACES && !job.rootless) addAll(listOf("-v", quote("$f:$f:ro,rslave")))
+            // (--mount refuses a folder that isn't there, and -v can't take a ':' in a name)
+            if (f in job.missing && ':' in f) continue
+            if ((f in DRIVE_PLACES || f in job.missing) && !job.rootless) addAll(listOf("-v", quote("$f:$f:ro,rslave")))
             else addAll(listOf("--mount", quote(mount(f, f, true, propagation = if (f in DRIVE_PLACES) "rslave" else null))))
         }
         add(IMAGE)
@@ -477,21 +509,31 @@ object JellyfinInstall {
 
     /**
      * Downloads the image and starts the container, as POSIX sh. It's named jellyfin, or
-     * jellyfin-sykino when something else has that name; only containers Sykino made are replaced.
+     * jellyfin-sykino when something else has that name; only containers Sykino made are replaced, and the
+     * one replaced waits aside ("-before") until the new one runs: it comes back when that fails.
      */
     fun dockerScript(job: DockerJob): String = buildString {
         appendLine("set -e")
         appendLine("echo '${MARK}Download'")
-        appendLine("docker pull $IMAGE")
+        appendLine(PULL)
+        appendLine("pull $IMAGE")
         appendLine("echo '${MARK}Start'")
-        appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$LABEL\"}}' \"\$1\")\" = yes ]; }")
+        appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$LABEL\"}}' \"\$1\" 2>/dev/null)\" = yes ]; }")
+        appendLine("drop() { if ours \"\$1\"; then docker rm -f \"\$1\" >/dev/null; fi; }")
         appendLine("name=")
+        appendLine("old=")
         appendLine("for n in ${job.names.joinToString(" ") { quote(it) }}; do")
         appendLine("  if ! docker inspect \"\$n\" >/dev/null 2>&1; then name=\$n; break; fi")
-        appendLine("  if ours \"\$n\"; then docker rm -f \"\$n\" >/dev/null; name=\$n; break; fi")
+        appendLine("  if ours \"\$n\"; then name=\$n; old=\$n-before; break; fi")
         appendLine("done")
         appendLine("[ -n \"\$name\" ] || { echo ${quote("Other containers already have the names " + job.names.joinToString(" and ") + ".")}; exit 3; }")
-        appendLine(dockerRun(job).joinToString(" "))
+        appendLine("if [ -n \"\$old\" ]; then drop \"\$old\"; docker rename \"\$name\" \"\$old\"; docker stop \"\$old\" >/dev/null || true; fi")
+        appendLine("if " + dockerRun(job).joinToString(" ") + "; then drop \"\$name-before\"")
+        appendLine("else")
+        appendLine("  drop \"\$name\"")
+        appendLine("  if [ -n \"\$old\" ]; then docker rename \"\$old\" \"\$name\"; docker start \"\$name\" >/dev/null; fi")
+        appendLine("  exit 1")
+        appendLine("fi")
     }
 
     /** How far `docker pull` is, from its lines ("a1b2c3d4e5f6: Pull complete"): layers done of layers seen. */

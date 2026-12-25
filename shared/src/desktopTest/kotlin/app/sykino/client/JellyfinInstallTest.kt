@@ -38,12 +38,19 @@ class JellyfinInstallTest {
                 "set -e",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "export PATH",
+                "LC_ALL=C.UTF-8",
+                "export LC_ALL",
                 // the first line out says the password was given
                 "echo '@@ Prepare'",
+                // another install is waited for, a lock nobody holds taken away
+                "lock=/var/lib/pacman/db.lck",
+                "held() { [ -e \"${'$'}lock\" ] && ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q \"${'$'}lock\"; }",
+                "i=0; while held && [ \"${'$'}i\" -lt 150 ]; do [ \"${'$'}i\" -gt 0 ] || echo 'Waiting for another update to finish…'; i=${'$'}((i+1)); sleep 2; done",
+                "held || rm -f \"${'$'}lock\"",
                 "pacman -S --needed --noconfirm 'flatpak' || { echo 'Updating this PC first…'; pacman -Sy --needed --noconfirm archlinux-keyring; pacman -Su --noconfirm && pacman -S --needed --noconfirm 'flatpak'; }",
                 "[ -d \"/usr/lib/modules/$(uname -r)\" ] || [ ! -d /usr/lib/modules ] || { echo 'This PC needs a restart to finish its updates'; exit 75; }",
-                "printf '[Jellyfin-Sykino]\\ntitle=Jellyfin\\ndescription=Jellyfin, set up by Sykino\\nports=8096/tcp|7359/udp\\n' | tee /etc/ufw/applications.d/sykino >/dev/null",
-                "ufw allow from 192.168.1.0/24 to any app Jellyfin-Sykino comment Jellyfin",
+                "{ printf '[Jellyfin-Sykino]\\ntitle=Jellyfin\\ndescription=Jellyfin, set up by Sykino\\nports=8096/tcp|7359/udp\\n' | tee /etc/ufw/applications.d/sykino >/dev/null; } || echo 'The firewall did not take this step.'",
+                "{ ufw allow from 192.168.1.0/24 to any app Jellyfin-Sykino comment Jellyfin; } || echo 'The firewall did not take this step.'",
                 "loginctl enable-linger 'mia' || true",
             ),
             script.trim().lines(),
@@ -52,11 +59,16 @@ class JellyfinInstallTest {
         assertEquals(0, sh("sh -n <<'EOF'\n$script\nEOF").first)
         val docker = JellyfinInstall.rootScript(RootJob(Packages.Apt, listOf("docker.io"), startDocker = true,
             firewall = JellyfinInstall.firewallCommands(Firewall.Firewalld, 8096, listOf("10.0.0.0/24"), tailscale = true)))
-        assertTrue("DEBIAN_FRONTEND=noninteractive apt-get install -y 'docker.io'" in docker)
+        assertTrue("DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y 'docker.io'" in docker)
         assertTrue("systemctl enable --now docker.service" in docker)
         assertTrue("firewall-cmd --reload" in docker)
         assertEquals(0, sh("sh -n <<'EOF'\n$docker\nEOF").first)
         assertTrue(RootJob(Packages.Pacman).empty)
+        // a restart is only asked for when something needs the kernel's drivers
+        assertTrue("/usr/lib/modules" !in JellyfinInstall.rootScript(RootJob(Packages.Pacman, listOf("flatpak"), linger = "mia")))
+        // a firewall that fails doesn't stop what comes after it
+        val (code, out) = sh("set -e\n" + JellyfinInstall.rootScript(RootJob(firewall = listOf("false")), then = "echo after").lines().filter { "modules" !in it }.joinToString("\n"))
+        assertEquals(0, code); assertTrue(out.trim().endsWith("after"))
     }
 
     /** Only Jellyfin's own entry in the firewall (its two ports), only from home and Tailscale: no loose ports, nobody else. */
@@ -168,12 +180,14 @@ class JellyfinInstallTest {
                       if [ "${'$'}{c%%=*}" = "${'$'}n" ]; then [ "${'$'}2" = -f ] && echo "${'$'}{c#*=}"; exit 0; fi
                     done
                     exit 1 ;;
-                  run) shift; for a in "${'$'}@"; do echo "ARG:${'$'}a"; done ;;
+                  run) shift; for a in "${'$'}@"; do echo "ARG:${'$'}a"; done; [ -z "${'$'}JB_RUN_FAILS" ] ;;
+                  pull) [ -z "${'$'}JB_PULL_FAILS" ] ;;
                 esac
             """.trimIndent() + "\n")
             setExecutable(true)
         }
-        val job = JellyfinInstall.DockerJob(listOf("/home/mia/Kids' films", "/mnt/a,b:c"), "/home/mia/jellyfin/config", 1000, 1000, "Europe/Amsterdam", gpu = true)
+        val job = JellyfinInstall.DockerJob(listOf("/home/mia/Kids' films", "/mnt/a,b:c", "/mnt/away", "/mnt/away:2"), "/home/mia/jellyfin/config", 1000, 1000, "Europe/Amsterdam", gpu = true,
+            missing = setOf("/mnt/away", "/mnt/away:2"))
         val script = JellyfinInstall.dockerScript(job)
         // JB_SCRIPT_DIR: the scripts written out too, for a look with another sh (busybox, dash)
         System.getenv("JB_SCRIPT_DIR")?.let { out ->
@@ -184,9 +198,9 @@ class JellyfinInstallTest {
             File(out).resolve("root.sh").writeText(JellyfinInstall.rootScript(RootJob(Packages.Apt, listOf("flatpak"), startDocker = true,
                 firewall = JellyfinInstall.firewallCommands(Firewall.Firewalld, 8096, listOf("192.168.1.0/24"), true), linger = "mia"), then = script))
         }
-        fun go(existing: String): Pair<Int, List<String>> {
+        fun go(existing: String, more: String = ""): Pair<Int, List<String>> {
             calls.delete()
-            val (code, out) = sh("export JB_EXISTING='$existing'\n$script", path = dir.path)
+            val (code, out) = sh("export JB_EXISTING='$existing' $more\n" + script.replace("sleep 5", "sleep 0"), path = dir.path)
             return code to out.lines()
         }
         // nothing called jellyfin yet: that name
@@ -197,6 +211,9 @@ class JellyfinInstallTest {
         assertTrue("ARG:--network" in args && "ARG:host" in args && "ARG:/dev/dri:/dev/dri" in args)
         assertTrue("ARG:type=bind,source=/home/mia/Kids' films,target=/home/mia/Kids' films,readonly" in args)
         assertTrue("ARG:type=bind,\"source=/mnt/a,b:c\",\"target=/mnt/a,b:c\",readonly" in args)
+        // a folder whose drive is unplugged doesn't stop the rest
+        assertTrue("ARG:/mnt/away:/mnt/away:ro,rslave" in args && args.none { "away:2" in it })
+        assertTrue("ARG:label=disable" in args)
         assertTrue("ARG:TZ=Europe/Amsterdam" in args && "ARG:PUID=1000" in args)
         assertEquals(JellyfinInstall.IMAGE, args.last { it.startsWith("ARG:") }.removePrefix("ARG:"))
         // someone else's jellyfin is left alone
@@ -206,7 +223,16 @@ class JellyfinInstallTest {
         // our own is replaced
         val (_, mine) = go("jellyfin=yes")
         assertEquals("ARG:jellyfin", mine[mine.indexOf("ARG:--name") + 1])
-        assertTrue("rm -f jellyfin" in calls.readLines())
+        // set aside, and only gone once the new one runs
+        assertTrue("rename jellyfin jellyfin-before" in calls.readLines() && "stop jellyfin-before" in calls.readLines())
+        assertTrue(calls.readLines().none { it == "start jellyfin" })
+        // a new one that won't start gives way to the old one
+        val (failed, _) = go("jellyfin=yes", "JB_RUN_FAILS=1")
+        assertEquals(1, failed)
+        assertEquals(listOf("rm -f jellyfin", "rename jellyfin-before jellyfin", "start jellyfin"), calls.readLines().filter { !it.startsWith("inspect") }.takeLast(3))
+        // no download: three tries, then the image that's here already will do
+        assertEquals(0, go("", "JB_PULL_FAILS=1").first)
+        assertEquals(3, calls.readLines().count { it.startsWith("pull ") })
         // both names someone else's: stops, says so
         val (stuck, said) = go("jellyfin= jellyfin-sykino=")
         assertEquals(3, stuck)

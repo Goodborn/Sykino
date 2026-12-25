@@ -22,6 +22,11 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 
+/** The longest one download may take, in seconds: a slow connection needs hours, one that's stuck stops by itself long before. */
+internal const val LONG_DOWNLOAD = 4 * 3600L
+/** Said when Docker's download service has had enough of this connection for now. */
+internal const val BUSY_DOCKER = "Docker's download service is busy right now. Try again in an hour."
+
 /**
  * Jellyfin on this Linux PC: the Flatpak (any distribution, no Docker), or a container in Docker.
  * Programs are run directly and the root part is POSIX sh, so the person's own shell, terminal and
@@ -61,14 +66,18 @@ class LinuxServerInstaller(
         val info = docker?.let { output(listOf(it, "info", "--format", "{{json .SecurityOptions}}"), seconds = 10) }
         val rootless = info?.contains("rootless") == true
         return Facts(
-            packages = Packages.entries.firstOrNull { which(it.command) != null },
+            // a system that's put on as one whole (Fedora Silverblue, Bazzite, SteamOS) can't take programs one by one:
+            // it has Flatpak from the start, and that's all Jellyfin needs
+            packages = if (File("/run/ostree-booted").exists() || which("steamos-readonly") != null) null
+                else Packages.entries.firstOrNull { which(it.command) != null },
             pkexec = which("pkexec"),
             flatpak = which("flatpak"),
             systemd = which("systemctl") != null && run(listOf("systemctl", "--user", "show-environment"), seconds = 5) == 0,
             lingering = output(listOf("loginctl", "show-user", user, "-p", "Linger", "--value"))?.trim() == "yes",
             firewall = when {
                 !lookAtFirewall -> null
-                active("ufw") -> Firewall.Ufw
+                // (its service counts as running even while the firewall itself is off, as on a fresh Ubuntu)
+                active("ufw") && ufwOn() -> Firewall.Ufw
                 active("firewalld") -> Firewall.Firewalld
                 else -> null
             },
@@ -87,7 +96,7 @@ class LinuxServerInstaller(
     private fun needsRoot(way: InstallWay, f: Facts) = when (way) {
         InstallWay.Flatpak -> f.flatpak == null
         InstallWay.NewDocker -> true
-        InstallWay.OwnDocker -> !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless)
+        InstallWay.OwnDocker -> !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless && !inDockerGroup())
         InstallWay.Windows -> true   // never offered here
     }
 
@@ -96,7 +105,7 @@ class LinuxServerInstaller(
         val canRoot = f.pkexec != null
         val ways = buildList {
             if (f.flatpak != null || f.packages != null && canRoot) add(InstallWay.Flatpak)
-            if (f.docker == null) { if (f.packages != null && canRoot) add(InstallWay.NewDocker) }
+            if (f.docker == null) { if (f.packages != null && canRoot && which("systemctl") != null) add(InstallWay.NewDocker) }
             else if (f.dockerMine || canRoot) add(InstallWay.OwnDocker)
         }
         PcCheck(ways, ways.filter { needsRoot(it, f) }.toSet(), portTaken = !portFree() && !answers(),
@@ -128,26 +137,42 @@ class LinuxServerInstaller(
     }
 
     private fun running(): Running {
-        if (File(unitDir, unitName).exists() || File(home, ".config/autostart/$AUTOSTART").exists()) return Running.Flatpak(true)
-        ownContainer()?.let { id -> return Running.Container(containerName(id) ?: id, true) }
+        // what runs now comes first: a file left from an earlier set-up doesn't say which one answers
+        val service = File(unitDir, unitName).exists()
+        if (service && output(listOf("systemctl", "--user", "is-active", unitName))?.trim() == "active") return Running.Flatpak(true)
+        ownContainer(running = true)?.let { id -> return Running.Container(containerName(id) ?: id, true) }
+        val ours = service || File(home, ".config/autostart/$AUTOSTART").exists()
         val flatpak = which("flatpak")
         if (flatpak != null && output(listOf(flatpak, "ps", "--columns=application"), seconds = 5)?.lines()?.any { it.trim() == JellyfinInstall.FLATPAK_ID } == true)
-            return Running.Flatpak(false)
+            return Running.Flatpak(ours)
         if (which("docker") != null) {
             // a running container with Jellyfin's image: the one on Jellyfin's port first, else the only one
-            val rows = output(listOf("docker", "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}"))?.lines()
+            val rows = output(docker("ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}"))?.lines()
                 ?.map { it.split('\t') }?.filter { it.size >= 2 && "jellyfin" in it[1].lowercase() }.orEmpty()
             val pick = rows.firstOrNull { it.getOrNull(2).orEmpty().contains(":$port->") } ?: rows.firstOrNull { it.getOrNull(2).isNullOrBlank() } ?: rows.singleOrNull()
             if (pick != null) return Running.Container(pick[0], false)
         }
+        // nothing of these runs now: the one Sykino set up, stopped
+        if (ours) return Running.Flatpak(true)
+        ownContainer()?.let { id -> return Running.Container(containerName(id) ?: id, true) }
         return Running.Other
     }
 
-    private fun containerName(id: String) = output(listOf("docker", "inspect", "-f", "{{.Name}}", id))?.trim()?.removePrefix("/")?.ifEmpty { null }
+    /** `docker` with [args], through the docker group for someone put in it since they signed in (see [inDockerGroup]). */
+    internal fun docker(vararg args: String): List<String> {
+        val direct = listOf("docker") + args
+        if (dockerDirect == null) dockerDirect = which("docker") == null || run(listOf("docker", "version"), seconds = 10, quiet = true) == 0
+        return if (dockerDirect == true || which("sg") == null || !inDockerGroup()) direct
+            else listOf("sg", "docker", "-c", direct.joinToString(" ") { JellyfinInstall.quote(it) })
+    }
+    /** Whether this sign-in can use Docker itself (asked once; Docker put on later asks again). */
+    @Volatile private var dockerDirect: Boolean? = null
+
+    private fun containerName(id: String) = output(docker("inspect", "-f", "{{.Name}}", id))?.trim()?.removePrefix("/")?.ifEmpty { null }
 
     /** The container's folders: where each is on the PC (source) and what it's called inside (destination). */
     private fun mounts(container: String): List<Pair<String, String>> = runCatching {
-        val a = app.sykino.json.JSONArray(output(listOf("docker", "inspect", "-f", "{{json .Mounts}}", container)) ?: return emptyList())
+        val a = app.sykino.json.JSONArray(output(docker("inspect", "-f", "{{json .Mounts}}", container)) ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("Type") == "bind" }
             .map { it.optString("Source") to it.optString("Destination") }.filter { it.second != "/config" }
     }.getOrDefault(emptyList())
@@ -170,7 +195,7 @@ class LinuxServerInstaller(
     private data class Compose(val file: File, val dir: String, val project: String, val service: String)
 
     private fun compose(container: String): Compose? = runCatching {
-        val l = app.sykino.json.JSONObject(output(listOf("docker", "inspect", "-f", "{{json .Config.Labels}}", container)) ?: return null)
+        val l = app.sykino.json.JSONObject(output(docker("inspect", "-f", "{{json .Config.Labels}}", container)) ?: return null)
         val files = l.optString("com.docker.compose.project.config_files").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val dir = l.optString("com.docker.compose.project.working_dir")
         val file = files.singleOrNull()?.let { if (it.startsWith("/")) File(it) else File(dir, it) } ?: return null
@@ -203,7 +228,7 @@ class LinuxServerInstaller(
         val quiet = object : SetupProgress {
             override fun step(s: SetupStep) {}
             override fun fraction(f: Float?) {}
-            override fun log(line: String) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
+            override fun log(line: String) { recent.add(line) }
         }
         val r = running()
         val result = when (r) {
@@ -223,7 +248,7 @@ class LinuxServerInstaller(
                 val need = folders.filter { inside(it, mounted) == null }
                 when {
                     need.isEmpty() && !force -> null
-                    need.isEmpty() -> if (run(listOf("docker", "restart", r.name), seconds = 120, log = quiet::log) == 0) waitForJellyfin(InstallWay.OwnDocker, quiet)
+                    need.isEmpty() -> if (run(docker("restart", r.name), seconds = 120, log = quiet::log) == 0) waitForJellyfin(InstallWay.OwnDocker, quiet)
                         else "Jellyfin couldn't be restarted."
                     r.ours -> docker(facts(), (mounted.map { it.second } + need).distinct(), emptyList(), quiet) ?: waitForJellyfin(InstallWay.OwnDocker, quiet)
                     else -> addToCompose(r.name, need, quiet)
@@ -246,7 +271,7 @@ class LinuxServerInstaller(
             if (!answers()) {
                 val log = File(home, ".cache/sykino-jellyfin.log").apply { parentFile.mkdirs() }
                 runCatching {
-                    Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--user", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
+                    Os.ownEnvironment(ProcessBuilder("setsid", "-f", flatpak, "run", "--command=jellyfin", JellyfinInstall.FLATPAK_ID, "--service"))
                         .apply { environment().putAll(flatpakEnv) }.redirectErrorStream(true).redirectOutput(log)
                         .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
                 }
@@ -378,7 +403,13 @@ class LinuxServerInstaller(
         val flatpak = which("flatpak") ?: return "Flatpak couldn't be put on this PC."
         progress.step(SetupStep.Download)
         for (cmd in JellyfinInstall.flatpakGet(flatpak)) {
-            val code = run(cmd, env = flatpakEnv) { line -> progress.log(line); JellyfinInstall.flatpakProgress(line)?.let(progress::fraction) }
+            // three tries: a connection that drops halfway carries on where it was
+            var code = -1
+            for (i in 0 until 3) {
+                if (i > 0) { progress.log("Trying the download again…"); delay(5000) }
+                code = run(cmd, env = flatpakEnv, seconds = LONG_DOWNLOAD) { line -> progress.log(line); JellyfinInstall.flatpakProgress(line)?.let(progress::fraction) }
+                if (code == 0) break
+            }
             if (code != 0) return explain("Jellyfin couldn't be downloaded.")
         }
         progress.step(SetupStep.Start)
@@ -412,18 +443,22 @@ class LinuxServerInstaller(
         // made as the person, so its settings are theirs, not root's
         val config = File(dockerDir, "config").apply { mkdirs() }
         val job = JellyfinInstall.DockerJob(folders, config.path, id("-u"), id("-g"), java.util.TimeZone.getDefault().id, port,
-            rootless = f.dockerRootless, gpu = File("/dev/dri").isDirectory, names = containerNames)
+            rootless = f.dockerRootless, gpu = File("/dev/dri").isDirectory, names = containerNames,
+            missing = JellyfinInstall.shareRoots(folders).filterNot { File(it).exists() }.toSet())
         val script = JellyfinInstall.dockerScript(job)
         val pm = f.packages
         val root = RootJob(pm, if (f.docker == null) listOfNotNull(pm?.docker) else emptyList(),
-            startDocker = !f.dockerRootless && (f.docker == null || !f.dockerRunning || !f.dockerEnabled), firewall = firewall) + extra
+            startDocker = !f.dockerRootless && (f.docker == null || !f.dockerRunning || !f.dockerEnabled), firewall = firewall,
+            // Docker put on by Sykino: this person may use it from now on, so a folder added later needs no password
+            joinDocker = if (f.docker == null) user else null) + extra
+        dockerDirect = null
         // Docker used through root when this person can't use it themselves (not in the docker group yet)
-        val dockerAsRoot = !f.dockerMine && !f.dockerRootless
+        val dockerAsRoot = !f.dockerMine && !f.dockerRootless && !inDockerGroup()
         if (!root.empty || dockerAsRoot) asRoot(JellyfinInstall.rootScript(root, then = if (dockerAsRoot) script else ""), progress)?.let { return it }
         if (!dockerAsRoot) {
             val file = scriptFile(script)
             try {
-                if (run(listOf("/bin/sh", file.path), seconds = 3600) { line -> progressLine(line, progress) } != 0)
+                if (run(if (f.dockerRootless) listOf("/bin/sh", file.path) else withDocker(f, file), seconds = LONG_DOWNLOAD) { line -> progressLine(line, progress) } != 0)
                     return explain("Jellyfin couldn't be started in Docker.")
             } finally { file.parentFile.deleteRecursively() }
         }
@@ -433,7 +468,7 @@ class LinuxServerInstaller(
     // --- shared -----------------------------------------------------------------------------------
 
     /** The lines most recently seen, to say why something stopped. */
-    private val recent = ArrayDeque<String>()
+    private val recent = LastLines()
     private var pull = JellyfinInstall.PullProgress()
     private var step: SetupStep? = null
 
@@ -476,13 +511,13 @@ class LinuxServerInstaller(
         val code = try {
             // the package's helper, so the password window says what it's for; else the script as it is
             val helper = File("/usr/lib/${Os.id}/setup").takeIf { it.canExecute() }
-            run(if (helper != null) listOf(pkexec, helper.path, file.path) else listOf(pkexec, "/bin/sh", file.path), seconds = 3600) { line -> progressLine(line, progress) }
+            run(if (helper != null) listOf(pkexec, helper.path, file.path) else listOf(pkexec, "/bin/sh", file.path), seconds = LONG_DOWNLOAD) { line -> progressLine(line, progress) }
         } finally { file.parentFile.deleteRecursively() }
         return when {
             code == 0 -> null
             code == JellyfinInstall.RESTART_CODE -> JellyfinInstall.NEEDS_RESTART
             // the script never started: the password window was closed, or there's none on this desktop
-            step == null && recent.any { "authentication agent" in it } -> "This desktop couldn't show the password window."
+            step == null && "authentication agent" in recent.text() -> "This desktop couldn't show the password window."
             step == null -> "No password was given, so nothing was changed."
             else -> explain("Getting this PC ready stopped with an error.")
         }
@@ -496,10 +531,14 @@ class LinuxServerInstaller(
 
     /** What went wrong, in words, from the last lines seen; [otherwise] when they don't say. */
     internal fun explain(otherwise: String): String {
-        val text = recent.joinToString("\n").lowercase()
+        val text = recent.text()
         return when {
             listOf("could not resolve", "unable to connect", "could not connect", "name resolution", "network is unreachable",
-                "tls handshake", "no route to host", "i/o timeout").any { it in text } -> "Jellyfin couldn't be downloaded. Is the internet on?"
+                "tls handshake", "no route to host", "i/o timeout", "no such host", "failure in name resolution").any { it in text } ->
+                "The download didn't work. Is the internet on?"
+            "toomanyrequests" in text || "rate limit" in text -> BUSY_DOCKER
+            listOf("unable to lock database", "could not get lock", "unable to acquire the dpkg", "system management is locked", "waiting for process with pid").any { it in text } ->
+                "This PC is installing something else right now. Wait until that's done, then try again."
             "no space left" in text -> "This PC's disk is full."
             "target not found" in text || "failed retrieving file" in text || "404" in text && "pacman" in text ->
                 "This PC's software list is out of date. Update the system, then try again."
@@ -514,13 +553,14 @@ class LinuxServerInstaller(
     private suspend fun waitForJellyfin(way: InstallWay, progress: SetupProgress): String? {
         progress.step(SetupStep.Start)
         var good = 0
-        repeat(240) {
+        // (its first start on a slow or busy PC takes minutes)
+        repeat(480) {
             if (answers()) { if (++good >= 2) return null } else good = 0
             delay(1000)
         }
         if (way == InstallWay.Flatpak) run(listOf("journalctl", "--user", "-u", unitName, "-n", "40", "--no-pager"), log = progress::log)
         else ownContainer()
-            ?.let { run(listOf("docker", "logs", "--tail", "40", it.trim()), log = progress::log) }
+            ?.let { run(docker("logs", "--tail", "40", it.trim()), log = progress::log) }
         return "Jellyfin was installed but didn't start. Restarting the computer usually sorts it out."
     }
 
@@ -535,6 +575,10 @@ class LinuxServerInstaller(
 
     private fun portFree() = runCatching { java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress(port)) } }.isSuccess
 
+    /** ufw's own switch; true when it can't be read, so a firewall is never overlooked. */
+    private fun ufwOn(): Boolean = runCatching { File("/etc/ufw/ufw.conf").readLines() }.getOrNull()
+        ?.lastOrNull { it.trim().startsWith("ENABLED=") }?.let { "yes" in it.lowercase() } ?: true
+
     internal fun active(unit: String) = output(listOf("systemctl", "is-active", unit))?.trim() == "active"
 
     internal fun id(flag: String) = output(listOf("id", flag))?.trim()?.toIntOrNull() ?: 1000
@@ -544,8 +588,8 @@ class LinuxServerInstaller(
         .filter { it.isNotEmpty() }.map { File(it, cmd) }.firstOrNull { it.canExecute() }?.path
 
     /** The container Sykino made, if there is one. */
-    private fun ownContainer(): String? =
-        output(listOf("docker", "ps", "-aq", "--filter", "label=${JellyfinInstall.LABEL}=yes"))?.lines()?.firstOrNull { it.isNotBlank() }?.trim()
+    private fun ownContainer(running: Boolean = false): String? =
+        output(docker("ps", if (running) "-q" else "-aq", "--filter", "label=${JellyfinInstall.LABEL}=yes"))?.lines()?.firstOrNull { it.isNotBlank() }?.trim()
 
     /** What [cmd] prints, or null when it fails. */
     internal fun output(cmd: List<String>, seconds: Long = 5): String? {
@@ -560,11 +604,12 @@ class LinuxServerInstaller(
     internal fun run(cmd: List<String>, env: Map<String, String> = emptyMap(), seconds: Long = 1800, quiet: Boolean = false,
                     log: ((String) -> Unit)? = null): Int = runCatching {
         val p = Os.ownEnvironment(ProcessBuilder(cmd)).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-            .apply { environment().putAll(env) }.start()
+            // their messages in English whatever the PC's language, so what went wrong can be read from them (explain)
+            .apply { environment()["LC_ALL"] = "C.UTF-8"; environment().putAll(env) }.start()
         val reader = Thread {
             p.inputStream.bufferedReader().forEachLine { line ->
                 if (line.isBlank()) return@forEachLine
-                if (!quiet) { recent.addLast(line); if (recent.size > 40) recent.removeFirst() }
+                if (!quiet) { recent.add(line) }
                 log?.invoke(line)
             }
         }.apply { isDaemon = true; start() }

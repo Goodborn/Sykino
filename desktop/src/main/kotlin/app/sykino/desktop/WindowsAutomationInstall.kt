@@ -119,6 +119,15 @@ class WindowsAutomationInstaller(
     private fun docker(vararg args: String, seconds: Long = 120, log: ((String) -> Unit)? = null) =
         server.run(listOf(docker) + args, seconds, quiet = false, log = log)
 
+    /** [image] downloaded: three tries (a connection that drops halfway carries on where it was), and one already here will do. */
+    private fun pull(image: String): Boolean {
+        repeat(3) { i ->
+            if (i > 0) Thread.sleep(5000)
+            if (docker("pull", image, seconds = LONG_DOWNLOAD) { server.remember(it) } == 0) return true
+        }
+        return dockerOut("image", "inspect", image) != null
+    }
+
     private fun dockerOut(vararg args: String, seconds: Long = 30): String? = server.output(listOf(docker) + args, seconds)
 
     // --- check ----------------------------------------------------------------------------------------
@@ -184,7 +193,7 @@ class WindowsAutomationInstaller(
         // everything is pulled first, then started
         for (s in AutomationStack.services) {
             progress.log("Downloading ${s.label}…")
-            if (docker("pull", images.getValue(s), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("${s.label} couldn't be downloaded.")
+            if (!pull(images.getValue(s))) return@withContext null to explain("${s.label} couldn't be downloaded.")
         }
         progress.step(SetupStep.Connect)
         for (s in AutomationStack.services) {
@@ -200,9 +209,9 @@ class WindowsAutomationInstaller(
         }
         val result = AutomationKeys(links, installed = true)
         root.mkdirs()
-        record.writeText(result.toJson())
+        record.writeSafely(result.toJson())
         kept.delete()
-        made.writeText(JSONObject().put("shares", JSONArray(shares.map { "${it.first}|${it.second}" })).put("tz", tz)
+        made.writeSafely(JSONObject().put("shares", JSONArray(shares.map { "${it.first}|${it.second}" })).put("tz", tz)
             .put("films", folders.films).put("shows", folders.shows).put("downloads", folders.downloads)
             .put("seenFilms", seen.films).put("seenShows", seen.shows).put("seenDownloads", seen.downloads)
             .put("images", JSONObject(AutomationStack.services.associate { it.name to images.getValue(it) })).toString())
@@ -295,7 +304,7 @@ class WindowsAutomationInstaller(
             root.deleteRecursively()
         } else {
             // the settings stay, so their keys do too
-            if (record.exists()) { kept.writeText(record.readText()); record.delete() }
+            if (record.exists()) { kept.writeSafely(record.readText()); record.delete() }
         }
         null
     }
@@ -364,7 +373,7 @@ class WindowsAutomationInstaller(
         // every new version first (a failed download changes nothing), then each swapped, the old one kept aside
         for (s in todo) {
             progress.log("Downloading ${s.label}…")
-            if (docker("pull", images.getValue(s), seconds = 3600) { server.remember(it) } != 0) return@withContext "The update couldn't download ${s.label}: " + explain("no connection")
+            if (!pull(images.getValue(s))) return@withContext "The update couldn't download ${s.label}: " + explain("no connection")
         }
         for (s in todo) {
             val name = AutomationStack.container(s, prefix)
@@ -390,7 +399,7 @@ class WindowsAutomationInstaller(
         if (dead.isNotEmpty()) return@withContext "${dead.joinToString(" and ") { it.label }} didn't start after updating, and the old version didn't come back either. Restarting the computer usually sorts it out."
         val im = setup.getJSONObject("images")
         for (s in todo - back.toSet()) im.put(s.name, images.getValue(s))
-        made.writeText(setup.toString())
+        made.writeSafely(setup.toString())
         if (back.isEmpty()) null else "${back.joinToString(" and ") { it.label }} didn't start after updating, so the old version is back."
     }
 
@@ -413,7 +422,7 @@ class WindowsAutomationInstaller(
             .put("films", folders.films).put("shows", folders.shows).put("downloads", folders.downloads)
             .put("seenFilms", seen.films).put("seenShows", seen.shows).put("seenDownloads", seen.downloads)
             .put("images", JSONObject(AutomationStack.services.associate { it.name to AutomationStack.images.getValue(it) }))
-            .also { root.mkdirs(); made.writeText(it.toString()) }
+            .also { root.mkdirs(); made.writeSafely(it.toString()) }
     }
 
     private fun shares(setup: JSONObject) = setup.optJSONArray("shares")?.let { a ->
@@ -462,9 +471,9 @@ class WindowsAutomationInstaller(
         replaceAndRun(s, runFor(s, setup, keys.with(ServiceLink(s, "http://127.0.0.1:$port", key)), null))?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "SABnzbd was installed but didn't start."
-        record.writeText(keys.with(link).toJson())
+        record.writeSafely(keys.with(link).toJson())
         setup.getJSONObject("images").put(s.name, images.getValue(s))
-        made.writeText(setup.toString())
+        made.writeSafely(setup.toString())
         link to null
     }
 
@@ -478,7 +487,7 @@ class WindowsAutomationInstaller(
             keys = keys.without(Service.Downarr)
             setup.remove("downarr")
             setup.getJSONObject("images").apply { remove(Service.Downarr.name); remove(Service.JDownloader.name) }
-            record.writeText(keys.toJson()); made.writeText(setup.toString())
+            record.writeSafely(keys.toJson()); made.writeSafely(setup.toString())
             return@withContext null to null
         }
         val port = keys[Service.Downarr]?.url?.let { portOf(it) } ?: (AutomationStack.DOWNARR_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
@@ -489,12 +498,12 @@ class WindowsAutomationInstaller(
         for (sub in listOf("films", "shows")) File(setup.optString("downloads") + "\\direct\\" + sub).mkdirs()
         progress.step(SetupStep.Automation)
         for (x in listOf(Service.JDownloader, Service.Downarr)) {
-            if (docker("pull", images.getValue(x), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("${x.label} couldn't be downloaded.")
+            if (!pull(images.getValue(x))) return@withContext null to explain("${x.label} couldn't be downloaded.")
         }
         for (x in listOf(Service.JDownloader, Service.Downarr)) replaceAndRun(x, runFor(x, setup, keys, null))?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         waitFor(Service.Downarr, link.url, link.key, "", "") ?: return@withContext null to "Downarr was installed but didn't start."
-        record.writeText(keys.toJson()); made.writeText(setup.toString())
+        record.writeSafely(keys.toJson()); made.writeSafely(setup.toString())
         link to null
     }
 
@@ -529,17 +538,17 @@ class WindowsAutomationInstaller(
             setup.getJSONObject("images").remove(Service.Vpn.name)
         }
         progress.step(SetupStep.Automation)
-        if (vpn != null && docker("pull", images.getValue(Service.Vpn), seconds = 3600) { server.remember(it) } != 0) return@withContext null to explain("The VPN couldn't be downloaded.")
+        if (vpn != null && !pull(images.getValue(Service.Vpn))) return@withContext null to explain("The VPN couldn't be downloaded.")
         // kill switch: a VPN being turned on counts as on from here, so a failure below leaves downloads stopped
         // rather than going out without it
-        if (vpn != null) { record.writeText(keys.toJson()); made.writeText(setup.toString()) }
+        if (vpn != null) { record.writeSafely(keys.toJson()); made.writeSafely(setup.toString()) }
         // the old qBittorrent goes first: the VPN's container takes over its page's port
         for (x in listOf(Service.QBittorrent, Service.Vpn)) docker("rm", "-f", AutomationStack.container(x, prefix), seconds = 60)
         if (vpn != null) replaceAndRun(Service.Vpn, runFor(Service.Vpn, setup, keys, vpn))?.let { return@withContext keys[Service.Vpn] to it }
         replaceAndRun(Service.QBittorrent, runFor(Service.QBittorrent, setup, keys, vpn))?.let { return@withContext keys[Service.Vpn] to it }
         progress.step(SetupStep.Connect)
         waitFor(Service.QBittorrent, qbit.url, "", qbit.user, qbit.password) ?: return@withContext keys[Service.Vpn] to "qBittorrent didn't start again."
-        record.writeText(keys.toJson()); made.writeText(setup.toString())
+        record.writeSafely(keys.toJson()); made.writeSafely(setup.toString())
         keys[Service.Vpn] to null
     }
 
@@ -568,10 +577,11 @@ class WindowsAutomationInstaller(
 
     /** What went wrong, in words, from the last lines seen; [otherwise] when they don't say. */
     private fun explain(otherwise: String): String {
-        val text = server.recent.joinToString("\n").lowercase()
+        val text = server.recent.text()
         return when {
             listOf("no such host", "i/o timeout", "tls handshake", "connection refused", "dial tcp", "temporary failure").any { it in text } ->
                 "Docker couldn't download the apps. Is the internet on?"
+            "toomanyrequests" in text || "rate limit" in text -> BUSY_DOCKER
             "no space left" in text || "disk is full" in text -> "Docker Desktop's disk is full."
             "port is already allocated" in text || "address already in use" in text -> "Another program uses a port the apps need. Restarting the computer usually sorts it out."
             "access is denied" in text || "permission denied" in text || "docker-users" in text ->

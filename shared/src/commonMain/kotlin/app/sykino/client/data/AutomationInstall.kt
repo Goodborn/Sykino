@@ -318,6 +318,15 @@ object AutomationStack {
     /** Bazarr's port before its first start (it fills in everything else, its key too, by itself). */
     fun bazarrConfig(port: Int) = "general:\n  port: $port\n"
 
+    /** Bazarr's own settings [text] with its page on [port] (the "port:" under "general:", nobody else's). */
+    fun bazarrPort(text: String, port: Int): String {
+        var general = false
+        return text.lines().joinToString("\n") { l ->
+            if (l.isNotBlank() && !l[0].isWhitespace()) general = l.trimEnd() == "general:"
+            if (general && Regex("^ +port: .*").matches(l)) l.substringBefore("port:") + "port: $port" else l
+        }
+    }
+
     /**
      * The `docker run` words for [s] (quoted for sh): on the PC's own network (so they reach each other and Jellyfin at
      * 127.0.0.1, with no firewall between them), as the person (their files stay theirs), restarted with the computer.
@@ -335,6 +344,7 @@ object AutomationStack {
         addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped",
             "--network", if (desktop != null && !shared) DesktopDocker.NETWORK else network))
         if (desktop != null && !shared) addAll(listOf("-p", "$port:$port"))
+        if (desktop == null) addAll(JellyfinInstall.NO_LABELS)
         addAll(listOf("-e", "PUID=$uid", "-e", "PGID=$gid", "-e", q("TZ=$timeZone")))
         val inside = if (s == Service.Seerr) "/app/config" else "/config"
         // Seerr runs as its own user and keeps its settings in /app/config; its port comes from PORT
@@ -388,7 +398,7 @@ object AutomationStack {
         addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped",
             "--network", if (desktop) DesktopDocker.NETWORK else "host"))
         // (Docker Desktop's volume takes the image's own owner, which is who the image runs as)
-        if (!desktop) addAll(listOf("--user", "$uid:$gid"))
+        if (!desktop) addAll(listOf("--user", "$uid:$gid") + JellyfinInstall.NO_LABELS)
         if (desktop) addAll(listOf("-p", "$port:$port", "-v", "$name:/app/config"))
         else addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/app/config", false)), "--mount", q(JellyfinInstall.mount("$config/logs", "/app/logs", false))))
         val env = listOf("TZ" to timeZone, "HOME" to "/app/config", "WEB_PORT" to "$port", "API_KEY" to key,
@@ -411,7 +421,7 @@ object AutomationStack {
         val name = container(Service.JDownloader, prefix)
         addAll(listOf("docker", "run", "-d", "--name", name, "--label", "$label=yes", "--restart", "unless-stopped"))
         if (desktop) addAll(listOf("--network", DesktopDocker.NETWORK, "-v", "$name:/config", "-v", "$direct:/output"))
-        else addAll(listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)), "--mount", q(JellyfinInstall.mount(direct, "/output", false))))
+        else addAll(JellyfinInstall.NO_LABELS + listOf("--mount", q(JellyfinInstall.mount(config, "/config", false)), "--mount", q(JellyfinInstall.mount(direct, "/output", false))))
         for ((k, v) in listOf("USER_ID" to "$uid", "GROUP_ID" to "$gid", "TZ" to timeZone, "MYJDOWNLOADER_EMAIL" to d.myjdEmail,
                 "MYJDOWNLOADER_PASSWORD" to d.myjdPassword, "MYJDOWNLOADER_DEVICE_NAME" to DownarrSettings.DEVICE)) addAll(listOf("-e", q("$k=$v")))
         add(image)
@@ -424,7 +434,8 @@ object AutomationStack {
     fun swap(s: Service, run: List<String>, prefix: String = NAME_PREFIX): String = buildString {
         val name = container(s, prefix)
         appendLine("set -e")
-        appendLine("docker pull ${run.last()}")
+        appendLine(JellyfinInstall.PULL)
+        appendLine("pull ${run.last()}")
         appendLine("docker rm -f $name-old >/dev/null 2>&1 || true")
         appendLine("docker rename $name $name-old")
         appendLine("docker stop $name-old >/dev/null")
@@ -441,7 +452,8 @@ object AutomationStack {
         appendLine("set -e")
         appendLine("echo '${JellyfinInstall.MARK}Automation'")
         // the image is the run's last word
-        for (words in runs.values) appendLine("docker pull ${words.last()}")
+        appendLine(JellyfinInstall.PULL)
+        for (words in runs.values) appendLine("pull ${words.last()}")
         appendLine("echo '${JellyfinInstall.MARK}Connect'")
         appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$label\"}}' \"\$1\" 2>/dev/null)\" = yes ]; }")
         for ((s, words) in runs) {

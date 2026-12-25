@@ -494,18 +494,7 @@ private class FilePrefs(private val file: File) : Prefs {
 
     @Synchronized private fun write() {
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            // only this person can read it from the moment it's there (the sign-in is in one of these): made first,
-            // empty and private, then filled; Windows keeps a profile's folder private by itself
-            runCatching {
-                tmp.delete()
-                Files.createFile(tmp.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-            }
-            tmp.outputStream().use { p.store(it, null) }
-            runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------")) }
-            runCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
-                // a folder that can't swap a file in one step (some network shares): the plain way
-                .recoverCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }.getOrThrow()
+            file.writeSafely { p.store(it, null) }
         }.onFailure { System.err.println("settings: ${file.name} couldn't be saved ($it)") }
     }
 
