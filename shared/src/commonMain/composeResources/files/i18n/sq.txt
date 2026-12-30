@@ -973,7 +973,6 @@ Sykino needs mpv to play films	Sykino ka nevojë për mpv për të luajtur filma
 Sykino on this device	Sykino në këtë pajisje
 Sykino plays what's in your folders. Nothing else is installed.	Sykino luan atë që ka në dosjet e tua. Asgjë tjetër nuk instalohet.
 Sykino's own, and the parts it's built with	Të Sykino-s dhe pjesët me të cilat është ndërtuar
-Sykino's version and this device's name	Versioni i Sykino dhe emri i kësaj pajisjeje
 Syncing everyone…	Po sinkronizohen të gjithë…
 TV Shows	Seriale
 TV shows	Seriale
@@ -2187,3 +2186,13 @@ Can't reach your server	Serveri yt nuk arrihet
 On this device	Në këtë pajisje
 Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	Këtu nuk ka ende asgjë të shkarkuar. Kur të jesh sërish i lidhur, prek Shkarko te një film ose episod për ta mbajtur në këtë pajisje.
 You can log out once your server can be reached again.	Mund të dalësh sapo serveri yt të arrihet sërish.
+Privacy	Privatësia
+Requests from your family	Kërkesat e familjes
+Your family asks for a film or show from their phone or TV, and you say yes or no.	Familja kërkon një film ose serial nga telefoni ose televizori, dhe ti thua po ose jo.
+It works with Seerr, if your server already has it.	Funksionon me Seerr, nëse serveri yt e ka tashmë.
+Connect Seerr	Lidh Seerr
+Where Sykino finds Seerr, and its key.	Ku e gjen Sykino Seerr-in dhe çelësi i tij.
+Couldn't: {}. Answer it in Server admin → Requests.	Nuk u bë: {}. Përgjigju te Administrimi i serverit → Kërkesat.
+Sykino's version, and this device's model and system	Versioni i Sykino-s, modeli dhe sistemi i kësaj pajisjeje
+A number that only shows which reports come from the same device	Një numër që tregon vetëm cilat raporte vijnë nga e njëjta pajisje
+Reports are deleted after 180 days.	Raportet fshihen pas 180 ditësh.

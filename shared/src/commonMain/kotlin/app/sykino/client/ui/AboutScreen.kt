@@ -194,6 +194,8 @@ private fun AppInfo(api: Jellyfin, updater: UpdateState, compact: Boolean, onCha
             RowLine()
             GroupRow("Website", WEBSITE_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(WEBSITE_URL) })) { if (!tv) Chevron() }
             RowLine()
+            GroupRow("Privacy", PRIVACY_URL.removePrefix("https://"), onClick = if (tv) ({}) else ({ platform.openUrl(PRIVACY_URL) })) { if (!tv) Chevron() }
+            RowLine()
             GroupRow("Open-source licences", "Sykino's own, and the parts it's built with", onClick = onCredits) { Chevron() }
         }
     }
@@ -257,11 +259,13 @@ fun ReportProblem(where: String, modifier: Modifier = Modifier) {
         if (details && result == null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Jb.text.copy(alpha = 0.05f))
             .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
-                "Sykino's version and this device's name",
+                "Sykino's version, and this device's model and system",
+                "A number that only shows which reports come from the same device",
                 "Your Jellyfin server's version",
                 "What Sykino did in the last few minutes",
                 "The last crash, if there was one",
             ).forEach { Text("•  $it", color = Jb.textDim, fontSize = 13.sp) }
+            Text("Reports are deleted after 180 days.", color = Jb.textDim, fontSize = 13.sp)
             Text("Never sent: passwords, keys, IP addresses or e-mails. They're taken out first.", color = Jb.textFaint, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp))
         }

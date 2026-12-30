@@ -1,4 +1,4 @@
-Sykino: a Jellyfin client for phones, Google TV and Linux PCs
+Sykino: a Jellyfin client for phones, Google TV, Windows and Linux PCs
 Copyright (C) 2026 Goodborn
 https://github.com/Goodborn/Sykino
 
@@ -33,7 +33,17 @@ Additional terms (GNU GPL version 3, section 7)
 Other licences
 --------------
 
-Sykino uses open-source components under their own licences (Apache License 2.0, the SIL Open
-Font License 1.1 and public-domain code); they are listed, with their full licence texts, in the
-app under User settings > About > Open-source licences. Sykino works with Jellyfin servers but is
-not made by or affiliated with the Jellyfin project.
+Sykino uses open-source components under their own licences: the Apache License 2.0, the BSD 3-Clause
+License (Skia), the MIT License (SLF4J), the SIL Open Font License 1.1 (Inter) and public-domain code.
+They are listed, with their full licence texts, in the app under About > Open-source licences.
+
+The PC apps include a Java runtime (OpenJDK, built by Eclipse Temurin) under the GNU General Public
+License version 2 with the Classpath Exception. Its source: https://github.com/adoptium/jdk21u
+
+The Windows app includes libmpv (mpv and FFmpeg), as a whole under the GNU General Public License
+version 3. Its source: https://github.com/mpv-player/mpv at version c152964208, built with
+https://github.com/shinchiro/mpv-winbuild-cmake, which fetches the source of every part in it. The
+Linux apps use the mpv of the system they run on.
+
+Sykino works with Jellyfin servers but is not made by or affiliated with the Jellyfin project. It
+uses pictures from TMDB but is not endorsed or certified by TMDB.

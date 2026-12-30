@@ -43,17 +43,30 @@ private data class Credit(val name: String, val by: String, val licence: String,
 private val credits = listOf(
     // sykino.txt is NOTICE then LICENSE, word for word (LicenceTest)
     Credit("Sykino", "Goodborn, github.com/Goodborn/Sykino", "GNU GPL 3.0 or later", "sykino"),
-    Credit("Kotlin and kotlinx.coroutines", "JetBrains", "Apache License 2.0", "apache-2.0"),
-    Credit("Compose Multiplatform", "JetBrains and Google", "Apache License 2.0", "apache-2.0"),
-    Credit("AndroidX (Activity, Core, Compose)", "Google", "Apache License 2.0", "apache-2.0"),
+    Credit("Kotlin, kotlinx (coroutines, serialization, datetime, io, atomicfu)", "JetBrains", "Apache License 2.0", "apache-2.0"),
+    Credit("Compose Multiplatform and Skiko", "JetBrains and Google", "Apache License 2.0", "apache-2.0"),
+    Credit("Skia (draws the PC and iPhone apps)", "Google", "BSD 3-Clause License", "bsd-3-skia"),
+    Credit("AndroidX (Activity, Core, Compose, Lifecycle and others)", "Google", "Apache License 2.0", "apache-2.0"),
     Credit("Media3 / ExoPlayer", "Google", "Apache License 2.0", "apache-2.0"),
-    Credit("OkHttp", "Square", "Apache License 2.0", "apache-2.0"),
+    Credit("Guava and Accompanist (Android)", "Google", "Apache License 2.0", "apache-2.0"),
+    Credit("Ktor", "JetBrains", "Apache License 2.0", "apache-2.0"),
+    Credit("OkHttp and Okio", "Square", "Apache License 2.0", "apache-2.0"),
     Credit("Coil", "Coil Contributors", "Apache License 2.0", "apache-2.0"),
-    Credit("Java Native Access (JNA)", "JNA contributors", "Apache License 2.0", "apache-2.0"),
+    Credit("Haze", "Chris Banes", "Apache License 2.0", "apache-2.0"),
+    Credit("ZXing", "ZXing authors", "Apache License 2.0", "apache-2.0"),
+    Credit("ZXing Android Embedded (phone)", "JourneyApps and ZXing authors", "Apache License 2.0", "apache-2.0"),
+    Credit("Java Native Access (JNA, PC apps)", "JNA contributors", "Apache License 2.0", "apache-2.0"),
+    Credit("JSpecify", "The JSpecify Authors", "Apache License 2.0", "apache-2.0"),
+    Credit("SLF4J", "QOS.ch", "MIT License", "mit-slf4j"),
     Credit("JSON-java (org.json)", "Sean Leary", "Public domain", null),
+    // the PC apps bring their own Java; its other notices are in the app's runtime/legal folder
+    Credit("Java (OpenJDK, PC apps)", "Oracle, Eclipse Temurin and others. Source: github.com/adoptium/jdk21u", "GNU GPL 2.0 with Classpath Exception", "gpl-2.0-classpath"),
+    // built with --enable-gpl --enable-version3 (packages/ffmpeg.cmake there), so GPL 3.0 as a whole. The mpv version is MPV_7Z's in tools/package-windows.sh
+    Credit("mpv and FFmpeg (in the Windows app; on Linux your system's own is used)",
+        "mpv and FFmpeg contributors. Source: github.com/mpv-player/mpv (version c152964208), built with github.com/shinchiro/mpv-winbuild-cmake", "GNU GPL 3.0", "gpl-3.0"),
     Credit("Inter typeface", "The Inter Project Authors", "SIL Open Font License 1.1", "ofl-1.1"),
     Credit("Big Buck Bunny (pictures in Settings)", "Blender Foundation, peach.blender.org", "Creative Commons Attribution 3.0", null),
-    Credit("mpv (PC app, installed separately)", "mpv contributors", "GPL / LGPL, not included in Sykino", null),
+    Credit("TMDB", "Pictures of films that aren't on your server come from themoviedb.org", "This product uses TMDB but is not endorsed or certified by TMDB", null),
 )
 
 @OptIn(ExperimentalResourceApi::class)

@@ -973,7 +973,6 @@ Sykino needs mpv to play films	Для воспроизведения Sykino ну
 Sykino on this device	Sykino на этом устройстве
 Sykino plays what's in your folders. Nothing else is installed.	Sykino воспроизводит содержимое ваших папок. Больше ничего не устанавливается.
 Sykino's own, and the parts it's built with	Собственная Sykino и компоненты, из которых он собран
-Sykino's version and this device's name	Версия Sykino и имя этого устройства
 Syncing everyone…	Синхронизируем всех…
 TV Shows	Сериалы
 TV shows	Сериалы
@@ -2187,3 +2186,13 @@ Can't reach your server	Ваш сервер недоступен
 On this device	На этом устройстве
 Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	Здесь пока ничего не скачано. Когда связь появится, нажмите «Скачать» у фильма или серии, чтобы сохранить их на этом устройстве.
 You can log out once your server can be reached again.	Выйти можно будет, когда сервер снова станет доступен.
+Privacy	Конфиденциальность
+Requests from your family	Запросы вашей семьи
+Your family asks for a film or show from their phone or TV, and you say yes or no.	Семья просит фильм или сериал с телефона или телевизора, а вы отвечаете «да» или «нет».
+It works with Seerr, if your server already has it.	Работает с Seerr, если он уже есть на вашем сервере.
+Connect Seerr	Подключить Seerr
+Where Sykino finds Seerr, and its key.	Где Sykino находит Seerr и его ключ.
+Couldn't: {}. Answer it in Server admin → Requests.	Не удалось: {}. Ответьте в «Админ сервера → Запросы».
+Sykino's version, and this device's model and system	Версия Sykino, модель и система этого устройства
+A number that only shows which reports come from the same device	Номер, который лишь показывает, какие отчёты пришли с одного устройства
+Reports are deleted after 180 days.	Отчёты удаляются через 180 дней.

@@ -973,7 +973,6 @@ Sykino needs mpv to play films	Sykino 需要 mpv 才能播放影片
 Sykino on this device	此设备上的 Sykino
 Sykino plays what's in your folders. Nothing else is installed.	Sykino 播放你文件夹中的内容，不会安装其他东西。
 Sykino's own, and the parts it's built with	Sykino 自身及其使用的组件
-Sykino's version and this device's name	Sykino 版本和此设备名称
 Syncing everyone…	正在同步所有人…
 TV Shows	电视剧
 TV shows	电视剧
@@ -2187,3 +2186,13 @@ Can't reach your server	无法连接到你的服务器
 On this device	在此设备上
 Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	这里还没有下载内容。重新连接后，点按电影或剧集的“下载”，即可保存在此设备上。
 You can log out once your server can be reached again.	重新连接到服务器后即可退出登录。
+Privacy	隐私
+Requests from your family	家人的请求
+Your family asks for a film or show from their phone or TV, and you say yes or no.	家人用手机或电视请求电影或剧集，由您决定是否同意。
+It works with Seerr, if your server already has it.	需要您的服务器上已有 Seerr。
+Connect Seerr	连接 Seerr
+Where Sykino finds Seerr, and its key.	Sykino 在哪里找到 Seerr，以及它的密钥。
+Couldn't: {}. Answer it in Server admin → Requests.	未能完成：{}。请到 服务器管理 → 请求 中处理。
+Sykino's version, and this device's model and system	Sykino 的版本，以及此设备的型号和系统
+A number that only shows which reports come from the same device	一个编号，仅用于识别哪些报告来自同一设备
+Reports are deleted after 180 days.	报告会在 180 天后删除。

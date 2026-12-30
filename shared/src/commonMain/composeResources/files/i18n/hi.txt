@@ -973,7 +973,6 @@ Sykino needs mpv to play films	फ़िल्में चलाने के �
 Sykino on this device	इस डिवाइस पर Sykino
 Sykino plays what's in your folders. Nothing else is installed.	Sykino आपके फ़ोल्डरों में जो है वही चलाता है। और कुछ इंस्टॉल नहीं होता।
 Sykino's own, and the parts it's built with	Sykino की अपनी, और जिन हिस्सों से यह बना है
-Sykino's version and this device's name	Sykino का संस्करण और इस डिवाइस का नाम
 Syncing everyone…	सबको सिंक कर रहे हैं…
 TV Shows	टीवी शो
 TV shows	टीवी शो
@@ -2187,3 +2186,13 @@ Can't reach your server	आपके सर्वर तक पहुँच न�
 On this device	इस डिवाइस पर
 Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	यहाँ अभी कुछ डाउनलोड नहीं हुआ। दोबारा कनेक्ट होने पर, फ़िल्म या एपिसोड को इस डिवाइस पर रखने के लिए डाउनलोड टैप करें।
 You can log out once your server can be reached again.	सर्वर तक दोबारा पहुँच होने पर आप लॉग आउट कर सकते हैं।
+Privacy	गोपनीयता
+Requests from your family	आपके परिवार के अनुरोध
+Your family asks for a film or show from their phone or TV, and you say yes or no.	आपका परिवार फ़ोन या टीवी से कोई फ़िल्म या शो माँगता है, और आप हाँ या ना कहते हैं।
+It works with Seerr, if your server already has it.	यह Seerr के साथ काम करता है, अगर वह आपके सर्वर पर पहले से है।
+Connect Seerr	Seerr जोड़ें
+Where Sykino finds Seerr, and its key.	Sykino को Seerr कहाँ मिलता है, और उसकी कुंजी।
+Couldn't: {}. Answer it in Server admin → Requests.	नहीं हो सका: {}। सर्वर एडमिन → अनुरोध में जवाब दें।
+Sykino's version, and this device's model and system	Sykino का संस्करण, और इस डिवाइस का मॉडल व सिस्टम
+A number that only shows which reports come from the same device	एक नंबर जो सिर्फ़ बताता है कि कौन-सी रिपोर्ट एक ही डिवाइस से आई हैं
+Reports are deleted after 180 days.	रिपोर्ट 180 दिनों बाद हटा दी जाती हैं।

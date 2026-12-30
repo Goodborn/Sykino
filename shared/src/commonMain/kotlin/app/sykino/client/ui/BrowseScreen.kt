@@ -104,8 +104,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 
 const val GITHUB_URL = "https://github.com/Goodborn/Sykino"
-/** Sykino's website. Not online yet: a stand-in address until it is. */
-const val WEBSITE_URL = "https://sykino.app"
+/** Sykino's website. */
+const val WEBSITE_URL = "https://sykino.com"
+/** What Sykino keeps and sends, in plain words (PRIVACY.md in the repo says the same). */
+const val PRIVACY_URL = "https://sykino.com/privacy"
 
 /**
  * What a Browse page had loaded and where it was scrolled: kept while the page is in the back

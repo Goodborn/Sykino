@@ -973,7 +973,6 @@ Sykino needs mpv to play films	Sykino braucht mpv, um Filme abzuspielen
 Sykino on this device	Sykino auf diesem Gerät
 Sykino plays what's in your folders. Nothing else is installed.	Sykino spielt ab, was in deinen Ordnern ist. Sonst wird nichts installiert.
 Sykino's own, and the parts it's built with	Sykinos eigene und die Teile, aus denen es gebaut ist
-Sykino's version and this device's name	Sykinos Version und der Name dieses Geräts
 Syncing everyone…	Alle werden synchronisiert…
 TV Shows	Serien
 TV shows	Serien
@@ -2187,3 +2186,13 @@ Can't reach your server	Dein Server ist nicht erreichbar
 On this device	Auf diesem Gerät
 Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	Hier ist noch nichts heruntergeladen. Sobald du wieder verbunden bist, tippe bei einem Film oder einer Folge auf Herunterladen, um sie auf diesem Gerät zu behalten.
 You can log out once your server can be reached again.	Du kannst dich abmelden, sobald dein Server wieder erreichbar ist.
+Privacy	Datenschutz
+Requests from your family	Anfragen deiner Familie
+Your family asks for a film or show from their phone or TV, and you say yes or no.	Deine Familie fragt am Handy oder Fernseher nach einem Film oder einer Serie, und du sagst Ja oder Nein.
+It works with Seerr, if your server already has it.	Es funktioniert mit Seerr, wenn dein Server es schon hat.
+Connect Seerr	Seerr verbinden
+Where Sykino finds Seerr, and its key.	Wo Sykino Seerr findet, und sein Schlüssel.
+Couldn't: {}. Answer it in Server admin → Requests.	Ging nicht: {}. Beantworte es unter Server-Admin → Anfragen.
+Sykino's version, and this device's model and system	Die Version von Sykino sowie Modell und System dieses Geräts
+A number that only shows which reports come from the same device	Eine Nummer, die nur zeigt, welche Berichte vom selben Gerät kommen
+Reports are deleted after 180 days.	Berichte werden nach 180 Tagen gelöscht.
