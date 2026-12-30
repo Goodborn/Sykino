@@ -2182,3 +2182,8 @@ How fast the film is coming in right now, and how much it needs on average.	फ�
 Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: छूटी हुई तस्वीरें, 0 के पास सबसे अच्छा। Buffered: पहले से लोड हुए सेकंड।
 What draws the film. GPU means the graphics card does the work.	फ़िल्म को कौन बनाकर दिखाता है। GPU यानी यह काम ग्राफ़िक्स कार्ड करता है।
 Nothing downloaded yet. Tap Download on an episode to watch it without a connection.	अभी कुछ डाउनलोड नहीं हुआ। बिना कनेक्शन देखने के लिए एपिसोड पर डाउनलोड टैप करें।
+You are offline	आप ऑफ़लाइन हैं
+Can't reach your server	आपके सर्वर तक पहुँच नहीं हो रही
+On this device	इस डिवाइस पर
+Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	यहाँ अभी कुछ डाउनलोड नहीं हुआ। दोबारा कनेक्ट होने पर, फ़िल्म या एपिसोड को इस डिवाइस पर रखने के लिए डाउनलोड टैप करें।
+You can log out once your server can be reached again.	सर्वर तक दोबारा पहुँच होने पर आप लॉग आउट कर सकते हैं।

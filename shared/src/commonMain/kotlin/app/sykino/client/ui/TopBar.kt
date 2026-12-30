@@ -74,6 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val tabs = listOf(Section.Home, Section.Movies, Section.Shows, Section.Franchises)
+/** The tabs there's something on: without the server, those that show this device's downloads. */
+@Composable
+private fun openTabs() = if (onlyDownloads()) tabs - Section.Franchises else tabs
 
 /** Sizes for the screen it's on: a phone, a TV (seen from the sofa), a PC window or something in between. */
 private class BarSizes(val phone: Boolean, val tv: Boolean, val wide: Boolean, val modern: Boolean = false) {
@@ -184,7 +187,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             // a phone's pill spans the bar, its buttons spread evenly across it (so it fits any phone's width)
             horizontalArrangement = if (s.phone) Arrangement.SpaceBetween else Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { t ->
+            openTabs().forEach { t ->
                 Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
                     // Home is a word like the other tabs
                     BarItem({ onSection(t) }, tab = t, current = current) { lit ->
@@ -198,7 +201,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                 }
             }
             // search is the last of the tabs, as before, an icon as tall as the words
-            Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
+            if (!onlyDownloads()) Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
                 BarItem({ onSection(Section.Search) }, hint = "Search") { lit ->
                     val icon = with(LocalDensity.current) { s.text.toDp() } * 1.25f
                     Box(Modifier.padding(horizontal = s.pillIcon, vertical = 9.dp).height(icon), contentAlignment = Alignment.Center) {
@@ -219,7 +222,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
         val places = remember { androidx.compose.runtime.mutableStateMapOf<Section, androidx.compose.ui.geometry.Rect>() }
         val mark = slidingMark(places[current])
         Row(modifier.drawBehind { mark()?.let { goldLineUnder(it) } }, horizontalArrangement = Arrangement.spacedBy(if (s.phone) 16.dp else 28.dp)) {
-            tabs.forEach { t ->
+            openTabs().forEach { t ->
                 Box(Modifier.onPlaced { places[t] = it.boundsInParent() }) {
                     BarItem({ onSection(t) }, tab = t, current = current, spread = 14.dp) { lit ->
                         // the gold line hangs under the word without taking room, so the words sit on the logo's centre line
@@ -230,7 +233,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
                 }
             }
             // on a PC or TV, search is the last tab: an icon as tall as the words
-            if (s.searchTab) Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
+            if (s.searchTab && !onlyDownloads()) Box(Modifier.onPlaced { places[Section.Search] = it.boundsInParent() }) {
                 BarItem({ onSection(Section.Search) }, hint = "Search", spread = 14.dp) { lit ->
                     val on = current == Section.Search
                     val icon = with(LocalDensity.current) { s.text.toDp() } * 1.3f
@@ -266,7 +269,7 @@ private fun Underline(current: Section, s: BarSizes, down: Modifier, onSection: 
             Words(Modifier.padding(start = if (s.wide) 40.dp else 28.dp))
             Spacer(Modifier.weight(1f))
         }
-        if (!s.searchTab) {
+        if (!s.searchTab && !onlyDownloads()) {
             SearchButton(current, s, onSection)
             Spacer(Modifier.width(6.dp))
         }

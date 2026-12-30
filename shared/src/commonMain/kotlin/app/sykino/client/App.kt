@@ -184,6 +184,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             reset(Screen.Login)
         }
     }
+    // a short message over everything ("This film isn't available on this profile")
+    var notice by remember { mutableStateOf<String?>(null) }
+    /** "Log out" in the menu. Not while the server can't be reached: nobody could sign in again, not even to their downloads. */
+    fun leave() {
+        if (app.sykino.client.data.Offline.on) notice = "You can log out once your server can be reached again." else signOut()
+    }
     fun section(s: Section) {
         while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex)
         if (s != Section.Home) go(Screen.Browse(s))
@@ -196,7 +202,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.data.DownloadKeeper.run(api, d, settings, platform.unmetered) } } } }
     // The server got a new address? Find it again by its id; then look for app updates.
     DisposableEffect(Unit) {
-        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { runCatching { api.learnHomeAddress() }; api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api); keepDownloads() } }
+        platform.onForeground = { if (session.serverUrl.isNotEmpty()) scope.launch { app.sykino.client.data.Offline.lookNow(); runCatching { api.learnHomeAddress() }; api.pickAddress(); api.learnTailscale(); platform.downloads?.sync(api); keepDownloads() } }
         onDispose { platform.onForeground = null }
     }
     LaunchedEffect(Unit) {
@@ -413,6 +419,20 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // film, everyone in it gets the player on that film
     val signedIn = session.token.isNotEmpty() && screen !is Screen.Login && screen !is Screen.Server && screen !is Screen.Loading
     LaunchedEffect(signedIn) { if (signedIn) syncPlay.connect() else syncPlay.disconnect() }
+    // the server out of reach: said on every page, and only this device's downloads are shown until it answers
+    LaunchedEffect(signedIn) {
+        if (signedIn && test == null) app.sykino.client.data.Offline.watch(api, platform) else app.sykino.client.data.Offline.clear()
+    }
+    val offline = app.sykino.client.data.Offline.on
+    val wasOffline = remember { booleanArrayOf(false) }
+    LaunchedEffect(offline) {
+        // a tab with nothing to show without the server gives way to Home, which has the downloads
+        (stack.last() as? Screen.Browse)?.let { b ->
+            if (offline && platform.downloads != null && (b.genre != null || (b.section != Section.Movies && b.section != Section.Shows))) home() }
+        // back again: what was watched meanwhile goes to the server
+        if (!offline && wasOffline[0] && session.signedIn) { platform.downloads?.sync(api); keepDownloads() }
+        wasOffline[0] = offline
+    }
     // a film this device was casting when the app last closed (an update): its remote comes back while the TV plays it
     LaunchedEffect(signedIn) { if (signedIn) app.sykino.client.cast.Casting.resume(api) }
     // the computer restarted in the middle of automation's set-up (Windows): straight back to it
@@ -439,8 +459,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     // asking for films that aren't on the server yet, as this person
     val requests = remember(session.serverId, session.userId) { app.sykino.client.data.Requests(api) }
-    // a short message over everything ("This film isn't available on this profile")
-    var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(7000); notice = null } }
     // a request of theirs was approved, or is ready to watch: a card here while the app is open, even when the
     // phone already said it (phones notify when it's closed, see ReadyJob, which keeps its own list). Every 20 s while
@@ -1043,7 +1061,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onFindMore = { reset(Screen.Server) },
                 onBack = { if (session.serverUrl.isEmpty()) reset(Screen.Server) else back() },
                 onHelp = { go(Screen.ServerHelp) })
-            Screen.Home -> HomeScreen(
+            Screen.Home -> if (offline && platform.downloads != null) app.sykino.client.ui.OfflineHome(
+                api, onPlay = { go(Screen.Player(it)) }, onSection = ::section, onSettings = { go(Screen.Settings) }, onSwitchProfile = ::leave,
+            ) else HomeScreen(
                 api, home, updates,
                 onPlay = { go(Screen.Player(it, fromStart = !it.resumable)) },
                 onOpen = { go(Screen.Details(it)) },
@@ -1051,18 +1071,18 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onGenre = { go(Screen.Browse(Section.Movies, it)) },
                 onSection = ::section,
                 onSettings = { go(Screen.Settings) },
-                onSignOut = ::signOut,
+                onSignOut = ::leave,
             )
             is Screen.Browse -> if (s.section == Section.Franchises) FranchisesScreen(
                 api, onSection = ::section, onOpen = { go(Screen.FranchiseOpen(it)) },
                 onSettings = { go(Screen.Settings) },
-                onSwitchProfile = ::signOut,
+                onSwitchProfile = ::leave,
                 // kept by the page itself too: as it fades out after leaving the stack it still shows what it had
                 memory = remember { franchisesMemory ?: app.sykino.client.ui.FranchisesMemory().also { franchisesMemory = it } },
             ) else BrowseScreen(
                 api, settings, s.section, s.genre, onSection = ::section, onOpen = { go(Screen.Details(it)) },
                 onSettings = { go(Screen.Settings) },
-                onSwitchProfile = ::signOut,
+                onSwitchProfile = ::leave,
                 onBack = { if (s.genre != null) back() else section(Section.Home) },
                 onPlay = { go(Screen.Player(it)) },
                 // kept by the page itself too: as it fades out after leaving the stack it still shows what it
@@ -1075,7 +1095,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             is Screen.Wanted -> app.sykino.client.ui.WantedScreen(s.find, onOpen = { stack[stack.lastIndex] = Screen.Details(it) }, onBack = ::back,
                 onPerson = { p, photo -> go(Screen.People(p, photo)) })
             is Screen.FranchiseOpen -> FranchisePage(api, s.franchise, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
-            Screen.Profile -> ProfileScreen(api, onLogout = ::signOut, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
+            Screen.Profile -> ProfileScreen(api, onLogout = ::leave, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             is Screen.People -> PersonScreen(api, s.person, settings.showTitles, onOpen = { go(Screen.Details(it)) }, onBack = ::back, photo = s.photo,
                 onWanted = { go(Screen.Wanted(it)) })
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
@@ -1106,7 +1126,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     androidx.compose.animation.AnimatedVisibility(notice != null, enter = fadeIn(), exit = fadeOut(),
         modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().padding(bottom = if (offline) 84.dp else 40.dp), contentAlignment = Alignment.BottomCenter) {
             app.sykino.client.ui.Text(notice.orEmpty(), color = app.sykino.client.ui.Jb.text, fontSize = 15.sp,
                 modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f)).padding(horizontal = 20.dp, vertical = 12.dp))
@@ -1125,6 +1145,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
             app.sykino.client.ui.CastBar(api, casting, onOpen = { go(Screen.Cast) })
         }
+    // (over the casting bar when there is one, and not over a film)
+    androidx.compose.animation.AnimatedVisibility(offline && signedIn && !splash && stack.last() !is Screen.Player && stack.last() !is Screen.Cast,
+        enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().padding(bottom = if (casting != null) 92.dp else 16.dp), contentAlignment = Alignment.BottomCenter) { app.sykino.client.ui.OfflineSign() }
+    }
     // Home's ⓘ: the film's page as a popup over Home (only while Home is the page on top)
     if (stack.last() !is Screen.Home) infoPopup = null
     // the banner holds still while a film card is open over it

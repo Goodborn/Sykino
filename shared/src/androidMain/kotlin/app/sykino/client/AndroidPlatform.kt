@@ -142,6 +142,10 @@ class AndroidPlatform(
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }.getOrDefault(false)
 
+    override val connected: Boolean get() = runCatching {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).activeNetwork != null
+    }.getOrDefault(true)
+
     override fun multicastLock(): AutoCloseable? {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
         val lock = wifi.createMulticastLock("sykino-discovery").apply { setReferenceCounted(false); acquire() }

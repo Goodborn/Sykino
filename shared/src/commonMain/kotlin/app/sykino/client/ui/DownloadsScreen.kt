@@ -45,19 +45,19 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** What's kept on this device: its films, or with [shows] its episodes. */
-internal class SavedHere(val downloads: app.sykino.client.data.Downloads, val shows: Boolean) {
+/** What's kept on this device: its films, or with [shows] its episodes (null: both). */
+internal class SavedHere(val downloads: app.sykino.client.data.Downloads, val shows: Boolean?) {
     /** null until it was read (when Downloads is picked, so the tabs open without waiting for it). */
     var list by mutableStateOf<List<Download>?>(null)
     /** Whether the admin allows downloads for this profile (null: still asking, or offline). */
     var allowed by mutableStateOf<Boolean?>(null)
     var removing by mutableStateOf<Download?>(null)
-    fun read() = downloads.all().filter { it.item.isEpisode == shows }
+    fun read() = downloads.all().filter { shows == null || it.item.isEpisode == shows }
 }
 
-/** The downloads for Movies or Shows, kept current while they're the ones shown ([on]); null on a device that keeps none (a TV). */
+/** The downloads for Movies or Shows (or both, for Home without a connection), kept current while they're the ones shown ([on]); null on a device that keeps none (a TV). */
 @Composable
-internal fun rememberDownloads(shows: Boolean, on: Boolean): SavedHere? {
+internal fun rememberDownloads(shows: Boolean?, on: Boolean): SavedHere? {
     val downloads = LocalPlatform.current.downloads ?: return null
     val saved = remember(downloads, shows) { SavedHere(downloads, shows) }
     val api = LocalApi.current
@@ -96,13 +96,16 @@ private fun DownloadsTop(saved: SavedHere) {
     val settings = LocalSettings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val offline = app.sykino.client.data.Offline.on
+        if (saved.shows == null) Text("On this device", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
         // downloads that keep themselves current (off unless switched on)
-        if (saved.shows && saved.allowed != false) settings?.let { st -> KeepShowsCard(st) {
+        if (saved.shows == true && !offline && saved.allowed != false) settings?.let { st -> KeepShowsCard(st) {
             api?.let { a -> scope.launch { runCatching { app.sykino.client.data.DownloadKeeper.run(a, saved.downloads, st, platform.unmetered) } } }
         } }
         if (saved.list?.isEmpty() == true) Text(when {
+            offline -> "Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device."
             saved.allowed == false -> "Downloads aren't available for your profile at the moment."
-            saved.shows -> "Nothing downloaded yet. Tap Download on an episode to watch it without a connection."
+            saved.shows == true -> "Nothing downloaded yet. Tap Download on an episode to watch it without a connection."
             else -> "Nothing downloaded yet. Tap Download on a film to watch it without a connection."
         }, color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp).widthIn(max = 520.dp))
         // turned off after these were downloaded: they still play, there just can't be new ones
@@ -134,7 +137,7 @@ private fun DownloadRow(d: Download, onPlay: (Item) -> Unit, onRemove: () -> Uni
                     }
                     Text("Downloading ${(d.progress * 100).toInt()}%", fontSize = 12.sp, color = Jb.textDim)
                 }
-                else -> Text(formatBytes(d.bytes), fontSize = 12.sp, color = Jb.textFaint)
+                else -> Text(formatBytes(d.bytes), fontSize = 12.sp, color = Jb.textDim)
             }
         }
         if (d.done) JbButton(null, { onPlay(d.item) }, icon = JbIcons.play, round = true, description = "Play")

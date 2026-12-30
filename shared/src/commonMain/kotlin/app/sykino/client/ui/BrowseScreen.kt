@@ -362,8 +362,9 @@ fun BrowseScreen(
 ) {
     BackHandler(onBack = onBack)
     // what's kept on this device, films on Movies and episodes on Shows (not on a TV, which keeps none, nor a genre's page)
-    val saved = if (genre == null && (section == Section.Movies || section == Section.Shows)) rememberDownloads(shows = section == Section.Shows, on = memory.downloads) else null
-    val inDownloads = saved != null && memory.downloads
+    val saved = if (genre == null && (section == Section.Movies || section == Section.Shows)) rememberDownloads(shows = section == Section.Shows, on = memory.downloads || app.sykino.client.data.Offline.on) else null
+    // without the server, what's on this device is all there is to list
+    val inDownloads = saved != null && (memory.downloads || app.sykino.client.data.Offline.on)
     // opening a film (from Search above all) puts the on-screen keyboard away at once, so the film's page shows whole;
     // a phone or tablet's typing field also lets go, so the keyboard doesn't come back behind it (a TV keeps its focus,
     // to land back on the same spot)
@@ -588,7 +589,7 @@ fun BrowseScreen(
                         }
                     }
                 }
-                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && searchFilters))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, downloads = if (saved == null) null else inDownloads, onDownloads = { memory.downloads = true }, onFilter = { memory.downloads = false; filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && !(inDownloads && app.sykino.client.data.Offline.on) && (!isSearch || (searchBy == SearchBy.Name && searchFilters))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, downloads = if (saved == null) null else inDownloads, onDownloads = { memory.downloads = true }, onFilter = { memory.downloads = false; filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {

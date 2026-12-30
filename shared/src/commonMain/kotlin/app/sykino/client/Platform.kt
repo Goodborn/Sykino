@@ -78,6 +78,8 @@ interface Platform {
     val downloads: app.sykino.client.data.Downloads? get() = null
     /** On Wi-Fi or another connection that isn't metered (no mobile data to spend). */
     val unmetered: Boolean get() = true
+    /** Whether the device has any connection at all (Wi-Fi, a cable, mobile data); it says nothing about the server. */
+    val connected: Boolean get() = true
 
     /** Phones: the "ready" alerts were switched on or off, so the background check starts or stops (and Android is asked to allow notifications). */
     fun readyAlertsChanged(on: Boolean) {}

@@ -2182,3 +2182,8 @@ How fast the film is coming in right now, and how much it needs on average.	Sa s
 Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: pamje të kapërcyera, më mirë afër 0. Buffered: sekonda të ngarkuara tashmë.
 What draws the film. GPU means the graphics card does the work.	Çfarë e vizaton filmin. GPU do të thotë se punën e bën karta grafike.
 Nothing downloaded yet. Tap Download on an episode to watch it without a connection.	Asgjë e shkarkuar ende. Prek Shkarko te një episod për ta parë pa lidhje.
+You are offline	Je pa lidhje
+Can't reach your server	Serveri yt nuk arrihet
+On this device	Në këtë pajisje
+Nothing is downloaded here yet. Once you're connected again, tap Download on a film or episode to keep it on this device.	Këtu nuk ka ende asgjë të shkarkuar. Kur të jesh sërish i lidhur, prek Shkarko te një film ose episod për ta mbajtur në këtë pajisje.
+You can log out once your server can be reached again.	Mund të dalësh sapo serveri yt të arrihet sërish.

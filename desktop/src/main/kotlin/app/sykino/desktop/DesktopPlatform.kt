@@ -39,6 +39,10 @@ class DesktopPlatform(override val versionName: String, override val versionCode
     override val isTv = false
     /** Films kept on this computer for watching offline. */
     override val downloads: app.sykino.client.data.Downloads by lazy { DesktopDownloads(prefs("downloads")) }
+    // whether there's a way out to other networks (only looked up on this computer: nothing is sent)
+    override val connected: Boolean get() = runCatching {
+        java.net.DatagramSocket().use { it.connect(java.net.InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8)), 53); !it.localAddress.isAnyLocalAddress }
+    }.getOrDefault(false)
     override val hasOwnVolume = true
     // the Arch package, or the portable folder for any other Linux (each has its own release)
     override val updateChannel = if (Os.windows) "windows" else if (Os.portableRoot != null) "linux-portable" else "linux"
