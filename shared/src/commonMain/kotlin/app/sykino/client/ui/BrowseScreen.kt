@@ -287,8 +287,6 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     if (!platform.isTv) MenuLine("Sign in a TV", JbIcons.tv, Modifier) { onClose(); app.sykino.client.data.TvAsks.signingIn = true }
     val openPlaylists = LocalOpenPlaylists.current
     MenuLine("Playlists", JbIcons.list, Modifier) { onClose(); openPlaylists() }
-    val openHistory = LocalOpenHistory.current
-    MenuLine("Watch history", JbIcons.history, Modifier) { onClose(); openHistory() }
     // About always last, just above Log out
     val openAbout = LocalOpenAbout.current
     MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
