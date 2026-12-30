@@ -2092,25 +2092,9 @@ Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flares
 Started. It shows as working here within a minute.	已启动。一分钟内这里会显示正常。
 Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino 会填好它能填的。其余的：找到它，打开密钥页面，粘贴密钥。没有的就留空。
 Find it	查找
-Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	目前这里只有 Jellyfin。在“自动化”里连接你的应用，每个都会有一个方块。
 Not answering	没有响应
-Nobody's watching	没有人在看
-Checked on the server	已在服务器上检查
 Updating	正在更新
-All quiet	一切平静
-1 waiting for a yes	1 个等待批准
-to the library	到媒体库
-sources ready	个来源就绪
-Adding subtitles	正在添加字幕
-Keeping downloads private	保护下载隐私
-On the door	守门中
 downloading	正在下载
-On a break	休息中
-Starting	正在启动
-Stuck	卡住了
-Queued	排队中
-Restarted. It's back within a minute.	已重启。一分钟内恢复。
-Started. It shows as working within a minute.	已启动。一分钟内会显示正常。
 Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	它开着吗？这台设备连的是同一个 Wi-Fi 吗？一有响应 Sykino 就会自动继续。
 Another server	其他服务器
 Please sign in again: the server no longer knows this device.	请重新登录：服务器已不认识这台设备。

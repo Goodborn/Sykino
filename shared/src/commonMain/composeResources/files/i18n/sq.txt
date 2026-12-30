@@ -2092,25 +2092,9 @@ Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flares
 Started. It shows as working here within a minute.	U nis. Brenda një minute shfaqet këtu si në punë.
 Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino plotëson ç'mundet. Për të tjerat: gjeje, hap faqen e çelësit, ngjite çelësin. Lëri jashtë ato që s'i ke.
 Find it	Gjeje
-Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Deri tani këtu punon vetëm Jellyfin. Lidhi aplikacionet te Automatizimi dhe secili merr një pllakë.
 Not answering	Nuk përgjigjet
-Nobody's watching	Askush s'po shikon
-Checked on the server	U kontrollua në server
 Updating	Po përditësohet
-All quiet	Gjithçka e qetë
-1 waiting for a yes	1 pret një po
-to the library	në bibliotekë
-sources ready	burime gati
-Adding subtitles	Po shton titra
-Keeping downloads private	I mban shkarkimet private
-On the door	Te dera
 downloading	po shkarkohet
-On a break	Në pushim
-Starting	Po niset
-Stuck	I ngecur
-Queued	Në radhë
-Restarted. It's back within a minute.	U rinis. Kthehet brenda një minute.
-Started. It shows as working within a minute.	U nis. Brenda një minute shfaqet si në punë.
 Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	A është ndezur, dhe a është kjo pajisje në të njëjtin Wi-Fi? Sykino vazhdon vetë sapo të përgjigjet.
 Another server	Server tjetër
 Please sign in again: the server no longer knows this device.	Hyr sërish, të lutem: serveri nuk e njeh më këtë pajisje.

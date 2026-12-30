@@ -2092,25 +2092,9 @@ Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flares
 Started. It shows as working here within a minute.	Запущено. Через минуту здесь будет видно, что оно работает.
 Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino заполняет, что может. Остальное: найдите приложение, откройте его страницу с ключом, вставьте ключ. Чего нет — пропустите.
 Find it	Найти
-Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Пока здесь только Jellyfin. Подключите приложения в «Автоматизации», и у каждого появится плитка.
 Not answering	Не отвечает
-Nobody's watching	Никто не смотрит
-Checked on the server	Проверено на сервере
 Updating	Обновляется
-All quiet	Всё спокойно
-1 waiting for a yes	1 ждёт разрешения
-to the library	в библиотеку
-sources ready	источников готово
-Adding subtitles	Добавляет субтитры
-Keeping downloads private	Скрывает загрузки
-On the door	На входе
 downloading	скачивается
-On a break	На паузе
-Starting	Запускается
-Stuck	Застряло
-Queued	В очереди
-Restarted. It's back within a minute.	Перезапущено. Вернётся через минуту.
-Started. It shows as working within a minute.	Запущено. Через минуту будет видно, что оно работает.
 Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	Он включён, и это устройство в той же сети Wi-Fi? Sykino продолжит сам, как только сервер ответит.
 Another server	Другой сервер
 Please sign in again: the server no longer knows this device.	Войдите снова: сервер больше не помнит это устройство.

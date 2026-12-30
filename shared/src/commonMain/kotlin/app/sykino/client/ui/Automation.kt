@@ -1287,8 +1287,8 @@ private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canPower: Boo
     val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
     // answering, but with something of its own to look at: not plain "Working"
     val chip: @Composable () -> Unit = {
-        StatusChip(when { stopped -> "Stopped"; !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
-            when { stopped -> Jb.textFaint; !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
+        StatusChip(when { stopped -> "Stopped"; !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; h.updating -> "Updating"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
+            when { stopped -> Jb.textFaint; !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; h.updating || notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
     }
     val state = h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}"
     val stateColor = if (h.ok || h.onlyOnServer) Jb.textFaint else bad

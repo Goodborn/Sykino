@@ -208,7 +208,6 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
                 }
             }
             4 -> LibrariesPart(api, admin, scan, compact, librariesPopups)
-            7 -> AppsPart(api, watching, failed)
             6 -> LeavingSoonPart(api, compact) { t, bad -> tell(t, bad) }
             8 -> AdvancedPart(api, admin, ::tell, onConnect = { connecting = true }, askChapters = { yes ->
                 ask = Ask("Make chapter pictures?", "The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or " +
@@ -220,8 +219,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
             }
         }
     }
-    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 7 apps, 8 advanced (last, out of the way); 3 was App features,
-    // gone now every feature is on for everyone); Watching now first
+    // the open page, as the tabs counted (0 watching, 1 people, 2 devices, 4 library folders, 5 automation, 6 leaving soon, 8 advanced (last, out of the way); 3 was App features,
+    // gone now every feature is on for everyone; 7 was Apps, gone as Automation's Health says the same); Watching now first
     // a page asked for by name (the health light's Fix, a test) opens straight on it; otherwise a phone starts on its list
     val asked = remember { AdminStart.tab.also { AdminStart.tab = null } ?: sysEnv("JB_TEST_ADMIN_TAB")?.toIntOrNull() ?: startTab.takeIf { it != 0 } }
     var open by remember { mutableStateOf((asked ?: 0).coerceIn(0, 8)) }
@@ -238,11 +237,11 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
         AdminPart("Library Folders", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
         AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
         AdminPart("Leaving soon", "Films nobody watches make room, after a warning on everyone's Home", JbIcons.trash, null),
-        AdminPart("Apps", "Your apps, live: which are working, which need a look, which aren't answering", JbIcons.server, null),
+        AdminPart("", "", JbIcons.server, null),  // was Apps: not in the rail
         AdminPart("Advanced", "Settings most people never need", JbIcons.gear, null),
     )
     // grouped as Settings is: what's going on now, then what the server holds
-    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5, 7), "Advanced" to listOf(8))
+    val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5), "Advanced" to listOf(8))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
     val status = if (failed) "$server · can't reach it right now, trying again…"

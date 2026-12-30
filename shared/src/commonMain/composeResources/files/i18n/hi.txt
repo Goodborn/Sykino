@@ -2092,25 +2092,9 @@ Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flares
 Started. It shows as working here within a minute.	शुरू हो गया। एक मिनट में यहाँ चालू दिखेगा।
 Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino जो भर सकता है भर देता है। बाकी के लिए: खोजें, उसका कुंजी पेज खोलें, कुंजी चिपकाएँ। जो आपके पास नहीं है उसे छोड़ दें।
 Find it	खोजें
-Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	अभी यहाँ सिर्फ़ Jellyfin चलता है। ऑटोमेशन में अपने ऐप जोड़ें, हर एक को एक टाइल मिलेगी।
 Not answering	जवाब नहीं दे रहा
-Nobody's watching	कोई नहीं देख रहा
-Checked on the server	सर्वर पर जाँचा गया
 Updating	अपडेट हो रहा है
-All quiet	सब शांत है
-1 waiting for a yes	1 को मंज़ूरी का इंतज़ार है
-to the library	लाइब्रेरी में
-sources ready	स्रोत तैयार
-Adding subtitles	सबटाइटल जोड़ रहा है
-Keeping downloads private	डाउनलोड निजी रखता है
-On the door	दरवाज़े पर
 downloading	डाउनलोड हो रहा है
-On a break	विराम पर
-Starting	शुरू हो रहा है
-Stuck	अटका हुआ
-Queued	कतार में
-Restarted. It's back within a minute.	फिर से शुरू किया। एक मिनट में वापस आ जाएगा।
-Started. It shows as working within a minute.	शुरू हो गया। एक मिनट में चालू दिखेगा।
 Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	क्या वह चालू है, और क्या यह डिवाइस उसी Wi-Fi पर है? जवाब मिलते ही Sykino अपने आप आगे बढ़ेगा।
 Another server	दूसरा सर्वर
 Please sign in again: the server no longer knows this device.	कृपया फिर से साइन इन करें: सर्वर अब इस डिवाइस को नहीं पहचानता।

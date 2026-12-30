@@ -2092,25 +2092,9 @@ Not running yet? Start it from Docker with the image ghcr.io/flaresolverr/flares
 Started. It shows as working here within a minute.	Gestartet. In einer Minute steht hier, dass es läuft.
 Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.	Sykino füllt aus, was es kann. Für den Rest: finden, die Schlüsselseite öffnen, Schlüssel einfügen. Lass weg, was du nicht hast.
 Find it	Finden
-Only Jellyfin works here so far. Connect your apps on Automation and each gets a tile.	Bisher läuft hier nur Jellyfin. Verbinde deine Apps unter Automatisierung, dann bekommt jede eine Kachel.
 Not answering	Antwortet nicht
-Nobody's watching	Niemand schaut
-Checked on the server	Auf dem Server geprüft
 Updating	Wird aktualisiert
-All quiet	Alles ruhig
-1 waiting for a yes	1 wartet auf ein Ja
-to the library	in die Bibliothek
-sources ready	Quellen bereit
-Adding subtitles	Fügt Untertitel hinzu
-Keeping downloads private	Hält Downloads privat
-On the door	An der Tür
 downloading	lädt herunter
-On a break	Macht Pause
-Starting	Startet
-Stuck	Hängt
-Queued	In der Warteschlange
-Restarted. It's back within a minute.	Neu gestartet. In einer Minute ist es wieder da.
-Started. It shows as working within a minute.	Gestartet. In einer Minute steht da, dass es läuft.
 Is it on, and is this device on the same Wi-Fi? Sykino carries on by itself as soon as it answers.	Ist er an, und ist dieses Gerät im selben WLAN? Sykino macht von selbst weiter, sobald er antwortet.
 Another server	Anderer Server
 Please sign in again: the server no longer knows this device.	Bitte melde dich neu an: Der Server kennt dieses Gerät nicht mehr.
