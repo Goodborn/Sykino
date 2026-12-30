@@ -150,7 +150,6 @@ fun MpvPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: B
             subBox(settings.subBackground).forEach { (k, v) -> put(k, v) }
             put("volume", platform.volume.coerceAtMost(settings.maxVolume).toString())
             put("volume-max", settings.maxVolume.toString())
-            if (settings.hush) put("af", HUSH)
         }
     }
     val fallBack: (Double?) -> Unit = { at ->
@@ -305,6 +304,7 @@ private fun PlayerBody(
     }
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null, at: Double? = null) {
+        settings.filmStarts(item, before = current)
         if (current?.id != item.id) smoother = false   // a new film starts as the original again
         engine.log("asked to play ${item.name}")
         error = null; networkLost = false; reconnecting = false; ended = false

@@ -42,6 +42,8 @@ object Casting {
     var skipMs = 10_000L
     /** The person's subtitle size, height, dark box and Hush, as Sykino's player takes them (set by the app). */
     var look: () -> app.sykino.json.JSONObject? = { null }
+    /** A film starts on the TV, after the one before it there in the same sitting (null: picked afresh); set by the app. */
+    var onFilm: (item: Item, before: Item?) -> Unit = { _, _ -> }
     /** The server's address on this device, for the lock screen's poster. */
     var imageBase: String? = null
         private set
@@ -50,6 +52,7 @@ object Casting {
     /** Casts [item] to [target] from [startMs] (a film already cast elsewhere stops there first). */
     fun start(api: Jellyfin, target: CastTarget, item: Item, startMs: Long, sourceId: String? = null, audio: Int? = null, subtitle: Int? = null): CastSession {
         session?.end(stopTv = session?.target?.key != target.key)
+        onFilm(item, null)
         val s = CastSession(api, target, item, sourceId, audio, subtitle)
         imageBase = api.session.serverUrl.trimEnd('/')
         session = s
@@ -533,6 +536,7 @@ class CastSession internal constructor(
         // a series goes on with its next episode, as in the player
         val next = if (item.isEpisode) runCatching { api.nextEpisode(item) }.getOrNull() else null
         if (next != null) {
+            Casting.onFilm(next, item)
             item = next; reported = false; source = null; media = null
             runCatching { api.item(next.id) }.getOrNull()?.let { full -> source = full.sources.firstOrNull() }
             sourceId = null

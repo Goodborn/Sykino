@@ -259,11 +259,22 @@ class Settings(private val prefs: Prefs, private val tv: Boolean = false) {
         get() = _filmPace.value
         set(v) { _filmPace.value = v; prefs.putBoolean("filmPace", v) }
 
-    private val _hush = mutableStateOf(prefs.getBoolean("hush", false))
-    /** Hush: loud scenes softened and voices lifted, for late nights and sleeping children. */
+    private val _hush = mutableStateOf(false)
+    private var hushFilm: String? = null
+    /**
+     * Hush: loud scenes softened and voices lifted, for late nights and sleeping children. Never saved: it's off until
+     * turned on, and only for the film it was turned on for ([filmStarts]).
+     */
     var hush: Boolean
         get() = _hush.value
-        set(v) { _hush.value = v; prefs.putBoolean("hush", v) }
+        set(v) { _hush.value = v }
+
+    /** [item] starts playing (after [before], in the same sitting): Hush goes off, unless it's the same film or the show's next episode. */
+    fun filmStarts(item: Item, before: Item? = null) {
+        val samePlace = item.id == hushFilm || (item.seriesId != null && before?.seriesId == item.seriesId)
+        if (!samePlace) hush = false
+        hushFilm = item.id
+    }
 
     private val _language = mutableStateOf(app.sykino.client.ui.AppLanguage.of(prefs.getString("language", null) ?: app.sykino.client.ui.AppLanguage.ofDevice().code))
     /** The language of Sykino's own words (Settings → Language), the device's own one until picked. */

@@ -309,6 +309,7 @@ fun IosPlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: B
     }
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null) {
+        settings.filmStarts(item, before = current)
         if (current?.id != item.id) { smoother = false; audioConvert = false; burn = false }
         println("player: asked to play ${item.title}")
         jumpedAt = nowMs()

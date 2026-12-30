@@ -375,6 +375,7 @@ fun PlayerScreen(api: Jellyfin, settings: Settings, start: Item, fromStart: Bool
     }
 
     suspend fun play(item: Item, fromStart: Boolean = false, source: String? = null) {
+        settings.filmStarts(item, before = current)
         if (current?.id != item.id) smoother = false   // a new film starts as the original again
         android.util.Log.i("Sykino", "asked to play ${item.title}")
         // the next episode (or film) gets a fresh player, like opening it again: one that played to the
