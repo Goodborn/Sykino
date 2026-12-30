@@ -2181,3 +2181,4 @@ The kind of sound, and how many speakers it's made for.	声音的类型，以及
 How fast the film is coming in right now, and how much it needs on average.	影片当前的传输速度，以及它平均需要的速度。
 Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped：跳过的帧数，越接近 0 越好。Buffered：已加载的秒数。
 What draws the film. GPU means the graphics card does the work.	由什么来绘制影片。GPU 表示由显卡完成。
+Nothing downloaded yet. Tap Download on an episode to watch it without a connection.	还没有下载内容。点按剧集的“下载”即可离线观看。

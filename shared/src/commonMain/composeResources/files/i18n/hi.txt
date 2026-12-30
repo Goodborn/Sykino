@@ -2181,3 +2181,4 @@ The kind of sound, and how many speakers it's made for.	आवाज़ का �
 How fast the film is coming in right now, and how much it needs on average.	फ़िल्म अभी कितनी तेज़ी से आ रही है, और उसे औसतन कितनी स्पीड चाहिए।
 Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: छूटी हुई तस्वीरें, 0 के पास सबसे अच्छा। Buffered: पहले से लोड हुए सेकंड।
 What draws the film. GPU means the graphics card does the work.	फ़िल्म को कौन बनाकर दिखाता है। GPU यानी यह काम ग्राफ़िक्स कार्ड करता है।
+Nothing downloaded yet. Tap Download on an episode to watch it without a connection.	अभी कुछ डाउनलोड नहीं हुआ। बिना कनेक्शन देखने के लिए एपिसोड पर डाउनलोड टैप करें।

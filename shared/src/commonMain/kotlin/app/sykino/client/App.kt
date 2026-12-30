@@ -111,7 +111,6 @@ internal sealed interface Screen {
     data object About : Screen
     data object Settings : Screen
     data object Admin : Screen
-    data object Downloads : Screen
     data object Playlists : Screen
     data object History : Screen
     data class PlaylistOpen(val playlist: app.sykino.client.data.Playlist) : Screen
@@ -814,7 +813,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         LocalSettings provides settings, LocalApi provides api,
         app.sykino.client.ui.LocalGoHome provides (if (stack.size > 2 && stack.any { it is Screen.Home }) ::home else null),
         LocalOpenProfile provides { go(Screen.Profile) }, app.sykino.client.ui.LocalOpenAbout provides { go(Screen.About) }, LocalOpenAdmin provides { go(Screen.Admin) }, LocalSyncPlay provides syncPlay,
-        app.sykino.client.ui.LocalOpenDownloads provides { go(Screen.Downloads) },
         app.sykino.client.ui.LocalOpenPlaylists provides { go(Screen.Playlists) },
         app.sykino.client.ui.LocalOpenHistory provides { go(Screen.History) },
         app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
@@ -1066,6 +1064,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onSettings = { go(Screen.Settings) },
                 onSwitchProfile = ::signOut,
                 onBack = { if (s.genre != null) back() else section(Section.Home) },
+                onPlay = { go(Screen.Player(it)) },
                 // kept by the page itself too: as it fades out after leaving the stack it still shows what it
                 // had (it was blank for a moment going back to Home)
                 memory = remember(s) { browseMemory.getOrPut(s) { app.sykino.client.ui.BrowseMemory(
@@ -1081,7 +1080,6 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onWanted = { go(Screen.Wanted(it)) })
             Screen.About -> app.sykino.client.ui.AboutScreen(api, updates, onChangeServer = { go(Screen.Servers) }, onBack = ::back)
             Screen.Admin -> app.sykino.client.ui.AdminScreen(api, onBack = ::back)
-            Screen.Downloads -> app.sykino.client.ui.DownloadsScreen(onPlay = { go(Screen.Player(it)) }, onBack = ::back)
             Screen.Playlists -> app.sykino.client.ui.PlaylistsScreen(api, onOpen = { go(Screen.PlaylistOpen(it)) }, onBack = ::back)
             Screen.History -> app.sykino.client.ui.HistoryScreen(api, onOpen = { go(Screen.Details(it)) }, onBack = ::back)
             is Screen.PlaylistOpen -> app.sykino.client.ui.PlaylistScreen(api, s.playlist, onPlay = { list, from ->

@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
@@ -45,95 +45,109 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Films kept on this phone: watch them anywhere, even with no connection. */
+/** What's kept on this device: its films, or with [shows] its episodes. */
+internal class SavedHere(val downloads: app.sykino.client.data.Downloads, val shows: Boolean) {
+    /** null until it was read (when Downloads is picked, so the tabs open without waiting for it). */
+    var list by mutableStateOf<List<Download>?>(null)
+    /** Whether the admin allows downloads for this profile (null: still asking, or offline). */
+    var allowed by mutableStateOf<Boolean?>(null)
+    var removing by mutableStateOf<Download?>(null)
+    fun read() = downloads.all().filter { it.item.isEpisode == shows }
+}
+
+/** The downloads for Movies or Shows, kept current while they're the ones shown ([on]); null on a device that keeps none (a TV). */
 @Composable
-fun DownloadsScreen(onPlay: (Item) -> Unit, onBack: () -> Unit) {
-    val platform = LocalPlatform.current
-    val downloads = platform.downloads
-    platform.BackHandler(true, onBack)
-    var list by remember { mutableStateOf(downloads?.all().orEmpty()) }
+internal fun rememberDownloads(shows: Boolean, on: Boolean): SavedHere? {
+    val downloads = LocalPlatform.current.downloads ?: return null
+    val saved = remember(downloads, shows) { SavedHere(downloads, shows) }
+    val api = LocalApi.current
     // progress moves on by itself (asked of Android's download manager off the main thread, so the list never stutters);
     // not while another page covers this one
     val onTop = LocalPageOnTop.current
-    LaunchedEffect(onTop) {
-        if (!onTop) return@LaunchedEffect
+    LaunchedEffect(saved, on, onTop) {
+        if (!on || !onTop) return@LaunchedEffect
         while (true) {
+            saved.list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { saved.read() }
             delay(1000)
             app.sykino.client.AppVisibility.awaitQuiet()
-            list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads?.all().orEmpty() }
         }
     }
-    var removing by remember { mutableStateOf<Download?>(null) }
+    LaunchedEffect(saved, on) { if (on) saved.allowed = api?.let { if (it.reachable()) it.canDownload() else null } }
+    return saved
+}
+
+/** Movies' and Shows' "Downloads": watch them anywhere, even with no connection. */
+internal fun LazyGridScope.downloadItems(saved: SavedHere, onPlay: (Item) -> Unit) {
+    item(key = "downloads", span = { GridItemSpan(maxLineSpan) }, contentType = "downloads") { Centred { DownloadsTop(saved) } }
+    items(saved.list.orEmpty(), key = { "download " + it.item.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { "download" }) { d ->
+        Centred { DownloadRow(d, onPlay) { saved.removing = d } }
+    }
+}
+
+@Composable
+private fun Centred(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { content() } }
+
+/** Over the list: keeping shows up to date (Shows only), and why there's nothing here or nothing new. */
+@Composable
+private fun DownloadsTop(saved: SavedHere) {
+    val api = LocalApi.current
+    val platform = LocalPlatform.current
     val settings = LocalSettings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // whether the admin allows downloads for this profile (null: still asking, or offline)
-    val api = LocalApi.current
-    var allowed by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { allowed = api?.let { if (it.reachable()) it.canDownload() else null } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // downloads that keep themselves current (off unless switched on)
+        if (saved.shows && saved.allowed != false) settings?.let { st -> KeepShowsCard(st) {
+            api?.let { a -> scope.launch { runCatching { app.sykino.client.data.DownloadKeeper.run(a, saved.downloads, st, platform.unmetered) } } }
+        } }
+        if (saved.list?.isEmpty() == true) Text(when {
+            saved.allowed == false -> "Downloads aren't available for your profile at the moment."
+            saved.shows -> "Nothing downloaded yet. Tap Download on an episode to watch it without a connection."
+            else -> "Nothing downloaded yet. Tap Download on a film to watch it without a connection."
+        }, color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp).widthIn(max = 520.dp))
+        // turned off after these were downloaded: they still play, there just can't be new ones
+        else if (saved.allowed == false) Text("New downloads aren't available for your profile at the moment. The ones below still play.",
+            color = Jb.textDim, fontSize = 14.sp)
+    }
+}
 
-    Column(Modifier.fillMaxSize().jbPage().safeDrawingPadding()) {
-        Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            JbButton(null, onBack, icon = JbIcons.back, round = true, description = "Back")
-            HomeNextToBack()
-            Spacer(Modifier.width(10.dp))
-            Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+/** One film or episode on this device: how far along it is, Play and Delete. */
+@Composable
+private fun DownloadRow(d: Download, onPlay: (Item) -> Unit, onRemove: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill)
+            .clickable(enabled = d.done) { onPlay(d.item) }.padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(60.dp, 90.dp).clip(RoundedCornerShape(8.dp)).background(Jb.surface)) {
+            d.poster?.let { AsyncImage(okio.Path.Companion.run { it.toPath() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 760.dp).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // downloads that keep themselves current (off unless switched on)
-                if (allowed != false) settings?.let { st -> item(key = "keep", contentType = "keep") { KeepShowsCard(st) {
-                    api?.let { a -> downloads?.let { d -> scope.launch { runCatching {
-                        app.sykino.client.data.DownloadKeeper.run(a, d, st, platform.unmetered) } } } }
-                } } }
-                if (list.isEmpty()) item(key = "empty", contentType = "empty") { Text(
-                    if (allowed == false) "Downloads aren't available for your profile at the moment."
-                    else "Nothing downloaded yet. Tap Download on a film to watch it without a connection.",
-                    color = Jb.textDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp).widthIn(max = 520.dp)) }
-                // turned off after these were downloaded: they still play, there just can't be new ones
-                if (allowed == false && list.isNotEmpty()) item {
-                    Text("New downloads aren't available for your profile at the moment. The ones below still play.",
-                        color = Jb.textDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
-                }
-                items(list, key = { it.item.id }, contentType = { "item" }) { d ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Jb.cardFill)
-                            .clickable(enabled = d.done) { onPlay(d.item) }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(60.dp, 90.dp).clip(RoundedCornerShape(8.dp)).background(Jb.surface)) {
-                            d.poster?.let { AsyncImage(okio.Path.Companion.run { it.toPath() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(d.item.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(d.item.subtitle, fontSize = 12.sp, color = Jb.textDim, maxLines = 1)
-                            when {
-                                d.failed -> Text("Download failed", fontSize = 12.sp, color = Jb.danger)
-                                !d.done -> {
-                                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Jb.surface)) {
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth(d.progress.coerceIn(0f, 1f)).background(Jb.accent))
-                                    }
-                                    Text("Downloading ${(d.progress * 100).toInt()}%", fontSize = 12.sp, color = Jb.textDim)
-                                }
-                                else -> Text(formatBytes(d.bytes), fontSize = 12.sp, color = Jb.textFaint)
-                            }
-                        }
-                        if (d.done) JbButton(null, { onPlay(d.item) }, icon = JbIcons.play, round = true, description = "Play")
-                        JbButton(null, { removing = d }, icon = JbIcons.trash, round = true, description = "Delete download")
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(d.item.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(d.item.subtitle, fontSize = 12.sp, color = Jb.textDim, maxLines = 1)
+            when {
+                d.failed -> Text("Download failed", fontSize = 12.sp, color = Jb.danger)
+                !d.done -> {
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Jb.surface)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(d.progress.coerceIn(0f, 1f)).background(Jb.accent))
                     }
+                    Text("Downloading ${(d.progress * 100).toInt()}%", fontSize = 12.sp, color = Jb.textDim)
                 }
+                else -> Text(formatBytes(d.bytes), fontSize = 12.sp, color = Jb.textFaint)
             }
         }
+        if (d.done) JbButton(null, { onPlay(d.item) }, icon = JbIcons.play, round = true, description = "Play")
+        JbButton(null, { onRemove() }, icon = JbIcons.trash, round = true, description = "Delete download")
     }
-    Leaving(removing) { d ->
-        ConfirmDialog(if (d.done) "Delete the download?" else "Stop downloading?", "Delete",
-            onConfirm = { downloads?.remove(d.item.id); list = downloads?.all().orEmpty(); removing = null },
-            onDismiss = { removing = null }, detail = "${d.item.title} stays on the server; only this device's copy goes.")
-    }
+}
+
+/** "Delete the download?", over the page. */
+@Composable
+internal fun RemoveDownload(saved: SavedHere) = Leaving(saved.removing) { d ->
+    ConfirmDialog(if (d.done) "Delete the download?" else "Stop downloading?", "Delete",
+        onConfirm = { saved.downloads.remove(d.item.id); saved.list = saved.read(); saved.removing = null },
+        onDismiss = { saved.removing = null }, detail = "${d.item.title} stays on the server; only this device's copy goes.")
 }
 
 /**

@@ -2181,3 +2181,4 @@ The kind of sound, and how many speakers it's made for.	Lloji i zërit dhe për 
 How fast the film is coming in right now, and how much it needs on average.	Sa shpejt po vjen filmi tani dhe sa i duhet mesatarisht.
 Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: pamje të kapërcyera, më mirë afër 0. Buffered: sekonda të ngarkuara tashmë.
 What draws the film. GPU means the graphics card does the work.	Çfarë e vizaton filmin. GPU do të thotë se punën e bën karta grafike.
+Nothing downloaded yet. Tap Download on an episode to watch it without a connection.	Asgjë e shkarkuar ende. Prek Shkarko te një episod për ta parë pa lidhje.

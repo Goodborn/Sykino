@@ -120,6 +120,8 @@ class BrowseMemory(base: Filter) {
     var filter by mutableStateOf(base)
     var query by mutableStateOf("")
     var searchBy by mutableStateOf(SearchBy.Name)
+    /** Movies and Shows: "Downloads" is picked beside Favorites, so the page lists what's kept on this device. */
+    var downloads by mutableStateOf(false)
     val items = mutableStateListOf<Item>()
     var total by mutableIntStateOf(-1)
     /** the genre chips, kept so coming back doesn't build them again while the page fades in */
@@ -287,10 +289,6 @@ private fun ProfileMenu(onClose: () -> Unit, onAdvanced: () -> Unit, onLogout: (
     MenuLine("Playlists", JbIcons.list, Modifier) { onClose(); openPlaylists() }
     val openHistory = LocalOpenHistory.current
     MenuLine("Watch history", JbIcons.history, Modifier) { onClose(); openHistory() }
-    if (platform.downloads != null) {
-        val openDownloads = LocalOpenDownloads.current
-        MenuLine("Downloads", JbIcons.download, Modifier) { onClose(); openDownloads() }
-    }
     // About always last, just above Log out
     val openAbout = LocalOpenAbout.current
     MenuLine("About", JbIcons.info, Modifier) { onClose(); openAbout() }
@@ -360,8 +358,12 @@ fun BrowseScreen(
     onSwitchProfile: () -> Unit,
     onBack: () -> Unit,
     memory: BrowseMemory = remember(section, genre) { BrowseMemory(Filter(genre = genre, favorites = section == Section.Favorites)) },
+    onPlay: (Item) -> Unit = onOpen,
 ) {
     BackHandler(onBack = onBack)
+    // what's kept on this device, films on Movies and episodes on Shows (not on a TV, which keeps none, nor a genre's page)
+    val saved = if (genre == null && (section == Section.Movies || section == Section.Shows)) rememberDownloads(shows = section == Section.Shows, on = memory.downloads) else null
+    val inDownloads = saved != null && memory.downloads
     // opening a film (from Search above all) puts the on-screen keyboard away at once, so the film's page shows whole;
     // a phone or tablet's typing field also lets go, so the keyboard doesn't come back behind it (a TV keeps its focus,
     // to land back on the same spot)
@@ -526,7 +528,7 @@ fun BrowseScreen(
         // a floating keyboard doesn't say how much it covers: count on the lower half
         val covered = maxOf(imeBottom, maxHeight * 0.48f)
         val stripHeight = (maxHeight - covered - top - 54.dp - 34.dp).coerceIn(90.dp, 300.dp)
-        val shown = if (tvTyping) emptyList() else holding ?: items
+        val shown = if (tvTyping || inDownloads) emptyList() else holding ?: items
         val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         // Search's field (the typing one while a TV's keyboard is up, the big one after)
@@ -586,7 +588,7 @@ fun BrowseScreen(
                         }
                     }
                 }
-                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && searchFilters))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, onFilter = { filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
+                if (!tvTyping && (!isSearch || (searchBy == SearchBy.Name && searchFilters))) FilterChips(filter, genre == null, genreNames.mainGenresOnly(), compact, kindChip = false, random = !isSearch && section != Section.Favorites, search = isSearch, open = menu, downloads = if (saved == null) null else inDownloads, onDownloads = { memory.downloads = true }, onFilter = { memory.downloads = false; filter = it }, onOpen = { menu = if (it == menu) null else it }, onClear = { filter = base }, drop = { key ->
                     val decades = listOf(null, 2020, 2010, 2000, 1990, 1980, 1970, 0)
                     when (key) {
                         "genre" -> {
@@ -614,7 +616,7 @@ fun BrowseScreen(
                 // what's already here comes first, under its own heading; what isn't follows below
                 if (isSearch && !tvTyping && query.isNotBlank() && (items.isNotEmpty() || total == 0))
                     Text("Library", fontSize = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                if (!tvTyping && total == 0 && !loading && (!isSearch || query.isNotBlank())) Text(when {
+                if (!tvTyping && !inDownloads && total == 0 && !loading && (!isSearch || query.isNotBlank())) Text(when {
                     section == Section.Favorites && !filter.active -> "No favorites yet. Tap ♥ on a film or show to add it."
                     isSearch -> "Nothing in your Library matches."
                     else -> "Nothing found."
@@ -626,7 +628,7 @@ fun BrowseScreen(
         val page = remember { androidx.compose.ui.focus.FocusRequester() }
         // the A–Z strip down the right of a long list (not Search, nor several genres picked at once, whose list the
         // server can't count; nor a TV, whose remote moves through the posters)
-        val letters = !isSearch && !onTv && layout == Settings.Layout.Grid && filter.also.isEmpty() && total > 40
+        val letters = !isSearch && !onTv && !inDownloads && layout == Settings.Layout.Grid && filter.also.isEmpty() && total > 40
         val letterWidth = if (compact) 20.dp else 24.dp
         val jumping = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         fun jumpTo(letter: Char) {
@@ -654,7 +656,7 @@ fun BrowseScreen(
                 val grid = memory.grid
                 LaunchedEffect(grid) {
                     snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                        .distinctUntilChanged().filter { it >= items.size - 24 }.collect { more() }
+                        .distinctUntilChanged().filter { it >= items.size - 24 }.collect { if (!memory.downloads) more() }
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(cell),
@@ -667,8 +669,9 @@ fun BrowseScreen(
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { header() }
                     items(shown, key = { it.id }, contentType = { "item" }) { Box(Modifier.animateItem(fadeInSpec = tween(380), fadeOutSpec = tween(200), placementSpec = tween(380))) { PosterTile(api, it, cell) { onOpen(it) } } }
+                    if (saved != null && inDownloads) downloadItems(saved, onPlay)
                     // (also between tries for a page the server couldn't be asked for)
-                    if (loading || lost > 0) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                    if (!inDownloads && (loading || lost > 0)) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
                     // under the library: what matches by name but isn't here, to ask for (a full grid when nothing is here)
                     if (isSearch && !tvTyping && searchBy == SearchBy.Name) item(span = { GridItemSpan(maxLineSpan) }) {
                         // a film that isn't here can't be a favourite or watched yet
@@ -754,6 +757,7 @@ fun BrowseScreen(
                 else -> memory.rows.animateScrollToItem(0) } } } }))
 
 
+        saved?.let { RemoveDownload(it) }
         Leaving(menu.takeIf { it == "random" }) { _ ->
             RandomPick(api, types, filter, false,
                 section, onPick = { menu = null; onOpen(it) }, onDismiss = { menu = null })
@@ -770,13 +774,17 @@ private fun Loading() {
 
 @Composable
 private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>, compact: Boolean, kindChip: Boolean = false, random: Boolean, open: String?, drop: @Composable (String) -> Unit,
-                        search: Boolean = false,
+                        search: Boolean = false, downloads: Boolean? = null, onDownloads: () -> Unit = {},
                         onOpen: (String) -> Unit, onFilter: (Filter) -> Unit, onClear: () -> Unit) {
     val picked = listOfNotNull(filter.genre) + filter.also
     // the chips sit on a dark see-through glass with white words, readable over any picture or colour behind them
     val segmented: @Composable (Boolean) -> Unit = { stretch ->
-        val labels = listOf("All", "Unwatched", "Watched", "Favorites")
-        val at = when { filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
+        // [downloads]: whether it's the one picked; null where there are none to show (a TV)
+        val labels = listOfNotNull("All", "Unwatched", "Watched", "Favorites", "Downloads".takeIf { downloads != null })
+        // five across a phone: a little smaller, so no word is cut short in any language
+        val five = stretch && labels.size > 4
+        val size = if (!five) 14.sp else if (labels.sumOf { Words.tr(it).length } > 44) 11.sp else 12.sp
+        val at = when { downloads == true -> 4; filter.favorites -> 3; filter.watched == Filter.Watched.Unwatched -> 1; filter.watched == Filter.Watched.Watched -> 2; else -> 0 }
         Row((if (stretch) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(50)).background(chipGlass)
             .border(1.dp, chipEdge, RoundedCornerShape(50)).padding(3.dp)) {
             labels.forEachIndexed { i, l ->
@@ -784,11 +792,11 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
                 val focused by source.collectIsHighlightedAsState()
                 val bg by androidx.compose.animation.animateColorAsState(if (focused) Jb.focus else if (i == at) Jb.accent else Color.Transparent, tween(260), label = "seg")
                 val ink by androidx.compose.animation.animateColorAsState(if (focused || i == at) Jb.onAccent else chipInk, tween(260), label = "segInk")
-                Text(l, fontSize = 14.sp, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
+                Text(l, fontSize = size, color = ink, fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = (if (stretch) Modifier.weight(Words.tr(l).length + 6f) else Modifier).clip(RoundedCornerShape(50)).background(bg).hoverable(source)
+                    modifier = (if (stretch) Modifier.weight(Words.tr(l).length + if (five) 4f else 6f) else Modifier).clip(RoundedCornerShape(50)).background(bg).hoverable(source)
                         .clickable(interactionSource = source, indication = null) {
-                            onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
+                            if (i == 4) onDownloads() else onFilter(filter.copy(favorites = i == 3, watched = when (i) { 1 -> Filter.Watched.Unwatched; 2 -> Filter.Watched.Watched; else -> Filter.Watched.Any }))
                         }.padding(horizontal = if (stretch) 2.dp else 14.dp, vertical = 7.dp))
             }
         }
@@ -815,6 +823,8 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
         // width, and under it the other filters on as many lines as they need, all in view without sliding
         if (compact) {
             segmented(true)
+            // (the other filters sort the server's list, not this device's)
+            if (downloads != true)
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             if (random) DiceCentred({ Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { kind(); genresChip(); years() } },
                 { randomChip() }, { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quality(); age(); rest() } })
@@ -825,9 +835,9 @@ private fun FilterChips(filter: Filter, genreChip: Boolean, genres: List<String>
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 segmented(false)
                 Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
+                if (downloads != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { kind(); genresChip(); years(); quality(); age(); rest() }
             }
-            randomChip()
+            if (downloads != true) randomChip()
         }
     }
 }
