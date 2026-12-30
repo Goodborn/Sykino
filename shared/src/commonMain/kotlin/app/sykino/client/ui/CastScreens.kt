@@ -61,6 +61,10 @@ data class CastRequest(val item: Item, val startMs: Long, val sourceId: String? 
 
 object CastUi {
     var request by mutableStateOf<CastRequest?>(null)
+    /** The PC's player shows the picker itself: its film is a window of its own, over everything the app draws. */
+    var shownByPlayer by mutableStateOf(false)
+    /** A TV was picked: the app goes to its remote (set by the app, for a picker shown by the player). */
+    var onCast: (CastSession) -> Unit = {}
     /** TVs found the last time, shown straight away the next time while it looks again. */
     internal var lastFound by mutableStateOf<List<CastTarget>>(emptyList())
 }

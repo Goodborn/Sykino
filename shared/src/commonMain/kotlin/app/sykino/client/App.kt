@@ -1137,13 +1137,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             onClose = { infoPopup = null })
     }
     // Cast pressed: the TVs to pick from
-    app.sykino.client.ui.CastUi.request?.let { req ->
-        app.sykino.client.ui.CastPicker(api, req, onCast = { c ->
-            app.sykino.client.ui.CastUi.request = null
-            shownCast = c
-            // from the player: the remote takes its place (the player closes and reports where it stopped)
-            if (req.fromPlayer && stack.last() is Screen.Player) stack[stack.lastIndex] = Screen.Cast else go(Screen.Cast)
-        }, onDismiss = { app.sykino.client.ui.CastUi.request = null })
+    val onCast: (app.sykino.client.cast.CastSession) -> Unit = { c ->
+        val fromPlayer = app.sykino.client.ui.CastUi.request?.fromPlayer == true
+        app.sykino.client.ui.CastUi.request = null
+        shownCast = c
+        // from the player: the remote takes its place (the player closes and reports where it stopped)
+        if (fromPlayer && stack.last() is Screen.Player) stack[stack.lastIndex] = Screen.Cast else go(Screen.Cast)
+    }
+    androidx.compose.runtime.SideEffect { app.sykino.client.ui.CastUi.onCast = onCast }
+    app.sykino.client.ui.CastUi.request?.takeIf { !(it.fromPlayer && app.sykino.client.ui.CastUi.shownByPlayer) }?.let { req ->
+        app.sykino.client.ui.CastPicker(api, req, onCast = onCast, onDismiss = { app.sykino.client.ui.CastUi.request = null })
     }
     app.sykino.client.ui.MessagePopup(message, onDone = { message = null })
     // a TV asking to be signed in: this profile's phones hear it on the Wi-Fi while Sykino is open

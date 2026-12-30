@@ -749,6 +749,13 @@ private fun PlayerBody(
     if (System.getenv("JB_TEST_FIND") != null && System.getenv("JB_TEST_SERVER") != null)
         LaunchedEffect(Unit) { delay(6000); menu = app.sykino.client.FIND_MENU }
 
+    // "Play on a TV" open: over the film, so it's shown by the player where the film has a window of its own
+    val pickingTv = app.sykino.client.ui.CastUi.request?.fromPlayer == true
+    DisposableEffect(native) {
+        app.sykino.client.ui.CastUi.shownByPlayer = native
+        onDispose { app.sykino.client.ui.CastUi.shownByPlayer = false; app.sykino.client.ui.CastUi.request = null }
+    }
+
     // the player's keys work at window level: they must not depend on which button has focus
     // (a click on the picture hides the controls, and a focused button going away left no focus)
     // (a key going down; true when the player used it)
@@ -756,7 +763,7 @@ private fun PlayerBody(
         // locked: every key is used up doing nothing; Enter or L held opens it
         if (lock.locked) { lock.keyDown(key == Key.Enter || key == Key.NumPadEnter || key == Key.L); return@rememberUpdatedState true }
         if (still.active) { carryOn(); return@rememberUpdatedState true }
-        if (menu != null) return@rememberUpdatedState false
+        if (menu != null || pickingTv) return@rememberUpdatedState false
         when (key) {
             Key.Spacebar, Key.K -> { togglePause(); show(); true }
             Key.DirectionLeft -> { jump(-skipMs); true }
@@ -818,7 +825,7 @@ private fun PlayerBody(
         Modifier.fillMaxSize().then(if (native) Modifier else Modifier.background(Color.Black))
             .onSizeChanged { engine.targetW = it.width; engine.targetH = it.height }
             .focusRequester(focus).focusable()
-            .then(if (!controls && menu == null && !lock.locked) Modifier.pointerHoverIcon(noCursor) else Modifier)
+            .then(if (!controls && menu == null && !pickingTv && !lock.locked) Modifier.pointerHoverIcon(noCursor) else Modifier)
             // the mouse moving keeps the controls up. A mouse says so hundreds of times a second, and each time had the
             // whole player built again (as often as the screen draws, while the film plays): now at most a few times a
             // second while the controls are already showing, and at once when they're hidden
@@ -829,7 +836,7 @@ private fun PlayerBody(
             .onPointerEvent(PointerEventType.Scroll) { e ->
                 val dy = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                 // a list that is open (subtitles, audio…) takes the wheel for itself
-                if (menu != null || showChapters || showEpisodes || e.changes.any { it.isConsumed }) return@onPointerEvent
+                if (menu != null || pickingTv || showChapters || showEpisodes || e.changes.any { it.isConsumed }) return@onPointerEvent
                 if (lock.locked) lock.poked++ else setVolume(platform.volume + if (dy < 0) 5 else -5)
             }
             .pointerInput(Unit) {
@@ -1059,6 +1066,10 @@ private fun PlayerBody(
                 )
             }
         } }
+        if (native) app.sykino.client.ui.CastUi.request?.takeIf { it.fromPlayer }?.let { req ->
+            app.sykino.client.ui.CastPicker(api, req, onCast = { app.sykino.client.ui.CastUi.onCast(it) },
+                onDismiss = { app.sykino.client.ui.CastUi.request = null; show() })
+        }
         app.sykino.client.StillWatchingCard(still, onPause = { engine.set("pause", "yes") }, onCarryOn = ::carryOn)
         // over everything: while locked, every click stops here
         app.sykino.client.LockLayer(lock)
@@ -1122,6 +1133,16 @@ private fun Stats(engine: MpvEngine, info: PlayInfo?, network: NetworkHealth, mo
         help = info?.why?.takeIf { info.converted }?.let { mapOf((if (info.soundOnly) "Audio" else "Video") to it) } ?: emptyMap())
 }
 
+/** Whether the playing sound track has Dolby Atmos, by Jellyfin's word for it or the file's own. */
+private fun hasAtmos(engine: MpvEngine, info: PlayInfo?): Boolean {
+    val n = engine.get("track-list/count")?.toIntOrNull() ?: return false
+    val audio = (0 until n).filter { engine.get("track-list/$it/type") == "audio" }
+    val at = audio.indexOfFirst { engine.get("track-list/$it/selected") == "yes" }
+    if (at < 0) return false
+    return info?.source?.audio?.getOrNull(at)?.format == "Dolby Atmos" ||
+        listOf("codec-profile", "title").any { engine.get("track-list/${audio[at]}/$it")?.contains("atmos", ignoreCase = true) == true }
+}
+
 /** A property of the playing video track (e.g. "dolby-vision-profile"), if mpv knows it. */
 private fun videoTrack(engine: MpvEngine, prop: String): String? {
     val n = engine.get("track-list/count")?.toIntOrNull() ?: return null
@@ -1132,16 +1153,6 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
 
 /** The player's error for a film that plays without a picture this device can draw. */
 private const val NO_PICTURE = "no picture"
-
-/** Whether the playing sound track has Dolby Atmos, by Jellyfin's word for it or the file's own. */
-private fun hasAtmos(engine: MpvEngine, info: PlayInfo?): Boolean {
-    val n = engine.get("track-list/count")?.toIntOrNull() ?: return false
-    val audio = (0 until n).filter { engine.get("track-list/$it/type") == "audio" }
-    val at = audio.indexOfFirst { engine.get("track-list/$it/selected") == "yes" }
-    if (at < 0) return false
-    return info?.source?.audio?.getOrNull(at)?.format == "Dolby Atmos" ||
-        listOf("codec-profile", "title").any { engine.get("track-list/${audio[at]}/$it")?.contains("atmos", ignoreCase = true) == true }
-}
 
 /** Whether the file has a picture to show (a video track that isn't a cover image), chosen or not. */
 private fun hasPicture(engine: MpvEngine): Boolean {
