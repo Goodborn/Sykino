@@ -1,4 +1,4 @@
-<p align="center"><img src="screenshots/hero.webp" width="100%" alt="Sykino. Your own cinema. On every screen. A beautiful home for your Jellyfin films, free, with no ads."></p>
+<p align="center"><img src="screenshots/hero.webp" width="100%" alt="Sykino. Your own cinema. On every screen. Features no other Jellyfin app has, and easier to use. Free, open source, no ads."></p>
 
 <p align="center">
   <img alt="Google TV" src="https://img.shields.io/badge/Google%20TV-000?style=flat-square&logo=googletv&logoColor=E8C27E">
@@ -12,15 +12,17 @@
 
 <p align="center"><img src="screenshots/screens.webp" width="100%" alt="Sykino on a TV and a phone, a film's page and the player, in black and champagne"></p>
 
-<p align="center"><img src="screenshots/only.webp" width="100%" alt="Only in Sykino: Find a line, Bedtimes, Stutter rescue, Your profile, and server set-up in three answers"></p>
-<p align="center"><img src="screenshots/better.webp" width="100%" alt="Better in Sykino: Clarity, Film Pace, the picture kept when only the sound is converted, Hush, a Kids profile and Watch party"></p>
-<p align="center"><img src="screenshots/features.webp" width="100%" alt="And all the rest: original quality, skip intros, chapters, subtitles, sleep timer, player lock, downloads, search by story, finds your server, who's watching, server admin, updates itself"></p>
+<p align="center"><img src="screenshots/only.webp" width="100%" alt="Only in Sykino: server set-up in three answers, films that arrive by themselves, Find a line, Stutter rescue and a space guard. Also stuck downloads swapped, actors to follow, casting when the TV can't reach the server, and Leaving soon"></p>
+<p align="center"><img src="screenshots/better.webp" width="100%" alt="Better in Sykino: requests answered from a notification, bedtimes and a daily limit for the kids, your year in films, Hush, Watch party with chat, and subtitles fixed for everyone"></p>
+<p align="center"><img src="screenshots/features.webp" width="100%" alt="And all the rest: casting to any TV, original quality, Film Pace, Clarity, skip intros, downloads, search, alerts, a release calendar, six languages, and lists of what's there in the film, for finding one, on the TV and for the owner"></p>
 
 <h2 align="center">How to install</h2>
 
 <p align="center">
   <a href="https://github.com/Goodborn/Sykino/releases/latest/download/Sykino.apk"><img src="screenshots/get-android.webp" height="96" alt="Download for Android"></a>
   <a href="#google-tv"><img src="screenshots/get-tv.webp" height="96" alt="Install on Google TV"></a>
+  <br>
+  <a href="https://github.com/Goodborn/Sykino/releases/latest/download/Sykino.msi"><img src="screenshots/get-windows.webp" height="96" alt="Download for Windows"></a>
   <a href="#linux-pc"><img src="screenshots/get-pc.webp" height="96" alt="Download for Linux"></a>
 </p>
 
@@ -54,6 +56,8 @@ Download **[Sykino.msi](https://github.com/Goodborn/Sykino/releases/latest/downl
 
 <p align="center">Sykino's server and its helpers (Seerr, Radarr, Sonarr, Prowlarr, qBittorrent…) on one page: what's running, what's down, how full the drives are and what's downloading, on your computer and your phone. Restart an app with a tap, and get told when one stops.<br>
 <b><a href="https://github.com/Goodborn/goodiecat">Get Goodiecat</a></b> · free and open source, set up with one line</p>
+
+<p align="center">Or watch it work: <b><a href="https://github.com/Goodborn/goodieoffice">GoodieOffice</a></b> shows the same apps as people in a little 3D office, each busy, resting or asleep under a red light.</p>
 
 <p align="center"><a href="https://github.com/Goodborn/goodiecat"><img src="screenshots/goodiecat-dashboard.webp" width="100%" alt="Goodiecat's dashboard on a computer and a phone: server health, every app with a green or red light, sources and downloads"></a></p>
 <p align="center"><a href="https://github.com/Goodborn/goodiecat"><img src="screenshots/goodiecat-app.webp" width="80%" alt="Goodiecat's phone app: open or restart an app, alerts when one goes down, setup in seconds"></a></p>
