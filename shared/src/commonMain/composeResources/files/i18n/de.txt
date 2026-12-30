@@ -2164,3 +2164,20 @@ The update couldn't start: {}	Das Update konnte nicht beginnen: {}
 Docker stopped with an error.	Docker brach mit einem Fehler ab.
 Jellyfin's installer: {}	Jellyfins Installation: {}
 Asking Windows for permission…	Windows wird um Erlaubnis gefragt…
+Point at or tap anything here to see what it means.	Zeig auf etwas oder tippe es an, um zu sehen, was es bedeutet.
+Atmos not possible here	Atmos hier nicht möglich
+Your film plays exactly as it is, in full quality.	Dein Film läuft genau so, wie er ist, in voller Qualität.
+The server changes only the sound, so this device can play it. The picture stays as it is.	Der Server ändert nur den Ton, damit dieses Gerät ihn abspielen kann. Das Bild bleibt, wie es ist.
+The server remakes the film so this device can play it. It can look a little less sharp.	Der Server wandelt den Film um, damit dieses Gerät ihn abspielen kann. Er kann etwas weniger scharf aussehen.
+How sharp the picture is, how it's stored, and how many pictures it shows a second.	Wie scharf das Bild ist, wie es gespeichert ist und wie viele Bilder pro Sekunde es zeigt.
+The film has Dolby Vision, but here you see its simpler HDR picture.	Der Film hat Dolby Vision, aber hier siehst du sein einfacheres HDR-Bild.
+The best kind of HDR: light and colours set scene by scene.	Das beste HDR: Licht und Farben, Szene für Szene eingestellt.
+Normal light and colours, without HDR.	Normales Licht und normale Farben, ohne HDR.
+HDR: brighter lights and richer colours.	HDR: helleres Licht und kräftigere Farben.
+This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound.	Dieser Film hat Dolby Atmos, das Ton von oben hinzufügt. Dieses Gerät spielt ihn als normalen Raumklang.
+The Atmos sound goes to your soundbar or receiver as it is.	Der Atmos-Ton geht unverändert an deine Soundbar oder deinen Receiver.
+Dolby Atmos: surround sound that also comes from above.	Dolby Atmos: Raumklang, der auch von oben kommt.
+The kind of sound, and how many speakers it's made for.	Die Art des Tons und für wie viele Lautsprecher er gemacht ist.
+How fast the film is coming in right now, and how much it needs on average.	Wie schnell der Film gerade ankommt und wie viel er im Schnitt braucht.
+Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: ausgelassene Bilder, am besten nahe 0. Buffered: schon geladene Sekunden.
+What draws the film. GPU means the graphics card does the work.	Was den Film zeichnet. GPU heißt, die Grafikkarte macht die Arbeit.

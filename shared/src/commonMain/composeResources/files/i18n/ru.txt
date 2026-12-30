@@ -2164,3 +2164,20 @@ The update couldn't start: {}	Обновление не началось: {}
 Docker stopped with an error.	Docker остановился с ошибкой.
 Jellyfin's installer: {}	Установщик Jellyfin: {}
 Asking Windows for permission…	Запрашиваем разрешение Windows…
+Point at or tap anything here to see what it means.	Наведите на что-нибудь или нажмите, чтобы узнать, что это значит.
+Atmos not possible here	Atmos здесь недоступен
+Your film plays exactly as it is, in full quality.	Фильм идёт как есть, в полном качестве.
+The server changes only the sound, so this device can play it. The picture stays as it is.	Сервер меняет только звук, чтобы это устройство могло его воспроизвести. Картинка остаётся как есть.
+The server remakes the film so this device can play it. It can look a little less sharp.	Сервер переделывает фильм, чтобы это устройство могло его показать. Он может быть чуть менее чётким.
+How sharp the picture is, how it's stored, and how many pictures it shows a second.	Насколько чёткая картинка, как она хранится и сколько кадров показывает в секунду.
+The film has Dolby Vision, but here you see its simpler HDR picture.	В фильме есть Dolby Vision, но здесь показана его более простая картинка HDR.
+The best kind of HDR: light and colours set scene by scene.	Лучший вид HDR: свет и цвета настроены для каждой сцены.
+Normal light and colours, without HDR.	Обычные свет и цвета, без HDR.
+HDR: brighter lights and richer colours.	HDR: ярче свет и насыщеннее цвета.
+This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound.	В этом фильме есть Dolby Atmos, он добавляет звук сверху. Это устройство играет его как обычный объёмный звук.
+The Atmos sound goes to your soundbar or receiver as it is.	Звук Atmos идёт на саундбар или ресивер без изменений.
+Dolby Atmos: surround sound that also comes from above.	Dolby Atmos: объёмный звук, который идёт и сверху.
+The kind of sound, and how many speakers it's made for.	Вид звука и на сколько колонок он рассчитан.
+How fast the film is coming in right now, and how much it needs on average.	Как быстро фильм загружается сейчас и сколько ему нужно в среднем.
+Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: пропущенные кадры, лучше около 0. Buffered: уже загруженные секунды.
+What draws the film. GPU means the graphics card does the work.	Что рисует фильм. GPU значит, что работает видеокарта.

@@ -41,6 +41,7 @@ import app.sykino.client.data.meaningful
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -917,13 +918,24 @@ fun resolutionLabel(w: Int, h: Int): String = when {
 /**
  * Playback stats, read at a glance: how it plays (direct or converted) at the top, then a small tile
  * per subject with the one thing that matters big ("4K", "HDR10", "5.1") and the rest quietly under
- * it. A converted part has a "?" that explains why.
+ * it. Pointing at a part (or tapping it) says under the tiles what it means, in a few plain words; a converted
+ * part has a "?" and says why. With a TV's remote only the "?" ones are stops.
  */
 @Composable
 fun StatsCard(direct: Boolean, rows: List<Pair<String, String>>, modifier: Modifier = Modifier, help: Map<String, String> = emptyMap(),
               network: NetworkHealth? = null) {
     var open by remember { mutableStateOf<String?>(null) }
+    var pointed by remember { mutableStateOf<String?>(null) }
+    val tv = LocalIsTv.current
     val warm = Color(0xFFFFB547)
+    // not "clickable": that would take the keyboard's focus from the player
+    @Composable
+    fun explains(label: String): Modifier {
+        val source = remember { MutableInteractionSource() }
+        val hovered by source.collectIsHoveredAsState()
+        LaunchedEffect(hovered) { if (hovered) pointed = label else if (pointed == label) pointed = null }
+        return Modifier.hoverable(source).pointerInput(label) { detectTapGestures { open = if (open == label) null else label } }
+    }
     // taps anywhere on the card are its own: they never bring up the play controls underneath
     Box(modifier.pointerInput(Unit) { detectTapGestures { } }) {
         Column(
@@ -935,7 +947,8 @@ fun StatsCard(direct: Boolean, rows: List<Pair<String, String>>, modifier: Modif
             Row(Modifier.padding(start = 4.dp, end = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Playback", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim, modifier = Modifier.weight(1f))
                 val tone = if (direct) Color(0xFF3DDC84) else warm
-                Row(Modifier.clip(RoundedCornerShape(50)).background(tone.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 3.dp),
+                Row(Modifier.clip(RoundedCornerShape(50)).background(tone.copy(alpha = if ((pointed ?: open) == HOW) 0.26f else 0.14f))
+                    .then(if (tv) Modifier else explains(HOW)).padding(horizontal = 9.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
                     Spacer(Modifier.width(6.dp))
@@ -949,8 +962,8 @@ fun StatsCard(direct: Boolean, rows: List<Pair<String, String>>, modifier: Modif
                         val parts = value.split(" · ")
                         Column(
                             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                                .background(if (open == label) warm.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f))
-                                .then(if (why != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                .background(if ((pointed ?: open) != label) Color.White.copy(alpha = 0.04f) else if (why != null) warm.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.09f))
+                                .then(if (!tv) explains(label) else if (why != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                     open = if (open == label) null else label } else Modifier)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
@@ -962,18 +975,57 @@ fun StatsCard(direct: Boolean, rows: List<Pair<String, String>>, modifier: Modif
                             }
                             Text(parts.first(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Jb.text, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                            if (parts.size > 1) Text(parts.drop(1).joinToString(" · "), fontSize = 11.5.sp, lineHeight = 14.sp, color = Jb.textDim, maxLines = 2,
+                            if (parts.size > 1) Text(parts.drop(1).joinToString(" · ") { app.sykino.client.ui.Words.tr(it) }, fontSize = 11.5.sp, lineHeight = 14.sp, color = Jb.textDim, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (pair.size == 1 && rows.size % 2 == 1 && rows.size > 1) Spacer(Modifier.weight(1f))
                 }
             }
-            open?.let { help[it] }?.let {
-                Text(it, fontSize = 11.5.sp, color = Jb.textDim, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            val shown = pointed ?: open
+            val said = when {
+                shown == null -> null
+                shown == HOW -> howItPlays(direct, soundOnly = "Audio" in help)
+                else -> help[shown] ?: rows.firstOrNull { it.first == shown }?.let { statMeaning(it.first, it.second) }
             }
+            // always two lines of room, so the card keeps its size while the mouse goes over it
+            if (said != null || !tv) Text(said ?: "Point at or tap anything here to see what it means.", fontSize = 12.sp,
+                color = if (said != null) Jb.text else Jb.textFaint, lineHeight = 16.sp, minLines = if (tv) 1 else 2, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
+}
+
+/** The "Direct play" or "Converted" at the top of the stats, as something to point at. */
+private const val HOW = "How"
+
+/** On the stats' sound: the film has Dolby Atmos, but this device can't play the part of it that comes from above. */
+const val NO_ATMOS = "Atmos not possible here"
+
+private fun howItPlays(direct: Boolean, soundOnly: Boolean) = when {
+    direct -> "Your film plays exactly as it is, in full quality."
+    soundOnly -> "The server changes only the sound, so this device can play it. The picture stays as it is."
+    else -> "The server remakes the film so this device can play it. It can look a little less sharp."
+}
+
+/** What one of the stats means, short and without technical words. */
+private fun statMeaning(label: String, value: String): String? = when (label) {
+    "Video" -> "How sharp the picture is, how it's stored, and how many pictures it shows a second."
+    "Range" -> when {
+        "HDR base only" in value || "shown as HDR" in value -> "The film has Dolby Vision, but here you see its simpler HDR picture."
+        value.startsWith("Dolby Vision") -> "The best kind of HDR: light and colours set scene by scene."
+        value == "SDR" -> "Normal light and colours, without HDR."
+        else -> "HDR: brighter lights and richer colours."
+    }
+    "Audio" -> when {
+        NO_ATMOS in value -> "This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound."
+        "Atmos" in value && "soundbar" in value -> "The Atmos sound goes to your soundbar or receiver as it is."
+        "Atmos" in value -> "Dolby Atmos: surround sound that also comes from above."
+        else -> "The kind of sound, and how many speakers it's made for."
+    }
+    "Network" -> "How fast the film is coming in right now, and how much it needs on average."
+    "Smooth" -> "Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded."
+    "Graphics" -> "What draws the film. GPU means the graphics card does the work."
+    else -> null
 }
 
 /** The stats' short names as people say them. */

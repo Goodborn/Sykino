@@ -992,7 +992,7 @@ private fun IosStatsOverlay(player: AVPlayer, info: PlayInfo?, audioNow: Int?, s
             src?.video?.uppercase(), src?.fps?.takeIf { it > 0 }?.let { "${app.sykino.sys.decimals(it, 3).removeSuffix(".000")} fps" }).joinToString(" · "))
         add("Range" to (src?.range?.let { if (it.startsWith("DOVI")) "Dolby Vision" else it } ?: "SDR"))
         src?.audio?.firstOrNull { it.index == audioNow }?.let { a ->
-            add("Audio" to listOfNotNull(a.codec.uppercase(), a.channelLabel, if (info.soundOnly) "converted" else null).joinToString(" · "))
+            add("Audio" to listOfNotNull(a.codec.uppercase(), a.channelLabel, if (!info.converted && a.format == "Dolby Atmos") "Atmos" else null, if (info.soundOnly) "converted" else null).joinToString(" · "))
         }
         add("Network" to listOfNotNull(mbps(stats.bandwidth), src?.bitrate?.takeIf { it > 0 }?.let { "file ${mbps(it)}" }).joinToString(" · "))
         add("Smooth" to "${stats.dropped} dropped · ${stats.buffered / 1000} s buffered")

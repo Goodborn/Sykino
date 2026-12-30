@@ -2164,3 +2164,20 @@ The update couldn't start: {}	Përditësimi s'nisi dot: {}
 Docker stopped with an error.	Docker u ndal me një gabim.
 Jellyfin's installer: {}	Instaluesi i Jellyfin: {}
 Asking Windows for permission…	Po i kërkojmë leje Windows…
+Point at or tap anything here to see what it means.	Trego me miun ose prek diçka këtu për të parë çfarë do të thotë.
+Atmos not possible here	Atmos nuk mundet këtu
+Your film plays exactly as it is, in full quality.	Filmi yt luhet pikërisht siç është, me cilësi të plotë.
+The server changes only the sound, so this device can play it. The picture stays as it is.	Serveri ndryshon vetëm zërin, që kjo pajisje ta luajë. Pamja mbetet siç është.
+The server remakes the film so this device can play it. It can look a little less sharp.	Serveri e përshtat filmin që kjo pajisje ta luajë. Mund të duket pak më pak i qartë.
+How sharp the picture is, how it's stored, and how many pictures it shows a second.	Sa e qartë është pamja, si është ruajtur dhe sa pamje shfaq në sekondë.
+The film has Dolby Vision, but here you see its simpler HDR picture.	Filmi ka Dolby Vision, por këtu sheh pamjen e tij më të thjeshtë HDR.
+The best kind of HDR: light and colours set scene by scene.	HDR-ja më e mirë: drita dhe ngjyrat të rregulluara skenë pas skene.
+Normal light and colours, without HDR.	Dritë dhe ngjyra normale, pa HDR.
+HDR: brighter lights and richer colours.	HDR: drita më të ndritshme dhe ngjyra më të pasura.
+This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound.	Ky film ka Dolby Atmos, që shton zë nga lart. Kjo pajisje e luan si zë rrethues normal.
+The Atmos sound goes to your soundbar or receiver as it is.	Zëri Atmos shkon siç është te soundbar-i ose receiver-i yt.
+Dolby Atmos: surround sound that also comes from above.	Dolby Atmos: zë rrethues që vjen edhe nga lart.
+The kind of sound, and how many speakers it's made for.	Lloji i zërit dhe për sa altoparlantë është bërë.
+How fast the film is coming in right now, and how much it needs on average.	Sa shpejt po vjen filmi tani dhe sa i duhet mesatarisht.
+Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: pamje të kapërcyera, më mirë afër 0. Buffered: sekonda të ngarkuara tashmë.
+What draws the film. GPU means the graphics card does the work.	Çfarë e vizaton filmin. GPU do të thotë se punën e bën karta grafike.

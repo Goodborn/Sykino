@@ -2164,3 +2164,20 @@ The update couldn't start: {}	अपडेट शुरू नहीं हो �
 Docker stopped with an error.	Docker गड़बड़ी से रुक गया।
 Jellyfin's installer: {}	Jellyfin का इंस्टॉलर: {}
 Asking Windows for permission…	Windows से अनुमति माँग रहे हैं…
+Point at or tap anything here to see what it means.	किसी भी चीज़ पर माउस ले जाएँ या टैप करें और जानें कि उसका मतलब क्या है।
+Atmos not possible here	यहाँ Atmos संभव नहीं
+Your film plays exactly as it is, in full quality.	आपकी फ़िल्म जैसी है वैसी ही, पूरी क्वालिटी में चल रही है।
+The server changes only the sound, so this device can play it. The picture stays as it is.	सर्वर सिर्फ़ आवाज़ बदलता है ताकि यह डिवाइस उसे चला सके। तस्वीर वैसी ही रहती है।
+The server remakes the film so this device can play it. It can look a little less sharp.	सर्वर फ़िल्म को बदलता है ताकि यह डिवाइस उसे चला सके। तस्वीर थोड़ी कम साफ़ लग सकती है।
+How sharp the picture is, how it's stored, and how many pictures it shows a second.	तस्वीर कितनी साफ़ है, कैसे सेव है और एक सेकंड में कितनी तस्वीरें दिखाती है।
+The film has Dolby Vision, but here you see its simpler HDR picture.	फ़िल्म में Dolby Vision है, पर यहाँ उसकी सादी HDR तस्वीर दिख रही है।
+The best kind of HDR: light and colours set scene by scene.	सबसे अच्छा HDR: हर सीन के हिसाब से रोशनी और रंग।
+Normal light and colours, without HDR.	सामान्य रोशनी और रंग, बिना HDR के।
+HDR: brighter lights and richer colours.	HDR: ज़्यादा चमकदार रोशनी और गहरे रंग।
+This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound.	इस फ़िल्म में Dolby Atmos है, जो ऊपर से आती आवाज़ जोड़ता है। यह डिवाइस इसे सामान्य सराउंड साउंड में चलाता है।
+The Atmos sound goes to your soundbar or receiver as it is.	Atmos आवाज़ जैसी है वैसी ही आपके साउंडबार या रिसीवर को जाती है।
+Dolby Atmos: surround sound that also comes from above.	Dolby Atmos: सराउंड साउंड जो ऊपर से भी आता है।
+The kind of sound, and how many speakers it's made for.	आवाज़ का प्रकार, और वह कितने स्पीकर के लिए बनी है।
+How fast the film is coming in right now, and how much it needs on average.	फ़िल्म अभी कितनी तेज़ी से आ रही है, और उसे औसतन कितनी स्पीड चाहिए।
+Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped: छूटी हुई तस्वीरें, 0 के पास सबसे अच्छा। Buffered: पहले से लोड हुए सेकंड।
+What draws the film. GPU means the graphics card does the work.	फ़िल्म को कौन बनाकर दिखाता है। GPU यानी यह काम ग्राफ़िक्स कार्ड करता है।

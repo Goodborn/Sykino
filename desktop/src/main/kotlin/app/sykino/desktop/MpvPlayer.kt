@@ -1109,7 +1109,9 @@ private fun Stats(engine: MpvEngine, info: PlayInfo?, network: NetworkHealth, mo
             else -> "SDR"
         },
         "Audio" to listOfNotNull(engine.get("audio-codec-name")?.uppercase(),
-            ch?.let { when (it) { 8 -> "7.1"; 6 -> "5.1"; 2 -> "stereo"; 1 -> "mono"; else -> "$it ch" } }).joinToString(" · ").ifEmpty { "–" },
+            ch?.let { when (it) { 8 -> "7.1"; 6 -> "5.1"; 2 -> "stereo"; 1 -> "mono"; else -> "$it ch" } },
+            // mpv decodes the sound here: Atmos's surround sound is heard, not the part from above
+            if (info?.converted != true && hasAtmos(engine, info)) app.sykino.client.NO_ATMOS else null).joinToString(" · ").ifEmpty { "–" },
         "Graphics" to (when (engine.mode) { "native" -> "mpv gpu-next"; "gpu" -> "GPU (copied)"; "cpu" -> "CPU"; else -> engine.mode } +
             " · decoded on " + (if (hw != null) "GPU" else "CPU")),
         "Network" to listOfNotNull(engine.double("cache-speed")?.takeIf { it > 0 }?.let { "%.1f Mb/s".format(java.util.Locale.ROOT, it * 8 / 1_000_000) },
@@ -1130,6 +1132,16 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
 
 /** The player's error for a film that plays without a picture this device can draw. */
 private const val NO_PICTURE = "no picture"
+
+/** Whether the playing sound track has Dolby Atmos, by Jellyfin's word for it or the file's own. */
+private fun hasAtmos(engine: MpvEngine, info: PlayInfo?): Boolean {
+    val n = engine.get("track-list/count")?.toIntOrNull() ?: return false
+    val audio = (0 until n).filter { engine.get("track-list/$it/type") == "audio" }
+    val at = audio.indexOfFirst { engine.get("track-list/$it/selected") == "yes" }
+    if (at < 0) return false
+    return info?.source?.audio?.getOrNull(at)?.format == "Dolby Atmos" ||
+        listOf("codec-profile", "title").any { engine.get("track-list/${audio[at]}/$it")?.contains("atmos", ignoreCase = true) == true }
+}
 
 /** Whether the file has a picture to show (a video track that isn't a cover image), chosen or not. */
 private fun hasPicture(engine: MpvEngine): Boolean {

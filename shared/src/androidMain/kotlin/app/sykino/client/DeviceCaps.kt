@@ -42,6 +42,9 @@ object DeviceCaps {
         return passthrough && runCatching { AudioCapabilities.getCapabilities(context).supportsEncoding(enc) }.getOrDefault(false)
     }
 
+    /** Whether the decoder called [name] plays Dolby Atmos itself, not just the surround sound under it. */
+    fun decodesAtmos(name: String): Boolean = decoders.any { d -> d.name == name && d.supportedTypes.any { it.equals("audio/eac3-joc", ignoreCase = true) } }
+
     /**
      * The HDR kinds this device shows as they are, named as Jellyfin names them. HDR10 and HLG
      * always (a device without an HDR screen still decodes them); Dolby Vision only with a Dolby

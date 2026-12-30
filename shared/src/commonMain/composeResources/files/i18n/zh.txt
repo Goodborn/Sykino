@@ -2164,3 +2164,20 @@ The update couldn't start: {}	更新无法开始：{}
 Docker stopped with an error.	Docker 出错停止了。
 Jellyfin's installer: {}	Jellyfin 安装程序：{}
 Asking Windows for permission…	正在请求 Windows 许可…
+Point at or tap anything here to see what it means.	指向或点按任意一项，即可查看它的含义。
+Atmos not possible here	此设备无法播放 Atmos
+Your film plays exactly as it is, in full quality.	影片按原样播放，画质完整。
+The server changes only the sound, so this device can play it. The picture stays as it is.	服务器只转换声音，让此设备能够播放。画面保持原样。
+The server remakes the film so this device can play it. It can look a little less sharp.	服务器会转换影片，让此设备能够播放。画面可能略微不够清晰。
+How sharp the picture is, how it's stored, and how many pictures it shows a second.	画面有多清晰、以什么格式存储，以及每秒显示多少帧。
+The film has Dolby Vision, but here you see its simpler HDR picture.	影片带有 Dolby Vision，但这里显示的是较简单的 HDR 画面。
+The best kind of HDR: light and colours set scene by scene.	最好的 HDR：光线和色彩逐个场景调校。
+Normal light and colours, without HDR.	普通的光线和色彩，没有 HDR。
+HDR: brighter lights and richer colours.	HDR：光线更明亮，色彩更丰富。
+This film has Dolby Atmos, which adds sound from above. This device plays it as normal surround sound.	这部影片带有 Dolby Atmos，可增加来自上方的声音。此设备以普通环绕声播放。
+The Atmos sound goes to your soundbar or receiver as it is.	Atmos 声音会原样传送到你的回音壁或功放。
+Dolby Atmos: surround sound that also comes from above.	Dolby Atmos：声音也会来自上方的环绕声。
+The kind of sound, and how many speakers it's made for.	声音的类型，以及它是为多少个扬声器制作的。
+How fast the film is coming in right now, and how much it needs on average.	影片当前的传输速度，以及它平均需要的速度。
+Dropped: pictures that were skipped, best near 0. Buffered: seconds already loaded.	Dropped：跳过的帧数，越接近 0 越好。Buffered：已加载的秒数。
+What draws the film. GPU means the graphics card does the work.	由什么来绘制影片。GPU 表示由显卡完成。

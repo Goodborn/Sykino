@@ -1441,7 +1441,11 @@ private fun StatsOverlay(player: ExoPlayer, info: PlayInfo?, stats: PlaybackStat
                 stats.audioDecoder == null -> "to the soundbar"
                 else -> null
             }
-            add("Audio" to listOfNotNull(codecName(f.sampleMimeType), ch, how).joinToString(" · "))
+            // Atmos in the film: passed on or played by a decoder that knows it, else only the surround sound under it
+            val track = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.indexOfFirst { it.isSelected }
+            val atmos = info?.converted != true && (f.sampleMimeType == MimeTypes.AUDIO_E_AC3_JOC || info?.source?.audio?.getOrNull(track)?.format == "Dolby Atmos")
+            val height = if (!atmos) null else if (stats.audioDecoder?.let { DeviceCaps.decodesAtmos(it) } != false) "Atmos" else NO_ATMOS
+            add("Audio" to listOfNotNull(codecName(f.sampleMimeType), ch, height, how).joinToString(" · "))
         }
         add("Network" to listOfNotNull(mbps(stats.bandwidth), info?.source?.bitrate?.takeIf { it > 0 }?.let { "file ${mbps(it)}" }).joinToString(" · "))
         add("Smooth" to "${stats.dropped} dropped · ${"%.0f".format(java.util.Locale.ROOT, stats.buffered / 1000.0)} s buffered")
