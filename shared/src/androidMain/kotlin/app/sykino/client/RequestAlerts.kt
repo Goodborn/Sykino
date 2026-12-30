@@ -105,7 +105,8 @@ object RequestAlerts {
         channel(nm)
         nm.notify(TAG, idOf(id), Notification.Builder(ctx, CHANNEL).setSmallIcon(icon(ctx)).setColor(ACCENT).setGroup(TAG)
             .setContentTitle(title.ifBlank { t("The request") })
-            .setContentText(problem?.let { t("Couldn't: $it. Answer it in Server admin → Automation.") } ?: t(if (yes) "Yes · on its way" else "Said no"))
+            .setContentText(problem?.let {
+                t(if (app.sykino.client.data.Edition.downloadTools) "Couldn't: $it. Answer it in Server admin → Automation." else "Couldn't: $it. Answer it in Server admin → Requests.") } ?: t(if (yes) "Yes · on its way" else "Said no"))
             .setOnlyAlertOnce(true).setTimeoutAfter(if (problem == null) 6_000 else 60_000).build())
     }
 

@@ -157,7 +157,7 @@ class SubtitleHelp private constructor(private val api: Jellyfin, private val ke
     companion object {
         /** For admins whose server has Bazarr linked to Radarr or Sonarr; null for everyone else. */
         suspend fun forAdmin(api: Jellyfin): SubtitleHelp? {
-            val keys = runCatching { api.automationKeys() }.getOrNull() ?: return null
+            val keys = runCatching { api.automationKeys(everything = true) }.getOrNull() ?: return null
             if (keys[Service.Bazarr] == null || (keys[Service.Radarr] == null && keys[Service.Sonarr] == null)) return null
             return SubtitleHelp(api, keys)
         }

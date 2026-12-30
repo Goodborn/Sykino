@@ -645,7 +645,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
                     if (!armed) { armed = true; return@GlassButton }
                     busy = true
                     scope.launch {
-                        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
+                        val keys = runCatching { api.automationKeys(everything = true) }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
                         val problem = app.sykino.client.data.Board(keys).deleteFilm(api, f.tmdbId, null)
                         busy = false; armed = false
                         if (problem == null) { wanted = Wanted.None; said = "Deleted. It can be asked for again."; onDone(f.copy(wanted = Wanted.None)) }

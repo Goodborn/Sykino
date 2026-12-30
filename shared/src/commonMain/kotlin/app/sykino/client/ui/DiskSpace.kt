@@ -98,7 +98,7 @@ fun FreeUpSpace(api: Jellyfin, onDone: (String?) -> Unit) {
             if (busy) return@RailDialog
             busy = true
             scope.launch {
-                val board = api.automationKeys()?.let { Board(it) }
+                val board = api.automationKeys(everything = true)?.let { Board(it) }
                 var failed = 0
                 for (f in chosen) {
                     val problem = if (board != null) board.deleteFilm(api, null, f.id)

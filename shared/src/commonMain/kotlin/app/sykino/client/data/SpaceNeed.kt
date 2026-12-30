@@ -59,7 +59,7 @@ object SpaceNeed {
  */
 suspend fun Jellyfin.roomFor(tmdbId: Int, tv: Boolean, seasons: List<Int>, episodes: Int? = null): SpaceNeed.Verdict? {
     if (!session.isAdmin) return null
-    val board = Board(automationKeys()?.reachFrom(session.serverUrl) ?: return null)
+    val board = Board(automationKeys(everything = true)?.reachFrom(session.serverUrl) ?: return null)
     val seerr = board.seerr ?: return null
     return SpaceNeed.check(board, seerr.more(tmdbId, tv), tv, seasons, board.quality()?.first, null, episodes = episodes)
 }

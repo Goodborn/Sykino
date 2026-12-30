@@ -48,7 +48,7 @@ class AskCheck(private val prefs: Prefs, serverId: String, userId: String, chann
  * Sonarr has), as Server admin → Automation does. Null when it went through, else what went wrong in a few words.
  */
 suspend fun Jellyfin.answerRequest(id: Int, yes: Boolean): String? = runCatching {
-    val board = Board(automationKeys() ?: error("automation isn't set up"))
+    val board = Board(automationKeys(everything = true) ?: error("automation isn't set up"))
     val seerr = board.seerr ?: error("Seerr isn't connected")
     if (!yes) { seerr.decline(id); return@runCatching }
     val r = seerr.requests("pending").firstOrNull { it.id == id } ?: return@runCatching   // answered already

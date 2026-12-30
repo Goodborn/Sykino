@@ -557,7 +557,7 @@ fun DetailScreen(api: Jellyfin, start: Item, onPlay: (Item, Boolean, String?) ->
                 onConfirm = {
                     deleting = false
                     scope.launch {
-                        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
+                        val keys = runCatching { api.automationKeys(everything = true) }.getOrNull()?.reachFrom(api.session.serverUrl) ?: app.sykino.client.data.AutomationKeys()
                         val board = app.sykino.client.data.Board(keys)
                         val problem = if (isSeries) board.deleteShow(api, item.id, item.tmdbId) else board.deleteFilm(api, item.tmdbId, item.id)
                         if (problem == null) onBack() else deleteProblem = problem

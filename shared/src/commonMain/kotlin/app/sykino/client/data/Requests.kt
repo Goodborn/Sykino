@@ -110,7 +110,7 @@ class Requests(private val api: Jellyfin) {
     suspend fun clearDeleted(): Int {
         val seerr = seerr() ?: return 0
         if (!approves) return 0
-        val keys = runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)
+        val keys = runCatching { api.automationKeys(everything = true) }.getOrNull()?.reachFrom(api.session.serverUrl)
         keys?.let { runCatching { Board(it).downloads() } }
         val radarr = keys?.get(Service.Radarr)?.let(::ArrClient)
         // profiles with no password get their own Seerr sign-in
@@ -230,7 +230,7 @@ class Requests(private val api: Jellyfin) {
         else runCatching { api.automationKeys() }.getOrNull()?.reachFrom(api.session.serverUrl)?.let(::Board)
 
     /** Whether this person can have it looked for again by hand ([searchAgain]): the owner. */
-    val canSearchAgain get() = api.session.isAdmin
+    val canSearchAgain get() = api.session.isAdmin && Edition.downloadTools
 
     /**
      * Right after asking: whether it can't be fetched yet, because it isn't out to watch at home, or (seen on the
@@ -259,7 +259,7 @@ class Requests(private val api: Jellyfin) {
     }
 
     /** The owner's way to pick a copy by hand ([Board.copies], [Board.take]); null for everyone else or without automation. */
-    suspend fun copyPicker(): Board? = ownerBoard()
+    suspend fun copyPicker(): Board? = if (Edition.downloadTools) ownerBoard() else null
 
     /** The owner: [tmdbId] looked for everywhere again now ([Board.searchAgain]); null when it's still looking (or can't be). */
     suspend fun searchAgain(tmdbId: Int, tv: Boolean): Boolean? = ownerBoard()?.searchAgain(tmdbId, tv)

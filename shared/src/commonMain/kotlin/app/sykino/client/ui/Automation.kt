@@ -97,6 +97,7 @@ import app.sykino.client.data.findServices
 import app.sykino.client.data.objects
 import app.sykino.client.data.reachableFrom
 import app.sykino.client.data.reachFrom
+import app.sykino.client.data.Edition
 import app.sykino.client.data.saveAutomationKeys
 import app.sykino.client.data.setFeature
 import kotlinx.coroutines.delay
@@ -113,6 +114,12 @@ internal val AUTOMATION_SUMMARY = listOf(
     "It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.",
 )
 
+/** The same for the Google Play version, which has only the requests ([Edition]). */
+private val REQUESTS_SUMMARY = listOf(
+    "Your family asks for a film or show from their phone or TV, and you say yes or no.",
+    "It works with Seerr, if your server already has it.",
+)
+
 /** The Automation page's parts, in the order of its pills. */
 /** The tabs in the order things happen, each with the apps that do it ([apps]) and what it's for ([about]). */
 private enum class Tab(val label: String, val apps: List<Service>, val about: String, val short: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
@@ -124,6 +131,9 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
     Health("Health", emptyList(), "Whether each app is working, and what it does.", "Whether every app is working", JbIcons.shield);
 
     /** The ones of [apps] this server has, by name ("Radarr · Sonarr", "qBittorrent"); null when it has none. */
+    /** The Google Play version has only the requests and whether they work ([Edition]). */
+    val here get() = Edition.downloadTools || this == Requests || this == Health
+
     fun hint(keys: AutomationKeys) = apps.filter { keys[it] != null }.map { it.label }.ifEmpty { null }?.joinToString(" \u00b7 ")
 }
 
@@ -142,12 +152,12 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     var changed by remember { mutableIntStateOf(0) }
     val platform = LocalPlatform.current
     LaunchedEffect(changed) {
-        val raw = runCatching { api.automationKeys() }.getOrNull()
+        val raw = runCatching { api.automationKeys(everything = true) }.getOrNull()
         keys = raw?.reachFrom(api.session.serverUrl)
         loaded = true
         // a service that's running but was left out of the connections (Prowlarr, say) is connected here, without asking
         if (raw != null && !raw.empty) runCatching {
-            val missing = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr).filter { raw[it] == null }
+            val missing = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr).filter { Edition.has(it) && raw[it] == null }
             if (missing.isEmpty()) return@runCatching
             var found = findServices(api.session.serverUrl, alsoHere = platform.isPc).filter { it.service in missing }.map { autofill(it) }
             platform.automationInstaller?.let { found = it.findKeys(found) }
@@ -155,7 +165,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
             if (working.isEmpty()) return@runCatching
             val saved = working.fold(raw) { k, l -> k.with(l) }
             api.saveAutomationKeys(saved)
-            linkServices(saved, api)
+            if (Edition.downloadTools) linkServices(saved, api)
             keys = saved.reachFrom(api.session.serverUrl)
             tell("Connected ${working.joinToString(" and ") { it.service.label }}", false)
         }
@@ -172,13 +182,13 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
             }
             app.sykino.client.AppVisibility.awaitShown(pageTop)
             val now = keys ?: continue
-            val fresh = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull() ?: continue
+            val fresh = runCatching { api.automationKeys(everything = true)?.reachFrom(api.session.serverUrl) }.getOrNull() ?: continue
             if (fresh.links != now.links) keys = fresh
         }
     }
     if (!loaded) { Waiting(); return }
     val k = keys
-    if (k == null || k.empty) {
+    if (k == null || k.links.none { Edition.has(it.service) }) {
         count(null)
         AutomationOff(compact, onSetUp, onConnect)
     } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ }, onAdvanced = onAdvanced)
@@ -193,7 +203,7 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
     val scope = rememberActionScope()
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     LaunchedEffect(Unit) {
-        keys = runCatching { api.automationKeys() }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
+        keys = runCatching { api.automationKeys(everything = true) }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
             ?: AutomationKeys()
     }
     val start = keys ?: return
@@ -203,7 +213,8 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
             // requests start off for children's profiles
             runCatching { kidsProfiles(api).forEach { api.setFeature(it, Features.REQUESTS, false) } }
             // Radarr and Sonarr get the download program, Prowlarr gets Radarr and Sonarr
-            val problems = runCatching { linkServices(saved, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
+            val problems = if (!Edition.downloadTools) emptyList()
+                else runCatching { linkServices(saved, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
             if (problems.isEmpty()) tell("Connected", false) else tell("Saved, but not everything connected: ${problems.first()}", true)
             onClose(true)
         }
@@ -227,8 +238,8 @@ internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Us
 private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: () -> Unit) {
     GroupCard {
         Column(Modifier.padding(if (compact) 18.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("New films by themselves", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            AUTOMATION_SUMMARY.forEach { line ->
+            Text(if (Edition.downloadTools) "New films by themselves" else "Requests from your family", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            (if (Edition.downloadTools) AUTOMATION_SUMMARY else REQUESTS_SUMMARY).forEach { line ->
                 Row(verticalAlignment = Alignment.Top) {
                     Box(Modifier.padding(top = 8.dp).size(6.dp).clip(RoundedCornerShape(50)).background(Jb.accent))
                     Spacer(Modifier.width(12.dp))
@@ -237,9 +248,9 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
                 if (onSetUp != null) GradientButton("Set it up", onSetUp)
-                GlassButton("Connect what you have", JbIcons.server, onConnect)
+                GlassButton(if (Edition.downloadTools) "Connect what you have" else "Connect Seerr", JbIcons.server, onConnect)
             }
-            if (onSetUp == null) Text("Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.",
+            if (onSetUp == null && Edition.downloadTools) Text("Setting it all up happens in Sykino on the PC that runs your server. Already run Seerr, Radarr or Sonarr? Connect them here.",
                 fontSize = 12.5.sp, color = Jb.textFaint)
         }
     }
@@ -252,7 +263,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
     val askedTab = remember { (AdminStart.automationTab.also { AdminStart.automationTab = null } ?: sysProp("sykino.automationTab"))
-        ?.let { n -> Tab.entries.firstOrNull { it.name == n } } }
+        ?.let { n -> Tab.entries.firstOrNull { it.name == n && it.here } } }
     var tab by remember { mutableStateOf(askedTab ?: Tab.Requests) }
     // a phone shows the parts as one calm list first; a row opens its part (straight in when one was asked for by name)
     var phoneOpen by remember { mutableStateOf(askedTab != null) }
@@ -293,15 +304,16 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                     .onSuccess { waiting = it; seerrProblem = null }
                     .onFailure { seerrProblem = it.message ?: "Seerr didn't answer" }
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known, api.onServer) }.getOrDefault(recent)
-                if (recent.any { !it.tv }) noCopy = board.noCopyYet()
+                if (Edition.downloadTools && recent.any { !it.tv }) noCopy = board.noCopyYet()
             }
             count(waiting?.size)
             waiting?.takeIf { it.isNotEmpty() }?.let { w -> places = w.map { it.tv }.distinct().associateWith { board.places(api, it) } }
             board.quality()?.let { quality = it }
             free = board.freeBytes()
-            health = board.health()
+            health = board.health().filter { Edition.has(it.link.service) }
             // the dot on Home says what this page just found
-            health?.let { h -> app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(h, app.sykino.client.data.HealthLight.disk, board.hasSources())) }
+            health?.let { h -> app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(h, app.sykino.client.data.HealthLight.disk, if (Edition.downloadTools) board.hasSources() else null)) }
+            if (!Edition.downloadTools) { delay(60_000); continue }
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             // for the list's "2 now" (the open Downloads part follows them every few seconds itself)
             if (tab != Tab.Downloads) runCatching { board.downloads() }.getOrNull()?.let { downloads = it }
@@ -334,7 +346,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 else -> null to false
             }
             listOf("Every day" to listOf(Tab.Requests, Tab.Downloads, Tab.Coming), "Your library" to listOf(Tab.Missing),
-                "Behind the scenes" to listOf(Tab.Sources, Tab.Health)).forEach { (name, tabs) ->
+                "Behind the scenes" to listOf(Tab.Sources, Tab.Health)).map { (name, tabs) -> name to tabs.filter { it.here } }.filter { it.second.isNotEmpty() }.forEach { (name, tabs) ->
                 CalmSection(name) {
                     tabs.forEachIndexed { i, t ->
                         if (i > 0) CalmLine()
@@ -355,7 +367,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                     Row(Modifier.padding(vertical = 4.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Image(JbIcons.chevron, null, Modifier.size(14.dp).rotate(180f), colorFilter = ColorFilter.tint(cream))
                         Spacer(Modifier.width(6.dp))
-                        Text("All of Automation", fontSize = 14.sp, color = cream, fontWeight = FontWeight.SemiBold)
+                        Text(if (Edition.downloadTools) "All of Automation" else "Back", fontSize = 14.sp, color = cream, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Text(tab.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -365,7 +377,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             // a wider screen: the parts as pills that wrap onto a second line rather than scroll off the side
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab.entries.forEach { t ->
+                Tab.entries.filter { it.here }.forEach { t ->
                     RailPill(t.label, t == tab, count = when (t) {
                         Tab.Requests -> waiting?.size; Tab.Downloads -> downloads?.count { it.state == TransferState.Downloading }
                         Tab.Health -> problems; else -> null
@@ -416,7 +428,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
                 HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ })
-                if (keys.installed) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
+                if (keys.installed && Edition.downloadTools) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
             }
         }
     }
@@ -493,7 +505,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
     if (board.seerr == null) { NothingHere(JbIcons.plus, "Seerr isn't connected", "Connect Seerr on the Health tab to see what your family asks for."); return }
     if (waiting == null) { Waiting(); return }
     // what a yes downloads: Sykino's pick, or the owner's own Radarr profile; Change opens the choices right under it
-    if (quality != null) GroupCard {
+    if (quality != null && Edition.downloadTools) GroupCard {
         // (render tests open it with -Dsykino.qualityOpen=true)
         var open by remember { mutableStateOf(sysProp("sykino.qualityOpen") == "true") }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -517,7 +529,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
         }
     }
     // which languages Bazarr fetches subtitles in, changed here instead of on Bazarr's own page
-    board.keys[Service.Bazarr]?.let { SubtitlesCard(it, tell) }
+    if (Edition.has(Service.Bazarr)) board.keys[Service.Bazarr]?.let { SubtitlesCard(it, tell) }
     // the films' drive nearly full: said before any yes, with the way to make room
     if (free != null && free < app.sykino.client.data.DiskGuard.WARN && waiting.isNotEmpty()) LowSpace(free)
     // each waiting request's likely size against the room where its yes would send it (Check space again looks anew)
@@ -1209,7 +1221,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
                       onChanged: () -> Unit) {
     if (list == null) { Waiting(); return }
     // what Radarr and Sonarr can't do without, in plain steps
-    val needs = buildList {
+    val needs = if (!Edition.downloadTools) emptyList() else buildList {
         if (keys[Service.Prowlarr] == null) add("Prowlarr isn't connected. It keeps the sources Radarr and Sonarr search. Start it, then tap \"Change connections\" to add it. Sykino links it to Radarr and Sonarr for you.")
         else if (sources != null && sources.isEmpty()) add("Prowlarr has no sources yet. Open the Sources tab and add where downloads come from.")
         if (keys.downloader == null && keys.usenet == null) add("No download program is connected, so nothing can be downloaded. Connect qBittorrent (or another) with \"Change connections\".")
@@ -1224,7 +1236,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
             }
         }
     }
-    keys.downloader?.takeIf { keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
+    keys.downloader?.takeIf { Edition.downloadTools && keys.installed && it.service == Service.QBittorrent && it.password.isNotBlank() }?.let { q -> SignInCard(q.user, q.password) }
     // start, stop and restart: Sykino's own apps on this PC, and ones the person runs in Docker here themself
     val installer = LocalPlatform.current.automationInstaller
     val scope = rememberActionScope()
@@ -1699,7 +1711,7 @@ internal fun DownarrCard(api: Jellyfin, tell: (String, Boolean) -> Unit, onChang
 private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> Unit, onSave: (AutomationKeys) -> Unit) {
     val scope = rememberActionScope()
     val platform = LocalPlatform.current
-    val shown = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr)
+    val shown = listOf(Service.Seerr, Service.Radarr, Service.Sonarr, Service.Prowlarr, Service.Bazarr).filter { Edition.has(it) }
     val links = remember { mutableStateListOf<ServiceLink>().apply { addAll(start.links) } }
     var program by remember { mutableStateOf(start.downloader?.service ?: Service.QBittorrent) }
     var looking by remember { mutableStateOf(start.empty) }
@@ -1736,14 +1748,14 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
     fun get(s: Service) = links.firstOrNull { it.service == s } ?: ServiceLink(s, "")
     fun set(l: ServiceLink) { val i = links.indexOfFirst { it.service == l.service }; if (i >= 0) links[i] = l else links += l }
     Overlay(onDismiss, maxWidth = 900.dp) {
-        Text("Connect your services", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(if (Edition.downloadTools) "Connect your services" else "Connect Seerr", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(if (looking) "Looking next to your server…" else "Sykino fills in what it can. For the rest: Find it, open its key page, paste the key. Leave out what you don't have.",
             fontSize = 13.sp, color = Jb.textDim, lineHeight = 18.sp)
         // one tile per app, two side by side where there's room
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth >= 620.dp) 2 else 1
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                (shown + program).chunked(columns).forEach { row ->
+                (if (Edition.downloadTools) shown + program else shown).chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { s ->
                             val l = get(s)
@@ -1806,7 +1818,7 @@ private fun ConnectSheet(api: Jellyfin, start: AutomationKeys, onDismiss: () -> 
                 if (trying) return@GradientButton
                 trying = true
                 scope.launch {
-                    val keep = links.filter { it.url.isNotBlank() && (it.service in shown || it.service == program) }
+                    val keep = links.filter { it.url.isNotBlank() && (it.service in shown || (Edition.downloadTools && it.service == program)) }
                     val board = Board(AutomationKeys(keep))
                     val bad = board.health().filter { !it.ok && !it.onlyOnServer }
                     problems = bad.map { "${it.link.service.label}: ${it.problem}" }

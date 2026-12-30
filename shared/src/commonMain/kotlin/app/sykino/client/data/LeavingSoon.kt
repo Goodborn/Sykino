@@ -110,7 +110,7 @@ object LeavingSoon {
 
     /** Deletes these for good now (their time is up and the admin said so): files, Radarr or Sonarr, Seerr. How many went. */
     suspend fun remove(api: Jellyfin, titles: List<LeavingTitle>): Int {
-        val keys = runCatching { api.automationKeys()?.reachFrom(api.session.serverUrl) }.getOrNull() ?: AutomationKeys()
+        val keys = runCatching { api.automationKeys(everything = true)?.reachFrom(api.session.serverUrl) }.getOrNull() ?: AutomationKeys()
         val board = Board(keys)
         val gone = titles.filter { t ->
             (if (t.show) board.deleteShow(api, t.id, null) else board.deleteFilm(api, null, t.id)) == null

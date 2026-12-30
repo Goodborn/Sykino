@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Google Play version: updates come through Play only, so no permission to install apps. -->
+<!-- Google Play version: updates come through Play only, so no permission to install apps, and nothing that finds or
+     downloads films for the server (data/Edition.kt): requests stay, the download tools are only in the version from GitHub. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+    <application>
+        <meta-data android:name="app.sykino.noDownloadTools" android:value="true" />
+    </application>
 </manifest>

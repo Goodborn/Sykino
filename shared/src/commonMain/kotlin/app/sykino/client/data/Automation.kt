@@ -250,16 +250,24 @@ open class ServiceHttp(val link: ServiceLink, val http: Http = client) {
 private const val KEYS_PREFS = "/DisplayPreferences/sykino-automation?userId=%s&client=sykino-automation"
 private const val KEYS_FIELD = "sykino.automation"
 
-/** The owner's automation keys from the server, or null when this person can't read them (not the owner) or there are none. */
-suspend fun Jellyfin.automationKeys(): AutomationKeys? {
+/**
+ * The owner's automation keys from the server, or null when this person can't read them (not the owner) or there are none.
+ * Only the services this version of Sykino has ([Edition.has]), unless [everything]: that's for what must know them all to
+ * work right (a yes sent to the folder Radarr uses, a deleted film not fetched again), never for showing the others.
+ */
+suspend fun Jellyfin.automationKeys(everything: Boolean = false): AutomationKeys? {
     if (!session.isAdmin) return null
-    val o = runCatching { getObj(KEYS_PREFS.fmt(session.userId)) }.getOrNull() ?: return null
-    val keys = AutomationKeys.fromJson(o.optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null }).takeIf { !it.empty } ?: return null
+    val stored = runCatching { storedKeys() }.getOrNull() ?: return null
+    val keys = (if (everything) stored else stored.copy(links = stored.links.filter { Edition.has(it.service) })).takeIf { !it.empty } ?: return null
     // on another device than the server, the server's own "127.0.0.1" is the server's address
     val host = urlHost(session.serverUrl)?.trim('[', ']')
     if (host == null || host in LOOPBACK || isThisDevice(host)) return keys
     return keys.copy(links = keys.links.map { it.seenFrom(host) })
 }
+
+/** The keys exactly as they're kept; throws when the server can't be asked. */
+private suspend fun Jellyfin.storedKeys(): AutomationKeys =
+    AutomationKeys.fromJson(getObj(KEYS_PREFS.fmt(session.userId)).optJSONObject("CustomPrefs")?.optString(KEYS_FIELD)?.ifBlank { null })
 
 /** A home-network address (10.x, 172.16–31.x, 192.168.x), reachable only from inside that network. */
 internal fun isPrivate(host: String?): Boolean {
@@ -282,7 +290,11 @@ suspend fun Jellyfin.saveAutomationKeys(given: AutomationKeys) {
     // services on Jellyfin's own computer are kept as "127.0.0.1", so every device finds them by Jellyfin's address,
     // even after the router gives that computer a new one
     val host = urlHost(session.serverUrl)?.trim('[', ']')
-    val keys = if (host == null || host in LOOPBACK) given else given.copy(links = given.links.map { it.onJellyfinsComputer(host) })
+    val mine = if (host == null || host in LOOPBACK) given else given.copy(links = given.links.map { it.onJellyfinsComputer(host) })
+    // a version that doesn't have them all keeps the others as another device saved them (can't be read: nothing is saved)
+    val keys = if (Edition.downloadTools) mine else storedKeys().let { old ->
+        old.copy(links = old.links.filter { !Edition.has(it.service) } + mine.links.filter { Edition.has(it.service) })
+    }
     val custom = JSONObject().put(KEYS_FIELD, keys.toJson())
     val body = JSONObject().put("Id", "sykino-automation").put("Client", "sykino-automation")
         .put("SortBy", "SortName").put("SortOrder", "Ascending").put("RememberIndexing", false).put("RememberSorting", false)
@@ -324,7 +336,7 @@ suspend fun findServices(serverUrl: String, alsoHere: Boolean = false): List<Ser
     val first = urlHost(serverUrl) ?: return@coroutineScope emptyList()
     // programs that only listen on their own computer ("127.0.0.1:7878") never answer on the home-network address
     val hosts = if (alsoHere) listOf(first, "127.0.0.1").distinct() else listOf(first)
-    hosts.map { h -> async { findServicesAt(h) } }.awaitAll().flatten().distinctBy { it.service }
+    hosts.map { h -> async { findServicesAt(h) } }.awaitAll().flatten().distinctBy { it.service }.filter { Edition.has(it.service) }
 }
 
 private suspend fun findServicesAt(host: String): List<ServiceLink> = kotlinx.coroutines.coroutineScope {

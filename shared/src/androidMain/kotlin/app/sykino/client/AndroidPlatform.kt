@@ -52,6 +52,9 @@ class AndroidPlatform(
     override var onForeground: (() -> Unit)? = null
 
     init {
+        // the Google Play version says in its manifest that it leaves the download tools out (background looks start here too)
+        runCatching { context.packageManager.getApplicationInfo(context.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData }
+            .getOrNull()?.let { app.sykino.client.data.Edition.downloadTools = !it.getBoolean("app.sykino.noDownloadTools", false) }
         // a film cast to a TV: its controls on the lock screen and in the notifications, until it ends
         if (!isTv) app.sykino.client.cast.Casting.onSession = { if (it != null) CastService.start(context.applicationContext) }
         // Chromecasts: also the phone's own search

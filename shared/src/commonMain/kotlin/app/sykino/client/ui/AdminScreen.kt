@@ -235,7 +235,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
         AdminPart("Devices", "Phones, TVs and computers signed in to $server", JbIcons.devices, devices?.let { connected.toString() }),
         AdminPart("", "", JbIcons.spark, null),  // was App features: not in the rail
         AdminPart("Library Folders", "The folders your films and shows come from", JbIcons.folder, folders?.toString()),
-        AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
+        if (!app.sykino.client.data.Edition.downloadTools) AdminPart("Requests", "Your family asks for films and shows. Say yes or no.", JbIcons.heart,
+            automationCount?.takeIf { it > 0 }?.toString())
+        else AdminPart("Automation", "From a request to a film, one app for each step", JbIcons.download, automationCount?.takeIf { it > 0 }?.toString()),
         AdminPart("Leaving soon", "Films nobody watches make room, after a warning on everyone's Home", JbIcons.trash, null),
         AdminPart("", "", JbIcons.server, null),  // was Apps: not in the rail
         AdminPart("Advanced", "Settings most people never need", JbIcons.gear, null),

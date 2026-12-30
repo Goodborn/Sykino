@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.sykino.client.LocalPlatform
 import app.sykino.client.data.Admin
 import app.sykino.client.data.AutomationKeys
+import app.sykino.client.data.Edition
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.QBittorrent
 import app.sykino.client.data.Service
@@ -140,14 +141,16 @@ internal fun AdvancedPart(api: Jellyfin, admin: Admin, tell: (String, Boolean) -
     val k = keys
     if (k == null) { Waiting(); return }
     if (!k.empty) {
-        Eyebrow("Downloads", Modifier.padding(top = 6.dp))
-        UnfinishedSwitch(k)
+        if (Edition.downloadTools) {
+            Eyebrow("Downloads", Modifier.padding(top = 6.dp))
+            UnfinishedSwitch(k)
+        }
 
-        Eyebrow("Automation", Modifier.padding(top = 6.dp))
+        Eyebrow(if (Edition.downloadTools) "Automation" else "Requests", Modifier.padding(top = 6.dp))
         GroupCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Connections", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("Where Sykino finds each app, and its key. \"Link them together\" tells Radarr and Sonarr about the download program " +
+                Text(if (!Edition.downloadTools) "Where Sykino finds Seerr, and its key." else "Where Sykino finds each app, and its key. \"Link them together\" tells Radarr and Sonarr about the download program " +
                     "and Prowlarr about Radarr and Sonarr again, if one of them was changed by hand.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
                 var linking by remember { mutableStateOf(false) }
                 var linked by remember { mutableStateOf(false) }
