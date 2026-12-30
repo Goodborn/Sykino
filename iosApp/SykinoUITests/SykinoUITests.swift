@@ -13,8 +13,8 @@ final class SykinoUITests: XCTestCase {
     private var user: String { env["JB_TEST_USER"] ?? "Mia" }
     private var pass: String { env["JB_TEST_PASS"] ?? "1111" }
     /// an MP4 the iPhone plays as it is, and an MKV the server has to repackage
-    private var filmMp4: String { env["JB_TEST_FILM_MP4"] ?? "Toy Story" }
-    private var filmMkv: String { env["JB_TEST_FILM_MKV"] ?? "Shrek" }
+    private var filmMp4: String { env["JB_TEST_FILM_MP4"] ?? "Big Buck Bunny" }
+    private var filmMkv: String { env["JB_TEST_FILM_MKV"] ?? "Sintel" }
 
     override func setUp() {
         continueAfterFailure = true

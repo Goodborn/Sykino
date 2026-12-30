@@ -79,8 +79,8 @@ jobs:
           TEST_RUNNER_JB_TEST_SERVER: http://127.0.0.1:8096
           TEST_RUNNER_JB_TEST_USER: jbadmin
           TEST_RUNNER_JB_TEST_PASS: "1111"
-          TEST_RUNNER_JB_TEST_FILM_MP4: Toy Story
-          TEST_RUNNER_JB_TEST_FILM_MKV: Shrek
+          TEST_RUNNER_JB_TEST_FILM_MP4: Big Buck Bunny
+          TEST_RUNNER_JB_TEST_FILM_MKV: Sintel
         run: |
           export TEST_RUNNER_JB_TEST_LOG="$OUT/app-log.txt" TEST_RUNNER_SHOTS_DIR="$OUT/shots"
           set -o pipefail
