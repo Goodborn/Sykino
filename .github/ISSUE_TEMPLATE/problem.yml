@@ -4,7 +4,7 @@ labels: [problem]
 body:
   - type: markdown
     attributes:
-      value: "Tip: Report a problem in Sykino's About page sends the details by itself. Please don't post passwords or your server's address here."
+      value: "Tip: Send a problem report in Sykino's About page sends the details by itself. Please don't post passwords or your server's address here."
   - type: textarea
     id: what
     attributes:
@@ -22,11 +22,11 @@ body:
     attributes:
       label: Where?
       multiple: true
-      options: [Android phone, Google TV, Linux PC, Windows PC]
+      options: [Android phone, iPhone, Google TV, Linux PC, Windows PC]
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Sykino version
-      description: Shown in Settings → About.
+      description: Shown in About, in the menu under your profile picture.

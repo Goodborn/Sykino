@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # A throwaway automation stack for tests: Jellyfin, Seerr, Radarr, Sonarr, Prowlarr, Bazarr and
 # qBittorrent on their own network (sykino-test), names ending in -sykino-test, ports 2xxxx on
 # 127.0.0.1 only. It never touches any other container.

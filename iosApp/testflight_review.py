@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """After a build reaches TestFlight: fill in everything Apple's Beta App Review asks for and send the build to it.
 
 Sets the test information (what Sykino is, the feedback email), the contact for Apple's reviewer, the sign-in the

@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: Quickest way to report a problem
     url: https://github.com/Goodborn/Sykino#how-to-install
-    about: In Sykino, open About and tap "Report a problem". It sends what's needed to fix it, with passwords and addresses taken out.
+    about: In Sykino, open About and tap "Send a problem report". It sends what's needed to fix it, with passwords and addresses taken out.

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Goodborn. Part of Sykino, under the GNU GPL 3.0 or later plus the terms in NOTICE.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Puts Sykino's Cast player (index.html) online as a Cloudflare worker: https://cast.<account>.workers.dev/
 # Needs ~/.config/sykino/cloudflare.env (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN). Safe to run again.
 set -e
