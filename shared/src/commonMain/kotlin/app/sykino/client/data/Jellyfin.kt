@@ -1545,10 +1545,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
     }
 
     /** True when the server answers on the address in use (no switching to its other one). */
-    suspend fun pings(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun pings(): Boolean = pingMs() != null
+
+    /** How long the server took to answer on the address in use, in milliseconds; null when it didn't. */
+    suspend fun pingMs(): Long? = withContext(Dispatchers.IO) {
         try {
-            quick.get(session.serverUrl.trimEnd('/') + "/System/Ping").isSuccessful
-        } catch (_: Exception) { false }
+            val asked = kotlin.time.TimeSource.Monotonic.markNow()
+            if (quick.get(session.serverUrl.trimEnd('/') + "/System/Ping").isSuccessful) asked.elapsedNow().inWholeMilliseconds else null
+        } catch (_: Exception) { null }
     }
 
     /** True once the server answers again (after the network dropped). */

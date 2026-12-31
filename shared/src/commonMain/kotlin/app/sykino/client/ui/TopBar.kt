@@ -367,13 +367,13 @@ private fun BarItem(onClick: () -> Unit, hint: String? = null, tab: Section? = n
     }
 }
 
-/** The logo, just the logo, as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
+/** The logo, just the logo (its beam says how the connection is, see [SignalLogo]), as tall as the lit pill of Home or Search (their icon plus the pill's padding above and below). */
 @Composable
 private fun BarLogo(s: BarSizes, modifier: Modifier = Modifier, onClick: (() -> Unit)?, busy: Boolean = false) {
     val size = (with(LocalDensity.current) { s.text.toDp() } * 1.25f + 18.dp) * 1.3f
     Box(modifier.focusProperties { canFocus = false }.then(if (onClick != null) Modifier.clickableQuiet(onClick) else Modifier)) {
         // while the page loads fresh, the beam sweeps as it does wherever Sykino is loading
-        if (busy) LogoLoader(size) else Logo(size, showName = false)
+        if (busy) LogoLoader(size, dim = Signal.now != Signal.Good) else SignalLogo(size)
     }
 }
 

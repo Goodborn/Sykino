@@ -149,10 +149,11 @@ private fun DrawScope.halo(size: Float, strength: Float) {
  * light (a projector's flicker), [sky] fades the stars in, [twinkle] (0..1, looping) makes the sparkles
  * breathe one after another, [spark] is a point of light blooming where the lens sits, and [aim] swings
  * the beam up (or down, below 0) by that many degrees, about the lens. [ting] (0..1) is one glint flashing
- * on the glass, the opening's last touch, and [glass] fades the whole lens in where it stands.
+ * on the glass, the opening's last touch, and [glass] fades the whole lens in where it stands. [power] is the lamp behind
+ * the lens: at 0 its ring and glass are dark, as on a projector that's switched off.
  */
 private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f, shine: Float = 1f, sky: Float = 1f, twinkle: Float = 0f,
-                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f, glass: Float = 1f, side: Float = size.minDimension) {
+                           rim: Float = 1f, spark: Float = 0f, aim: Float = 0f, ting: Float = 0f, glass: Float = 1f, power: Float = 1f, side: Float = size.minDimension) {
     val k = side / 100f
     scale(k, k, pivot = Offset.Zero) {
         val square = Path().apply {
@@ -190,7 +191,7 @@ private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f,
             }
             // dust in the light: it stays where it is while the beam sweeps (only the light moves)
             if (beam > 0f) {
-                val dust = beam.coerceIn(0f, 1f)
+                val dust = beam.coerceIn(0f, 1f) * (if (power < 1f) shine.coerceIn(0f, 1f) else 1f)
                 drawCircle(Color.White, 0.9f, Offset(56.1f, 41.8f), alpha = 0.8f * dust)
                 drawCircle(Color.White, 0.7f, Offset(76.6f, 35.1f), alpha = 0.6f * dust)
                 drawCircle(Color.White, 0.6f, Offset(62.1f, 30.3f), alpha = 0.6f * dust)
@@ -198,10 +199,10 @@ private fun DrawScope.gaze(tile: Float = 1f, beam: Float = 1f, lens: Float = 1f,
             if (lens > 0f) {
                 // a cream ring round a blue glass lens with one highlight
                 drawCircle(navyLow, 21f * lens, lensAt, alpha = glass)
-                if (rim >= 1f) drawCircle(ring, 21f * lens, lensAt, alpha = glass, style = Stroke(4.5f * lens))
+                if (rim >= 1f) drawCircle(ring, 21f * lens, lensAt, alpha = glass * (0.45f + 0.55f * power), style = Stroke(4.5f * lens))
                 drawCircle(Brush.radialGradient(listOf(lensLight, lensMid, lensDeep), center = lensAt + Offset(-3f, -3.5f), radius = 16f * lens),
-                    12.5f * lens, lensAt, alpha = glass)
-                drawCircle(Color.White, 3.4f * lens, lensAt + Offset(-4.5f, -4.5f) * lens, alpha = 0.9f * glass)
+                    12.5f * lens, lensAt, alpha = glass * (0.35f + 0.65f * power))
+                drawCircle(Color.White, 3.4f * lens, lensAt + Offset(-4.5f, -4.5f) * lens, alpha = 0.9f * glass * (0.28f + 0.72f * power))
             }
             if (ting > 0f && ting < 1f) {
                 // a glint on the glass: a small star flaring up and gone, turning a little as it does
@@ -778,4 +779,70 @@ fun LogoLoader(size: Dp = 64.dp, modifier: Modifier = Modifier, dim: Boolean = f
 @Composable
 fun LogoMark(size: Dp = 64.dp, modifier: Modifier = Modifier, halo: Boolean = false) {
     Canvas(modifier.size(size)) { if (halo) halo(this.size.minDimension, 1f); gaze() }
+}
+
+/** How well the server can be reached, as the logo's beam shows it. */
+enum class Signal(internal val beam: Float, internal val lamp: Float) {
+    Good(1f, 1f),
+    /** Very slow: the beam is low, and stutters now and then. */
+    Slow(0.42f, 0.6f),
+    /** Out of reach: the beam is out. */
+    Lost(0f, 0f);
+
+    companion object {
+        /** As it is right now (see [app.sykino.client.data.Offline]). */
+        val now get() = with(app.sykino.client.data.Offline) { if (on) Lost else if (slow) Slow else Good }
+    }
+}
+
+/**
+ * The light in the main pages' logos ([SignalLogo]). One for the whole app: every page has its own bar, and each would
+ * otherwise break its beam again as it opened.
+ */
+internal object BeamLight {
+    val beam = Animatable(1f)
+    val lamp = Animatable(1f)
+}
+
+/**
+ * Keeps [BeamLight] in step with [signal]. Lost: the beam flickers like a dying bulb and goes out. Slow: it sinks low, with
+ * one short stutter every ten seconds. Good again: it catches and stays. Only ever a moment's flicker, then still, so it
+ * neither tires the eyes nor keeps the app drawing; in performance mode there's no flicker at all.
+ */
+@Composable
+fun KeepBeamLight(signal: Signal) {
+    val still = LocalPerformance.current
+    LaunchedEffect(signal, still) {
+        val beam = BeamLight.beam; val lamp = BeamLight.lamp
+        if (still) { beam.snapTo(signal.beam); lamp.snapTo(signal.lamp); return@LaunchedEffect }
+        /** Through [steps], each a moment (ms) and how bright the beam is then; from however bright it is now. */
+        suspend fun flicker(vararg steps: Pair<Int, Float>) = beam.animateTo(steps.last().second, androidx.compose.animation.core.keyframes {
+            durationMillis = steps.last().first
+            steps.forEach { (ms, light) -> light at ms using LinearEasing }
+        })
+        if (beam.value != signal.beam || lamp.value != signal.lamp) {
+            launch { lamp.animateTo(signal.lamp, tween(300)) }
+            when (signal) {
+                Signal.Lost -> flicker(70 to 0.12f, 190 to 0.12f, 250 to 0.95f, 480 to 0.8f, 540 to 0.08f, 700 to 0.08f, 760 to 0.6f, 900 to 0.5f,
+                    960 to 0.05f, 1150 to 0.05f, 1200 to 0.28f, 1600 to 0f)
+                Signal.Slow -> flicker(500 to signal.beam)
+                Signal.Good -> flicker(80 to 0.7f, 170 to 0.15f, 300 to 0.15f, 380 to 1f)
+            }
+        }
+        while (signal == Signal.Slow) {
+            delay(10_000)
+            app.sykino.client.AppVisibility.awaitQuiet()
+            flicker(60 to 0.08f, 150 to 0.08f, 210 to 0.6f, 300 to 0.6f, 360 to 0.12f, 430 to 0.12f, 600 to signal.beam)
+        }
+    }
+}
+
+/** The logo on the main pages: [LogoMark], its beam as good as the connection (see [KeepBeamLight]). */
+@Composable
+fun SignalLogo(size: Dp, modifier: Modifier = Modifier) {
+    // the light is read only while drawing, in a layer of its own: a flicker repaints the mark and nothing around it
+    Canvas(modifier.size(size).graphicsLayer()) {
+        val light = BeamLight.beam.value
+        gaze(shine = light, power = maxOf(light, BeamLight.lamp.value))
+    }
 }

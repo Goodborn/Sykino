@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 fun PageEnd(scrolled: Boolean = true, onTop: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoMark(34.dp)
+            SignalLogo(34.dp)
             Spacer(Modifier.width(10.dp))
             Wordmark(24.sp)
         }

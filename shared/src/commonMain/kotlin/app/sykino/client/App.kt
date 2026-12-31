@@ -841,6 +841,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         app.sykino.client.ui.LocalOpenHistory provides { go(Screen.History) },
         app.sykino.client.ui.LocalOpenWanted provides { go(Screen.Wanted(it)) },
         LocalFeatures provides features, app.sykino.client.ui.LocalRequests provides requests) {
+    // the beam in the main pages' logos: low on a very slow connection, out while the server can't be reached
+    app.sykino.client.ui.KeepBeamLight(app.sykino.client.ui.Signal.now)
     // The pages stack up (Home, a film, the player) and every page under the top one stays built, only no longer
     // drawn once the one above has fully faded in: Back shows the page below at once, where it was and with the remote
     // on the poster it left from, instead of building it again (on a weak TV that froze for half a second). Only the
