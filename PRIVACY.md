@@ -1,6 +1,6 @@
 # Sykino privacy policy
 
-_Last updated: 30 December 2026_
+_Last updated: 31 December 2026_
 
 Sykino is a player for your own Jellyfin media server. There are no accounts with us, no ads and no tracking. Nothing is sent to us by itself. The one thing that can reach us is a problem report, and only when you tap **Send a problem report**.
 
