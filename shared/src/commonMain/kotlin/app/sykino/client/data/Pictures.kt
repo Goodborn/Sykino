@@ -25,7 +25,17 @@ object Pictures {
     fun loader(context: coil3.PlatformContext, dir: okio.Path?, maxBytes: Long = 300L * 1024 * 1024, memoryBytes: Long? = null): coil3.ImageLoader =
         coil3.ImageLoader.Builder(context)
             // (Ktor on every device: OkHttp's 64 at a time, 16 to a server, its connections kept open, on the JVM)
-            .components { add(coil3.network.ktor3.KtorNetworkFetcherFactory(httpClient = { client.ktor })) }
+            .components {
+                // a film poster that came by way of Seerr's relay is kept under TMDB's own address: with Seerr or the
+                // internet out of reach, or Seerr at another address, the copy on the device is still found
+                add(coil3.intercept.Interceptor { chain ->
+                    val url = chain.request.data as? String
+                    val own = url?.let(::tmdbAddress)
+                    if (own == null || own == url || chain.request.diskCacheKey != null) chain.proceed()
+                    else chain.withRequest(chain.request.newBuilder().diskCacheKey(own).build()).proceed()
+                })
+                add(coil3.network.ktor3.KtorNetworkFetcherFactory(httpClient = { client.ktor }))
+            }
             .apply {
                 if (memoryBytes != null) memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(memoryBytes).build() }
                 if (dir != null) diskCache {

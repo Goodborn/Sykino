@@ -143,7 +143,7 @@ class HomeState {
     var libraryVersion = app.sykino.client.data.LibraryChanged.version
     /** when Top new releases was last asked of Seerr */
     var topNewAt = 0L
-    /** Top new releases shows Seerr's numbered list (not the plain posters standing in for it). */
+    /** Top new releases shows Seerr's list (without one there's no such row at all). */
     fun showsTopNew() = loaded?.any { it.key == "top-new" && it.top.isNotEmpty() } == true
     // the remote is on the banner's buttons: it stays on this film
     var heroFocused by mutableStateOf(false)
@@ -216,9 +216,9 @@ fun HomeScreen(
     fun keptNow(): HomeRow? = if (!canAskNow) null
         else keptTop(topKept.getString(topKey, null)).takeIf { it.isNotEmpty() }?.let { rowFrom(it, hereKept()) }?.takeIf { it.top.isNotEmpty() }
     /**
-     * Top new releases always in its own numbered look: when [rows] have only the library's plain posters for it (Seerr
-     * slow or out of reach, the server too, the app just started), the list kept from last time takes their place. The
-     * plain posters show only when no list was ever kept (Seerr never answered on this device) or asking is off.
+     * Top new releases is only ever Seerr's list: when [rows] don't have it (Seerr slow or out of reach, the server too,
+     * the app just started), the list kept from last time goes in. With none ever kept (Seerr isn't set up, or never
+     * answered on this device) or asking switched off, the row isn't there at all: never other films in its place.
      */
     fun withTop(rows: List<HomeRow>): List<HomeRow> {
         if (rows.any { it.key == "top-new" && (it.top.isNotEmpty() || it.waiting) }) return rows
@@ -253,11 +253,13 @@ fun HomeScreen(
         runCatching { topKept.putString(topKey, keepTop(fresh)); topKept.putString("$topKey|at", state.topNewAt.toString()) }
         return rowOf(fresh)
     }
-    // while Home is open the row is asked for again once it's a day old (looked at every few minutes). Showing the plain
-    // posters in its place (Seerr didn't answer in time: a slow or lost connection, Seerr waking up), it's asked for again
-    // soon and then less often (30 s, 1 min, 2, 4, then every 5), so the numbered row comes back by itself once Seerr answers
-    LaunchedEffect(requests, canAsk) {
-        var wait = 30_000L
+    // while Home is open the row is asked for again once it's a day old (looked at every few minutes). With no row
+    // yet (Seerr isn't set up, or didn't answer in time: a slow or lost connection, Seerr waking up), it's asked for again
+    // soon and then less often (30 s, 1 min, 2, 4, then every 5), so the row comes by itself once Seerr answers
+    // (Seerr just found or just set up: within seconds)
+    val seerrReady = requests?.state == app.sykino.client.data.Requests.State.Ready
+    LaunchedEffect(requests, canAsk, seerrReady) {
+        var wait = if (seerrReady) 5_000L else 30_000L
         while (true) {
             kotlinx.coroutines.delay(if (state.showsTopNew()) 300_000 else wait)
             // (not while a film plays over Home either: it keeps the network and the device to itself)
@@ -332,11 +334,12 @@ fun HomeScreen(
         kotlinx.coroutines.withTimeoutOrNull(1500) { topJob.await() }?.let { top -> rows = rows.filterNot { it.key == "top-new" } + top }
         // still on its way: the list Seerr gave last time meanwhile, at once (no waiting on a slow connection)
         if (!topJob.isCompleted) keptNow()?.let { kept -> rows = rows.filterNot { it.key == "top-new" } + kept }
-        // still on its way and nothing from the library in its place: its space is kept, so the rows below stay put when it comes
-        if (!topJob.isCompleted && rows.none { it.key == "top-new" } && canAskNow && requestsNow != null)
+        // still on its way from a Seerr that's there: its space is kept, so the rows below stay put when it comes (with no
+        // Seerr, or not yet known, nothing hints at a row that may never come)
+        if (!topJob.isCompleted && rows.none { it.key == "top-new" } && canAskNow && requestsNow?.state == app.sykino.client.data.Requests.State.Ready)
             rows = rows + HomeRow("top-new", "Top new releases", emptyList(), waiting = true)
-        // Home loading again (a film added or deleted, Home built afresh) on a bad connection: the numbered row already on
-        // screen stays, rather than giving way to the plain posters until the next try
+        // Home loading again (a film added or deleted, Home built afresh) on a bad connection: the row already on
+        // screen stays, rather than going away until the next try
         state.loaded?.firstOrNull { it.key == "top-new" && it.top.isNotEmpty() }?.let { shownTop ->
             if (rows.none { it.key == "top-new" && it.top.isNotEmpty() }) rows = rows.filterNot { it.key == "top-new" } + shownTop
         }

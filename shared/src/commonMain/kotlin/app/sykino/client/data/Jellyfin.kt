@@ -1231,18 +1231,6 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
                     )
                 }
             }
-        // no popularity on a home server: the best rated of what came out in the last three months
-        val topNew = async {
-            // the best rated of what came out in the last three months; a quiet spell widens to the year
-            suspend fun since(days: Long) = runCatching {
-                val from = kotlin.time.Instant.fromEpochMilliseconds(nowMs() - days * 86_400_000).toLocalDateTime(kotlinx.datetime.TimeZone.UTC).date.toString() + "T00:00:00Z"
-                itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&MinPremiereDate=$from&SortBy=CommunityRating&SortOrder=Descending&Limit=24$f")
-            }.getOrDefault(emptyList())
-            since(90).takeIf { it.size >= 5 } ?: since(365).takeIf { it.size >= 8 }
-                // still only a few (and no Seerr list to show instead): the newest films on the server by release date,
-                // so the row is never one lonely poster
-                ?: runCatching { itemsOf("/Items$u&Recursive=true&IncludeItemTypes=Movie&SortBy=PremiereDate,DateCreated&SortOrder=Descending&Limit=24$f") }.getOrDefault(emptyList())
-        }
         // what an admin's Leaving soon rules will take off the server, soonest first
         val leaving = async {
             runCatching {
@@ -1266,7 +1254,8 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         // with several film libraries, say which one
         val named = if (recent.size > 1) recent.map { r -> r.copy(title = "Recently added · " +
             views.first { v -> "recent-" + v.getString("Id") == r.key }.optString("Name")) } else recent
-        (listOf(HomeRow("resume", "Continue watching", resume.await()), HomeRow("top-new", "Top new releases", topNew.await())) + because.await() +
+        // (Top new releases isn't among them: it's only ever Seerr's list, which Home adds itself)
+        (listOf(HomeRow("resume", "Continue watching", resume.await())) + because.await() +
             named + libs.filter { it.key.startsWith("latest-") } + HomeRow("leaving", "Leaving soon · watch them to keep them", leaving.await()))
             .filter { it.items.isNotEmpty() }
     }
