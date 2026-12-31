@@ -115,6 +115,7 @@ Back {} seconds	{} Sekunden zurück
 Backdrop	Hintergrundbild
 Badges	Abzeichen
 Badges on the picture	Abzeichen auf dem Bild
+Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.	Sei nett: nichts Hasserfülltes, Sexuelles oder Bedrohliches. Jeder hier kann dich blockieren oder dem Server-Besitzer melden.
 Beautify	Verschönern
 Before 1970	Vor 1970
 Being converted	Wird umgewandelt
@@ -122,6 +123,7 @@ Bigger subtitles	Größere Untertitel
 Binge mode	Binge-Modus
 Biography	Biografie
 Bitrate	Bitrate
+Block	Blockieren
 Blocks watching until you allow them again	Sperrt das Schauen, bis du es wieder erlaubst
 Born {}	Geboren {}
 Bottom edge	Unterer Rand
@@ -223,6 +225,7 @@ Couldn't delete it: {}	Konnte es nicht löschen: {}
 Couldn't delete {} of them	{} davon konnten nicht gelöscht werden
 Couldn't find another: {}	Konnte keine andere finden: {}
 Couldn't finish setting up the profile. Nothing was changed.	Konnte das Profil nicht fertig einrichten. Nichts wurde geändert.
+Couldn't report it. Try again in a moment.	Konnte nicht gemeldet werden. Versuch es gleich nochmal.
 Couldn't save the connections: {}	Konnte die Verbindungen nicht speichern: {}
 Couldn't save {}'s hours: {}	Konnte die Zeiten von {} nicht speichern: {}
 Couldn't send to {}: {}	Konnte nicht an {} senden: {}
@@ -424,6 +427,7 @@ How far the skip buttons and arrows jump	Wie weit Sprungtasten und Pfeile spring
 How high up the screen they sit	Wie hoch auf dem Bildschirm sie sitzen
 How sharp a picture the server sends. Lower for slow Wi-Fi	Wie scharf das Bild ist, das der Server schickt. Niedriger bei langsamem WLAN
 Hush	Leiser
+I agree	Einverstanden
 I have one	Ich habe einen
 I've run them myself	Ich habe sie selbst ausgeführt
 Identify	Erkennen
@@ -818,7 +822,9 @@ Remove {}?	{} entfernen?
 Removed:	Entfernt:
 Removing…	Wird entfernt…
 Repairing	Wird repariert
+Report	Melden
 Report sent	Bericht gesendet
+Reported. The server's owner will see it.	Gemeldet. Der Server-Besitzer sieht es.
 Request	Anfragen
 Requests	Anfragen
 Requests can't be made: Seerr isn't answering	Anfragen sind nicht möglich: Seerr antwortet nicht
@@ -1102,6 +1108,7 @@ Type	Typ
 Type a name first.	Gib zuerst einen Namen ein.
 Type its name.	Gib seinen Namen ein.
 Type your password once, and Sykino remembers it for asking.	Gib dein Passwort einmal ein, Sykino merkt es sich für Anfragen.
+Unblock	Nicht mehr blockieren
 Under 5 minutes	Unter 5 Minuten
 Under 5 minutes · {} once	Unter 5 Minuten · {} einmalig
 Under a minute	Unter einer Minute
@@ -1226,6 +1233,7 @@ You can read along. Writing needs the server's owner to open Sykino once, which 
 You can watch movies and shows again {} 🙂	Du kannst {} wieder Filme und Serien schauen 🙂
 You can't ask for films here	Du kannst hier keine Filme anfragen
 You have the newest version.	Du hast die neueste Version.
+You won't see what {} writes any more.	Du siehst nicht mehr, was {} schreibt.
 You · online	Du · online
 You're signed in as {}. {}'s own phone can let it in.	Du bist als {} angemeldet. Das Handy von {} kann ihn reinlassen.
 Your Administrator has paused watching for now. Your place is saved.	Dein Administrator hat das Schauen vorerst pausiert. Deine Stelle ist gespeichert.
@@ -1318,6 +1326,7 @@ tomorrow at {}	morgen um {}
 {} of 4	{} von 4
 {} of your requests are ready to watch	{} deiner Anfragen sind bereit zum Schauen
 {} out but not here yet	{} erschienen, aber noch nicht da
+{} reported {} in a watch party: “{}”	{} hat {} in einer Watchparty gemeldet: „{}“
 {} requests waiting	{} Anfragen warten
 {} sharing it	{} teilen es
 {} stays on the server; only this phone's copy goes.	{} bleibt auf dem Server; nur die Kopie auf diesem Handy wird entfernt.

@@ -596,6 +596,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     LaunchedEffect(asks, signedIn, session.isAdmin) {
         app.sykino.client.data.HealthLight.now = null
         if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
+        var reportsLooked = 0L
         while (true) {
             AppVisibility.awaitVisible()
             // nothing while a film plays: the checks wait until it's closed
@@ -613,6 +614,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             runCatching { app.sykino.client.data.LeavingSoon.look(api) }.getOrNull()?.let { if (leavingLater != true) leavingDue = it }
             // TVs sign in with a phone through Quick Connect, which a new Jellyfin has off (once per server)
             if (!quickConnectChecked) quickConnectChecked = runCatching { api.switchQuickConnectOn() }.isSuccess
+            // what someone reported in a watch party's chat, for the bell
+            if (nowMs() - reportsLooked >= app.sykino.client.data.ChatSafety.LOOK_EVERY_MS) {
+                reportsLooked = nowMs()
+                runCatching { app.sykino.client.data.ChatSafety.tell(api, inboxPrefs, inboxOwner) }
+            }
             // Keep server awake is gone: its Jellyfin key goes too
             if (!awakeGone) awakeGone = runCatching { api.dropAwakeKey() }.isSuccess
             // the dot on Home: the automation's health and the drive, in one light

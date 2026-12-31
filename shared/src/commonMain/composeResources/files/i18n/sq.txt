@@ -115,6 +115,7 @@ Back {} seconds	{} sekonda prapa
 Backdrop	Sfondi
 Badges	Distinktivë
 Badges on the picture	Distinktivë mbi foto
+Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.	Ji i sjellshëm: asgjë urryese, seksuale ose kërcënuese. Kushdo këtu mund të të bllokojë ose të të raportojë te pronari i serverit.
 Beautify	Zbukuro
 Before 1970	Para 1970
 Being converted	Po konvertohet
@@ -122,6 +123,7 @@ Bigger subtitles	Titra më të mëdha
 Binge mode	Modaliteti maratonë
 Biography	Biografi
 Bitrate	Shpejtësia e bitëve
+Block	Blloko
 Blocks watching until you allow them again	Bllokon shikimin derisa t'i lejosh përsëri
 Born {}	Lindur {}
 Bottom edge	Skaji i poshtëm
@@ -223,6 +225,7 @@ Couldn't delete it: {}	Nuk u fshi: {}
 Couldn't delete {} of them	{} prej tyre nuk u fshinë
 Couldn't find another: {}	Nuk u gjet tjetër: {}
 Couldn't finish setting up the profile. Nothing was changed.	Profili nuk u konfigurua plotësisht. Asgjë nuk u ndryshua.
+Couldn't report it. Try again in a moment.	Nuk u raportua dot. Provo përsëri pas pak.
 Couldn't save the connections: {}	Lidhjet nuk u ruajtën: {}
 Couldn't save {}'s hours: {}	Oraret e {} nuk u ruajtën: {}
 Couldn't send to {}: {}	Nuk u dërgua te {}: {}
@@ -424,6 +427,7 @@ How far the skip buttons and arrows jump	Sa larg kërcejnë butonat e kapërcimi
 How high up the screen they sit	Sa lart në ekran qëndrojnë
 How sharp a picture the server sends. Lower for slow Wi-Fi	Sa e qartë është fotoja që dërgon serveri. Më e ulët për Wi-Fi të ngadaltë
 Hush	Qetësi
+I agree	Jam dakord
 I have one	Kam një
 I've run them myself	I kam ekzekutuar vetë
 Identify	Identifiko
@@ -818,7 +822,9 @@ Remove {}?	Ta heqësh {}?
 Removed:	Hequr:
 Removing…	Po hiqet…
 Repairing	Po riparohet
+Report	Raporto
 Report sent	Raporti u dërgua
+Reported. The server's owner will see it.	U raportua. Pronari i serverit do ta shohë.
 Request	Kërko
 Requests	Kërkesat
 Requests can't be made: Seerr isn't answering	Kërkesat nuk bëhen dot: Seerr nuk përgjigjet
@@ -1102,6 +1108,7 @@ Type	Lloji
 Type a name first.	Shkruaj një emër fillimisht.
 Type its name.	Shkruaj emrin.
 Type your password once, and Sykino remembers it for asking.	Shkruaj fjalëkalimin një herë dhe Sykino e mban mend për kërkesat.
+Unblock	Zhblloko
 Under 5 minutes	Nën 5 minuta
 Under 5 minutes · {} once	Nën 5 minuta · {} një herë
 Under a minute	Nën një minutë
@@ -1226,6 +1233,7 @@ You can read along. Writing needs the server's owner to open Sykino once, which 
 You can watch movies and shows again {} 🙂	Mund të shikosh përsëri filma dhe seriale {} 🙂
 You can't ask for films here	Nuk mund të kërkosh filma këtu
 You have the newest version.	Ke versionin më të ri.
+You won't see what {} writes any more.	Nuk do ta shohësh më çfarë shkruan {}.
 You · online	Ti · në linjë
 You're signed in as {}. {}'s own phone can let it in.	Ke hyrë si {}. Telefoni i vetë {} mund ta lejojë.
 Your Administrator has paused watching for now. Your place is saved.	Administratori yt e ka ndalur shikimin për tani. Vendi yt është ruajtur.
@@ -1318,6 +1326,7 @@ tomorrow at {}	nesër në {}
 {} of 4	{} nga 4
 {} of your requests are ready to watch	{} nga kërkesat e tua janë gati për t'u parë
 {} out but not here yet	{} kanë dalë, por nuk janë ende këtu
+{} reported {} in a watch party: “{}”	{} raportoi {} në një festë shikimi: “{}”
 {} requests waiting	{} kërkesa në pritje
 {} sharing it	{} po e ndajnë
 {} stays on the server; only this phone's copy goes.	{} mbetet në server; hiqet vetëm kopja e këtij telefoni.

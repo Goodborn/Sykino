@@ -15,7 +15,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
@@ -44,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +74,7 @@ import app.sykino.client.ui.JbField
 import app.sykino.client.ui.JbIcons
 import app.sykino.client.ui.LocalIsTv
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // solid, as the party's own cards are
 private val chatGlass = Color(0xFF141A29)
@@ -119,6 +125,17 @@ private fun ChatPanel(sp: SyncPlay, settings: Settings) {
     val list = rememberLazyListState()
     LaunchedEffect(sp.chat.size) { sp.unread = 0; if (sp.chat.isNotEmpty()) list.animateScrollToItem(sp.chat.lastIndex) }
     fun send() { sp.say(draft); draft = "" }
+    val tv = LocalIsTv.current
+    // the line whose Report and Block show, and what came of the last press
+    var picked by remember { mutableStateOf<Long?>(null) }
+    var told by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(told) { if (told != null) { delay(5000); told = null } }
+    val scope = rememberCoroutineScope()
+    fun report(who: String, text: String?) {
+        picked = null
+        scope.launch { told = if (sp.report(who, text)) "Reported. The server's owner will see it." else "Couldn't report it. Try again in a moment." }
+    }
+    fun block(who: String, on: Boolean) { picked = null; sp.block(who, on); told = if (on) "You won't see what $who writes any more." else null }
     Column(
         Modifier.width(340.dp * k).shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
             .background(chatGlass).border(1.dp, chatLine, RoundedCornerShape(16.dp)).padding(vertical = 10.dp),
@@ -133,17 +150,42 @@ private fun ChatPanel(sp: SyncPlay, settings: Settings) {
             }
         }
         AnimatedVisibility(looks, enter = expandVertically(spring(0.9f, 400f)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
-            ChatLooks(settings, k)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChatLooks(settings, k)
+                ChatPeople(sp, k, ::report, ::block)
+            }
         }
         if (sp.chat.isEmpty()) Text("Nothing said yet. Say hi!", fontSize = 13.sp * k, color = Jb.textFaint,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp * k), state = list) {
-            items(sp.chat, key = { it.at }) { ChatRow(it, k) }
+            items(sp.chat, key = { it.at }) { line ->
+                // a tap on someone's line: Report and Block under it (a remote has them behind the gear, so it needn't
+                // step through every line)
+                val theirs = !line.mine && !sp.isMe(line.who)
+                Column(if (theirs && !tv) Modifier.clickable(remember { MutableInteractionSource() }, null) {
+                    picked = if (picked == line.at) null else line.at
+                } else Modifier) {
+                    ChatRow(line, k, more = theirs && !tv)
+                    if (theirs && picked == line.at) Row(Modifier.padding(start = 44.dp * k, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChatPill("Report", k) { report(line.who, line.text) }
+                        ChatPill("Block", k) { block(line.who, true) }
+                    }
+                }
+            }
         }
+        told?.let { Text(it, fontSize = 12.sp * k, lineHeight = 16.sp * k, color = Jb.accent, modifier = Modifier.padding(horizontal = 14.dp)) }
         if (sp.canChat == false) Text(
             "You can read along. Writing needs the server's owner to open Sykino once, which switches chat on for everyone.",
             fontSize = 12.sp * k, lineHeight = 16.sp * k, color = Jb.textDim, modifier = Modifier.padding(horizontal = 14.dp),
-        ) else {
+        ) else if (!sp.agreed) Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // once, before the first line
+            Text("Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.",
+                fontSize = 12.sp * k, lineHeight = 16.sp * k, color = Jb.textDim)
+            Hit({ sp.agree() }, CircleShape, Modifier.background(Jb.accent)) { _ ->
+                Text("I agree", fontSize = 13.sp * k, fontWeight = FontWeight.SemiBold, color = Jb.onAccent, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        } else {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (q in QUICK) Hit({ sp.say(q) }, CircleShape, Modifier.background(Color.White.copy(alpha = 0.07f))) { lit ->
                     Text(q, fontSize = 13.sp * k, color = if (lit) Jb.text else Jb.textDim, maxLines = 1,
@@ -164,17 +206,44 @@ private fun ChatPanel(sp: SyncPlay, settings: Settings) {
 
 /** One line in the panel: their face, their name, what they said (yours on the right, in champagne). */
 @Composable
-private fun ChatRow(line: SyncPlay.ChatLine, k: Float) {
+private fun ChatRow(line: SyncPlay.ChatLine, k: Float, more: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = if (line.mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top) {
         if (!line.mine) { Initial(line.who, 24.dp * k); Spacer(Modifier.width(8.dp)) }
         Column(Modifier.widthIn(max = 250.dp * k), horizontalAlignment = if (line.mine) Alignment.End else Alignment.Start) {
-            if (!line.mine) Text(line.who, fontSize = 11.sp * k, fontWeight = FontWeight.SemiBold, color = Jb.textFaint, maxLines = 1)
+            if (!line.mine) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(line.who, fontSize = 11.sp * k, fontWeight = FontWeight.SemiBold, color = Jb.textFaint, maxLines = 1)
+                // there's more to a tap on it: Report and Block
+                if (more) Text("•••", fontSize = 8.sp * k, color = Jb.textFaint, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            }
             Text(line.text, fontSize = 14.sp * k, lineHeight = 19.sp * k, color = if (line.mine) Jb.onAccent else Jb.text,
                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (line.mine) Jb.accent else Color.White.copy(alpha = 0.08f))
                     .padding(horizontal = 10.dp, vertical = 6.dp))
         }
     }
+}
+
+@Composable
+private fun ChatPill(label: String, k: Float, onClick: () -> Unit) =
+    Hit(onClick, CircleShape, Modifier.background(Color.White.copy(alpha = 0.07f))) { lit ->
+        Text(label, fontSize = 12.sp * k, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (lit) Jb.text else Jb.textDim,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+    }
+
+/** Everyone else in the party, each with Report (once they've written something) and Block or Unblock. */
+@Composable
+private fun ChatPeople(sp: SyncPlay, k: Float, report: (String, String?) -> Unit, block: (String, Boolean) -> Unit) {
+    val people = sp.others
+    if (people.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 120.dp * k).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        for (who in people) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(who, fontSize = 13.sp * k, color = Jb.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (!sp.wrote[who].isNullOrEmpty()) ChatPill("Report", k) { report(who, null) }
+            if (who in sp.blocked) ChatPill("Unblock", k) { block(who, false) } else ChatPill("Block", k) { block(who, true) }
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(chatLine))
 }
 
 /** How chat shows over the film: how clearly, which corner, how big (the same as in Settings → Watch party). */

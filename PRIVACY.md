@@ -29,7 +29,7 @@ If a report can't be sent, it waits on your device and goes the next time Sykino
 
 ## Who Sykino talks to
 
-- **Your Jellyfin server**, the one you choose, to show your library, play films and save where you stopped. What that server keeps is up to whoever runs it.
+- **Your Jellyfin server**, the one you choose, to show your library, play films and save where you stopped. What that server keeps is up to whoever runs it. Watch party chat goes through that server too; if someone reports a message, it's kept there for the server's owner, not sent to us.
 - **The services you connect to it**, like Seerr for requests, if you or your server's owner use them.
 - **TMDB** (themoviedb.org), for posters and pictures of films that aren't on your server, for example when you search for something to request. TMDB sees your internet address and which picture was asked for, as any website does.
 - **GitHub**, to look for a newer version (not in the Google Play version, which Google Play updates). GitHub sees your internet address, as any website does.

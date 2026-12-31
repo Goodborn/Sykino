@@ -19,7 +19,7 @@ import app.sykino.json.JSONObject
  * new: more requests waiting than when it was cleared, or a different thing wrong.
  */
 object Inbox {
-    enum class Kind { Requests, Health, Ready, Approved, Episodes }
+    enum class Kind { Requests, Health, Ready, Approved, Episodes, Report }
     data class Note(val kind: Kind, val text: String, val red: Boolean, val unread: Boolean, internal val stamp: String,
                     /** What a kept one opens: a Jellyfin id, or [Find] when only its name is known. */
                     val open: String? = null, val poster: String? = null, val at: Long = 0)
@@ -103,7 +103,7 @@ object Inbox {
         version++
     }
 
-    private val Kind.isKept get() = this == Kind.Ready || this == Kind.Approved || this == Kind.Episodes
+    private val Kind.isKept get() = this == Kind.Ready || this == Kind.Approved || this == Kind.Episodes || this == Kind.Report
 
     private fun kept(prefs: Prefs, owner: String): List<Note> {
         val raw = prefs.getString(keptKey(owner), null) ?: return emptyList()

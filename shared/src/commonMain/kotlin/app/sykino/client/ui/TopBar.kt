@@ -551,6 +551,8 @@ private fun NotificationsButton(s: BarSizes) {
                     app.sykino.client.data.Inbox.read(prefs, owner, n); open = false
                     when (n.kind) {
                         app.sykino.client.data.Inbox.Kind.Requests -> { AdminStart.tab = 5; openAdmin() }
+                        // something reported in a watch party's chat: everyone's profiles
+                        app.sykino.client.data.Inbox.Kind.Report -> { AdminStart.tab = 1; openAdmin() }
                         // its sentence and Fix, looked at once more first (see HealthAsk)
                         app.sykino.client.data.Inbox.Kind.Health -> app.sykino.client.data.HealthLight.asking = true
                         // a film, show or episode they were told of: its page (see SykinoApp)

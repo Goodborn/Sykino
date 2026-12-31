@@ -115,6 +115,7 @@ Back {} seconds	后退 {} 秒
 Backdrop	背景图
 Badges	徽标
 Badges on the picture	图片上的徽标
+Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.	请友善交流：不要发布仇恨、色情或威胁内容。这里的任何人都可以屏蔽你，或向服务器所有者举报你。
 Beautify	美化
 Before 1970	1970 年以前
 Being converted	正在转换
@@ -122,6 +123,7 @@ Bigger subtitles	更大的字幕
 Binge mode	连看模式
 Biography	传记
 Bitrate	码率
+Block	屏蔽
 Blocks watching until you allow them again	在你再次允许之前禁止观看
 Born {}	出生于 {}
 Bottom edge	底部边缘
@@ -223,6 +225,7 @@ Couldn't delete it: {}	无法删除：{}
 Couldn't delete {} of them	有 {} 项无法删除
 Couldn't find another: {}	找不到其他的：{}
 Couldn't finish setting up the profile. Nothing was changed.	无法完成资料设置，未做任何更改。
+Couldn't report it. Try again in a moment.	无法举报，请稍后再试。
 Couldn't save the connections: {}	无法保存连接：{}
 Couldn't save {}'s hours: {}	无法保存 {} 的时段：{}
 Couldn't send to {}: {}	无法发送到 {}：{}
@@ -424,6 +427,7 @@ How far the skip buttons and arrows jump	跳转按钮和方向键跳多远
 How high up the screen they sit	在屏幕上的高度
 How sharp a picture the server sends. Lower for slow Wi-Fi	服务器发送的画面清晰度。Wi-Fi 慢时调低
 Hush	静音模式
+I agree	我同意
 I have one	我已有
 I've run them myself	我已自行运行
 Identify	识别
@@ -818,7 +822,9 @@ Remove {}?	要移除 {} 吗？
 Removed:	移除：
 Removing…	移除中…
 Repairing	修复中
+Report	举报
 Report sent	报告已发送
+Reported. The server's owner will see it.	已举报。服务器所有者会看到。
 Request	请求
 Requests	请求
 Requests can't be made: Seerr isn't answering	无法提交请求：Seerr 无响应
@@ -1102,6 +1108,7 @@ Type	类型
 Type a name first.	请先输入名称。
 Type its name.	输入其名称。
 Type your password once, and Sykino remembers it for asking.	输入一次密码，Sykino 会记住以便请求。
+Unblock	取消屏蔽
 Under 5 minutes	不到 5 分钟
 Under 5 minutes · {} once	不到 5 分钟 · 一次性 {}
 Under a minute	不到一分钟
@@ -1226,6 +1233,7 @@ You can read along. Writing needs the server's owner to open Sykino once, which 
 You can watch movies and shows again {} 🙂	你可以在 {} 再次观看电影和剧集 🙂
 You can't ask for films here	你不能在这里请求电影
 You have the newest version.	你已是最新版本。
+You won't see what {} writes any more.	你将不再看到 {} 发的内容。
 You · online	你 · 在线
 You're signed in as {}. {}'s own phone can let it in.	你以 {} 登录。只有 {} 自己的手机可以让它登录。
 Your Administrator has paused watching for now. Your place is saved.	管理员暂时暂停了观看，进度已保存。
@@ -1318,6 +1326,7 @@ tomorrow at {}	明天 {}
 {} of 4	第 {} / 4
 {} of your requests are ready to watch	你的 {} 个请求可以观看了
 {} out but not here yet	{} 已上映但尚未入库
+{} reported {} in a watch party: “{}”	{} 在一起看中举报了 {}：“{}”
 {} requests waiting	{} 个请求等待中
 {} sharing it	{} 个在分享
 {} stays on the server; only this phone's copy goes.	{} 仍保留在服务器上，只删除此手机上的副本。

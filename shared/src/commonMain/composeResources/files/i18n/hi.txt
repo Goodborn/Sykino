@@ -115,6 +115,7 @@ Back {} seconds	{} सेकंड पीछे
 Backdrop	बैकड्रॉप
 Badges	बैज
 Badges on the picture	तस्वीर पर बैज
+Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.	अच्छा व्यवहार रखें: नफ़रत भरी, यौन या धमकी वाली कोई बात नहीं। यहाँ कोई भी आपको ब्लॉक कर सकता है या सर्वर के मालिक से आपकी रिपोर्ट कर सकता है।
 Beautify	सजावट
 Before 1970	1970 से पहले
 Being converted	बदला जा रहा है
@@ -122,6 +123,7 @@ Bigger subtitles	बड़े उपशीर्षक
 Binge mode	लगातार देखने का मोड
 Biography	जीवनी
 Bitrate	बिटरेट
+Block	ब्लॉक करें
 Blocks watching until you allow them again	जब तक आप फिर से अनुमति न दें, देखना रोकता है
 Born {}	जन्म {}
 Bottom edge	निचला किनारा
@@ -223,6 +225,7 @@ Couldn't delete it: {}	मिटा नहीं सके: {}
 Couldn't delete {} of them	इनमें से {} मिटाए नहीं जा सके
 Couldn't find another: {}	दूसरा नहीं मिला: {}
 Couldn't finish setting up the profile. Nothing was changed.	प्रोफ़ाइल सेटअप पूरा नहीं हो सका। कुछ नहीं बदला।
+Couldn't report it. Try again in a moment.	रिपोर्ट नहीं हो सकी। थोड़ी देर में फिर कोशिश करें।
 Couldn't save the connections: {}	कनेक्शन सहेज नहीं सके: {}
 Couldn't save {}'s hours: {}	{} के घंटे सहेज नहीं सके: {}
 Couldn't send to {}: {}	{} को भेज नहीं सके: {}
@@ -424,6 +427,7 @@ How far the skip buttons and arrows jump	स्किप बटन और ती
 How high up the screen they sit	स्क्रीन पर कितनी ऊँचाई पर हों
 How sharp a picture the server sends. Lower for slow Wi-Fi	सर्वर कितनी साफ़ तस्वीर भेजे। धीमे Wi-Fi के लिए कम करें
 Hush	धीमा
+I agree	मैं सहमत हूँ
 I have one	मेरे पास है
 I've run them myself	मैंने इन्हें खुद चलाया
 Identify	पहचानें
@@ -818,7 +822,9 @@ Remove {}?	{} हटाएँ?
 Removed:	हटाया गया:
 Removing…	हटाया जा रहा है…
 Repairing	ठीक किया जा रहा है
+Report	रिपोर्ट करें
 Report sent	रिपोर्ट भेजी गई
+Reported. The server's owner will see it.	रिपोर्ट हो गई। सर्वर का मालिक इसे देखेगा।
 Request	अनुरोध करें
 Requests	अनुरोध
 Requests can't be made: Seerr isn't answering	अनुरोध नहीं हो सकते: Seerr जवाब नहीं दे रहा
@@ -1102,6 +1108,7 @@ Type	प्रकार
 Type a name first.	पहले नाम लिखें।
 Type its name.	इसका नाम लिखें।
 Type your password once, and Sykino remembers it for asking.	एक बार पासवर्ड डालें, Sykino माँगने के लिए इसे याद रखेगा।
+Unblock	अनब्लॉक करें
 Under 5 minutes	5 मिनट से कम
 Under 5 minutes · {} once	5 मिनट से कम · {} एक बार
 Under a minute	एक मिनट से कम
@@ -1226,6 +1233,7 @@ You can read along. Writing needs the server's owner to open Sykino once, which 
 You can watch movies and shows again {} 🙂	आप {} फिर से फ़िल्में और सीरीज़ देख सकते हैं 🙂
 You can't ask for films here	आप यहाँ फ़िल्में नहीं माँग सकते
 You have the newest version.	आपके पास नवीनतम संस्करण है।
+You won't see what {} writes any more.	अब आपको {} का लिखा नहीं दिखेगा।
 You · online	आप · ऑनलाइन
 You're signed in as {}. {}'s own phone can let it in.	आप {} के रूप में साइन इन हैं। {} का अपना फ़ोन इसे अंदर आने दे सकता है।
 Your Administrator has paused watching for now. Your place is saved.	आपके एडमिन ने अभी देखना रोक दिया है। आपकी जगह सहेज ली गई है।
@@ -1318,6 +1326,7 @@ tomorrow at {}	कल {} बजे
 {} of 4	4 में से {}
 {} of your requests are ready to watch	आपके {} अनुरोध देखने को तैयार हैं
 {} out but not here yet	{} रिलीज़ हुए पर अभी यहाँ नहीं
+{} reported {} in a watch party: “{}”	{} ने वॉच पार्टी में {} की रिपोर्ट की: “{}”
 {} requests waiting	{} अनुरोध प्रतीक्षा में
 {} sharing it	{} इसे साझा कर रहे हैं
 {} stays on the server; only this phone's copy goes.	{} सर्वर पर रहेगा; सिर्फ़ इस फ़ोन की कॉपी हटेगी।

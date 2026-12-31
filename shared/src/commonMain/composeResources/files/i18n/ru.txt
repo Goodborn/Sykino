@@ -115,6 +115,7 @@ Back {} seconds	Назад на {} с
 Backdrop	Фон
 Badges	Значки
 Badges on the picture	Значки на картинке
+Be kind: nothing hateful, sexual or threatening. Anyone here can block you or report you to the server's owner.	Будьте добрее: никакой ненависти, откровенных сообщений и угроз. Любой здесь может заблокировать вас или пожаловаться владельцу сервера.
 Beautify	Украшения
 Before 1970	До 1970
 Being converted	Конвертируется
@@ -122,6 +123,7 @@ Bigger subtitles	Субтитры крупнее
 Binge mode	Режим марафона
 Biography	Биография
 Bitrate	Битрейт
+Block	Заблокировать
 Blocks watching until you allow them again	Блокирует просмотр, пока вы снова не разрешите
 Born {}	Родился {}
 Bottom edge	Нижний край
@@ -223,6 +225,7 @@ Couldn't delete it: {}	Не удалось удалить: {}
 Couldn't delete {} of them	Не удалось удалить {} из них
 Couldn't find another: {}	Не удалось найти другую: {}
 Couldn't finish setting up the profile. Nothing was changed.	Не удалось настроить профиль. Ничего не изменено.
+Couldn't report it. Try again in a moment.	Не удалось отправить жалобу. Попробуйте чуть позже.
 Couldn't save the connections: {}	Не удалось сохранить подключения: {}
 Couldn't save {}'s hours: {}	Не удалось сохранить часы для {}: {}
 Couldn't send to {}: {}	Не удалось отправить на {}: {}
@@ -424,6 +427,7 @@ How far the skip buttons and arrows jump	Насколько перематыва
 How high up the screen they sit	Как высоко на экране они находятся
 How sharp a picture the server sends. Lower for slow Wi-Fi	Насколько чёткую картинку шлёт сервер. Ниже — для медленного Wi-Fi
 Hush	Тише
+I agree	Согласен
 I have one	У меня есть
 I've run them myself	Я выполнил их сам
 Identify	Определить
@@ -818,7 +822,9 @@ Remove {}?	Удалить {}?
 Removed:	Удалено:
 Removing…	Удаляем…
 Repairing	Восстановление
+Report	Пожаловаться
 Report sent	Отчёт отправлен
+Reported. The server's owner will see it.	Жалоба отправлена. Владелец сервера её увидит.
 Request	Запросить
 Requests	Запросы
 Requests can't be made: Seerr isn't answering	Запросы невозможны: Seerr не отвечает
@@ -1102,6 +1108,7 @@ Type	Тип
 Type a name first.	Сначала введите имя.
 Type its name.	Введите название.
 Type your password once, and Sykino remembers it for asking.	Введите пароль один раз, и Sykino запомнит его для запросов.
+Unblock	Разблокировать
 Under 5 minutes	Меньше 5 минут
 Under 5 minutes · {} once	Меньше 5 минут · {} однократно
 Under a minute	Меньше минуты
@@ -1226,6 +1233,7 @@ You can read along. Writing needs the server's owner to open Sykino once, which 
 You can watch movies and shows again {} 🙂	Снова смотреть фильмы и сериалы можно {} 🙂
 You can't ask for films here	Здесь нельзя запрашивать фильмы
 You have the newest version.	У вас последняя версия.
+You won't see what {} writes any more.	Вы больше не увидите, что пишет {}.
 You · online	Вы · в сети
 You're signed in as {}. {}'s own phone can let it in.	Вы вошли как {}. Впустить его может телефон {}.
 Your Administrator has paused watching for now. Your place is saved.	Администратор пока приостановил просмотр. Место сохранено.
@@ -1318,6 +1326,7 @@ tomorrow at {}	завтра в {}
 {} of 4	{} из 4
 {} of your requests are ready to watch	Готово к просмотру запросов: {}
 {} out but not here yet	{} вышли, но ещё не здесь
+{} reported {} in a watch party: “{}”	{1}: жалоба на {2} в совместном просмотре: «{3}»
 {} requests waiting	Запросов ждёт: {}
 {} sharing it	Раздают: {}
 {} stays on the server; only this phone's copy goes.	{} останется на сервере; удалится только копия на телефоне.

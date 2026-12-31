@@ -12,6 +12,7 @@ import app.sykino.sys.sysProp
 import kotlin.concurrent.Volatile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.time.Instant
@@ -98,6 +99,15 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
      */
     var canChat by mutableStateOf<Boolean?>(null)
         private set
+    /** Whose lines this profile doesn't want to see (kept with the profile on the server, see [ChatSafety]). */
+    var blocked by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** This profile said yes to the chat's rules, asked once before its first line. */
+    var agreed by mutableStateOf(false)
+        private set
+    /** The last few things each of the others wrote in this room, for a report (also from someone blocked). */
+    val wrote = mutableStateMapOf<String, List<String>>()
+    private var safetyOf: String? = null
 
     /** Server clock minus ours, in ms. */
     @Volatile private var offsetMs = 0L
@@ -258,10 +268,11 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         when (d.optString("Type")) {
             "GroupJoined" -> d.optJSONObject("Data")?.let {
                 val r = parseRoom(it)
-                if (r.id != room?.id) { chat.clear(); unread = 0 }
+                if (r.id != room?.id) { chat.clear(); wrote.clear(); unread = 0 }
                 room = r
                 scope.launch { syncClock() }
                 scope.launch { checkChat() }
+                scope.launch { loadSafety() }
             }
             "UserJoined" -> d.optString("Data").let { notice = Notice("$it joined", it, Notice.Kind.Joined); refreshRoom() }
             "UserLeft" -> d.optString("Data").let { notice = Notice("$it left", it, Notice.Kind.Left); refreshRoom() }
@@ -418,9 +429,40 @@ class SyncPlay(private val api: Jellyfin, private val scope: CoroutineScope) {
         if (o.optString("r") != room?.id) return
         val text = o.optString("t").trim().take(CHAT_MAX).ifEmpty { return }
         log("chat from ${o.optString("w")}")
-        add(ChatLine(o.optString("w").ifBlank { "Someone" }, text, mine = false))
+        val who = o.optString("w").ifBlank { "Someone" }
+        wrote[who] = (wrote[who].orEmpty() + text).takeLast(3)
+        if (who in blocked) return
+        add(ChatLine(who, text, mine = false))
         if (!chatOpen) unread++
     }
+
+    private suspend fun loadSafety() {
+        val user = api.session.userId
+        if (safetyOf != user) { blocked = emptySet(); agreed = false; safetyOf = user }
+        runCatching { ChatSafety.mine(api) }.onFailure { log("chat: no block list: $it") }.getOrNull()?.let {
+            if (api.session.userId != user) return
+            blocked = it.blocked; agreed = agreed || it.agreed
+            chat.removeAll { l -> !l.mine && l.who in it.blocked }
+        }
+    }
+
+    /** The others here, and whoever this profile blocked: the people the chat's settings list. */
+    val others get() = (room?.people.orEmpty() + wrote.keys + blocked).distinct().filter { it != api.session.userName }
+
+    fun isMe(who: String) = who == api.session.userName
+
+    fun agree() { agreed = true; scope.launch { ChatSafety.agree(api) } }
+
+    /** [who]'s lines go and no new ones show ([on]), or show again. */
+    fun block(who: String, on: Boolean) {
+        blocked = if (on) blocked + who else blocked - who
+        if (on) chat.removeAll { !it.mine && it.who == who }
+        scope.launch { if (!ChatSafety.block(api, who, on)) log("chat: the block list wasn't saved") }
+    }
+
+    /** Tells the server's owner about [text], or the last few things [who] wrote. True once it's on the server. */
+    suspend fun report(who: String, text: String? = null): Boolean =
+        ChatSafety.report(api, who, text ?: wrote[who].orEmpty().joinToString(" / "))
 
     private fun add(line: ChatLine) {
         chat += line
