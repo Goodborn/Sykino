@@ -1586,7 +1586,8 @@ You might also like	Вам также может понравиться
 All details	Все подробности
 Loading the episodes…	Загружаю серии…
 Find your next favourite	Найдите новый любимый фильм
-ADDRESSES	АДРЕСА
+1 address	1 адрес
+{} addresses	Адресов: {}
 Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Где Radarr и Sonarr ищут фильмы и сериалы. Выкл.: остаётся, но поиск не ведётся.
 {}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Телефон {} с открытым Sykino спросит, впустить ли это {}. Или отсканируйте код, или введите его в разделе «Войти на ТВ».
 {} of {}	{} из {}

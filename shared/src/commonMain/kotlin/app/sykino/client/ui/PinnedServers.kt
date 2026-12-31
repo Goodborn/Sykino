@@ -90,6 +90,8 @@ fun PinnedServers(
     onPinsChanged: () -> Unit,
     onConnected: (newServer: Boolean) -> Unit,
     onError: (String) -> Unit,
+    /** for the first pin: where a remote starts */
+    first: Modifier = Modifier,
 ) {
     val session = api.session
     val scope = rememberCoroutineScope()
@@ -132,6 +134,7 @@ fun PinnedServers(
                     }
                 },
                 onUnpin = { session.unpin(p.address); onPinsChanged() },
+                modifier = if (i == 0) first else Modifier,
             ) } }
         }
         if (pins.size < 4) {

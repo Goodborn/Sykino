@@ -85,10 +85,18 @@ class Session(private val prefs: Prefs) {
 
     val signedIn get() = serverUrl.isNotEmpty() && token.isNotEmpty() && userId.isNotEmpty()
 
-    /** Family-friendly poster URLs for the sign-in screen's wall, saved while signed in. */
-    var wallPosters: List<String> = prefs.getString("wallPosters", null)
-        ?.let { runCatching { JSONArray(it).strings() }.getOrNull() } ?: emptyList()
+    /** Family-friendly poster URLs for the sign-in screen's wall, saved while signed in: this server's own. */
+    var wallPosters: List<String> = savedWall()
         private set
+
+    /** The posters kept for the server in use; ones from before they were kept per server only when they're its own. */
+    private fun savedWall(): List<String> {
+        fun read(key: String) = prefs.getString(key, null)?.let { runCatching { JSONArray(it).strings() }.getOrNull() }
+        if (serverUrl.isEmpty()) return emptyList()
+        return read(wallKey) ?: read("wallPosters")?.filter { u -> (addresses(serverId) + serverUrl).any { u.startsWith(it.trimEnd('/') + "/") } }.orEmpty()
+    }
+
+    private val wallKey get() = "wallPosters-" + serverId.ifEmpty { serverUrl }
 
     /** This person's Seerr session on this server (made when they sign in, see [Requests]), so asking for a film needs no password. */
     var seerrCookie: String?
@@ -148,7 +156,7 @@ class Session(private val prefs: Prefs) {
 
     fun saveWallPosters(urls: List<String>) {
         wallPosters = urls
-        prefs.putString("wallPosters", JSONArray(urls).toString())
+        prefs.putString(wallKey, JSONArray(urls).toString())
     }
 
     fun setServer(url: String, name: String, id: String = "") {
@@ -157,6 +165,7 @@ class Session(private val prefs: Prefs) {
         serverName = name
         if (id.isNotEmpty()) serverId = id
         prefs.putString("serverUrl", url); prefs.putString("serverName", name); prefs.putString("serverId", serverId)
+        wallPosters = savedWall()
         if (url.isNotEmpty()) {
             saveRecent(listOf(ServerInfo(serverId, name, url)) + recentServers.filter { it.address != url && (it.id.isEmpty() || it.id != serverId) })
             if (serverId.isNotEmpty()) addAddress(serverId, url)
@@ -174,6 +183,14 @@ class Session(private val prefs: Prefs) {
 
     fun removeAddress(id: String, url: String) {
         prefs.putString("addr-$id", JSONArray(addresses(id) - url).toString())
+    }
+
+    /** Addresses of the server [id] that aren't good any more go; saved with one of them, it's saved with [good] instead. */
+    fun dropAddresses(id: String, gone: Set<String>, good: String) {
+        val drop = gone.filter { a -> a != good && pinned.none { it.address == a } && !(id == serverId && a == serverUrl) }.toSet()
+        if (drop.isEmpty()) return
+        prefs.putString("addr-$id", JSONArray(addresses(id).filter { it !in drop }).toString())
+        saveRecent(recentServers.map { if (it.id == id && it.address in drop) ServerInfo(it.id, it.name, good) else it })
     }
 
     /** Up to four servers/addresses shown at the top of the Servers screen, one tap to connect. */
@@ -222,6 +239,7 @@ class Session(private val prefs: Prefs) {
         if (address == serverUrl) {
             setUser("", "", "")
             prefs.putString("addr-$serverId", null)
+            prefs.putString(wallKey, null); wallPosters = emptyList()
             serverUrl = ""; serverName = ""; serverId = ""
             prefs.putString("serverUrl", ""); prefs.putString("serverName", ""); prefs.putString("serverId", "")
         }
@@ -584,11 +602,31 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         // chosen by hand and still answering: leave it
         if (session.manualAddress && quickProbe(session.serverUrl)?.id == id) return@coroutineScope false
         val answers = all.map { a -> async { a to (quickProbe(a)?.id == id) } }.awaitAll().filter { it.second }.map { it.first }
-        val best = answers.minByOrNull { if (isHomeNetwork(it)) 0 else 1 } ?: return@coroutineScope false
+        // Docker's own address for it only when there's no other at home: it's another one after each restart
+        val best = answers.minByOrNull { if (inDocker(it)) 1 else if (isHomeNetwork(it)) 0 else 2 } ?: return@coroutineScope false
         if (best == session.serverUrl) return@coroutineScope false
         session.useAddress(best)
         session.manualAddress = false
         true
+    }
+
+    /** On a Docker network of this very PC: the container's own address, which nothing else reaches and changes by itself. */
+    private fun inDocker(url: String) = Discovery.whereIs(url) == "Docker"
+
+    /**
+     * The saved addresses of the server [id] that no longer lead to it: the router gave it a new one, or it's one
+     * Docker used for a while. Only while it answers at home, and only ones from that same network (or Docker's), so
+     * a Tailscale address or another home's stays.
+     */
+    suspend fun tidyAddresses(id: String) {
+        val all = session.addresses(id)
+        if (id.isEmpty() || all.size < 2) return
+        val answers = coroutineScope { all.map { a -> async { a to (quickProbe(a)?.id == id) } }.awaitAll() }.filter { it.second }.map { it.first }
+        val home = answers.filter { isHomeNetwork(it) && !inDocker(it) && urlHost(it)?.startsWith("127.") != true }
+        if (home.isEmpty()) return
+        fun net(url: String) = urlHost(url)?.takeIf { h -> h.split('.').let { p -> p.size == 4 && p.all { it.toIntOrNull() != null } } }?.substringBeforeLast('.')
+        val nets = home.mapNotNull(::net).toSet()
+        session.dropAddresses(id, all.filter { inDocker(it) || it !in answers && net(it) in nets }.toSet(), home.first())
     }
 
     private val quick by lazy { Http(connectMs = 2_000, readMs = 3_000) }
@@ -759,9 +797,14 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         val order = listOf("Docker", "Virtual machine", "Home", "Tailscale", "Internet")
         // how each runs, as its admin's Sykino saved it, so it can be labelled
         found.filter { it.id.isNotEmpty() }.distinctBy { it.id }.map { f -> async { runCatching { learnRuns(f.address, f.id) } } }.awaitAll()
-        found.distinctBy { it.address }.groupBy { it.id.ifEmpty { it.address } }.values.map { routes ->
+        found.distinctBy { it.address }.groupBy { it.id.ifEmpty { it.address } }.values.map { all ->
+            // on the server's own PC, Docker's address for it answers too: it says how it runs, but isn't one to keep
+            // (it's another one after a restart), unless there's no other way in
+            val (docker, others) = all.partition { inDocker(it.address) }
+            if (docker.isNotEmpty()) ServerBrands.set(docker[0].id, "docker")
+            val routes = others.ifEmpty { all }
             routes.forEach { r -> if (r.id.isNotEmpty()) session.addAddress(r.id, r.address) }
-            routes.minWith(compareBy({ order.indexOf(it.where) }, { ipOrder(it.address) })).copy(lastUsed = routes.any { it.lastUsed })
+            routes.minWith(compareBy({ order.indexOf(it.where) }, { ipOrder(it.address) })).copy(lastUsed = all.any { it.lastUsed })
         }.sortedWith(compareBy({ !it.lastUsed }, { order.indexOf(it.where) }, { ipOrder(it.address) }))
     }
 

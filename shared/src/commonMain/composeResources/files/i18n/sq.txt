@@ -1586,7 +1586,8 @@ You might also like	Mund të të pëlqejë edhe
 All details	Të gjitha detajet
 Loading the episodes…	Po ngarkohen episodet…
 Find your next favourite	Gjej të preferuarin tënd të radhës
-ADDRESSES	ADRESAT
+1 address	1 adresë
+{} addresses	{} adresa
 Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Ku kërkojnë Radarr dhe Sonarr për filma dhe seriale. Fikur: mbahet, por nuk kërkohet.
 {}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Telefoni i {} me Sykino të hapur kërkon ta lejojë këtë {}. Ose skano këtë, ose shkruaj kodin te Hyr në një TV.
 {} of {}	{} nga {}

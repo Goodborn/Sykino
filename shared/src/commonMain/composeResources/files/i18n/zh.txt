@@ -1586,7 +1586,8 @@ You might also like	你可能也喜欢
 All details	全部详情
 Loading the episodes…	正在加载剧集…
 Find your next favourite	发现你的下一部最爱
-ADDRESSES	地址
+1 address	1 个地址
+{} addresses	{} 个地址
 Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Radarr 和 Sonarr 搜索电影和剧集的地方。关闭：保留，但不搜索。
 {}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	{} 打开 Sykino 的手机会询问是否让这台{}登录。也可以扫描这里，或在“登录电视”中输入代码。
 {} of {}	{} / {}

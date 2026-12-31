@@ -1061,7 +1061,10 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 onUseServer = { info -> session.setServer(info.address, info.name, info.id); reset(Screen.Login) },
                 onBack = { if (stack.size > 1) back() else reset(Screen.Server) })
             Screen.ServerHelp -> app.sykino.client.ui.ServerHelpScreen(onBack = ::back)
-            Screen.Login -> LoginScreen(api, onSignedIn = { reset(Screen.Home) }, onChangeServer = { go(Screen.Servers) })
+            // afresh for another server: it stays open under the server list, and kept the last one's profiles and posters
+            Screen.Login -> key(session.serverUrl.isEmpty(), session.serverId.ifEmpty { session.serverUrl }) {
+                LoginScreen(api, onSignedIn = { reset(Screen.Home) }, onChangeServer = { go(Screen.Servers) })
+            }
             Screen.Servers -> ManageServersScreen(api,
                 onSwitched = { reset(Screen.Login) },
                 onFindMore = { reset(Screen.Server) },

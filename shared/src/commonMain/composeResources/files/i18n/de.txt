@@ -1586,7 +1586,8 @@ You might also like	Das könnte dir auch gefallen
 All details	Alle Details
 Loading the episodes…	Lade die Folgen…
 Find your next favourite	Finde deinen nächsten Lieblingsfilm
-ADDRESSES	ADRESSEN
+1 address	1 Adresse
+{} addresses	{} Adressen
 Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.	Wo Radarr und Sonarr nach Filmen und Serien suchen. Aus: bleibt, wird aber nicht durchsucht.
 {}'s phone with Sykino open asks to let this {} in. Or scan this, or type the code under Sign in a TV.	Das Handy von {} mit offenem Sykino fragt, ob dieses {} rein darf. Oder scanne das hier, oder gib den Code unter TV anmelden ein.
 {} of {}	{} von {}

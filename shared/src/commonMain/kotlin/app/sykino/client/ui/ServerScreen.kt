@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sykino.client.data.Jellyfin
 import app.sykino.client.data.ServerInfo
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,7 +102,16 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
             delay(4000)
         }
     }
-    // the remote starts on the first server, once one turns up
+    // a pinned server is up there already: not a second time among the found ones, unless its pinned address (Tailscale's,
+    // say) doesn't answer from here
+    var downPins by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(pins, servers) {
+        downPins = kotlinx.coroutines.coroutineScope {
+            pins.map { p -> async { p.address to (api.status(p.address) != null) } }.awaitAll().filterNot { it.second }.map { it.first }.toSet()
+        }
+    }
+    val shown = servers.filter { s -> pins.none { it.address == s.address || (s.id.isNotEmpty() && it.id == s.id && it.address !in downPins) } }
+    // the remote starts on the first server, once one turns up (a pinned one when that's all there is)
     val firstServer = rememberStartFocus(servers.isNotEmpty())
 
     fun connect(addr: String) {
@@ -145,10 +156,11 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
                 }
             }
             if (pins.isNotEmpty()) PinnedServers(api, pins, onPinsChanged = { pins = api.session.pinned },
-                onConnected = { onConnected() }, onError = { problem = it })
-            Entrance(1) { SearchStatus(searching, servers.size, onAgain = { searchRound++ }) }
+                onConnected = { onConnected() }, onError = { problem = it },
+                first = if (shown.isEmpty()) Modifier.startFocus(firstServer) else Modifier)
+            Entrance(1) { SearchStatus(searching, shown.size.takeIf { it > 0 } ?: servers.size, onAgain = { searchRound++ }) }
             // found = answering right now, so they get the green light like online pins
-            servers.forEachIndexed { i, s ->
+            shown.forEachIndexed { i, s ->
                 val pinned = pins.any { it.address == s.address }
                 androidx.compose.runtime.key(s.address) {
                     Entrance(i + 2) {
@@ -159,7 +171,7 @@ fun ServerScreen(api: Jellyfin, finder: ServerFinder, onConnected: () -> Unit, o
                     }
                 }
             }
-            if (servers.isNotEmpty()) Entrance(servers.size + 2) { KindLegend(servers.map { it.address }, Modifier.padding(horizontal = 4.dp)) }
+            if (shown.isNotEmpty()) Entrance(shown.size + 2) { KindLegend(shown.map { it.address }, Modifier.padding(horizontal = 4.dp)) }
             // typing an address is for the few who need it; hidden until asked for
             Entrance(servers.size + 3) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -277,6 +289,12 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
     // live online state of each saved server, like the pins
     val up = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val pageTop = LocalPageTop.current
+    // addresses that no longer lead to a server go from its list
+    var tidied by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.coroutineScope { list.filter { it.id.isNotEmpty() }.forEach { s -> launch { runCatching { api.tidyAddresses(s.id) } } } }
+        list = session.recentServers; tidied++
+    }
     LaunchedEffect(list) {
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
@@ -363,7 +381,7 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
                                 Text("Forget", fontSize = 13.sp, color = Jb.textDim, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                             }
                         }
-                        if (s.id.isNotEmpty()) Addresses(api, s, current, pins.map { it.address }.toSet(), canPin = pins.size < 4,
+                        if (s.id.isNotEmpty()) Addresses(api, s, current, pins.map { it.address }.toSet(), canPin = pins.size < 4, tidied = tidied,
                             onPin = { a -> session.pin(ServerInfo(s.id, s.name, a)); pins = session.pinned }) { list = session.recentServers }
                     }
                 } }
@@ -379,7 +397,8 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
                     session.forgetServer(s.address)
                     list = session.recentServers
                     forgetting = null
-                    if (wasCurrent) onFindMore()
+                    // the others saved here stay in view; the search only when there's none
+                    if (wasCurrent && list.isEmpty()) onFindMore()
                 },
                 onDismiss = { forgetting = null },
             )
@@ -390,19 +409,25 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
 
 /** A server's addresses (home, Tailscale…); the app switches between them itself. */
 @Composable
-private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinned: Set<String>, canPin: Boolean,
+private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinned: Set<String>, canPin: Boolean, tidied: Int,
                       onPin: (String) -> Unit, onChanged: () -> Unit) {
     val session = api.session
     val scope = rememberCoroutineScope()
-    var addrs by remember(server.id) { mutableStateOf(session.addresses(server.id).ifEmpty { listOf(server.address) }) }
+    // folded until asked for: most people never need them
+    var open by remember(server.id) { mutableStateOf(false) }
+    var addrs by remember(server.id, open, tidied) { mutableStateOf(session.addresses(server.id).ifEmpty { listOf(server.address) }) }
     var adding by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("ADDRESSES", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Jb.textFaint,
-            modifier = Modifier.padding(top = 2.dp, start = 4.dp))
-        addrs.forEach { a ->
+        Row(Modifier.clip(RoundedCornerShape(50)).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(if (addrs.size == 1) "1 address" else "${addrs.size} addresses", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim)
+            Image(JbIcons.chevron, if (open) "Hide" else "Show", Modifier.padding(start = 6.dp).size(14.dp).graphicsLayer { rotationZ = if (open) 270f else 90f },
+                colorFilter = ColorFilter.tint(Jb.textDim))
+        }
+        if (open) addrs.forEach { a ->
             val inUse = current && a == session.serverUrl
             // say which way each address goes and which one is used right now; home wins when both work
             val route = when (app.sykino.client.data.Discovery.whereIs(a)) {
@@ -431,7 +456,7 @@ private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinne
                     }.padding(10.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
             }
         }
-        if (!adding) Row(
+        if (open && !adding) Row(
             Modifier.clip(RoundedCornerShape(50)).clickable { adding = true }.padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -439,7 +464,7 @@ private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinne
             Text("Add address (e.g. Tailscale for when you're away)", fontSize = 13.sp, color = Jb.accent, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 8.dp))
         }
-        else {
+        if (open && adding) {
             JbField(typed, { typed = it; error = null }, placeholder = "e.g. 100.101.102.103", keyboardType = KeyboardType.Uri,
                 onDone = {}, modifier = Modifier.fillMaxWidth())
             Text("Only needed once: it's saved, and the app uses it by itself whenever you're away from home.",
