@@ -10,6 +10,8 @@
   <a href="LICENSE"><img alt="Open source, GPL 3.0" src="https://img.shields.io/badge/Open%20source-GPL%203.0-000?style=flat-square&labelColor=E8C27E"></a>
 </p>
 
+<p align="center">I vibe coded Sykino for myself and have been using it at home for months. Now I've decided to share it with everyone.</p>
+
 <p align="center"><img src="screenshots/screens.webp" width="100%" alt="Sykino on a TV and a phone, a film's page and the player, in black and champagne"></p>
 
 <p align="center"><img src="screenshots/only.webp" width="100%" alt="Only in Sykino: server set-up in three answers, films that arrive by themselves, Find a line, Stutter rescue and a space guard. Also stuck downloads swapped, actors to follow, casting when the TV can't reach the server, and Leaving soon"></p>
