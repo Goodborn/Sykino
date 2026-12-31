@@ -215,6 +215,7 @@ Converted	已转换
 Converting	转换中
 Copied	已复制
 Copy	复制
+Copy address	复制地址
 Corner	角落
 Couldn't change it: {}	无法更改：{}
 Couldn't check for updates right now. Try again in a moment.	暂时无法检查更新，请稍后再试。

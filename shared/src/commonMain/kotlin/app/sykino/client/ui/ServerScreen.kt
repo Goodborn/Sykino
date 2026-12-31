@@ -407,6 +407,21 @@ fun ManageServersScreen(api: Jellyfin, onSwitched: () -> Unit, onFindMore: () ->
     }
 }
 
+/** Copies the address to give to something else at home: the home network's when there is one, else Tailscale's or the internet's. */
+@Composable
+private fun CopyAddress(addrs: List<String>) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
+    val best = addrs.minByOrNull { a ->
+        when { app.sykino.client.data.isTailscale(a) -> 2; "127.0.0.1" in a || "localhost" in a -> 1; app.sykino.client.data.isHomeNetwork(a) -> 0; else -> 3 }
+    } ?: return
+    Text(if (copied) "Copied" else "Copy address", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.accent, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(best.removePrefix("http://").trimEnd('/'))); copied = true
+        }.padding(horizontal = 10.dp, vertical = 6.dp))
+}
+
 /** A server's addresses (home, Tailscale…); the app switches between them itself. */
 @Composable
 private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinned: Set<String>, canPin: Boolean, tidied: Int,
@@ -421,11 +436,18 @@ private fun Addresses(api: Jellyfin, server: ServerInfo, current: Boolean, pinne
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.clip(RoundedCornerShape(50)).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(if (addrs.size == 1) "1 address" else "${addrs.size} addresses", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim)
-            Image(JbIcons.chevron, if (open) "Hide" else "Show", Modifier.padding(start = 6.dp).size(14.dp).graphicsLayer { rotationZ = if (open) 270f else 90f },
-                colorFilter = ColorFilter.tint(Jb.textDim))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(RoundedCornerShape(50)).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (addrs.size == 1) "1 address" else "${addrs.size} addresses", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Jb.textDim)
+                Image(JbIcons.chevron, if (open) "Hide" else "Show", Modifier.padding(start = 6.dp).size(14.dp).graphicsLayer { rotationZ = if (open) 270f else 90f },
+                    colorFilter = ColorFilter.tint(Jb.textDim))
+            }
+            // to paste where something asks for the server's address (the 3D office, another device); a TV has nowhere to paste
+            if (!LocalIsTv.current) {
+                Spacer(Modifier.weight(1f))
+                CopyAddress(addrs)
+            }
         }
         if (open) addrs.forEach { a ->
             val inUse = current && a == session.serverUrl

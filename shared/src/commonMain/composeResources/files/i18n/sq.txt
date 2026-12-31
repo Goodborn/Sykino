@@ -215,6 +215,7 @@ Converted	Konvertuar
 Converting	Po konvertohet
 Copied	U kopjua
 Copy	Kopjo
+Copy address	Kopjo adresën
 Corner	Këndi
 Couldn't change it: {}	Nuk u ndryshua: {}
 Couldn't check for updates right now. Try again in a moment.	Nuk u kontrollua për përditësime tani. Provo pas pak.

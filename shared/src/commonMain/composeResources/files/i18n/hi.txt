@@ -215,6 +215,7 @@ Converted	बदला गया
 Converting	बदला जा रहा है
 Copied	कॉपी हो गया
 Copy	कॉपी करें
+Copy address	पता कॉपी करें
 Corner	कोना
 Couldn't change it: {}	बदल नहीं सके: {}
 Couldn't check for updates right now. Try again in a moment.	अभी अपडेट नहीं जाँच सके। थोड़ी देर में फिर कोशिश करें।

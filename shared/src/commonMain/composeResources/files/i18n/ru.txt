@@ -215,6 +215,7 @@ Converted	Конвертировано
 Converting	Конвертируется
 Copied	Скопировано
 Copy	Копировать
+Copy address	Скопировать адрес
 Corner	Угол
 Couldn't change it: {}	Не удалось изменить: {}
 Couldn't check for updates right now. Try again in a moment.	Не удалось проверить обновления. Попробуйте чуть позже.

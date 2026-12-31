@@ -215,6 +215,7 @@ Converted	Umgewandelt
 Converting	Wird umgewandelt
 Copied	Kopiert
 Copy	Kopieren
+Copy address	Adresse kopieren
 Corner	Ecke
 Couldn't change it: {}	Konnte es nicht ändern: {}
 Couldn't check for updates right now. Try again in a moment.	Konnte gerade nicht nach Updates suchen. Versuch es gleich nochmal.
