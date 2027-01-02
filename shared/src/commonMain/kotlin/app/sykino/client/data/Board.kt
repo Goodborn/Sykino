@@ -51,6 +51,7 @@ data class Fetching(val title: String, val detail: String?, val fraction: Float,
 class Board(val keys: AutomationKeys) {
     private val radarr = keys[Service.Radarr]?.let(::ArrClient)
     private val sonarr = keys[Service.Sonarr]?.let(::ArrClient)
+    private val lastQueue = mutableMapOf<Service, List<QueueEntry>>()
     private val prowlarr = keys[Service.Prowlarr]?.let(::ArrClient)
     private val downloaders = keys.links.filter { it.service.downloads }.map { Downloader.of(it) }
     val seerr = keys[Service.Seerr]?.let { SeerrClient(it) }
@@ -164,7 +165,9 @@ class Board(val keys: AutomationKeys) {
      * as an error and its film can be asked for again.
      */
     suspend fun downloads(): List<Fetching> = coroutineScope {
-        val queued = listOfNotNull(radarr, sonarr).map { async { runCatching { it.queue() }.getOrDefault(emptyList()) } }
+        // one that doesn't answer this time: what it said last, so a download keeps its name, its page and its buttons
+        val queued = listOfNotNull(radarr, sonarr).map { a -> async { runCatching { a.queue() }.onSuccess { lastQueue[a.service] = it }
+            .getOrElse { lastQueue[a.service].orEmpty().filter { q -> q.downloadId != null } } } }
         val moving = downloaders.map { async { runCatching { it.transfers() }.getOrDefault(emptyList()) } }
         val all = merge(queued.awaitAll().flatten(), moving.awaitAll().flatten())
         val gone = all.filter { it.transfer?.gone == true && it.queue != null }
@@ -288,14 +291,14 @@ class Board(val keys: AutomationKeys) {
 
     /**
      * Downloads [c], picked by hand: only when it fits on the drive with room to spare (null), else what's in the way,
-     * in plain words.
+     * in plain words. [instead]: the download it takes the place of.
      */
-    suspend fun take(c: Copy, tv: Boolean, tmdbId: Int? = null): String? {
+    suspend fun take(c: Copy, tv: Boolean, tmdbId: Int? = null, instead: Fetching? = null): String? {
         val arr = (if (tv) sonarr else radarr) ?: return if (tv) "Sonarr isn't connected." else "Radarr isn't connected."
         val free = runCatching { freeFor(tv) }.getOrNull()
         if (free != null && c.size > 0 && c.size + SpaceNeed.LEEWAY > free)
             return "Not enough room for this one: it needs ${sizeWords(c.size)} and only ${sizeWords(free)} is free. Pick a smaller one or free up space."
-        return runCatching { arr.take(c, tmdbId) }.exceptionOrNull()?.let { "Couldn't start it right now. Try another, or again in a moment." }
+        return runCatching { instead?.queue?.let { arr.swap(it.id, c) } ?: arr.take(c, tmdbId) }.exceptionOrNull()?.let { "Couldn't start it right now. Try another, or again in a moment." }
     }
 
     /** Which of Radarr's films are still without a copy ([ArrClient.copyStates]); null when Radarr can't say. */
@@ -384,23 +387,16 @@ class Board(val keys: AutomationKeys) {
         seerr?.let { s -> s.details(tmdbId, q.service == Service.Sonarr)?.mediaId?.let { s.forget(it) } }
     }
 
-    /** The [Quality] [d]'s film or show downloads in now; null when it's the owner's own profile or can't be read. */
-    suspend fun qualityOf(d: Fetching): Quality? {
-        val q = d.queue ?: return null
-        val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: return null
-        return runCatching { Quality.ofProfile(arr.profileOf(q)) }.getOrNull()
+    /** Every other copy of what [d] is downloading, in any quality, to choose from ([ArrClient.otherCopies]). */
+    suspend fun otherCopies(d: Fetching): List<Copy> {
+        val q = d.queue ?: throw IllegalStateException("Radarr and Sonarr can't say what this one is for right now. Try again in a minute.")
+        return of(q).otherCopies(q.id)
     }
 
-    /**
-     * Swaps [d] for the best shared copy in [quality] (null: the quality it has now), see [ArrClient.findAnother].
-     * Null when there's none, and then [d] keeps going as it was.
-     */
-    suspend fun findAnother(d: Fetching, quality: Quality?): Release? {
-        val q = d.queue ?: throw IllegalStateException("Only downloads Radarr or Sonarr asked for can be swapped")
-        val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: throw IllegalStateException("${q.service.label} isn't connected")
-        val profileId = quality?.let { Wiring.qualityProfile(arr, it) }
-        return arr.findAnother(q.id, profileId)
-    }
+    private fun of(q: QueueEntry) = (if (q.service == Service.Radarr) radarr else sonarr) ?: throw IllegalStateException("${q.service.label} isn't connected.")
+
+    /** Radarr's films that were looked for and have nothing on their way; empty when it can't say. */
+    suspend fun unfound(): List<Triple<Int, String, String?>> = radarr?.let { runCatching { it.unfound() }.getOrNull() }.orEmpty()
 
     /**
      * Deletes a film for good, as the owner asked: its folder with the film and its subtitles (through Radarr, which

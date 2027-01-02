@@ -223,7 +223,6 @@ Couldn't connect them	无法连接它们
 Couldn't connect them to each other	无法将它们相互连接
 Couldn't delete it: {}	无法删除：{}
 Couldn't delete {} of them	有 {} 项无法删除
-Couldn't find another: {}	找不到其他的：{}
 Couldn't finish setting up the profile. Nothing was changed.	无法完成资料设置，未做任何更改。
 Couldn't report it. Try again in a moment.	无法举报，请稍后再试。
 Couldn't save the connections: {}	无法保存连接：{}
@@ -545,9 +544,6 @@ Looking at this PC…	正在检查此电脑…
 Looking for TVs…	正在查找电视…
 Looking for a good copy	正在查找好的版本
 Looking for all of them	正在查找全部
-Looking for another copy	正在查找其他版本
-Looking for another copy of {}…	正在查找 {} 的其他版本…
-Looking for another copy…	正在查找其他版本…
 Looking for films everyone has finished…	正在查找所有人都看完的电影…
 Looking for servers…	正在查找服务器…
 Looking for your Jellyfin server…	正在查找你的 Jellyfin 服务器…
@@ -1052,7 +1048,6 @@ The two new passwords aren't the same.	两次输入的新密码不一致。
 The update couldn't be downloaded. Try again in a moment.	无法下载更新，请稍后再试。
 The update couldn't be installed. It'll try again later.	无法安装更新，稍后会再次尝试。
 The update needs your password to install.	安装更新需要你的密码。
-The whole show downloads in {} from now on.	从现在起整部剧将以 {} 下载。
 Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	这些文件将对所有人从磁盘删除，可释放 {}。之后可以再次请求。
 Their player closes on {}.	{} 上的播放器将关闭。
 Their settings too	连同其设置
@@ -1309,7 +1304,6 @@ tomorrow at {}	明天 {}
 {} couldn't play this. Check that the TV is on and on the same network.	{} 无法播放。请检查电视已开启且在同一网络。
 {} days ago	{} 天前
 {} didn't accept the key	{} 不接受该密钥
-{} downloads in {} from now on.	{} 从现在起以 {} 下载。
 {} films and shows in so far	目前已有 {} 部电影和剧集
 {} films playing right now	当前正在播放 {} 部电影
 {} films ready to watch	{} 部电影可以观看了
@@ -1454,8 +1448,6 @@ Take this folder out of “{}”?	将此文件夹从“{}”中移出？
 {}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\n其中的影片会离开 Sykino。文件仍留在磁盘上。
 The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	服务器需要逐一处理每部电影和剧集。性能强的电脑需要几个小时；NAS 或旧电脑可能需要几天，期间影片会变慢。你可以随时在这里关闭。
 Make chapter pictures?	生成章节图片？
-Find another	换一个
-Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino 会按勾选的画质寻找分享人数最多的副本，启动它，然后才停止当前这个。如果没有其他副本，当前的会继续。
 That didn't work: {}	没有成功：{}
 {} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} 请在“更改连接”中检查 Seerr 的地址和 API 密钥（Seerr → 设置 → 常规）。
 Goes to {}	存到 {}
@@ -1557,7 +1549,6 @@ Your server's clock is {} behind this device (its time zone isn't set), so these
 Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	服务器时钟比此设备快 {}（未设置时区），这些时间会早 {} 开始。请设置服务器时区来修正。
  of {}	 / {}
 {} · {} · browsing · {}	{} · {} · 浏览中 · {}
-Find another copy of {}?	为 {} 另找一个版本？
 Not enough room yet. {} Make some space, then check again.	空间还不够。{} 腾出一些空间后再检查。
 Prowlarr is trying it. Some sites take a minute or two.	Prowlarr 正在尝试。有些网站要一两分钟。
 Prowlarr tried it just now: it found films there.	Prowlarr 刚刚试过：在那里找到了电影。
@@ -2262,3 +2253,14 @@ Specials	特别篇
 Nobody's sharing {} of them	其中 {} 个暂时无人分享
 {} episodes in one download	一个下载包含 {} 集
 Not downloading yet	尚未开始下载
+{} quality choice	{}：选择画质
+{} quality choice · {} copies found	{}：选择画质 · 找到 {} 个版本
+{} quality choice · 1 copy found	{}：选择画质 · 找到 1 个版本
+1 copy found. Choose whether to get it.	找到 1 个版本。请选择是否下载。
+{} copies found. Choose which one to get.	找到 {} 个版本。请选择要下载哪一个。
+QUALITY CHOICE	选择画质
+Quality choices	选择画质
+Choose	选择
+None of these is your usual quality and size, so the choice is yours.	这些都不是你常用的画质和大小，所以由你来选。
+No other copy anyone is sharing right now. This one keeps going.	目前没有人分享其他版本。这个会继续下载。
+Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr 和 Sonarr 现在无法说明这是什么内容。请过一分钟再试。

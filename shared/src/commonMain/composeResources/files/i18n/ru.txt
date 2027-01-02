@@ -223,7 +223,6 @@ Couldn't connect them	Не удалось их подключить
 Couldn't connect them to each other	Не удалось связать их друг с другом
 Couldn't delete it: {}	Не удалось удалить: {}
 Couldn't delete {} of them	Не удалось удалить {} из них
-Couldn't find another: {}	Не удалось найти другую: {}
 Couldn't finish setting up the profile. Nothing was changed.	Не удалось настроить профиль. Ничего не изменено.
 Couldn't report it. Try again in a moment.	Не удалось отправить жалобу. Попробуйте чуть позже.
 Couldn't save the connections: {}	Не удалось сохранить подключения: {}
@@ -545,9 +544,6 @@ Looking at this PC…	Проверяем этот ПК…
 Looking for TVs…	Ищем телевизоры…
 Looking for a good copy	Ищем хорошую копию
 Looking for all of them	Ищем все
-Looking for another copy	Ищем другую копию
-Looking for another copy of {}…	Ищем другую копию {}…
-Looking for another copy…	Ищем другую копию…
 Looking for films everyone has finished…	Ищем фильмы, которые все досмотрели…
 Looking for servers…	Ищем серверы…
 Looking for your Jellyfin server…	Ищем ваш сервер Jellyfin…
@@ -1052,7 +1048,6 @@ The two new passwords aren't the same.	Новые пароли не совпад
 The update couldn't be downloaded. Try again in a moment.	Не удалось скачать обновление. Попробуйте чуть позже.
 The update couldn't be installed. It'll try again later.	Не удалось установить обновление. Попытка повторится позже.
 The update needs your password to install.	Для установки обновления нужен ваш пароль.
-The whole show downloads in {} from now on.	Весь сериал теперь будет скачиваться в {}.
 Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Их файлы будут удалены с диска для всех, освободится {}. Позже их можно запросить снова.
 Their player closes on {}.	Их плеер закроется на {}.
 Their settings too	И их настройки
@@ -1309,7 +1304,6 @@ tomorrow at {}	завтра в {}
 {} couldn't play this. Check that the TV is on and on the same network.	{} не смог воспроизвести. Проверьте, что ТВ включён и в той же сети.
 {} days ago	{} дн. назад
 {} didn't accept the key	{} не принял ключ
-{} downloads in {} from now on.	{} теперь скачивается в {}.
 {} films and shows in so far	Пока добавлено фильмов и сериалов: {}
 {} films playing right now	Сейчас идут фильмы: {}
 {} films ready to watch	Фильмов готово к просмотру: {}
@@ -1454,8 +1448,6 @@ Take this folder out of “{}”?	Убрать эту папку из «{}»?
 {}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nЕё фильмы уйдут из Sykino. Файлы останутся на диске.
 The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	Для этого сервер обходит каждый фильм и сериал. На мощном компьютере это несколько часов; на NAS или старом компьютере могут уйти дни, и фильмы тем временем тормозят. Выключить можно здесь же.
 Make chapter pictures?	Создать картинки глав?
-Find another	Найти другую
-Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino ищет копию, которую раздаёт больше всего людей, в отмеченном качестве, запускает её и только потом останавливает эту. Если другой копии нет, эта продолжается.
 That didn't work: {}	Не получилось: {}
 {} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Проверьте адрес и API-ключ Seerr (Seerr → Настройки → Общие) в «Изменить подключения».
 Goes to {}	Идёт в {}
@@ -1557,7 +1549,6 @@ Your server's clock is {} behind this device (its time zone isn't set), so these
 Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Часы сервера спешат на {} относительно этого устройства (часовой пояс не задан), поэтому эти периоды начнутся на {} раньше. Задайте часовой пояс сервера, чтобы это исправить.
  of {}	 из {}
 {} · {} · browsing · {}	{} · {} · просматривает · {}
-Find another copy of {}?	Найти другую копию «{}»?
 Not enough room yet. {} Make some space, then check again.	Пока не хватает места. {} Освободите место и проверьте снова.
 Prowlarr is trying it. Some sites take a minute or two.	Prowlarr пробует. Некоторым сайтам нужна минута-другая.
 Prowlarr tried it just now: it found films there.	Prowlarr только что проверил: там нашлись фильмы.
@@ -2262,3 +2253,14 @@ Specials	Спецвыпуски
 Nobody's sharing {} of them	Никто не раздаёт: {}
 {} episodes in one download	Серий в одной загрузке: {}
 Not downloading yet	Ещё не скачивается
+{} quality choice	{}: выбор качества
+{} quality choice · {} copies found	{}: выбор качества · найдено копий: {}
+{} quality choice · 1 copy found	{}: выбор качества · найдена 1 копия
+1 copy found. Choose whether to get it.	Найдена 1 копия. Решите, загружать ли её.
+{} copies found. Choose which one to get.	Найдено копий: {}. Выберите, какую загрузить.
+QUALITY CHOICE	ВЫБОР КАЧЕСТВА
+Quality choices	Выбор качества
+Choose	Выбрать
+None of these is your usual quality and size, so the choice is yours.	Ни одна не в вашем обычном качестве и размере, поэтому выбор за вами.
+No other copy anyone is sharing right now. This one keeps going.	Сейчас никто не раздаёт другую копию. Эта продолжает загружаться.
+Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr и Sonarr сейчас не могут сказать, для чего эта загрузка. Попробуйте через минуту.

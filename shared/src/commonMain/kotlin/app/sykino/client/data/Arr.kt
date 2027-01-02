@@ -46,32 +46,6 @@ data class Missing(val service: Service, val id: Int, val title: String, val det
                    val wanted: Boolean = false,
                    val season: Int = 0, val episode: Int = 0)
 
-/**
- * A copy Radarr or Sonarr found for a film or episode ([guid] and [indexerId] fetch it). [usable] when the profile
- * takes it and, for a torrent, someone is sharing it. [resolution] 2160, 1080…; [score] higher for what the profile
- * prefers (HEVC); [fullSeason] when it's a whole season.
- */
-data class Release(val guid: String, val indexerId: Int, val title: String, val torrent: Boolean, val seeders: Int,
-                   val resolution: Int, val score: Int, val infoHash: String?, val fullSeason: Boolean, val usable: Boolean,
-                   /** Bytes, and whether its size is the only thing the profile has against it (someone is sharing it). */
-                   val size: Long = 0, val onlyTooBig: Boolean = false) {
-    companion object {
-        fun of(o: JSONObject): Release? {
-            val guid = o.optString("guid").ifBlank { return null }
-            val torrent = o.optString("protocol") == "torrent"
-            val seeders = o.optInt("seeders")
-            // a copy already downloading makes every other one "not wanted": that's the one being swapped, so it doesn't count
-            val refused = o.optJSONArray("rejections").strings().filter { "queue" !in it.lowercase() }
-            val able = o.optBoolean("downloadAllowed", true) && (!torrent || seeders > 0)
-            val usable = refused.isEmpty() && able
-            val onlyTooBig = able && refused.isNotEmpty() && refused.all { "larger than maximum allowed" in it.lowercase() }
-            return Release(guid, o.optInt("indexerId"), o.optString("title"), torrent, seeders,
-                o.optJSONObject("quality")?.optJSONObject("quality")?.optInt("resolution") ?: 0, o.optInt("customFormatScore"),
-                o.optString("infoHash").lowercase().ifBlank { null }, o.optBoolean("fullSeason"), usable, o.optLong("size"), onlyTooBig)
-        }
-    }
-}
-
 /** Something a service wants the owner to know ("No indexers available"). [level]: notice, warning or error. */
 data class HealthNote(val service: Service, val level: String, val message: String, val help: String?)
 
@@ -208,87 +182,39 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
         return arr("$api/indexer").objects().any { it.optBoolean("enable") && it.optInt("id") !in failing }
     }
 
-    /** The name of the quality profile [q]'s film (or show) downloads with; null when it can't be read. */
-    suspend fun profileOf(q: QueueEntry): String? {
-        val id = (if (films) q.movieId?.let { obj("$api/movie/$it") } else q.seriesId?.let { obj("$api/series/$it") })
-            ?.optInt("qualityProfileId")?.takeIf { it > 0 } ?: return null
-        return qualityProfiles().firstOrNull { it.id == id }?.name
-    }
-
     /**
-     * Swaps queue entry [id] for a better shared copy: with [profileId], the film (or show) downloads in that profile
-     * from now on. Looks first and only then lets go of the old one, so nothing is lost when there's nothing better:
-     * the best copy the profile accepts (its highest resolution, HEVC first when the profile prefers it, then the most
-     * people sharing it) starts, and the old one leaves the queue and the download program, blocklisted. Returns the
-     * copy that started, or null when there's none (the old one keeps going and the profile is put back).
+     * Every other good copy for what queue entry [id] is downloading, in any quality ([Copy]): of the film, the episode,
+     * or the whole season when that's how it comes. Never the one it has now.
      */
-    suspend fun findAnother(id: Int, profileId: Int?): Release? {
+    suspend fun otherCopies(id: Int): List<Copy> {
         val all = queueRecords(1000)
-        val rec = all.firstOrNull { it.optInt("id") == id } ?: throw IllegalStateException("It isn't downloading any more")
-        val hash = rec.optString("downloadId").lowercase().ifBlank { null }
-        // a season pack is one download for many episodes: its replacement has to be a whole season too
-        val siblings = if (hash == null) listOf(rec) else all.filter { it.optString("downloadId").lowercase() == hash }
-        val pack = !films && siblings.size > 1
-        val seriesId = rec.optInt("seriesId"); val movieId = rec.optInt("movieId")
-        val ownerId = if (films) movieId else seriesId
-        if (ownerId <= 0) throw IllegalStateException("${service.label} doesn't say what it is")
-        val (owner, path) = if (films) "$api/movie/$movieId" to "$api/release?movieId=$movieId"
-            else "$api/series/$seriesId" to if (pack) "$api/release?seriesId=$seriesId&seasonNumber=${seasonOf(rec)}" else "$api/release?episodeId=${rec.optInt("episodeId")}"
-        // the copy it has now, as its source lists it: many sources don't say a torrent's hash, and the queue goes by the
-        // file's own name, so without this the same copy was picked again and the download program refused it
-        val had = rec.optString("downloadId").ifBlank { null }?.let { id ->
-            runCatching { obj("$api/history?page=1&pageSize=100&downloadId=$id").optJSONArray("records").objects() }.getOrDefault(emptyList())
-        }.orEmpty().filter { it.optString("eventType") == "grabbed" }
-        val hadGuids = had.mapNotNull { it.optJSONObject("data")?.optString("guid")?.ifBlank { null } }.toSet()
-        val hadTitles = had.mapNotNull { it.optString("sourceTitle").ifBlank { null } }.toSet() + rec.optString("title")
-        val before = obj(owner).optInt("qualityProfileId")
-        val changed = profileId != null && profileId > 0 && profileId != before
-        if (changed) setProfile(ownerId, profileId!!)
-        val pick = try {
-            // Radarr and Sonarr ask every source, which can take a minute or two
-            val found = patient.arr(path).objects().mapNotNull { Release.of(it) }
-                .filter { r -> (r.usable || r.onlyTooBig) && (hash == null || r.infoHash != hash) && r.guid !in hadGuids && r.title !in hadTitles && (!pack || r.fullSeason) }
-            // none within the quality's size: one only a little over it (at most half as big again as the one it
-            // replaces) is better than a download nobody is sharing
-            val size = rec.optLong("size")
-            val fits = found.filter { it.usable }.ifEmpty { found.filter { it.size in 1..(size + size / 2) } }
-            startFirst(fits.sortedWith(compareByDescending<Release> { it.resolution }.thenByDescending { it.score }.thenByDescending { it.seeders }))
-        } catch (e: Exception) {
-            if (changed) runCatching { setProfile(ownerId, before) }
-            throw e
-        }
-        if (pick == null) { if (changed) runCatching { setProfile(ownerId, before) }; return null }
-        // the new one is on its way: now the old one goes (one entry is enough, the program holds it once)
-        ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=true&skipRedownload=true")
-        return pick
+        val rec = all.firstOrNull { it.optInt("id") == id } ?: throw IllegalStateException("It isn't downloading any more.")
+        val pack = !films && all.count { it.optString("downloadId").equals(rec.optString("downloadId"), true) } > 1
+        val path = if (films) "$api/release?movieId=${rec.optInt("movieId")}"
+            else if (pack) "$api/release?seriesId=${rec.optInt("seriesId")}&seasonNumber=${seasonOf(rec)}" else "$api/release?episodeId=${rec.optInt("episodeId")}"
+        return judgeCopies(path, wholeSeasons = pack, held(listOf(rec)))
     }
 
+    /** What's downloading for film [id] now, in Radarr's queue. */
+    internal suspend fun queuedFor(id: Int): List<JSONObject> = queueRecords(1000).filter { it.optInt("movieId") == id }
+
+    /** The new one is on its way: queue entry [id] goes, from the download program too, and isn't taken again. */
+    suspend fun letGoOf(id: Int) { ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=true&skipRedownload=true") }
+
     /**
-     * Starts the first of [best] the service and its download program take, a few tries at most: one can be refused (the
-     * same torrent under another name, a dead link) while the next is fine. Only a clear no goes on to the next; with no
-     * answer at all it may have started, so that one is the last. Null when there are none.
+     * How the sources list the copies [recs] of the queue are downloading: links, names and hashes. Many sources don't
+     * say a torrent's hash and the queue goes by the file's own name, so the history says it; without this the same copy
+     * was offered again, and the download program refuses one it already has.
      */
-    private suspend fun startFirst(best: List<Release>): Release? {
-        var no: ServiceException? = null
-        for (r in best.take(4)) try {
-            patient.ok("POST", "$api/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId))
-            return r
-        } catch (e: ServiceException) {
-            if (e.unreachable || e.refused) throw e
-            no = e
-        }
-        no?.let { throw it }
-        return null
-    }
+    internal suspend fun held(recs: List<JSONObject>): Set<String> = recs.flatMap { rec ->
+        val id = rec.optString("downloadId").ifBlank { null }
+        val had = id?.let { runCatching { obj("$api/history?page=1&pageSize=100&downloadId=$it").optJSONArray("records").objects() }.getOrNull() }.orEmpty()
+            .filter { it.optString("eventType") == "grabbed" }
+        had.mapNotNull { it.optJSONObject("data")?.optString("guid") } + had.map { it.optString("sourceTitle") } + rec.optString("title") + id.orEmpty().lowercase()
+    }.filter { it.isNotBlank() }.toSet()
 
     private suspend fun seasonOf(rec: JSONObject): Int = rec.optInt("seasonNumber", -1).takeIf { it >= 0 }
         ?: obj("$api/episode/${rec.optInt("episodeId")}").optInt("seasonNumber")
-
-    /** Film [id] (Radarr) or show [id] (Sonarr) downloads in profile [profileId] from now on. */
-    private suspend fun setProfile(id: Int, profileId: Int) {
-        if (films) ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(listOf(id))).put("qualityProfileId", profileId))
-        else ok("PUT", "$api/series/editor", JSONObject().put("seriesIds", JSONArray(listOf(id))).put("qualityProfileId", profileId))
-    }
 
     /** Calls that wait for every source to answer (a search), not the few seconds the rest get. */
     private val patient by lazy { ArrClient(link, patientHttp) }
@@ -430,7 +356,7 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
     suspend fun queuedFilms(): Set<Int> = queuedIds()
 
     /** What's in the queue right now: films for Radarr, episodes for Sonarr, by the service's id. */
-    private suspend fun queuedIds(): Set<Int> = obj("$api/queue?page=1&pageSize=1000").optJSONArray("records").objects()
+    private suspend fun queuedIds(): Set<Int> = queueRecords(1000)
         .map { it.optInt(if (films) "movieId" else "episodeId") }.filter { it > 0 }.toSet()
 
     /**
@@ -589,6 +515,15 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
     suspend fun noCopyYet(tmdbId: Int): Boolean? {
         val m = arr("$api/movie?tmdbId=$tmdbId").objects().firstOrNull() ?: return null
         return noCopy(m, queuedIds())
+    }
+
+    /** Radarr's films that were looked for and have nothing on their way ([noCopyYet]): TMDB id, title, poster. */
+    suspend fun unfound(): List<Triple<Int, String, String?>> {
+        val queued = queuedIds()
+        return arr("$api/movie").objects().filter { it.optInt("tmdbId") > 0 && noCopy(it, queued) }.map { m ->
+            Triple(m.optInt("tmdbId"), m.optString("title"), m.optJSONArray("images").objects()
+                .firstOrNull { it.optString("coverType") == "poster" }?.optString("remoteUrl")?.takeIf { it.startsWith("http") })
+        }
     }
 
     private fun noCopy(m: JSONObject, queued: Set<Int>): Boolean {

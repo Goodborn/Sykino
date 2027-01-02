@@ -223,7 +223,6 @@ Couldn't connect them	इन्हें जोड़ नहीं सके
 Couldn't connect them to each other	इन्हें आपस में जोड़ नहीं सके
 Couldn't delete it: {}	मिटा नहीं सके: {}
 Couldn't delete {} of them	इनमें से {} मिटाए नहीं जा सके
-Couldn't find another: {}	दूसरा नहीं मिला: {}
 Couldn't finish setting up the profile. Nothing was changed.	प्रोफ़ाइल सेटअप पूरा नहीं हो सका। कुछ नहीं बदला।
 Couldn't report it. Try again in a moment.	रिपोर्ट नहीं हो सकी। थोड़ी देर में फिर कोशिश करें।
 Couldn't save the connections: {}	कनेक्शन सहेज नहीं सके: {}
@@ -545,9 +544,6 @@ Looking at this PC…	इस पीसी को देख रहे हैं�
 Looking for TVs…	टीवी खोज रहे हैं…
 Looking for a good copy	अच्छी कॉपी खोज रहे हैं
 Looking for all of them	सबको खोज रहे हैं
-Looking for another copy	दूसरी कॉपी खोज रहे हैं
-Looking for another copy of {}…	{} की दूसरी कॉपी खोज रहे हैं…
-Looking for another copy…	दूसरी कॉपी खोज रहे हैं…
 Looking for films everyone has finished…	वे फ़िल्में खोज रहे हैं जो सबने पूरी देख लीं…
 Looking for servers…	सर्वर खोज रहे हैं…
 Looking for your Jellyfin server…	आपका Jellyfin सर्वर खोज रहे हैं…
@@ -1052,7 +1048,6 @@ The two new passwords aren't the same.	दोनों नए पासवर्
 The update couldn't be downloaded. Try again in a moment.	अपडेट डाउनलोड नहीं हो सका। थोड़ी देर में फिर कोशिश करें।
 The update couldn't be installed. It'll try again later.	अपडेट इंस्टॉल नहीं हो सका। बाद में फिर कोशिश होगी।
 The update needs your password to install.	अपडेट इंस्टॉल करने के लिए आपका पासवर्ड चाहिए।
-The whole show downloads in {} from now on.	अब से पूरा शो {} में डाउनलोड होगा।
 Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	इनकी फ़ाइलें सबके लिए ड्राइव से मिट जाएँगी, जिससे {} खाली होगा। इन्हें बाद में फिर माँगा जा सकता है।
 Their player closes on {}.	{} पर उनका प्लेयर बंद हो जाएगा।
 Their settings too	उनकी सेटिंग भी
@@ -1309,7 +1304,6 @@ tomorrow at {}	कल {} बजे
 {} couldn't play this. Check that the TV is on and on the same network.	{} इसे नहीं चला सका। जाँचें कि टीवी चालू है और उसी नेटवर्क पर है।
 {} days ago	{} दिन पहले
 {} didn't accept the key	{} ने कुंजी स्वीकार नहीं की
-{} downloads in {} from now on.	अब से {} {} में डाउनलोड होगा।
 {} films and shows in so far	अब तक {} फ़िल्में और शो
 {} films playing right now	अभी {} फ़िल्में चल रही हैं
 {} films ready to watch	{} फ़िल्में देखने को तैयार
@@ -1454,8 +1448,6 @@ Take this folder out of “{}”?	यह फ़ोल्डर “{}” से �
 {}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nइसकी फ़िल्में Sykino से हट जाती हैं। फ़ाइलें डिस्क पर रहती हैं।
 The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	इन्हें बनाने के लिए सर्वर हर फ़िल्म और शो से गुज़रता है। तेज़ कंप्यूटर पर कुछ घंटे लगते हैं; NAS या पुराने कंप्यूटर पर दिन लग सकते हैं और तब तक फ़िल्में धीमी चलती हैं। आप इसे यहीं फिर बंद कर सकते हैं।
 Make chapter pictures?	अध्याय तस्वीरें बनाएँ?
-Find another	दूसरी ढूँढें
-Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino चुनी गई क्वालिटी में वह कॉपी ढूँढता है जिसे सबसे ज़्यादा लोग शेयर कर रहे हैं, उसे शुरू करता है, और तभी यह वाली रोकता है। कोई दूसरी कॉपी न हो तो यही चलती रहती है।
 That didn't work: {}	नहीं हुआ: {}
 {} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Seerr का पता और API कुंजी (Seerr → सेटिंग्स → सामान्य) कनेक्शन बदलें में जाँचें।
 Goes to {}	{} में जाता है
@@ -1557,7 +1549,6 @@ Your server's clock is {} behind this device (its time zone isn't set), so these
 Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	आपके सर्वर की घड़ी इस डिवाइस से {} आगे है (उसका टाइम ज़ोन सेट नहीं है), इसलिए ये समय {} पहले शुरू होंगे। ठीक करने के लिए सर्वर का टाइम ज़ोन सेट करें।
  of {}	 / {}
 {} · {} · browsing · {}	{} · {} · ब्राउज़ कर रहे हैं · {}
-Find another copy of {}?	{} की दूसरी कॉपी ढूँढें?
 Not enough room yet. {} Make some space, then check again.	अभी पर्याप्त जगह नहीं है। {} थोड़ी जगह बनाएँ, फिर दोबारा जाँचें।
 Prowlarr is trying it. Some sites take a minute or two.	Prowlarr इसे आज़मा रहा है। कुछ साइटों में एक-दो मिनट लगते हैं।
 Prowlarr tried it just now: it found films there.	Prowlarr ने अभी आज़माया: वहाँ फ़िल्में मिलीं।
@@ -2262,3 +2253,14 @@ Specials	विशेष एपिसोड
 Nobody's sharing {} of them	इनमें से {} को कोई साझा नहीं कर रहा
 {} episodes in one download	एक ही डाउनलोड में {} एपिसोड
 Not downloading yet	अभी डाउनलोड नहीं हो रहा
+{} quality choice	{}: गुणवत्ता चुनें
+{} quality choice · {} copies found	{}: गुणवत्ता चुनें · {} कॉपियाँ मिलीं
+{} quality choice · 1 copy found	{}: गुणवत्ता चुनें · 1 कॉपी मिली
+1 copy found. Choose whether to get it.	1 कॉपी मिली। चुनें कि उसे लाना है या नहीं।
+{} copies found. Choose which one to get.	{} कॉपियाँ मिलीं। चुनें कि कौन सी लानी है।
+QUALITY CHOICE	गुणवत्ता चुनें
+Quality choices	गुणवत्ता के विकल्प
+Choose	चुनें
+None of these is your usual quality and size, so the choice is yours.	इनमें से कोई भी आपकी सामान्य गुणवत्ता और आकार में नहीं है, इसलिए चुनाव आपका है।
+No other copy anyone is sharing right now. This one keeps going.	अभी कोई दूसरी कॉपी साझा नहीं कर रहा। यह वाली चलती रहेगी।
+Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr और Sonarr अभी नहीं बता सकते कि यह किसके लिए है। एक मिनट बाद फिर कोशिश करें।

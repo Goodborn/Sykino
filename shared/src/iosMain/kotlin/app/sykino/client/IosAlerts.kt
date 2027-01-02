@@ -200,6 +200,11 @@ object IosAlerts {
                 app.sykino.client.ui.Arrivals.REQUESTS, r.poster, "asks", category = ASK, extra = mapOf("requestId" to r.id.toString(), "title" to r.title))
         }
         check.told(fresh)
+        // films that can't come in the usual quality: which of the others to get
+        val inbox = p.prefs("inbox"); val owner = Inbox.owner(session.serverId, session.userId)
+        runCatching { app.sykino.client.data.QualityChoice.fresh(api, p.prefs("ready"), inbox) }.getOrNull()?.forEach { c ->
+            tell(api, inbox, owner, listOf(c.stamp), c.stamp, t(c.heading), t(c.line), c.open, c.poster, "choices")
+        }
     }
 
     /** One the bell has too, as [stamps]: said here, so none of their other devices says it again. */

@@ -185,8 +185,8 @@ data class Copy(val guid: String, val indexerId: Int, val title: String, val res
 
 /**
  * Every copy the sources have of film [tmdbId] (Radarr) or of season [season] of show [tmdbId] (Sonarr, whole seasons
- * only), good ones only ([Copy]), the automatic pick's choice first, then the sharpest, the best-liked by the profile,
- * the most shared. Asking every source can take a minute or two. Throws, in plain words, when it can't be asked.
+ * only), good ones only ([Copy]), those in the usual quality first, then the others, the most shared first in each.
+ * Asking every source can take a minute or two. Throws, in plain words, when it can't be asked.
  */
 suspend fun ArrClient.copies(tmdbId: Int, season: Int? = null): List<Copy> {
     val films = service == Service.Radarr
@@ -197,6 +197,13 @@ suspend fun ArrClient.copies(tmdbId: Int, season: Int? = null): List<Copy> {
         val id = showId(null, tmdbId) ?: throw IllegalStateException("This show isn't handed over for downloading yet. Try again in a minute.")
         "$api/release?seriesId=$id&seasonNumber=${season ?: 1}"
     }
+    // what it's downloading now isn't a choice: the download program would refuse it
+    val held = if (films) filmId(tmdbId)?.let { id -> runCatching { held(queuedFor(id)) }.getOrNull() }.orEmpty() else emptySet()
+    return judgeCopies(path, wholeSeasons = !films, held)
+}
+
+/** The copies every source lists at [path], good ones only and none of [held] ([ArrClient.held]), the best first. */
+internal suspend fun ArrClient.judgeCopies(path: String, wholeSeasons: Boolean, held: Set<String>): List<Copy> {
     val hevc = Regex("\\b(x265|h\\.?265|hevc)\\b", RegexOption.IGNORE_CASE)
     val found = ArrClient(link, ArrClient.patientHttp).arr(path).objects()
     // nothing at all: whether the sources were even asked (each paused after failing), so "none anywhere" isn't said wrongly
@@ -207,12 +214,13 @@ suspend fun ArrClient.copies(tmdbId: Int, season: Int? = null): List<Copy> {
         val guid = o.optString("guid").ifBlank { return@mapNotNull null }
         val q = o.optJSONObject("quality")?.optJSONObject("quality")
         val title = o.optString("title")
+        if (guid in held || title in held || o.optString("infoHash").lowercase().let { it.isNotBlank() && it in held }) return@mapNotNull null
         val torrent = o.optString("protocol") == "torrent"
         val cinema = CopyGuard.cinemaQuality(q) || CopyGuard.cinemaCopy(title)
         // below 720p is never offered; a cinema copy only as a last resort (see [Copy.cinema])
         if (!cinema && CopyGuard.badQuality(q)) return@mapNotNull null
         if (!o.optBoolean("downloadAllowed", true) || (torrent && o.optInt("seeders") <= 0)) return@mapNotNull null
-        if (!films && !o.optBoolean("fullSeason")) return@mapNotNull null
+        if (wholeSeasons && !o.optBoolean("fullSeason")) return@mapNotNull null
         val refused = o.optJSONArray("rejections").strings().map { it.lowercase() }.filter { "queue" !in it }
         // never one already turned down for good (blocklisted, or the owner's own rules)
         if (refused.any { "blocklist" in it || "must contain" in it || "must not contain" in it }) return@mapNotNull null
@@ -226,13 +234,15 @@ suspend fun ArrClient.copies(tmdbId: Int, season: Int? = null): List<Copy> {
         Copy(guid, o.optInt("indexerId"), title, q?.optInt("resolution") ?: 0, o.optLong("size"), o.optInt("seeders"), torrent,
             hevc.containsMatchIn(title), refused.isEmpty() && !cinema, if (cinema) null else reason, o.optInt("customFormatScore"), cinema)
     }.distinctBy { it.title.lowercase() }
-        .sortedWith(compareBy<Copy> { it.cinema }.thenByDescending { it.best }.thenByDescending { it.resolution.coerceAtMost(2160) }
-            .thenByDescending { it.score }.thenByDescending { it.seeders })
+        // the usual quality first, and in each the most shared: a sharper one nobody is sharing never arrives
+        .sortedWith(compareBy<Copy> { it.cinema }.thenByDescending { it.best }.thenByDescending { it.seeders }
+            .thenByDescending { it.resolution.coerceAtMost(2160) }.thenByDescending { it.score })
 }
 
 /**
  * Downloads [c], picked by hand. A cinema copy (films only) tags the film [CopyGuard.CINEMA_OK] first, so the guard
  * doesn't drop it, on whichever device it runs; a good copy replaces it by itself later (it's below the profile).
+ * What was downloading for the film until now goes once the new one has started, and only then.
  */
 suspend fun ArrClient.take(c: Copy, tmdbId: Int? = null) {
     if (c.cinema && service == Service.Radarr && tmdbId != null) {
@@ -241,5 +251,15 @@ suspend fun ArrClient.take(c: Copy, tmdbId: Int? = null) {
         val id = filmId(tmdbId) ?: throw IllegalStateException("Radarr doesn't have this film")
         ok("PUT", "$api/movie/editor", JSONObject().put("movieIds", JSONArray(listOf(id))).put("tags", JSONArray(listOf(tag))).put("applyTags", "add"))
     }
+    val before = if (service == Service.Radarr && tmdbId != null)
+        filmId(tmdbId)?.let { id -> runCatching { queuedFor(id).map { it.optInt("id") } }.getOrNull() }.orEmpty() else emptyList()
+    fetch(c)
+    before.forEach { runCatching { letGoOf(it) } }
+}
+
+/** Downloads [c] instead of what queue entry [id] has now, which goes once the new one has started. */
+suspend fun ArrClient.swap(id: Int, c: Copy) { fetch(c); runCatching { letGoOf(id) } }
+
+private suspend fun ArrClient.fetch(c: Copy) {
     ArrClient(link, ArrClient.patientHttp).ok("POST", "$api/release", JSONObject().put("guid", c.guid).put("indexerId", c.indexerId))
 }

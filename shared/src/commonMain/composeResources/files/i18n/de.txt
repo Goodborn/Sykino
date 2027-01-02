@@ -223,7 +223,6 @@ Couldn't connect them	Konnte sie nicht verbinden
 Couldn't connect them to each other	Konnte sie nicht miteinander verbinden
 Couldn't delete it: {}	Konnte es nicht löschen: {}
 Couldn't delete {} of them	{} davon konnten nicht gelöscht werden
-Couldn't find another: {}	Konnte keine andere finden: {}
 Couldn't finish setting up the profile. Nothing was changed.	Konnte das Profil nicht fertig einrichten. Nichts wurde geändert.
 Couldn't report it. Try again in a moment.	Konnte nicht gemeldet werden. Versuch es gleich nochmal.
 Couldn't save the connections: {}	Konnte die Verbindungen nicht speichern: {}
@@ -545,9 +544,6 @@ Looking at this PC…	Dieser PC wird geprüft…
 Looking for TVs…	Suche Fernseher…
 Looking for a good copy	Suche eine gute Kopie
 Looking for all of them	Suche nach allen
-Looking for another copy	Suche eine andere Kopie
-Looking for another copy of {}…	Suche eine andere Kopie von {}…
-Looking for another copy…	Suche eine andere Kopie…
 Looking for films everyone has finished…	Suche Filme, die alle zu Ende geschaut haben…
 Looking for servers…	Suche Server…
 Looking for your Jellyfin server…	Suche deinen Jellyfin-Server…
@@ -1052,7 +1048,6 @@ The two new passwords aren't the same.	Die beiden neuen Passwörter sind nicht g
 The update couldn't be downloaded. Try again in a moment.	Das Update konnte nicht geladen werden. Versuch es gleich nochmal.
 The update couldn't be installed. It'll try again later.	Das Update konnte nicht installiert werden. Es wird später erneut versucht.
 The update needs your password to install.	Das Update braucht zum Installieren dein Passwort.
-The whole show downloads in {} from now on.	Die ganze Serie lädt ab jetzt in {}.
 Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Ihre Dateien werden für alle von der Festplatte gelöscht, das macht {} frei. Sie können später neu angefragt werden.
 Their player closes on {}.	Ihr Player schließt sich auf {}.
 Their settings too	Auch ihre Einstellungen
@@ -1309,7 +1304,6 @@ tomorrow at {}	morgen um {}
 {} couldn't play this. Check that the TV is on and on the same network.	{} konnte das nicht abspielen. Prüfe, ob der Fernseher an und im selben Netzwerk ist.
 {} days ago	vor {} Tagen
 {} didn't accept the key	{} hat den Schlüssel nicht akzeptiert
-{} downloads in {} from now on.	{} lädt ab jetzt in {}.
 {} films and shows in so far	Bisher {} Filme und Serien drin
 {} films playing right now	Gerade laufen {} Filme
 {} films ready to watch	{} Filme bereit zum Schauen
@@ -1454,8 +1448,6 @@ Take this folder out of “{}”?	Diesen Ordner aus „{}“ nehmen?
 {}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nSeine Filme verlassen Sykino. Die Dateien bleiben auf der Festplatte.
 The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	Der Server geht dafür jeden Film und jede Serie durch. Auf einem starken Computer dauert das ein paar Stunden; auf einem NAS oder älteren Computer können es Tage sein, und Filme laufen solange langsamer. Du kannst es hier wieder ausschalten.
 Make chapter pictures?	Kapitelbilder erstellen?
-Find another	Andere suchen
-Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino sucht die Kopie, die die meisten teilen, in der angehakten Qualität, startet sie und stoppt erst dann diese. Gibt es keine andere, läuft diese weiter.
 That didn't work: {}	Das hat nicht geklappt: {}
 {} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Prüfe Seerrs Adresse und API-Schlüssel (Seerr → Einstellungen → Allgemein) unter Verbindungen ändern.
 Goes to {}	Kommt nach {}
@@ -1557,7 +1549,6 @@ Your server's clock is {} behind this device (its time zone isn't set), so these
 Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Die Uhr deines Servers geht {} vor (ihre Zeitzone ist nicht eingestellt), daher würden diese Zeiten {} zu früh beginnen. Stelle die Zeitzone des Servers ein, um das zu beheben.
  of {}	 von {}
 {} · {} · browsing · {}	{} · {} · stöbert · {}
-Find another copy of {}?	Eine andere Kopie von {} suchen?
 Not enough room yet. {} Make some space, then check again.	Noch nicht genug Platz. {} Schaffe etwas Platz und prüfe dann erneut.
 Prowlarr is trying it. Some sites take a minute or two.	Prowlarr probiert es. Manche Seiten brauchen ein, zwei Minuten.
 Prowlarr tried it just now: it found films there.	Prowlarr hat es gerade probiert: Es hat dort Filme gefunden.
@@ -2262,3 +2253,14 @@ Specials	Specials
 Nobody's sharing {} of them	{} davon teilt gerade niemand
 {} episodes in one download	{} Folgen in einem Download
 Not downloading yet	Lädt noch nicht
+{} quality choice	{}: Qualität wählen
+{} quality choice · {} copies found	{}: Qualität wählen · {} Kopien gefunden
+{} quality choice · 1 copy found	{}: Qualität wählen · 1 Kopie gefunden
+1 copy found. Choose whether to get it.	1 Kopie gefunden. Entscheide, ob sie geladen wird.
+{} copies found. Choose which one to get.	{} Kopien gefunden. Wähle, welche geladen wird.
+QUALITY CHOICE	QUALITÄT WÄHLEN
+Quality choices	Qualität wählen
+Choose	Wählen
+None of these is your usual quality and size, so the choice is yours.	Keine davon hat deine übliche Qualität und Größe, also entscheidest du.
+No other copy anyone is sharing right now. This one keeps going.	Gerade teilt niemand eine andere Kopie. Diese läuft weiter.
+Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr und Sonarr können gerade nicht sagen, wofür das hier ist. Versuch es in einer Minute nochmal.

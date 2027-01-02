@@ -71,6 +71,15 @@ object RequestAlerts {
             Simple.summary(ctx, nm, CHANNEL, TAG) { kinds -> t("${kinds.size} requests waiting") }
         }
         check.told(fresh)
+        // films that can't come in the usual quality: which of the others to get (last: asking every source takes a while)
+        val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+        val choices = runCatching { app.sykino.client.data.QualityChoice.fresh(api, p.prefs("ready"), inbox) }.getOrDefault(emptyList())
+        if (choices.isNotEmpty() && !ReadyAlerts.shown) {
+            channel(nm)
+            Simple.post(ctx, nm, CHANNEL, "choices", choices.map { c -> Simple.Entry(c.stamp, t(c.heading), t(c.line), c.open, c.poster, "choice", owner, listOf(c.stamp)) }) { t("Quality choices") }
+            app.sykino.client.data.Inbox.seen(inbox, owner, choices.map { it.stamp }, app.sykino.client.data.BellSync.Seen.Said)
+            app.sykino.client.data.BellSync.sync(api, inbox, owner)
+        }
         return true
     }
 

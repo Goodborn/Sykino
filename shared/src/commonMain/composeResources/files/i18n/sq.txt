@@ -223,7 +223,6 @@ Couldn't connect them	Nuk u lidhën
 Couldn't connect them to each other	Nuk u lidhën me njëri-tjetrin
 Couldn't delete it: {}	Nuk u fshi: {}
 Couldn't delete {} of them	{} prej tyre nuk u fshinë
-Couldn't find another: {}	Nuk u gjet tjetër: {}
 Couldn't finish setting up the profile. Nothing was changed.	Profili nuk u konfigurua plotësisht. Asgjë nuk u ndryshua.
 Couldn't report it. Try again in a moment.	Nuk u raportua dot. Provo përsëri pas pak.
 Couldn't save the connections: {}	Lidhjet nuk u ruajtën: {}
@@ -545,9 +544,6 @@ Looking at this PC…	Po shikohet ky PC…
 Looking for TVs…	Po kërkohen televizorë…
 Looking for a good copy	Po kërkohet një kopje e mirë
 Looking for all of them	Po kërkohen të gjitha
-Looking for another copy	Po kërkohet një kopje tjetër
-Looking for another copy of {}…	Po kërkohet një kopje tjetër e {}…
-Looking for another copy…	Po kërkohet një kopje tjetër…
 Looking for films everyone has finished…	Po kërkohen filmat që të gjithë i kanë mbaruar…
 Looking for servers…	Po kërkohen serverë…
 Looking for your Jellyfin server…	Po kërkohet serveri yt Jellyfin…
@@ -1052,7 +1048,6 @@ The two new passwords aren't the same.	Dy fjalëkalimet e reja nuk janë njësoj
 The update couldn't be downloaded. Try again in a moment.	Përditësimi nuk u shkarkua dot. Provo pas pak.
 The update couldn't be installed. It'll try again later.	Përditësimi nuk u instalua dot. Do të provojë përsëri më vonë.
 The update needs your password to install.	Përditësimi ka nevojë për fjalëkalimin tënd për t'u instaluar.
-The whole show downloads in {} from now on.	I gjithë seriali shkarkohet tani e tutje në {}.
 Their files are deleted from the drive for everyone, which frees {}. They can be asked for again later.	Skedarët e tyre fshihen nga disku për të gjithë, gjë që liron {}. Mund të kërkohen përsëri më vonë.
 Their player closes on {}.	Luajtësi i tyre mbyllet në {}.
 Their settings too	Edhe cilësimet e tyre
@@ -1309,7 +1304,6 @@ tomorrow at {}	nesër në {}
 {} couldn't play this. Check that the TV is on and on the same network.	{} nuk e luajti dot. Kontrollo që televizori është ndezur dhe në të njëjtin rrjet.
 {} days ago	{} ditë më parë
 {} didn't accept the key	{} nuk e pranoi çelësin
-{} downloads in {} from now on.	{} shkarkohet tani e tutje në {}.
 {} films and shows in so far	Deri tani {} filma dhe seriale
 {} films playing right now	{} filma po luhen tani
 {} films ready to watch	{} filma gati për t'u parë
@@ -1454,8 +1448,6 @@ Take this folder out of “{}”?	Ta nxjerr këtë dosje nga “{}”?
 {}\n\nIts films leave Sykino. The files stay on the disk.	{}\n\nFilmat e saj largohen nga Sykino. Skedarët mbeten në disk.
 The server goes through every film and show to make them. On a strong computer that's a few hours; on a NAS or an older computer it can take days and slow films down meanwhile. You can turn it off again here.	Serveri kalon çdo film e serial për t'i krijuar. Në një kompjuter të fuqishëm janë disa orë; në NAS ose kompjuter të vjetër mund të duhen ditë dhe filmat ngadalësohen ndërkohë. Mund ta fikësh sërish këtu.
 Make chapter pictures?	Të krijohen fotot e kapitujve?
-Find another	Gjej një tjetër
-Sykino looks for the copy most people are sharing in the quality ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.	Sykino kërkon kopjen që ndajnë më shumë njerëz, në cilësinë e zgjedhur, e nis dhe vetëm pastaj ndalon këtë. Nëse s'ka kopje tjetër, kjo vazhdon.
 That didn't work: {}	Nuk funksionoi: {}
 {} Check Seerr's address and API key (Seerr → Settings → General) with Change connections.	{} Kontrollo adresën dhe çelësin API të Seerr (Seerr → Cilësimet → Të përgjithshme) te Ndrysho lidhjet.
 Goes to {}	Shkon te {}
@@ -1557,7 +1549,6 @@ Your server's clock is {} behind this device (its time zone isn't set), so these
 Your server's clock is {} ahead of this device (its time zone isn't set), so these times would start {} early. Set the server's time zone to fix it.	Ora e serverit tënd është {} para kësaj pajisjeje (zona kohore nuk është vendosur), ndaj këto orare do të nisnin {} më herët. Vendos zonën kohore të serverit për ta rregulluar.
  of {}	 nga {}
 {} · {} · browsing · {}	{} · {} · po shfleton · {}
-Find another copy of {}?	Të gjej një kopje tjetër të {}?
 Not enough room yet. {} Make some space, then check again.	Ende s'ka vend të mjaftueshëm. {} Liro pak vend, pastaj kontrollo sërish.
 Prowlarr is trying it. Some sites take a minute or two.	Prowlarr po e provon. Disa faqe duan një-dy minuta.
 Prowlarr tried it just now: it found films there.	Prowlarr e provoi tani: gjeti filma atje.
@@ -2262,3 +2253,14 @@ Specials	Speciale
 Nobody's sharing {} of them	Askush nuk po ndan {} prej tyre
 {} episodes in one download	{} episode në një shkarkim
 Not downloading yet	Ende nuk po shkarkohet
+{} quality choice	{}: zgjedhja e cilësisë
+{} quality choice · {} copies found	{}: zgjedhja e cilësisë · u gjetën {} kopje
+{} quality choice · 1 copy found	{}: zgjedhja e cilësisë · u gjet 1 kopje
+1 copy found. Choose whether to get it.	U gjet 1 kopje. Zgjidh nëse do ta marrësh.
+{} copies found. Choose which one to get.	U gjetën {} kopje. Zgjidh cilën të marrësh.
+QUALITY CHOICE	ZGJEDHJA E CILËSISË
+Quality choices	Zgjedhje cilësie
+Choose	Zgjidh
+None of these is your usual quality and size, so the choice is yours.	Asnjëra nuk ka cilësinë dhe madhësinë tënde të zakonshme, ndaj zgjedhja është jotja.
+No other copy anyone is sharing right now. This one keeps going.	Askush nuk po ndan një kopje tjetër tani. Kjo vazhdon.
+Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr dhe Sonarr nuk mund të thonë tani për çfarë është kjo. Provo përsëri pas një minute.

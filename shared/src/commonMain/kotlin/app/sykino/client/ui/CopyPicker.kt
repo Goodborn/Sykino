@@ -45,10 +45,14 @@ private val warm = Color(0xFFE6B36B)
  * The owner picks a copy by hand: what every source has right now, good ones only (720p and up, never a cinema copy),
  * the automatic pick's choice first and marked Best pick. One tap downloads it, when it fits on the drive. Only when
  * there's no good copy at all are cinema copies offered, said plainly, and taken only after a second tap; a proper
- * copy replaces one by itself when it turns up. A show picks its season first (whole seasons only).
+ * copy replaces one by itself when it turns up. A show picks its season first (whole seasons only). With [instead], the
+ * other copies of what that download is fetching (an episode, too), and the one taken replaces it.
  */
 @Composable
-internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<Int>, compact: Boolean, onDismiss: () -> Unit, onTaken: () -> Unit) {
+internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<Int>, compact: Boolean, onDismiss: () -> Unit,
+                        instead: app.sykino.client.data.Fetching? = null, onTaken: () -> Unit) {
+    val inbox = app.sykino.client.LocalPlatform.current.prefs("inbox")
+    val session = LocalApi.current?.session
     val scope = rememberCoroutineScope()
     var season by remember { mutableStateOf(seasons.firstOrNull() ?: 1) }
     var copies by remember { mutableStateOf<List<Copy>?>(null) }
@@ -59,7 +63,7 @@ internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<In
     var said by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(season, tries) {
         copies = null; problem = null; armed = null
-        runCatching { board.copies(tmdbId, tv, if (tv) season else null) }
+        runCatching { if (instead != null) board.otherCopies(instead) else board.copies(tmdbId, tv, if (tv) season else null) }
             .onSuccess { copies = it }
             .onFailure { problem = it.message?.takeIf { m -> m.endsWith(".") } ?: "Couldn't ask the sources right now. Try again in a moment." }
     }
@@ -69,9 +73,10 @@ internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<In
         if (c.cinema && armed != c.guid) { armed = c.guid; return }
         busy = c.guid
         scope.launch {
-            val p = board.take(c, tv, tmdbId)
+            val p = board.take(c, tv, tmdbId, instead)
             busy = null
             if (p != null) { problem = p; return@launch }
+            if (!tv && session != null) app.sykino.client.data.QualityChoice.chosen(inbox, app.sykino.client.data.Inbox.owner(session.serverId, session.userId), tmdbId)
             said = if (c.cinema) "Getting it now. A proper copy replaces it by itself when one turns up." else "Downloading now. It shows up by itself when it's here."
             delay(1800)
             onTaken()
@@ -96,11 +101,12 @@ internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<In
                 }
                 return@Column
             }
-            val good = all.filter { !it.cinema }.take(6)
+            val good = all.filter { !it.cinema }.take(10)
             val cinema = all.filter { it.cinema }.take(3)
             when {
                 good.isNotEmpty() -> {
-                    Text("Good quality only, never blurry cinema copies. The first one is what Sykino would pick.", fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim)
+                    Text(if (good[0].best) "Good quality only, never blurry cinema copies. The first one is what Sykino would pick."
+                        else "None of these is your usual quality and size, so the choice is yours.", fontSize = 13.sp, lineHeight = 19.sp, color = Jb.textDim)
                     good.forEachIndexed { i, c -> CopyRow(c, best = i == 0 && c.best, busy = busy == c.guid, armed = false) { take(c) } }
                 }
                 cinema.isNotEmpty() -> {
@@ -112,6 +118,7 @@ internal fun CopyPicker(board: Board, tmdbId: Int, tv: Boolean, seasons: List<In
                     }
                     cinema.forEach { c -> CopyRow(c, best = false, busy = busy == c.guid, armed = armed == c.guid) { take(c) } }
                 }
+                instead != null -> Text("No other copy anyone is sharing right now. This one keeps going.", fontSize = 14.sp, lineHeight = 20.sp, color = Jb.textDim)
                 else -> Text("No copy anywhere yet. Sykino keeps checking every day, and it comes by itself.", fontSize = 14.sp, lineHeight = 20.sp, color = Jb.textDim)
             }
         }

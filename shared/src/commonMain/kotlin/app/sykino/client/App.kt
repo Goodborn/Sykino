@@ -514,6 +514,17 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(if (news == null) 900_000L else 300_000L)
         }
     }
+    // admins: films that can't come in the usual quality, with others to choose from (QualityChoice)
+    val choices = remember { androidx.compose.runtime.mutableStateListOf<app.sykino.client.data.QualityChoice.Choice>() }
+    LaunchedEffect(signedIn, inboxOwner, session.isAdmin) {
+        choices.clear()
+        if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
+        while (true) {
+            AppVisibility.awaitQuiet()
+            choices += runCatching { app.sykino.client.data.QualityChoice.fresh(api, platform.prefs("ready"), inboxPrefs) }.getOrDefault(emptyList())
+            kotlinx.coroutines.delay(300_000)
+        }
+    }
     // (ready notices are switched per title now, on its page: the old Ready alerts setting, gone from Settings, no longer counts)
     LaunchedEffect(ready, signedIn) {
         if (!signedIn || test != null) return@LaunchedEffect
@@ -570,6 +581,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 val board = app.sykino.client.data.Board(keys)
                 runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, board.hasSources()) }
             }
+            runCatching { app.sykino.client.data.QualityChoice.fresh(api, platform.prefs("ready"), inboxPrefs) }.getOrNull()?.forEach { c -> platform.notifyAway(t(c.heading), t(c.line), c.open) }
             if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { all ->
                 app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)
                 val news = all.mapNotNull { it.unsaid(inboxPrefs, inboxOwner) }
@@ -713,6 +725,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                         app.sykino.client.data.Wanted.Coming, null)
                     val here = runCatching { app.sykino.client.ui.onServer(api, find)?.let { api.item(it) } }.getOrNull()
                     go(if (here != null) Screen.Details(here) else Screen.Wanted(find))
+                    return@launch
+                }
+            }
+            // a film to choose a copy of: its page, the copies over it
+            if (id.startsWith("@choose:")) {
+                val parts = id.removePrefix("@choose:").split(":", limit = 2)
+                val tmdb = parts[0].toIntOrNull()
+                if (parts.size == 2 && tmdb != null) {
+                    app.sykino.client.ui.CopyPickerStart.tmdbId = tmdb
+                    go(Screen.Wanted(app.sykino.client.data.Findable(tmdb, false, parts[1], null, "", null, null, app.sykino.client.data.Wanted.Coming, null)))
                     return@launch
                 }
             }
@@ -957,7 +979,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     val heldUnder = hosts.filter { it.value.exiting && it.value.under != null }.keys
     val built = keep.dropLast(1) + heldUnder + keep.takeLast(1) + hosts.filter { it.value.exiting && it.value.under == null }.keys
     hosts.keys.retainAll(built.toSet())
-    val cardsUp = arrivals.isNotEmpty() || episodes.isNotEmpty() || asking.isNotEmpty() || disk?.let { it.low && diskLater != it.paused } == true
+    val cardsUp = arrivals.isNotEmpty() || episodes.isNotEmpty() || choices.isNotEmpty() || asking.isNotEmpty() || disk?.let { it.low && diskLater != it.paused } == true
     Box(
         Modifier.fillMaxSize().background(Jb.bg)
             // Home blurs behind the film popup (a slow device keeps it sharp, under the popup's dimming only)
@@ -986,8 +1008,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
-                            saw(arrivals.flatMap { it.stamps } + episodes.flatMap { it.stamps }, app.sykino.client.data.BellSync.Seen.Said)
-                            arrivals.clear(); episodes.clear(); asking.clear()
+                            saw(arrivals.flatMap { it.stamps } + episodes.flatMap { it.stamps } + choices.map { it.stamp }, app.sykino.client.data.BellSync.Seen.Said)
+                            choices.clear(); arrivals.clear(); episodes.clear(); asking.clear()
                             disk?.takeIf { it.low }?.let { diskLater = it.paused }
                         }
                     }
@@ -1345,8 +1367,15 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         }
         // a request waiting for the admin's yes, when there's no arrival or episode to show
         val ask = asking.firstOrNull()?.takeIf { arrival == null && episode == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        // a film to choose a copy of, when nothing above is showing
+        val choice = choices.firstOrNull()?.takeIf { arrival == null && episode == null && ask == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        androidx.compose.animation.AnimatedVisibility(choice != null, enter = fadeIn(), exit = fadeOut()) {
+            val shown = remember { mutableStateOf(choice) }.apply { choice?.let { value = it } }.value
+            if (shown != null) app.sykino.client.ui.ChoiceCard(shown, onChoose = { saw(listOf(shown.stamp)); choices.remove(shown); app.sykino.client.ui.Arrivals.open = shown.open },
+                onClose = { saw(listOf(shown.stamp)); choices.remove(shown) }, modifier = Modifier.padding(20.dp))
+        }
         // the films' drive nearly full (admins), when nothing else is showing
-        val diskNow = disk?.takeIf { it.low && diskLater != it.paused && arrival == null && episode == null && ask == null && stack.last() !is Screen.Player && updates.justUpdated == null }
+        val diskNow = disk?.takeIf { it.low && diskLater != it.paused && arrival == null && episode == null && ask == null && choices.isEmpty() && stack.last() !is Screen.Player && updates.justUpdated == null }
         androidx.compose.animation.AnimatedVisibility(diskNow != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(diskNow) }.apply { diskNow?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.DiskCard(shown, onFreeUp = { freeingUp = true },

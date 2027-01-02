@@ -19,7 +19,7 @@ import app.sykino.json.JSONObject
  * new: more requests waiting than when it was cleared, or a different thing wrong.
  */
 object Inbox {
-    enum class Kind { Requests, Health, Ready, Approved, Episodes, Report }
+    enum class Kind { Requests, Health, Ready, Approved, Episodes, Report, Choice }
     data class Note(val kind: Kind, val text: String, val red: Boolean, val unread: Boolean, internal val stamp: String,
                     /** What a kept one opens: a Jellyfin id, or [Find] when only its name is known. */
                     val open: String? = null, val poster: String? = null, val at: Long = 0,
@@ -109,6 +109,10 @@ object Inbox {
         toShare.value++
     }
 
+    /** What [prefix] starts is dealt with: gone from the bell, on all their devices. */
+    fun settle(prefs: Prefs, owner: String, prefix: String) =
+        seen(prefs, owner, kept(prefs, owner).filter { it.stamp.startsWith(prefix) }.flatMap { it.all }, BellSync.Seen.Cleared)
+
     /** The kept ones as [BellSync] has them now: cleared ones go, read ones aren't new any more. */
     internal fun follow(prefs: Prefs, owner: String) {
         val now = kept(prefs, owner)
@@ -136,7 +140,7 @@ object Inbox {
         version++
     }
 
-    private val Kind.isKept get() = this == Kind.Ready || this == Kind.Approved || this == Kind.Episodes || this == Kind.Report
+    private val Kind.isKept get() = this == Kind.Ready || this == Kind.Approved || this == Kind.Episodes || this == Kind.Report || this == Kind.Choice
 
     private fun kept(prefs: Prefs, owner: String): List<Note> {
         val raw = prefs.getString(keptKey(owner), null) ?: return emptyList()

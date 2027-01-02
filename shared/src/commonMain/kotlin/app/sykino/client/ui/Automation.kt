@@ -299,9 +299,8 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     var withoutVpn by remember { mutableStateOf(false) }
     var vpnOffBusy by remember { mutableStateOf(false) }
     val platform = LocalPlatform.current
-    // "Find another" open for a download, and the downloads Sykino is finding another copy of right now
-    var swap by remember { mutableStateOf<Swap?>(null) }
-    var finding by remember { mutableStateOf(emptySet<String>()) }
+    // "Find another copy" open for a download: every copy there is, in any quality, to choose from
+    var swap by remember { mutableStateOf<Fetching?>(null) }
     // Jellyfin's film (false) and show (true) folders a yes can send a request to, and the owner's own pick per request
     var places by remember { mutableStateOf<Map<Boolean, List<Place>>>(emptyMap()) }
     val picked = remember { androidx.compose.runtime.mutableStateMapOf<Int, Place>() }
@@ -441,12 +440,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 scope.launch { approve(board, r, place, tell) { refresh++ } }
             }) { refresh++ }
             Tab.Downloads -> {
-                DownloadsTab(board, downloads, recent, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
-                onFindAnother = { d -> if (d.key !in finding) scope.launch {
-                    // the quality it downloads in now is ticked first
-                    val now = board.qualityOf(d)
-                    swap = Swap(d, now, now)
-                } }) { scope.launch { downloads = board.downloads() } }
+                DownloadsTab(board, downloads, recent, compact, tell, ask = { q, a -> ask = q to a }, onFindAnother = { d -> swap = d }) { scope.launch { downloads = board.downloads() } }
                 AdvancedFold(Modifier.padding(top = 6.dp)) {
                     UnfinishedSwitch(keys)
                     if (onAdvanced != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -469,36 +463,12 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     }
     // its questions, and those of the cards on it, over the whole page rather than at the bottom of it
     OverPage(popups) {
-        Leaving(swap) { sw ->
-            val tv = sw.d.queue?.service == Service.Sonarr
-            ConfirmDialog("Find another copy of ${sw.d.title}?", "Find another", detail = "Sykino looks for the copy most people are sharing in the quality " +
-                "ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.", extra = {
-                Column {
-                    Quality.entries.forEach { q ->
-                        QualityOption(q, q == sw.picked, start = 0.dp) { swap = sw.copy(picked = q) }
-                    }
-                    if (sw.picked != null && sw.picked != sw.now) Text(if (tv) "The whole show downloads in ${sw.picked.label} from now on." else
-                        "${sw.d.title} downloads in ${sw.picked.label} from now on.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), modifier = Modifier.padding(top = 6.dp))
-                }
-            }, onConfirm = {
+        Leaving(swap) { d ->
+            CopyPicker(board, d.queue?.tmdbId ?: 0, d.queue?.service == Service.Sonarr, emptyList(), compact, onDismiss = { swap = null }, instead = d) {
                 swap = null
-                val d = sw.d
-                finding = finding + d.key
-                tell("Looking for another copy of ${d.title}\u2026", false)
-                scope.launch {
-                    runCatching { board.findAnother(d, sw.picked?.takeIf { it != sw.now }) }
-                        .onSuccess { r ->
-                            if (r == null) tell("No other copy of ${d.title}${sw.picked?.let { " in ${it.label}" } ?: ""} right now. This one keeps going.", true)
-                            else {
-                                val about = listOfNotNull(resolutionWords(r.resolution), r.seeders.takeIf { r.torrent && it > 0 }?.let { "$it sharing it" })
-                                tell("Now downloading another copy of ${d.title}" + if (about.isEmpty()) "" else about.joinToString(", ", " (", ")"), false)
-                            }
-                        }
-                        .onFailure { tell("Couldn't find another: ${it.message}", true) }
-                    finding = finding - d.key
-                    downloads = board.downloads()
-                }
-            }, onDismiss = { swap = null })
+                tell("Now downloading another copy of ${d.title}", false)
+                scope.launch { downloads = board.downloads() }
+            }
         }
         Leaving(ask) { (question, action) ->
             ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
@@ -677,7 +647,8 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                         searches[r.id] = when (found) { true -> Search.Found; false -> Search.None; null -> Search.Still }
                         when (found) {
                             true -> tell("Found ${r.title} · downloading", false)
-                            false -> tell("No copy of ${r.title} yet", false)
+                            // none in the usual quality: what there is in any other, the best shared first, to choose from
+                            false -> { AdminStart.tab = 5; AdminStart.automationTab = Tab.Requests.name; Arrivals.open = Arrivals.choose(r.tmdbId, r.title) }
                             null -> {}
                         }
                         if (found == true) changed()
@@ -882,7 +853,7 @@ private fun ago(t: kotlin.time.Instant): String {
 
 @Composable
 private fun DownloadsTab(board: Board, list: List<Fetching>?, asked: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit,
-                         ask: (String, suspend () -> Unit) -> Unit, finding: Set<String>, onFindAnother: (Fetching) -> Unit, changed: () -> Unit) {
+                         ask: (String, suspend () -> Unit) -> Unit, onFindAnother: (Fetching) -> Unit, changed: () -> Unit) {
     val scope = rememberActionScope()
     // which shows, and which of their seasons, are folded out
     val open = remember { mutableStateMapOf<String, Boolean>() }
@@ -896,7 +867,7 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, asked: List<FilmRe
     }
 
     @Composable fun OneDownload(d: Fetching, others: List<Fetching> = emptyList(), inShow: Boolean = false) =
-        DownloadRow(d, others.size + 1, inShow, compact, d.key in finding,
+        DownloadRow(d, others.size + 1, inShow, compact,
             onPause = { scope.launch { runCatching { if (d.state == TransferState.Paused) board.resume(d) else board.pause(d) }
                 .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
             onFindAnother = { onFindAnother(d) },
@@ -964,13 +935,13 @@ private fun DownloadPoster(d: Fetching, tint: Color) {
 
 /** One download: a film or an episode, or ([episodes] over 1) a season that comes as one. [inShow]: under its show's row, so smaller and without the poster. */
 @Composable
-private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Boolean, finding: Boolean, onPause: () -> Unit, onFindAnother: () -> Unit, onRemove: () -> Unit) {
+private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Boolean, onPause: () -> Unit, onFindAnother: () -> Unit, onRemove: () -> Unit) {
     val paused = d.state == TransferState.Paused
     val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
     val buttons = @Composable {
         if (d.transfer != null) JbButton(null, onPause, icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
-        if (d.queue != null) JbButton(null, onFindAnother, icon = JbIcons.refresh, round = true,
-            description = if (finding) "Looking for another copy" else "Find another copy")
+        // (always there, whatever Radarr or Sonarr say this moment: the window says it when they can't help)
+        JbButton(null, onFindAnother, icon = JbIcons.refresh, round = true, description = "Find another copy")
         JbButton(null, onRemove, icon = JbIcons.trash, round = true, description = "Remove")
     }
     Column(Modifier.fillMaxWidth().padding(start = if (inShow && !compact) 32.dp else 14.dp, end = 14.dp, top = if (inShow) 8.dp else 14.dp, bottom = if (inShow) 10.dp else 14.dp),
@@ -1000,7 +971,6 @@ private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Bo
                 speed(d.speed)?.let { StatusChip("\u2193 $it", coming) }
                 d.etaSeconds?.let { StatusChip("${duration(it)} left", Jb.text) }
             } else StatusChip(stateWords(d), tint)
-            if (finding) StatusChip("Looking for another copy\u2026", Color(0xFF8FB5E6))
             if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
             if (!inShow) (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
         }
@@ -1094,10 +1064,6 @@ private fun LaterRow(r: FilmRequest) {
     }
 }
 
-/** "Find another" open for download [d]: the quality it downloads in [now] and the one [picked] (null: the owner's own). */
-private data class Swap(val d: Fetching, val now: Quality?, val picked: Quality?)
-
-private fun resolutionWords(r: Int) = when { r >= 2160 -> "4K"; r > 0 -> "${r}p"; else -> null }
 
 private fun stateWords(d: Fetching): String = when (d.state) {
     TransferState.Downloading -> "Downloading"

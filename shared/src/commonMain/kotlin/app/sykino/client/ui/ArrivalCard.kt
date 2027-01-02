@@ -60,6 +60,8 @@ object Arrivals {
     fun wanted(tv: Boolean, tmdbId: Int, title: String) = "@wanted:${if (tv) "tv" else "film"}:$tmdbId:$title"
     /** [open] set to this: the film's or show's main page, whether it's on the server already or not. */
     fun title(tv: Boolean, tmdbId: Int, title: String) = "@title:${if (tv) "tv" else "film"}:$tmdbId:$title"
+    /** [open] set to this: a film's page with the copies to choose from over it (admins, [app.sykino.client.data.QualityChoice]). */
+    fun choose(tmdbId: Int, title: String) = "@choose:$tmdbId:$title"
     /** [open] set to this: that film or episode plays on from where it stopped, its page under the player (the TV's home screen). */
     fun play(itemId: String) = "@play:$itemId"
 }
@@ -152,6 +154,28 @@ private fun CardX(onClick: () -> Unit, modifier: Modifier) {
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(JbIcons.close, "Close", Modifier.size(12.dp),
             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (lit) Jb.text else Jb.textDim))
+    }
+}
+
+/** Admins: a film can't come in the usual quality, and there are others to choose from: Choose or Later. */
+@Composable
+fun ChoiceCard(c: app.sykino.client.data.QualityChoice.Choice, onChoose: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val main = remember { FocusRequester() }
+    CornerCard(modifier.holdsRemote(main), 380.dp, onClose) {
+        Box(Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            c.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("QUALITY CHOICE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Jb.accent)
+            Text(c.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(c.line, fontSize = 13.sp, color = Jb.textDim)
+            val first = rememberStartFocus(LocalIsTv.current, c.stamp)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                JbButton("Later", onClose)
+                JbButton("Choose", onChoose, primary = true, modifier = Modifier.startFocus(first).focusRequester(main))
+            }
+        }
     }
 }
 
