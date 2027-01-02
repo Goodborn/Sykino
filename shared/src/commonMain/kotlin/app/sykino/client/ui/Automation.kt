@@ -913,7 +913,7 @@ private fun DownloadsTab(board: Board, list: List<Fetching>?, asked: List<FilmRe
             if (items.size == 1) { OneDownload(items[0]); return@forEachIndexed }
             val seasons = items.groupBy { it.queue?.season ?: 0 }.toList().sortedBy { it.first }
             val shown = open[id] == true
-            ShowDownloads(items, seasons.map { it.first }, shown) { open[id] = !shown }
+            ShowDownloads(items, seasons.map { it.first }, shown, compact) { open[id] = !shown }
             if (shown) seasons.forEach { (season, episodes) ->
                 // one season only: its episodes at once, without a second fold
                 val seasonId = "$id/$season"
@@ -967,6 +967,12 @@ private fun DownloadPoster(d: Fetching, tint: Color) {
 private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Boolean, finding: Boolean, onPause: () -> Unit, onFindAnother: () -> Unit, onRemove: () -> Unit) {
     val paused = d.state == TransferState.Paused
     val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
+    val buttons = @Composable {
+        if (d.transfer != null) JbButton(null, onPause, icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
+        if (d.queue != null) JbButton(null, onFindAnother, icon = JbIcons.refresh, round = true,
+            description = if (finding) "Looking for another copy" else "Find another copy")
+        JbButton(null, onRemove, icon = JbIcons.trash, round = true, description = "Remove")
+    }
     Column(Modifier.fillMaxWidth().padding(start = if (inShow && !compact) 32.dp else 14.dp, end = 14.dp, top = if (inShow) 8.dp else 14.dp, bottom = if (inShow) 10.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (inShow) 6.dp else 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -985,11 +991,7 @@ private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Bo
             }
             Spacer(Modifier.width(10.dp))
             Text("${(d.fraction * 100).toInt()}%", fontSize = if (inShow) 15.sp else 20.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
-            Spacer(Modifier.width(10.dp))
-            if (d.transfer != null) JbButton(null, onPause, icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
-            if (d.queue != null) JbButton(null, onFindAnother, icon = JbIcons.refresh, round = true,
-                description = if (finding) "Looking for another copy" else "Find another copy")
-            JbButton(null, onRemove, icon = JbIcons.trash, round = true, description = "Remove")
+            if (!compact) { Spacer(Modifier.width(10.dp)); buttons() }
         }
         DownloadBar(d.fraction, d.problem != null, d.state == TransferState.Downloading, if (inShow) 5.dp else 8.dp)
         // speed, time left and size as little tags, the state when it isn't simply downloading
@@ -1002,6 +1004,8 @@ private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Bo
             if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
             if (!inShow) (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
         }
+        // a phone: under it all, so the name has the whole width
+        if (compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
 
@@ -1014,7 +1018,7 @@ private fun together(items: List<Fetching>): Float {
 
 /** A show with several episodes on their way, as one row: how far they are together, and Expand for each of them. */
 @Composable
-private fun ShowDownloads(items: List<Fetching>, seasons: List<Int>, open: Boolean, onToggle: () -> Unit) {
+private fun ShowDownloads(items: List<Fetching>, seasons: List<Int>, open: Boolean, compact: Boolean, onToggle: () -> Unit) {
     val first = items[0]
     val each = items.distinctBy { it.download }
     val active = each.filter { it.state == TransferState.Downloading }
@@ -1034,8 +1038,7 @@ private fun ShowDownloads(items: List<Fetching>, seasons: List<Int>, open: Boole
             }
             Spacer(Modifier.width(10.dp))
             Text("${(fraction * 100).toInt()}%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (active.isNotEmpty()) Jb.accent else Jb.textDim, maxLines = 1)
-            Spacer(Modifier.width(10.dp))
-            GlassButton(if (open) "Collapse" else "Expand", null, onToggle, small = true)
+            if (!compact) { Spacer(Modifier.width(10.dp)); GlassButton(if (open) "Collapse" else "Expand", null, onToggle, small = true) }
         }
         DownloadBar(fraction, false, active.isNotEmpty())
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1049,6 +1052,7 @@ private fun ShowDownloads(items: List<Fetching>, seasons: List<Int>, open: Boole
             each.count { it.state == TransferState.Failed || it.problem != null }.let { if (it > 0) StatusChip("$it with a problem", bad) }
             if (size > 0) StatusChip("${bytes((size * fraction.toDouble()).toLong())} of ${bytes(size)}", Jb.textDim)
         }
+        if (compact) GlassButton(if (open) "Collapse" else "Expand", null, onToggle, Modifier.fillMaxWidth(), small = true)
     }
 }
 

@@ -207,15 +207,21 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
         if (ownerId <= 0) throw IllegalStateException("${service.label} doesn't say what it is")
         val (owner, path) = if (films) "$api/movie/$movieId" to "$api/release?movieId=$movieId"
             else "$api/series/$seriesId" to if (pack) "$api/release?seriesId=$seriesId&seasonNumber=${seasonOf(rec)}" else "$api/release?episodeId=${rec.optInt("episodeId")}"
+        // the copy it has now, as its source lists it: many sources don't say a torrent's hash, and the queue goes by the
+        // file's own name, so without this the same copy was picked again and the download program refused it
+        val had = rec.optString("downloadId").ifBlank { null }?.let { id ->
+            runCatching { obj("$api/history?page=1&pageSize=100&downloadId=$id").optJSONArray("records").objects() }.getOrDefault(emptyList())
+        }.orEmpty().filter { it.optString("eventType") == "grabbed" }
+        val hadGuids = had.mapNotNull { it.optJSONObject("data")?.optString("guid")?.ifBlank { null } }.toSet()
+        val hadTitles = had.mapNotNull { it.optString("sourceTitle").ifBlank { null } }.toSet() + rec.optString("title")
         val before = obj(owner).optInt("qualityProfileId")
         val changed = profileId != null && profileId > 0 && profileId != before
         if (changed) setProfile(ownerId, profileId!!)
         val pick = try {
             // Radarr and Sonarr ask every source, which can take a minute or two
             val found = patient.arr(path).objects().mapNotNull { Release.of(it) }
-                .filter { r -> r.usable && (hash == null || r.infoHash != hash) && r.title != rec.optString("title") && (!pack || r.fullSeason) }
-            found.sortedWith(compareByDescending<Release> { it.resolution }.thenByDescending { it.score }.thenByDescending { it.seeders }).firstOrNull()
-                ?.also { patient.ok("POST", "$api/release", JSONObject().put("guid", it.guid).put("indexerId", it.indexerId)) }
+                .filter { r -> r.usable && (hash == null || r.infoHash != hash) && r.guid !in hadGuids && r.title !in hadTitles && (!pack || r.fullSeason) }
+            startFirst(found.sortedWith(compareByDescending<Release> { it.resolution }.thenByDescending { it.score }.thenByDescending { it.seeders }))
         } catch (e: Exception) {
             if (changed) runCatching { setProfile(ownerId, before) }
             throw e
@@ -224,6 +230,24 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
         // the new one is on its way: now the old one goes (one entry is enough, the program holds it once)
         ok("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=true&skipRedownload=true")
         return pick
+    }
+
+    /**
+     * Starts the first of [best] the service and its download program take, a few tries at most: one can be refused (the
+     * same torrent under another name, a dead link) while the next is fine. Only a clear no goes on to the next; with no
+     * answer at all it may have started, so that one is the last. Null when there are none.
+     */
+    private suspend fun startFirst(best: List<Release>): Release? {
+        var no: ServiceException? = null
+        for (r in best.take(4)) try {
+            patient.ok("POST", "$api/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId))
+            return r
+        } catch (e: ServiceException) {
+            if (e.unreachable || e.refused) throw e
+            no = e
+        }
+        no?.let { throw it }
+        return null
     }
 
     private suspend fun seasonOf(rec: JSONObject): Int = rec.optInt("seasonNumber", -1).takeIf { it >= 0 }
