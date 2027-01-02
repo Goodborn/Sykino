@@ -2264,3 +2264,6 @@ Choose	Выбрать
 None of these is your usual quality and size, so the choice is yours.	Ни одна не в вашем обычном качестве и размере, поэтому выбор за вами.
 No other copy anyone is sharing right now. This one keeps going.	Сейчас никто не раздаёт другую копию. Эта продолжает загружаться.
 Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr и Sonarr сейчас не могут сказать, для чего эта загрузка. Попробуйте через минуту.
+Not reached for {} days. Every new request tries it again.	Недоступен дней: {}. Каждый новый запрос пробует его снова.
+Not reached for {} hours. Every new request tries it again.	Недоступен часов: {}. Каждый новый запрос пробует его снова.
+Not reached just now. Every new request tries it again.	Сейчас недоступен. Каждый новый запрос пробует его снова.

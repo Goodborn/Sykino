@@ -301,6 +301,36 @@ class Board(val keys: AutomationKeys) {
         return runCatching { instead?.queue?.let { arr.swap(it.id, c) } ?: arr.take(c, tmdbId) }.exceptionOrNull()?.let { "Couldn't start it right now. Try another, or again in a moment." }
     }
 
+    /**
+     * Sources that aren't answering are tried again: Prowlarr's, then the ones Radarr and Sonarr leave out themselves.
+     * True when one came back, so it's worth searching again.
+     */
+    suspend fun trySources(): Boolean {
+        val back = prowlarr?.let { runCatching { it.tryBlocked() }.getOrDefault(false) } ?: false
+        // (they ask through Prowlarr, so only once that has heard from them)
+        return coroutineScope { listOfNotNull(radarr, sonarr).map { a -> async { runCatching { a.tryBlocked() }.getOrDefault(false) } }.awaitAll().any { it } } || back
+    }
+
+    /**
+     * On an admin's device, often: with every new request (whoever made it, on whichever device) every source that isn't
+     * answering is tried again, and when one is back, what's still missing is looked for there too.
+     */
+    suspend fun sourcesForNewRequests(prefs: app.sykino.client.Prefs, serverId: String) {
+        val asked = seerr?.let { s -> runCatching { s.requests("all", 20) }.getOrNull() }.orEmpty()
+        val newest = asked.maxOfOrNull { it.id } ?: return
+        val key = "sources-tried-for:$serverId"
+        val before = prefs.getInt(key, -1)
+        if (newest <= before) return
+        runCatching { prowlarr?.keepSourcesOn() }
+        prefs.putInt(key, newest)
+        if (!trySources()) return
+        // the new ones first (just looked for, without the source that's back), then what else is due
+        val new = asked.filter { if (before < 0) it.id == newest else it.id > before }
+        runCatching { radarr?.searchMissing(new.filter { !it.tv }.map { it.tmdbId }.toSet()) }
+        runCatching { sonarr?.searchMissing(new.filter { it.tv }.map { it.tmdbId }.toSet()) }
+        listOfNotNull(radarr, sonarr).forEach { runCatching { it.searchUnfound() } }
+    }
+
     /** Which of Radarr's films are still without a copy ([ArrClient.copyStates]); null when Radarr can't say. */
     suspend fun copyStates(): Map<Int, Boolean>? = radarr?.let { runCatching { it.copyStates() }.getOrNull() }
 
@@ -309,7 +339,12 @@ class Board(val keys: AutomationKeys) {
 
     /** Radarr looks for film [tmdbId] everywhere again now. */
     /** Radarr looks everywhere for film [tmdbId] and says how it went (see [ArrClient.lookAgain]). */
-    suspend fun lookAgain(tmdbId: Int): Boolean? = (radarr ?: error("Radarr isn't connected")).lookAgain(tmdbId)
+    suspend fun lookAgain(tmdbId: Int): Boolean? {
+        val r = radarr ?: error("Radarr isn't connected")
+        val found = r.lookAgain(tmdbId)
+        // none: the sources that weren't answering are tried once more, and asked too when one is back
+        return if (found == false && trySources()) r.lookAgain(tmdbId) else found
+    }
 
     /** Jellyfin's film (or show) folders a yes can send a request into ([places]); more than one means asking where. */
     suspend fun places(api: Jellyfin, tv: Boolean): List<Place> =

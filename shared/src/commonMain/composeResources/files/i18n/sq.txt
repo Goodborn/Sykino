@@ -2264,3 +2264,6 @@ Choose	Zgjidh
 None of these is your usual quality and size, so the choice is yours.	Asnjëra nuk ka cilësinë dhe madhësinë tënde të zakonshme, ndaj zgjedhja është jotja.
 No other copy anyone is sharing right now. This one keeps going.	Askush nuk po ndan një kopje tjetër tani. Kjo vazhdon.
 Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr dhe Sonarr nuk mund të thonë tani për çfarë është kjo. Provo përsëri pas një minute.
+Not reached for {} days. Every new request tries it again.	Nuk arrihet prej {} ditësh. Çdo kërkesë e re e provon përsëri.
+Not reached for {} hours. Every new request tries it again.	Nuk arrihet prej {} orësh. Çdo kërkesë e re e provon përsëri.
+Not reached just now. Every new request tries it again.	Nuk u arrit tani. Çdo kërkesë e re e provon përsëri.

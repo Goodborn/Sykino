@@ -104,8 +104,7 @@ class Requests(private val api: Jellyfin) {
      * - Downloads whose files were deleted from the folder are tidied away ([Board.downloads]).
      * - Radarr and Sonarr are set never to download a deleted film or episode again ([ArrClient.keepDeletedGone]), and to
      *   rename what comes in ([ArrClient.keepRenaming]).
-     * - Prowlarr's sources that stopped answering days ago are paused, and turned back on once they answer
-     *   ([ArrClient.restFailingSources]).
+     * - Prowlarr's sources an older Sykino switched off for not answering are switched on again ([ArrClient.keepSourcesOn]).
      */
     suspend fun clearDeleted(): Int {
         val seerr = seerr() ?: return 0
@@ -120,7 +119,7 @@ class Requests(private val api: Jellyfin) {
             runCatching { ArrClient(l).keepDeletedGone() }
             runCatching { ArrClient(l).keepRenaming() }
         }
-        keys?.get(Service.Prowlarr)?.let { l -> runCatching { ArrClient(l).restFailingSources() } }
+        keys?.get(Service.Prowlarr)?.let { l -> runCatching { ArrClient(l).keepSourcesOn() } }
         val programs = keys?.links.orEmpty().filter { it.service.downloads }.map { Downloader.of(it) }
         var cleared = 0
         val inRadarr = radarr?.let { r -> runCatching { r.films() }.getOrNull() }.orEmpty().associateBy { it.tmdbId }

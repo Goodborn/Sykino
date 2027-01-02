@@ -525,6 +525,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(300_000)
         }
     }
+    // admins: every new request tries the sources that aren't answering again (looked at once a minute, at once for their own)
+    LaunchedEffect(signedIn, inboxOwner, session.isAdmin) {
+        if (!signedIn || !session.isAdmin || test != null) return@LaunchedEffect
+        while (true) {
+            AppVisibility.awaitQuiet()
+            val seen = app.sykino.client.data.ReadyCheck.asked.value
+            runCatching { api.automationKeys() }.getOrNull()?.let { runCatching { app.sykino.client.data.Board(it).sourcesForNewRequests(platform.prefs("ready"), session.serverId) } }
+            kotlinx.coroutines.withTimeoutOrNull(60_000) { app.sykino.client.data.ReadyCheck.asked.first { it != seen }; kotlinx.coroutines.delay(5_000) }
+        }
+    }
     // (ready notices are switched per title now, on its page: the old Ready alerts setting, gone from Settings, no longer counts)
     LaunchedEffect(ready, signedIn) {
         if (!signedIn || test != null) return@LaunchedEffect
@@ -581,6 +591,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 val board = app.sykino.client.data.Board(keys)
                 runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, board.hasSources()) }
             }
+            if (session.isAdmin) runCatching { api.automationKeys() }.getOrNull()?.let { runCatching { app.sykino.client.data.Board(it).sourcesForNewRequests(platform.prefs("ready"), session.serverId) } }
             runCatching { app.sykino.client.data.QualityChoice.fresh(api, platform.prefs("ready"), inboxPrefs) }.getOrNull()?.forEach { c -> platform.notifyAway(t(c.heading), t(c.line), c.open) }
             if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { all ->
                 app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)

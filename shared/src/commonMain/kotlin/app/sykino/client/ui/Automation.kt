@@ -1221,15 +1221,15 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
                             is app.sykino.client.data.SourceChecks.Problem -> Text(tried.words, fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
                             app.sykino.client.data.SourceChecks.Checking -> Text("Prowlarr is trying it. Some sites take a minute or two.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
                             app.sykino.client.data.SourceChecks.Works -> Text("Prowlarr tried it just now: it found films there.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
-                            else -> {}
+                            else -> if (x.enabled && !x.ok) Text(notReached(x.since), fontSize = 12.5.sp, color = bad, lineHeight = 17.sp)
                         }
                     }
                     when {
                         !x.enabled -> StatusChip("Off", Jb.textFaint)
                         tried == app.sykino.client.data.SourceChecks.Checking -> StatusChip("Checking…", Color(0xFF8FB5E6))
-                        tried is app.sykino.client.data.SourceChecks.Problem -> StatusChip("Not answering", Color(0xFFE8C27E))
+                        tried is app.sykino.client.data.SourceChecks.Problem -> StatusChip("Not answering", bad)
                         tried == app.sykino.client.data.SourceChecks.Works -> StatusChip("Working", Color(0xFF8FD2B0))
-                        !x.ok -> StatusChip("Failing", bad)
+                        !x.ok -> StatusChip("Not answering", bad)
                         else -> StatusChip("Working", Color(0xFF8FD2B0))
                     }
                     androidx.compose.material3.Icon(JbIcons.chevron, null, Modifier.padding(start = 8.dp).size(16.dp), tint = Jb.textFaint)
@@ -1239,6 +1239,16 @@ private fun SourcesTab(keys: AutomationKeys, list: List<Indexer>?, onAdd: () -> 
     }
     GlassButton("Add a source", JbIcons.plus, onAdd)
     FlareSolverrCard(keys)
+}
+
+/** How long a source hasn't answered ([since]); it stays on, and every new request tries it again. */
+private fun notReached(since: kotlin.time.Instant?): String {
+    val hours = since?.let { (nowMs() - it.toEpochMilliseconds()) / 3_600_000 } ?: 0
+    return when {
+        hours >= 48 -> "Not reached for ${hours / 24} days. Every new request tries it again."
+        hours >= 2 -> "Not reached for $hours hours. Every new request tries it again."
+        else -> "Not reached just now. Every new request tries it again."
+    }
 }
 
 /** The FlareSolverr command for doing it by hand (Linux and Windows alike, in a terminal). */

@@ -83,7 +83,7 @@ class Wiring(
         }
         link(Service.Radarr)?.let { r -> step("Connecting Radarr") { downloadClients(ArrClient(r), "films"); ArrClient(r).keepDeletedGone(); ArrClient(r).keepRenaming() } }
         link(Service.Sonarr)?.let { s -> step("Connecting Sonarr") { downloadClients(ArrClient(s), "shows"); ArrClient(s).keepDeletedGone(); ArrClient(s).keepRenaming() } }
-        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p, ArrClient.patientHttp)); runCatching { ArrClient(p).restFailingSources() } } }
+        link(Service.Prowlarr)?.let { p -> step("Connecting Prowlarr") { prowlarr(ArrClient(p, ArrClient.patientHttp)); runCatching { ArrClient(p).keepSourcesOn() } } }
         for (s in listOf(Service.Radarr, Service.Sonarr, Service.Prowlarr)) link(s)?.let { l ->
             runCatching { ArrClient(l).let { a -> a.ok("POST", "${a.api}/command", JSONObject().put("name", "CheckHealth")) } }
         }

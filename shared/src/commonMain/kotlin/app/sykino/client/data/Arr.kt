@@ -3,6 +3,8 @@
 
 package app.sykino.client.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import app.sykino.sys.time.*
 import app.sykino.sys.urlEncode
 import app.sykino.sys.urlHost
@@ -67,8 +69,8 @@ data class SourceKind(val name: String, val description: String, val protocol: S
 /** What Radarr says of its films ([ArrClient.copyReport]): which have nothing on its way, and which were looked for in vain. */
 class CopyReport(val waits: Map<Int, Boolean> = emptyMap(), val looked: Set<Int> = emptySet(), val nowhere: Boolean = false)
 
-/** A source in Prowlarr: [ok] false when Prowlarr has paused it after failures. */
-data class Indexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val ok: Boolean = true)
+/** A source in Prowlarr: [ok] false while it isn't answering, [since] when that began. */
+data class Indexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val ok: Boolean = true, val since: Instant? = null)
 
 /**
  * Radarr, Sonarr and Prowlarr: one API ("Servarr") with small differences, reached with the service's API key.
@@ -259,37 +261,33 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
     }
 
     /**
-     * Prowlarr: a source failing for [days] days or more (a site that's gone or blocked) is paused: turned off and
-     * tagged [PAUSED], so Radarr, Sonarr and Prowlarr stop warning about it. Each time this runs, the ones Sykino paused
-     * are tried, and a source that answers again is turned back on. Sources the owner turned off are left alone.
-     * Returns the names paused and the names back on.
+     * Prowlarr: no source is ever switched off for not answering (a site can be down for a day or a week and come back):
+     * it stays on, shows red with how long it's been, and is tried again with every new request ([tryBlocked]). Older
+     * versions of Sykino switched such sources off and tagged them [PAUSED]: those are switched on again. Ones the
+     * owner switched off are left alone.
      */
-    suspend fun restFailingSources(days: Long = 2): Pair<List<String>, List<String>> {
-        val since = kotlin.time.Clock.System.now().minusSeconds(days * 86_400)
-        val failing = arr("$api/indexerstatus").objects().filter { st ->
-            st.optString("initialFailure").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }?.isBefore(since) == true
-        }.map { it.optInt("indexerId") }.toSet()
-        val all = arr("$api/indexer").objects()
-        val toPause = all.any { it.optBoolean("enable") && it.optInt("id") in failing }
-        // the tag is made only when there's something to pause
-        val tag = arr("$api/tag").objects().firstOrNull { it.optString("label") == PAUSED }?.optInt("id")
-            ?: if (toPause) JSONObject(ok("POST", "$api/tag", JSONObject().put("label", PAUSED))).optInt("id") else return emptyList<String>() to emptyList()
-        val paused = mutableListOf<String>(); val back = mutableListOf<String>()
-        for (ix in all) {
+    suspend fun keepSourcesOn() {
+        val tag = arr("$api/tag").objects().firstOrNull { it.optString("label") == PAUSED }?.optInt("id") ?: return
+        for (ix in arr("$api/indexer").objects()) {
             val tags = ix.optJSONArray("tags")?.let { t -> (0 until t.length()).map { t.optInt(it) } }.orEmpty()
-            val id = ix.optInt("id")
-            if (ix.optBoolean("enable") && id in failing) {
-                ix.put("enable", false).put("tags", JSONArray(tags + tag))
-                // (forceSave: Prowlarr would otherwise try the dead site before saving, and refuse)
-                runCatching { ok("PUT", "$api/indexer/$id?forceSave=true", ix) }.onSuccess { paused += ix.optString("name") }
-            } else if (!ix.optBoolean("enable") && tag in tags) {
-                val on = JSONObject(ix.toString()).put("enable", true).put("tags", JSONArray(tags - tag))
-                // a site can take a while to answer a test
-                if (patient.send("POST", "$api/indexer/test", on).code in 200..299)
-                    runCatching { ok("PUT", "$api/indexer/$id", on) }.onSuccess { back += ix.optString("name") }
-            }
+            if (tag !in tags) continue
+            ix.put("enable", true).put("tags", JSONArray(tags - tag))
+            // (forceSave: Prowlarr would otherwise try the site before saving, and refuse while it's down)
+            runCatching { ok("PUT", "$api/indexer/${ix.optInt("id")}?forceSave=true", ix) }
         }
-        return paused to back
+    }
+
+    /**
+     * After failures Prowlarr, Radarr and Sonarr each leave a source out of their searches for up to a day. Those are
+     * tried now, all at once (a slow site can take a few minutes); one that answers is searched again from this moment.
+     * True when at least one came back.
+     */
+    suspend fun tryBlocked(): Boolean = kotlinx.coroutines.coroutineScope {
+        val blocked = arr("$api/indexerstatus").objects().map { it.optInt("indexerId") }.toSet()
+        if (blocked.isEmpty()) return@coroutineScope false
+        arr("$api/indexer").objects().filter { it.optInt("id") in blocked && (films || service == Service.Sonarr || it.optBoolean("enable")) }
+            .map { ix -> async { runCatching { patient.send("POST", "$api/indexer/test", ix).code in 200..299 }.getOrDefault(false) } }
+            .awaitAll().any { it }
     }
 
     /** One of Radarr's films: its [id], TMDB id, and whether it has the file (as of its last look at the disk). */
@@ -578,7 +576,16 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
         return ids.size
     }
 
-    /** Radarr: looks for film [tmdbId] everywhere again now (in the background; the queue shows what it finds). */
+    /** What's still missing of these films or shows ([tmdbIds]) is looked for now, however lately it was last time. */
+    suspend fun searchMissing(tmdbIds: Set<Int>) {
+        if (tmdbIds.isEmpty()) return
+        val queued = queuedIds()
+        val ids = if (films) arr("$api/movie").objects().filter { it.optInt("tmdbId") in tmdbIds && it.optBoolean("monitored") && !it.optBoolean("hasFile") }
+        else obj("$api/wanted/missing?page=1&pageSize=250&monitored=true&includeSeries=true").optJSONArray("records").objects()
+            .filter { it.optJSONObject("series")?.optInt("tmdbId") in tmdbIds }
+        ids.map { it.optInt("id") }.filter { it > 0 && it !in queued }.takeIf { it.isNotEmpty() }?.let { searchNow(it) }
+    }
+
     /**
      * Radarr looks everywhere for film [tmdbId] now, and this waits for it to finish (at most [seconds]): true when it
      * found a copy and is downloading it, false when none of the sources has one yet, null when it's still looking.
@@ -702,9 +709,11 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
     // --- Prowlarr ---------------------------------------------------------------------------------
 
     suspend fun indexers(): List<Indexer> {
-        val failing = runCatching { arr("$api/indexerstatus").objects().map { it.optInt("indexerId") }.toSet() }.getOrDefault(emptySet())
+        val failing = runCatching { arr("$api/indexerstatus").objects().associate { st ->
+            st.optInt("indexerId") to st.optString("initialFailure").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        } }.getOrDefault(emptyMap())
         return arr("$api/indexer").objects().map {
-            Indexer(it.optInt("id"), it.optString("name"), it.optString("protocol"), it.optBoolean("enable"), it.optInt("id") !in failing)
+            Indexer(it.optInt("id"), it.optString("name"), it.optString("protocol"), it.optBoolean("enable"), it.optInt("id") !in failing, failing[it.optInt("id")])
         }
     }
 

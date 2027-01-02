@@ -2264,3 +2264,6 @@ Choose	选择
 None of these is your usual quality and size, so the choice is yours.	这些都不是你常用的画质和大小，所以由你来选。
 No other copy anyone is sharing right now. This one keeps going.	目前没有人分享其他版本。这个会继续下载。
 Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr 和 Sonarr 现在无法说明这是什么内容。请过一分钟再试。
+Not reached for {} days. Every new request tries it again.	已有 {} 天无法连接。每个新请求都会再试一次。
+Not reached for {} hours. Every new request tries it again.	已有 {} 小时无法连接。每个新请求都会再试一次。
+Not reached just now. Every new request tries it again.	刚才无法连接。每个新请求都会再试一次。

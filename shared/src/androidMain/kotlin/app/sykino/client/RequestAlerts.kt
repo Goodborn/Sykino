@@ -71,6 +71,8 @@ object RequestAlerts {
             Simple.summary(ctx, nm, CHANNEL, TAG) { kinds -> t("${kinds.size} requests waiting") }
         }
         check.told(fresh)
+        // every new request tries the sources that aren't answering again
+        runCatching { api.automationKeys()?.let { app.sykino.client.data.Board(it).sourcesForNewRequests(p.prefs("ready"), session.serverId) } }
         // films that can't come in the usual quality: which of the others to get (last: asking every source takes a while)
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
         val choices = runCatching { app.sykino.client.data.QualityChoice.fresh(api, p.prefs("ready"), inbox) }.getOrDefault(emptyList())

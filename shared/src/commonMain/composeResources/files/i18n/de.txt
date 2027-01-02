@@ -2264,3 +2264,6 @@ Choose	Wählen
 None of these is your usual quality and size, so the choice is yours.	Keine davon hat deine übliche Qualität und Größe, also entscheidest du.
 No other copy anyone is sharing right now. This one keeps going.	Gerade teilt niemand eine andere Kopie. Diese läuft weiter.
 Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr und Sonarr können gerade nicht sagen, wofür das hier ist. Versuch es in einer Minute nochmal.
+Not reached for {} days. Every new request tries it again.	Seit {} Tagen nicht erreicht. Jede neue Anfrage versucht es wieder.
+Not reached for {} hours. Every new request tries it again.	Seit {} Stunden nicht erreicht. Jede neue Anfrage versucht es wieder.
+Not reached just now. Every new request tries it again.	Gerade nicht erreicht. Jede neue Anfrage versucht es wieder.

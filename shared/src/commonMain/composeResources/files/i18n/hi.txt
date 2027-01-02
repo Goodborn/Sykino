@@ -2264,3 +2264,6 @@ Choose	चुनें
 None of these is your usual quality and size, so the choice is yours.	इनमें से कोई भी आपकी सामान्य गुणवत्ता और आकार में नहीं है, इसलिए चुनाव आपका है।
 No other copy anyone is sharing right now. This one keeps going.	अभी कोई दूसरी कॉपी साझा नहीं कर रहा। यह वाली चलती रहेगी।
 Radarr and Sonarr can't say what this one is for right now. Try again in a minute.	Radarr और Sonarr अभी नहीं बता सकते कि यह किसके लिए है। एक मिनट बाद फिर कोशिश करें।
+Not reached for {} days. Every new request tries it again.	{} दिनों से नहीं पहुँचा जा सका। हर नया अनुरोध इसे फिर आज़माता है।
+Not reached for {} hours. Every new request tries it again.	{} घंटों से नहीं पहुँचा जा सका। हर नया अनुरोध इसे फिर आज़माता है।
+Not reached just now. Every new request tries it again.	अभी नहीं पहुँचा जा सका। हर नया अनुरोध इसे फिर आज़माता है।
