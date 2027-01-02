@@ -145,7 +145,9 @@ private enum class Tab(val label: String, val apps: List<Service>, val about: St
  */
 @Composable
 internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Boolean) -> Unit, onSetUp: (() -> Unit)?, onConnect: () -> Unit,
-                            onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, onAdvanced: (() -> Unit)? = null, count: (Int?) -> Unit) {
+                            onAddSource: (Int?) -> Unit = {}, onRemoved: () -> Unit = {}, onAdvanced: (() -> Unit)? = null,
+                            /** Where a question over the whole of Server admin goes. */
+                            popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>, count: (Int?) -> Unit) {
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     var loaded by remember { mutableStateOf(false) }
     // read again after a VPN, Usenet or direct downloads is switched on or off here: the health list shows it at once
@@ -190,8 +192,11 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
     val k = keys
     if (k == null || k.links.none { Edition.has(it.service) }) {
         count(null)
-        AutomationOff(compact, onSetUp, onConnect)
-    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ }, onAdvanced = onAdvanced)
+        // (all of it stopped here on purpose: what's connected can't be read, which isn't the same as not set up)
+        if (platform.thisPc?.off != true) AutomationOff(compact, onSetUp, onConnect,
+            halfway = onSetUp != null && remember { app.sykino.client.data.AutomationUnfinished(platform) }.on(api.session.serverId))
+        StopEverythingCard(api, AutomationKeys(), downloading = false, popups) { changed++ }
+    } else AutomationOn(api, k, compact, tell, count, onEdit = onConnect, onAddSource = onAddSource, onRemoved = onRemoved, onKeysChanged = { changed++ }, onAdvanced = onAdvanced, popups = popups)
 }
 
 /**
@@ -201,6 +206,7 @@ internal fun AutomationPart(api: Jellyfin, compact: Boolean, tell: (String, Bool
 @Composable
 internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, onClose: (Boolean) -> Unit) {
     val scope = rememberActionScope()
+    val platform = LocalPlatform.current
     var keys by remember { mutableStateOf<AutomationKeys?>(null) }
     LaunchedEffect(Unit) {
         keys = runCatching { api.automationKeys(everything = true) }.getOrNull()?.let { k -> k.copy(links = k.links.map { it.reachableFrom(api.session.serverUrl) }) }
@@ -215,6 +221,7 @@ internal fun AutomationConnect(api: Jellyfin, tell: (String, Boolean) -> Unit, o
             // Radarr and Sonarr get the download program, Prowlarr gets Radarr and Sonarr
             val problems = if (!Edition.downloadTools) emptyList()
                 else runCatching { linkServices(saved, api) }.getOrElse { listOf(it.message ?: "Couldn't connect them to each other") }
+            app.sykino.client.data.AutomationUnfinished(platform).done()
             if (problems.isEmpty()) tell("Connected", false) else tell("Saved, but not everything connected: ${problems.first()}", true)
             onClose(true)
         }
@@ -235,7 +242,8 @@ internal suspend fun kidsProfiles(api: Jellyfin): List<String> = api.getArr("/Us
     .map { it.optString("Id") }
 
 @Composable
-private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: () -> Unit) {
+private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: () -> Unit, /** Its set-up stopped halfway on this PC. */ halfway: Boolean = false) {
+    if (halfway && onSetUp != null) { AutomationHalfway(compact, onSetUp); return }
     GroupCard {
         Column(Modifier.padding(if (compact) 18.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (Edition.downloadTools) "New films by themselves" else "Requests from your family", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -256,9 +264,22 @@ private fun AutomationOff(compact: Boolean, onSetUp: (() -> Unit)?, onConnect: (
     }
 }
 
+/** Its set-up stopped halfway: one button carries on. */
+@Composable
+private fun AutomationHalfway(compact: Boolean, onSetUp: () -> Unit) {
+    GroupCard {
+        Column(Modifier.padding(if (compact) 18.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Automation isn't finished yet", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("It stopped halfway. Carry on, and it picks up where it was.", fontSize = 14.sp, color = Jb.textDim, lineHeight = 20.sp)
+            Row(Modifier.padding(top = 8.dp)) { GradientButton("Finish setting it up", onSetUp) }
+        }
+    }
+}
+
 @Composable
 private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, tell: (String, Boolean) -> Unit, count: (Int?) -> Unit, onEdit: () -> Unit,
-                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit, onKeysChanged: () -> Unit = {}, onAdvanced: (() -> Unit)? = null) {
+                         onAddSource: (Int?) -> Unit, onRemoved: () -> Unit, onKeysChanged: () -> Unit = {}, onAdvanced: (() -> Unit)? = null,
+                         popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>) {
     val scope = rememberActionScope()
     val board = remember(keys) { Board(keys) }
     // (render tests pick the tab with -Dsykino.automationTab=Health)
@@ -290,13 +311,20 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
     // bytes left on the films' drive, for the warning over the requests
     var free by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    // films said yes to that no source had a copy of yet (TMDB ids): "No copy yet" on Requests, not "On its way"
-    var noCopy by remember { mutableStateOf(emptySet<Int>()) }
+    // films said yes to with nothing on its way yet: "Requested" on Requests, with why, not "On its way"
+    var copies by remember { mutableStateOf(app.sykino.client.data.CopyReport()) }
     val known = remember { mutableMapOf<String, app.sykino.client.data.Findable>() }
+
+    val stopPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    val upkeepPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+
+    // all of it stopped on this PC on purpose (Stop everything)
+    val thisPc = LocalPlatform.current.thisPc
+    val resting = thisPc?.off == true
 
     // requests and health in the background (the rail's number, the warnings); the open tab more often
     val pageTop = LocalPageTop.current
-    LaunchedEffect(board, refresh) {
+    LaunchedEffect(board, refresh, PcSwitch.starts) {
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
             board.seerr?.let { s ->
@@ -304,20 +332,22 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                     .onSuccess { waiting = it; seerrProblem = null }
                     .onFailure { seerrProblem = it.message ?: "Seerr didn't answer" }
                 recent = runCatching { s.named(s.requests("all", 20).filter { !it.waiting }, known, api.onServer) }.getOrDefault(recent)
-                if (Edition.downloadTools && recent.any { !it.tv }) noCopy = board.noCopyYet()
+                if (Edition.downloadTools && recent.any { !it.tv }) copies = board.copyReport() ?: app.sykino.client.data.CopyReport()
             }
             count(waiting?.size)
             waiting?.takeIf { it.isNotEmpty() }?.let { w -> places = w.map { it.tv }.distinct().associateWith { board.places(api, it) } }
             board.quality()?.let { quality = it }
             free = board.freeBytes()
-            health = board.health().filter { Edition.has(it.link.service) }
+            health = PcSwitch.settling(board.health().filter { Edition.has(it.link.service) })
+            // some were started moments ago: looked at again soon, and nothing wrong meanwhile
+            val waking = health.orEmpty().any { it.starting }
             // the dot on Home says what this page just found
-            health?.let { h -> app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(h, app.sykino.client.data.HealthLight.disk, if (Edition.downloadTools) board.hasSources() else null)) }
-            if (!Edition.downloadTools) { delay(60_000); continue }
+            if (thisPc?.off != true && !waking) health?.let { h -> app.sykino.client.data.HealthLight.checked(app.sykino.client.data.HealthLight.of(h, app.sykino.client.data.HealthLight.disk, if (Edition.downloadTools) board.hasSources() else null)) }
+            if (!Edition.downloadTools) { delay(if (waking) 5_000 else 60_000); continue }
             if (tab != Tab.Sources) board.indexers()?.let { sources = it }
             // for the list's "2 now" (the open Downloads part follows them every few seconds itself)
             if (tab != Tab.Downloads) runCatching { board.downloads() }.getOrNull()?.let { downloads = it }
-            delay(60_000)
+            delay(if (waking) 5_000 else 60_000)
         }
     }
     LaunchedEffect(board, tab, refresh) {
@@ -333,7 +363,9 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
         }
     }
 
-    val problems = health.orEmpty().count { !it.ok && !it.onlyOnServer }
+    // (what was last seen while they were off counts as starting too)
+    val seen = remember(health, PcSwitch.starts) { health?.let(PcSwitch::settling) }
+    val problems = if (resting) 0 else seen.orEmpty().count { it.broken }
     // a phone: the parts as one calm list, each with how it's doing; nothing to scroll sideways
     if (compact && !phoneOpen) {
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -342,7 +374,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 Tab.Requests -> waiting?.let { if (it.isEmpty()) "None waiting" else "${it.size} waiting" } to false
                 Tab.Downloads -> downloads?.let { l -> if (active!! > 0) "$active now" else if (l.isEmpty()) "Nothing now" else "${l.size} waiting" } to false
                 Tab.Sources -> sources?.let { if (it.isEmpty()) "None yet" else it.size.toString() } to (sources?.isEmpty() == true)
-                Tab.Health -> health?.let { if (problems == 0) "All working" else if (problems == 1) "1 needs a look" else "$problems need a look" } to (problems > 0)
+                Tab.Health -> seen?.let { if (problems == 0) "All working" else if (problems == 1) "1 needs a look" else "$problems need a look" } to (problems > 0)
                 else -> null to false
             }
             listOf("Every day" to listOf(Tab.Requests, Tab.Downloads, Tab.Coming), "Your library" to listOf(Tab.Missing),
@@ -387,9 +419,10 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Text(tab.about, fontSize = 13.sp, color = Jb.textFaint)
         }
         // the VPN's kill switch at work: said first where downloads and the apps' health are looked at
-        if (tab == Tab.Health || tab == Tab.Downloads) KillSwitchNotice(health, busy = vpnOffBusy) { withoutVpn = true }
+        if (!resting && (tab == Tab.Health || tab == Tab.Downloads)) KillSwitchNotice(health, busy = vpnOffBusy) { withoutVpn = true }
+        if (!resting && tab == Tab.Health) ShutOutNotice()
         when (tab) {
-            Tab.Requests -> RequestsTab(board, waiting, recent, noCopy, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
+            Tab.Requests -> RequestsTab(board, waiting, recent, copies, compact, tell, seerrProblem, onEdit, quality, free, onDelete = { r ->
                 ask = (if (r.tv) "Delete ${r.title} from the server? The show, all its episodes and their downloads are deleted for everyone; it can be requested again."
                     else "Delete ${r.title} from the server? The film, its subtitles and its downloads are deleted for everyone; it can be requested again.") to {
                     val problem = if (r.tv) r.jellyfinId?.let { board.deleteShow(api, it, r.tmdbId) } else board.deleteFilm(api, r.tmdbId, r.jellyfinId)
@@ -427,72 +460,79 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
             Tab.Missing -> MissingTab(board, missing, tell)
             Tab.Sources -> SourcesTab(keys, sources, { onAddSource(null) }, { onAddSource(it) })
             Tab.Health -> {
-                HealthTab(keys, health, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ })
-                if (keys.installed && Edition.downloadTools) Upkeep(api, tell, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
+                StopEverythingCard(api, keys, downloads.orEmpty().any { it.state == TransferState.Downloading }, stopPopups) { refresh++ }
+                // switched off on purpose: nothing else to say about apps that rest
+                if (!resting) HealthTab(keys, seen, sources, onEdit, onSources = { tab = Tab.Sources }, onChanged = { refresh++ })
+                if (!resting && keys.installed && Edition.downloadTools) Upkeep(api, tell, upkeepPopups, onChanged = { refresh++; onKeysChanged() }, onRemoved = onRemoved)
             }
         }
     }
-    Leaving(swap) { sw ->
-        val tv = sw.d.queue?.service == Service.Sonarr
-        ConfirmDialog("Find another copy of ${sw.d.title}?", "Find another", detail = "Sykino looks for the copy most people are sharing in the quality " +
-            "ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.", extra = {
-            Column {
-                Quality.entries.forEach { q ->
-                    QualityOption(q, q == sw.picked, start = 0.dp) { swap = sw.copy(picked = q) }
-                }
-                if (sw.picked != null && sw.picked != sw.now) Text(if (tv) "The whole show downloads in ${sw.picked.label} from now on." else
-                    "${sw.d.title} downloads in ${sw.picked.label} from now on.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), modifier = Modifier.padding(top = 6.dp))
-            }
-        }, onConfirm = {
-            swap = null
-            val d = sw.d
-            finding = finding + d.key
-            tell("Looking for another copy of ${d.title}\u2026", false)
-            scope.launch {
-                runCatching { board.findAnother(d, sw.picked?.takeIf { it != sw.now }) }
-                    .onSuccess { r ->
-                        if (r == null) tell("No other copy of ${d.title}${sw.picked?.let { " in ${it.label}" } ?: ""} right now. This one keeps going.", true)
-                        else {
-                            val about = listOfNotNull(resolutionWords(r.resolution), r.seeders.takeIf { r.torrent && it > 0 }?.let { "$it sharing it" })
-                            tell("Now downloading another copy of ${d.title}" + if (about.isEmpty()) "" else about.joinToString(", ", " (", ")"), false)
-                        }
+    // its questions, and those of the cards on it, over the whole page rather than at the bottom of it
+    OverPage(popups) {
+        Leaving(swap) { sw ->
+            val tv = sw.d.queue?.service == Service.Sonarr
+            ConfirmDialog("Find another copy of ${sw.d.title}?", "Find another", detail = "Sykino looks for the copy most people are sharing in the quality " +
+                "ticked, starts it, and only then stops this one. If there's no other copy, this one keeps going.", extra = {
+                Column {
+                    Quality.entries.forEach { q ->
+                        QualityOption(q, q == sw.picked, start = 0.dp) { swap = sw.copy(picked = q) }
                     }
-                    .onFailure { tell("Couldn't find another: ${it.message}", true) }
-                finding = finding - d.key
-                downloads = board.downloads()
-            }
-        }, onDismiss = { swap = null })
-    }
-    Leaving(ask) { (question, action) ->
-        ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
-            onDismiss = { ask = null })
-    }
-    // the kill switch's way round: the VPN off, so downloads go out on the home connection (asked first, over everything)
-    Leaving(withoutVpn) {
-        ConfirmDialog("Download without the VPN?", "Download without it",
-            detail = "Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.",
-            onDismiss = { withoutVpn = false }, onConfirm = {
-                withoutVpn = false
-                val installer = platform.automationInstaller ?: return@ConfirmDialog
-                vpnOffBusy = true
-                val quiet = object : app.sykino.client.data.SetupProgress {
-                    override fun step(s: app.sykino.client.data.SetupStep) {}
-                    override fun fraction(f: Float?) {}
-                    override fun log(line: String) {}
+                    if (sw.picked != null && sw.picked != sw.now) Text(if (tv) "The whole show downloads in ${sw.picked.label} from now on." else
+                        "${sw.d.title} downloads in ${sw.picked.label} from now on.", fontSize = 12.5.sp, color = Color(0xFFE6B36B), modifier = Modifier.padding(top = 6.dp))
                 }
+            }, onConfirm = {
+                swap = null
+                val d = sw.d
+                finding = finding + d.key
+                tell("Looking for another copy of ${d.title}\u2026", false)
                 scope.launch {
-                    val problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).setVpn(null, quiet) }.getOrElse { it.message }
-                    vpnOffBusy = false
-                    if (problem == null) { tell("Downloading without the VPN", false); refresh++; onKeysChanged() } else tell(problem, true)
+                    runCatching { board.findAnother(d, sw.picked?.takeIf { it != sw.now }) }
+                        .onSuccess { r ->
+                            if (r == null) tell("No other copy of ${d.title}${sw.picked?.let { " in ${it.label}" } ?: ""} right now. This one keeps going.", true)
+                            else {
+                                val about = listOfNotNull(resolutionWords(r.resolution), r.seeders.takeIf { r.torrent && it > 0 }?.let { "$it sharing it" })
+                                tell("Now downloading another copy of ${d.title}" + if (about.isEmpty()) "" else about.joinToString(", ", " (", ")"), false)
+                            }
+                        }
+                        .onFailure { tell("Couldn't find another: ${it.message}", true) }
+                    finding = finding - d.key
+                    downloads = board.downloads()
                 }
-            })
+            }, onDismiss = { swap = null })
+        }
+        Leaving(ask) { (question, action) ->
+            ConfirmDialog(question, "Yes", onConfirm = { ask = null; scope.launch { runCatching { action() }.onFailure { tell("That didn't work: ${it.message}", true) }; refresh++ } },
+                onDismiss = { ask = null })
+        }
+        // the kill switch's way round: the VPN off, so downloads go out on the home connection (asked first, over everything)
+        Leaving(withoutVpn) {
+            ConfirmDialog("Download without the VPN?", "Download without it",
+                detail = "Downloads go out on your own internet connection, so others sharing the files can see your address. You can turn the VPN on again any time.",
+                onDismiss = { withoutVpn = false }, onConfirm = {
+                    withoutVpn = false
+                    val installer = platform.automationInstaller ?: return@ConfirmDialog
+                    vpnOffBusy = true
+                    val quiet = object : app.sykino.client.data.SetupProgress {
+                        override fun step(s: app.sykino.client.data.SetupStep) {}
+                        override fun fraction(f: Float?) {}
+                        override fun log(line: String) {}
+                    }
+                    scope.launch {
+                        val problem = runCatching { app.sykino.client.data.AutomationSetup(api, installer, platform.serverInstaller).setVpn(null, quiet) }.getOrElse { it.message }
+                        vpnOffBusy = false
+                        if (problem == null) { tell("Downloading without the VPN", false); refresh++; onKeysChanged() } else tell(problem, true)
+                    }
+                })
+        }
+        stopPopups.value?.invoke()
+        upkeepPopups.value?.invoke()
     }
 }
 
 // --- Requests --------------------------------------------------------------------------------------
 
 @Composable
-private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, noCopy: Set<Int>, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
+private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<FilmRequest>, copies: app.sykino.client.data.CopyReport, compact: Boolean, tell: (String, Boolean) -> Unit, problem: String?, onEdit: () -> Unit,
                         quality: Pair<Quality?, String>?, free: Long?, onDelete: (FilmRequest) -> Unit, onQuality: (Quality) -> Unit,
                         places: Map<Boolean, List<Place>>, picked: MutableMap<Int, Place>, onYes: (FilmRequest, Place?) -> Unit, changed: () -> Unit) {
     val scope = rememberActionScope()
@@ -601,22 +641,25 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
                 changed()
             } }, small = true)
         }
-        RequestGrid(recent, compact, scanning = { searches[it.id] == Search.Looking }, status = { r ->
+        RequestGrid(recent, compact, scanning = { searches[it.id] == Search.Looking }, waits = { r ->
+            // said yes to, but it can't come yet (no good copy, not out to watch at home): "Requested", and why
+            val st = searches[r.id]
+            val nothing = if (r.tv) copies.nowhere else copies.waits[r.tmdbId] == true
+            if (st != null) st == Search.None else r.state == 2 && (nothing && r.wanted == app.sykino.client.data.Wanted.Asked ||
+                r.wanted == app.sykino.client.data.Wanted.Coming && (r.quiet || nothing))
+        }, status = { r ->
             searches[r.id]?.let { return@RequestGrid it.label }
-            // said yes to, but none of the sources had a copy: said so, with a way to look again
-            val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
-                (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
             when {
                 r.state == 3 -> "Said no" to Jb.textFaint
                 r.state == 4 -> "Failed" to bad
-                none -> "No copy yet" to Color(0xFFE6B36B)
                 // got and then removed from the server (watched and cleared, say): Seerr has nothing on it any more
                 r.wanted == app.sykino.client.data.Wanted.None && r.state == 5 -> "Done" to Jb.textFaint
                 r.wanted == app.sykino.client.data.Wanted.None -> "Not on the server" to Jb.textFaint
                 else -> wantedLabel(r.tmdbId, r.tv, r.wanted) ?: ("On its way" to Color(0xFF8FB5E6))
             }
         }) { r ->
-            val none = !r.tv && r.state == 2 && r.tmdbId in noCopy &&
+            // none of the sources had a copy: a way to look again, and to pick one by hand
+            val none = !r.tv && r.state == 2 && r.tmdbId in copies.looked &&
                 (r.wanted == app.sykino.client.data.Wanted.Asked || r.wanted == app.sykino.client.data.Wanted.Coming)
             // centred under the poster, however many there are
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
@@ -661,6 +704,7 @@ private fun RequestsTab(board: Board, waiting: List<FilmRequest>?, recent: List<
  */
 @Composable
 private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, scanning: (FilmRequest) -> Boolean = { false },
+                        /** "Requested", with why it isn't coming yet, in place of its [status]. */ waits: (FilmRequest) -> Boolean = { false },
                         status: (@Composable (FilmRequest) -> Pair<String, Color>?)? = null, actions: @Composable ColumnScope.(FilmRequest) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 10.dp
@@ -674,10 +718,17 @@ private fun RequestGrid(list: List<FilmRequest>, compact: Boolean, scanning: (Fi
                             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))
                                 .searchSweep(scanning(r))) {
                                 r.poster?.let { coil3.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                                status?.invoke(r)?.let { (text, color) ->
-                                    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false,
-                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(50))
-                                            .background(Color(0xE6101014)).padding(horizontal = 8.dp, vertical = 3.dp))
+                                val waiting = waits(r)
+                                (if (waiting) requestedLabel else status?.invoke(r))?.let { (text, color) ->
+                                    val chip = @Composable {
+                                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xE6101014)).padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false)
+                                            if (waiting) ChipInfo(color, 12.dp)
+                                        }
+                                    }
+                                    val at = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                    if (waiting) WhyRequested(r.tmdbId, r.tv, at, tap = true) { chip() } else Box(at) { chip() }
                                 }
                             }
                             Column {
@@ -1245,7 +1296,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
     // stopped here on purpose: shown as Stopped, not as broken
     val stopped = remember { mutableStateMapOf<Service, Boolean>() }
     // what's broken first, so it's the first thing seen; then the usual order
-    val sorted = list.sortedWith(compareBy({ it.ok || it.onlyOnServer }, { it.link.service.step }))
+    val sorted = list.sortedWith(compareBy({ !it.broken }, { it.link.service.step }))
     val power: (ServiceHealth, Boolean, Boolean) -> Unit = { h, on, again ->
         val service = h.link.service
         if (busy == null && installer != null) {
@@ -1253,7 +1304,7 @@ private fun HealthTab(keys: AutomationKeys, list: List<ServiceHealth>?, sources:
             scope.launch {
                 val err = installer.power(service, h.link.url, on, again)
                 said = service to (err ?: if (!on) "Stopped. Start it again here whenever you like." else "Started. It shows as working here within a minute.")
-                if (err == null) { if (on) stopped.remove(service) else stopped[service] = true }
+                if (err == null) { if (on) { stopped.remove(service); PcSwitch.woke(service) } else stopped[service] = true }
                 busy = null
                 onChanged()
             }
@@ -1299,11 +1350,11 @@ private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canPower: Boo
     val notes = h.notes.filter { it.level != "ok" }.mapNotNull { n -> plainNote(n.message, sources)?.let { it to (n.level == "error") } }.distinctBy { it.first }
     // answering, but with something of its own to look at: not plain "Working"
     val chip: @Composable () -> Unit = {
-        StatusChip(when { stopped -> "Stopped"; !h.ok && h.onlyOnServer -> "On the server"; !h.ok -> "Not working"; h.updating -> "Updating"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
-            when { stopped -> Jb.textFaint; !h.ok && h.onlyOnServer -> Jb.textFaint; !h.ok -> bad; h.updating || notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
+        StatusChip(when { stopped -> "Stopped"; !h.ok && h.onlyOnServer -> "On the server"; h.starting -> "Starting"; !h.ok -> "Not working"; h.updating -> "Updating"; notes.any { it.second } -> "Needs a look"; else -> "Working" },
+            when { stopped -> Jb.textFaint; !h.ok && h.onlyOnServer -> Jb.textFaint; h.starting -> Color(0xFFFFB547); !h.ok -> bad; h.updating || notes.any { it.second } -> Color(0xFFFFB547); else -> Color(0xFF8FD2B0) })
     }
-    val state = h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}"
-    val stateColor = if (h.ok || h.onlyOnServer) Jb.textFaint else bad
+    val state = if (h.starting) "Waking up, give it a minute" else h.problem ?: if (h.link.service == Service.Vpn) "Connected: downloads go through it" else "Version ${h.version}"
+    val stateColor = if (!h.broken) Jb.textFaint else bad
     Column(Modifier.fillMaxWidth().padding(horizontal = if (tile) 12.dp else 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (tile) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1334,7 +1385,7 @@ private fun HealthEntry(h: ServiceHealth, sources: List<Indexer>?, canPower: Boo
                 JbButton(null, { onPower(false, false) }, icon = JbIcons.stop, round = true, iconSize = 15.dp, enabled = !busy, description = "Stop ${h.link.service.label}")
             } else JbButton(null, { onPower(true, true) }, icon = JbIcons.play, round = true, iconSize = 15.dp, enabled = !busy, description = "Start ${h.link.service.label}")
             if (busy) Spinner(18.dp)
-        } else if (!h.ok && !h.onlyOnServer) Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
+        } else if (h.broken) Text("To restart it, restart the computer the server runs on.", fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp)
         said?.let { Text(it, fontSize = 12.5.sp, color = Jb.textDim, lineHeight = 17.sp) }
     }
 }
@@ -1403,7 +1454,7 @@ internal fun plainNote(message: String, sources: List<Indexer>?): String? {
  * (each one checked, the old one put back if the new one doesn't start), and "Remove automation".
  */
 @Composable
-private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: () -> Unit, onRemoved: () -> Unit) {
+private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>, onChanged: () -> Unit, onRemoved: () -> Unit) {
     val installer = LocalPlatform.current.automationInstaller ?: return
     if (!installer.installed()) return
     val scope = rememberActionScope()
@@ -1453,20 +1504,22 @@ private fun Upkeep(api: Jellyfin, tell: (String, Boolean) -> Unit, onChanged: ()
     UsenetCard(api, tell, onChanged)
     VpnCard(api, tell, onChanged)
     // direct downloads (experimental) are in Server admin → Advanced
-    Leaving(removing) {
-        ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
-            "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
-            onDismiss = { removing = false }, onConfirm = {
-                removing = false
-                busy = "Removing…"
-                scope.launch {
-                    val said = runCatching { installer.remove(withSettings) }.getOrElse { it.message }
-                    if (said == null) runCatching { api.saveAutomationKeys(AutomationKeys()) }
-                    busy = null
-                    tell(said ?: "Automation removed", said != null)
-                    if (said == null) onRemoved()
-                }
-            })
+    OverPage(popups) {
+        Leaving(removing) {
+            ConfirmDialog("Remove automation?", "Remove", detail = "Seerr, Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent leave this PC. " +
+                "Your films, and everything already downloaded, stay.", extra = { ToggleRow("Their settings too", withSettings) { withSettings = it } },
+                onDismiss = { removing = false }, onConfirm = {
+                    removing = false
+                    busy = "Removing…"
+                    scope.launch {
+                        val said = runCatching { installer.remove(withSettings) }.getOrElse { it.message }
+                        if (said == null) runCatching { api.saveAutomationKeys(AutomationKeys()) }
+                        busy = null
+                        tell(said ?: "Automation removed", said != null)
+                        if (said == null) { app.sykino.client.data.AutomationUnfinished(platform).done(); onRemoved() }
+                    }
+                })
+        }
     }
 }
 
@@ -1876,12 +1929,45 @@ private fun KillSwitchNotice(health: List<ServiceHealth>?, busy: Boolean, onIgno
     }
 }
 
+/** The home's other devices can't reach the apps because this PC's firewall keeps them out again: said, with the way to put it right. */
+@Composable
+private fun ShutOutNotice() {
+    val installer = LocalPlatform.current.automationInstaller ?: return
+    val scope = rememberActionScope()
+    var shut by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { shut = runCatching { installer.shutOut() }.getOrDefault(false) }
+    if (!shut) return
+    GroupCard(Modifier.padding(top = 4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(JbIcons.shield, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(bad))
+                Text("Phones and TVs at home can't ask for films", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.",
+                fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
+            GradientButton("Fix it", {
+                if (!busy) {
+                    busy = true; problem = null
+                    scope.launch {
+                        problem = runCatching { installer.letBackIn() }.getOrElse { it.message ?: "That didn't work. Try again in a moment." }
+                        if (problem == null) shut = runCatching { installer.shutOut() }.getOrDefault(false)
+                        busy = false
+                    }
+                }
+            }, busy = busy)
+            Text("Windows asks about PowerShell: that's Sykino, press Yes", fontSize = 13.sp, color = Jb.textFaint)
+            problem?.let { Text(it, fontSize = 13.sp, color = bad, lineHeight = 18.sp) }
+        }
+    }
+}
 
 /** How a Look again went, as the request's card shows it on its poster. */
 private enum class Search(val label: Pair<String, Color>) {
     Looking("Looking\u2026" to Color(0xFFE8C27E)),
     Found("Found \u00b7 downloading" to Color(0xFF8FD2B0)),
-    None("No copy yet" to Color(0xFFE6B36B)),
+    None(requestedLabel),
     Still("Still looking" to Color(0xFF8FB5E6)),
 }
 

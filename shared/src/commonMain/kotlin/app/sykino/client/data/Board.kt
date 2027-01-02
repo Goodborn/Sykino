@@ -14,8 +14,12 @@ import kotlinx.datetime.LocalDate
 /** One service as the Health page shows it: its version when it answers, else what's wrong, and its own warnings. */
 data class ServiceHealth(val link: ServiceLink, val version: String?, val problem: String?, val notes: List<HealthNote> = emptyList(),
                          /** It said it's updating itself (Radarr, Sonarr, Prowlarr), so a few minutes away is expected. */
-                         val updating: Boolean = false) {
+                         val updating: Boolean = false,
+                         /** Started here moments ago and not answering yet, which is how it should be. */
+                         val starting: Boolean = false) {
     val ok get() = problem == null
+    /** Something to look at: not one that's fine, out of this device's sight or still waking up. */
+    val broken get() = !ok && !onlyOnServer && !starting
     /**
      * Not reachable from this device, though it may be fine: one Sykino set up to answer on the server's computer only
      * (qBittorrent behind the VPN, the VPN's own page). The server's own Sykino sees how it really is.
@@ -23,6 +27,7 @@ data class ServiceHealth(val link: ServiceLink, val version: String?, val proble
     val onlyOnServer get() = link.savedAs != null && problem == ONLY_ON_SERVER
 
     companion object {
+        const val NOT_ANSWERING = "Not answering. Is it running?"
         const val ONLY_ON_SERVER = "Only answers on the server's own computer, so it's checked there"
     }
 }
@@ -138,7 +143,7 @@ class Board(val keys: AutomationKeys) {
                         // Sykino's own setup keeps these two on the server's computer only when there's a VPN
                         e.unreachable && l.savedAs != null && keys[Service.Vpn] != null &&
                             (l.service == Service.Vpn || l.service == Service.QBittorrent) -> ServiceHealth.ONLY_ON_SERVER
-                        e.unreachable -> "Not answering. Is it running?"
+                        e.unreachable -> ServiceHealth.NOT_ANSWERING
                         e.refused -> "Doesn't accept the key or password any more"
                         else -> e.message ?: "Answered with an error"
                     })
@@ -253,9 +258,9 @@ class Board(val keys: AutomationKeys) {
         val key = "unfound-search:$serverId"
         val last = prefs.getString(key, null)?.toLongOrNull() ?: 0L
         if (nowMs() - last < 20 * 60 * 60_000L) return
-        prefs.putString(key, nowMs().toString())
-        radarr?.let { runCatching { it.searchUnfound() } }
-        sonarr?.let { runCatching { it.searchUnfound() } }
+        // (one that didn't answer, say right after the PC started, is asked again at the next look, not tomorrow)
+        val went = listOfNotNull(radarr, sonarr).map { runCatching { it.searchUnfound() }.isSuccess }
+        if (went.all { it }) prefs.putString(key, nowMs().toString())
     }
 
     /**
@@ -291,8 +296,11 @@ class Board(val keys: AutomationKeys) {
         return runCatching { arr.take(c, tmdbId) }.exceptionOrNull()?.let { "Couldn't start it right now. Try another, or again in a moment." }
     }
 
-    /** Films asked for that no source had a copy of yet (TMDB ids); empty when Radarr can't say. */
-    suspend fun noCopyYet(): Set<Int> = radarr?.let { runCatching { it.noCopyYet() }.getOrNull() }.orEmpty()
+    /** Which of Radarr's films are still without a copy ([ArrClient.copyStates]); null when Radarr can't say. */
+    suspend fun copyStates(): Map<Int, Boolean>? = radarr?.let { runCatching { it.copyStates() }.getOrNull() }
+
+    /** The films asked for that have nothing on its way, and those no source had a copy of; null when Radarr can't say. */
+    suspend fun copyReport(): CopyReport? = radarr?.let { runCatching { it.copyReport() }.getOrNull() }
 
     /** Radarr looks for film [tmdbId] everywhere again now. */
     /** Radarr looks everywhere for film [tmdbId] and says how it went (see [ArrClient.lookAgain]). */

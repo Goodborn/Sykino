@@ -87,7 +87,8 @@ interface AutomationInstaller {
      * isn't (Windows: Docker Desktop, set to start at sign-in). Nothing where there's nothing to do.
      */
     suspend fun keepRunning() {}
-    suspend fun check(folders: AutoFolders): AutoCheck
+    /** [resuming]: one that stopped halfway goes on, so part of the room it asks for is already taken by what it put there. */
+    suspend fun check(folders: AutoFolders, resuming: Boolean = false): AutoCheck
     /**
      * Installs and starts every service in Docker, each with its own key, the folders shared, and returns how Sykino
      * reaches them (not yet connected to each other: that's [Wiring]'s), or the problem in words.
@@ -103,6 +104,13 @@ interface AutomationInstaller {
     suspend fun remove(settings: Boolean): String?
     /** Whether Sykino's own automation containers are on this PC. */
     fun installed(): Boolean
+    /**
+     * The home's other devices were let in to the apps, but this PC's firewall keeps them out again (Windows: it asked
+     * about Docker once, for another app, and was told Cancel or nothing at all; that blocks all of Docker).
+     */
+    suspend fun shutOut(): Boolean = false
+    /** Takes away what [shutOut] found, nothing more. Null when done, else the problem in words. */
+    suspend fun letBackIn(): String? = null
     /**
      * The same [links] with their keys filled in where this PC can read them from the service's own settings
      * (its Docker container's files, only read, never changed); the rest as they were.
@@ -120,6 +128,8 @@ interface AutomationInstaller {
     val restartPending: Boolean get() = false
     /** Restarts the computer now; Sykino opens by itself afterwards and goes back to the set-up. Null when it's restarting, else why not. */
     fun restartNow(): String? = "Restart the computer, then open Sykino."
+    /** While set-up runs ([on]): should this computer go off in the middle, Sykino opens by itself at the next sign-in and goes back to it. */
+    suspend fun comesBack(on: Boolean) {}
     /** True once after the computer restarted in the middle of set-up: Sykino goes straight back to it. */
     fun resumeAfterRestart(): Boolean = false
 
@@ -177,6 +187,26 @@ class DesktopDocker(val shares: List<Pair<String, String>>) {
  * that was tested with it), and everything about running them that can be checked without running them.
  */
 object AutomationStack {
+    /** What Jellyfin, Docker and the apps take at most of the room asked for, while they go in. */
+    private const val GOES_IN_GB = 10L
+    /** Room for the apps on the drive Docker keeps them on. */
+    private const val OWN_GB = 6L
+
+    /**
+     * Too little room, in words, or null: [free] on the films' drive, of which [need] is asked for, and [own] on the
+     * PC's own drive, where the apps themselves go ([docker]: GB Docker still needs there). One that goes on after
+     * stopping halfway ([resuming]) isn't stopped for the room its own downloads took. (null = couldn't tell: not held up)
+     */
+    fun roomShort(free: Long?, need: Long, own: Long?, resuming: Boolean, docker: Long = 0): String? {
+        val films = if (resuming) need - GOES_IN_GB else need
+        val here = OWN_GB + docker
+        return when {
+            free != null && free < films -> "It needs at least $films GB free on your films' drive ($free GB now)."
+            !resuming && own != null && own < here -> "It needs at least $here GB free on this PC's own drive ($own GB now)."
+            else -> null
+        }
+    }
+
     /** On every container Sykino makes for automation, so only those are ever replaced or removed. */
     const val LABEL = "app.sykino.automation"
     const val NAME_PREFIX = "sykino-"
@@ -433,13 +463,33 @@ object AutomationStack {
      */
     fun swap(s: Service, run: List<String>, prefix: String = NAME_PREFIX): String = buildString {
         val name = container(s, prefix)
-        appendLine("set -e")
-        appendLine(JellyfinInstall.PULL)
-        appendLine("pull ${run.last()}")
-        appendLine("docker rm -f $name-old >/dev/null 2>&1 || true")
         appendLine("docker rename $name $name-old")
-        appendLine("docker stop $name-old >/dev/null")
-        appendLine(run.joinToString(" "))
+        appendLine("docker stop $name-old >/dev/null || true")
+        // one that won't start doesn't stop the others' update: it's told apart by this line and gets its old one back
+        appendLine("${run.joinToString(" ")} || echo '$NOT_STARTED${s.name}'")
+    }
+    /** In a script's output: this service's new container couldn't be started. */
+    const val NOT_STARTED = "Could not start the new "
+
+    /**
+     * The whole update as POSIX sh: what an update cut short left behind put right first, then every download (one that
+     * fails changes nothing), and only then the swaps.
+     */
+    fun updateScript(runs: Map<Service, List<String>>, prefix: String = NAME_PREFIX): String = buildString {
+        appendLine("set -e")
+        runs.keys.forEach { append(mend(it, prefix)) }
+        appendLine(JellyfinInstall.PULL)
+        append(JellyfinInstall.pulls(runs.values.map { it.last() }))
+        for ((s, run) in runs) append(swap(s, run, prefix))
+    }
+
+    /**
+     * An update that was cut short (the PC switched off, Sykino closed) left the old container aside, stopped, and no
+     * new one, or one nobody checked: the old one, which worked, has its name again and runs. (Stopped first: Docker may
+     * still be at the stop the update asked for, and would end what's started here.)
+     */
+    fun mend(s: Service, prefix: String = NAME_PREFIX): String = container(s, prefix).let { n ->
+        "if docker inspect $n-old >/dev/null 2>&1; then docker rm -f $n >/dev/null 2>&1 || true; docker stop $n-old >/dev/null 2>&1 || true; docker rename $n-old $n; docker start $n >/dev/null 2>&1 || true; fi\n"
     }
     fun rollBack(s: Service, prefix: String = NAME_PREFIX) = container(s, prefix).let { "docker rm -f $it >/dev/null 2>&1 || true\ndocker rename $it-old $it\ndocker start $it >/dev/null\n" }
     fun tidy(s: Service, prefix: String = NAME_PREFIX) = "docker rm -f ${container(s, prefix)}-old >/dev/null 2>&1 || true\n"
@@ -453,7 +503,7 @@ object AutomationStack {
         appendLine("echo '${JellyfinInstall.MARK}Automation'")
         // the image is the run's last word
         appendLine(JellyfinInstall.PULL)
-        for (words in runs.values) appendLine("pull ${words.last()}")
+        append(JellyfinInstall.pulls(runs.values.map { it.last() }))
         appendLine("echo '${JellyfinInstall.MARK}Connect'")
         appendLine("ours() { [ \"\$(docker inspect -f '{{index .Config.Labels \"$label\"}}' \"\$1\" 2>/dev/null)\" = yes ]; }")
         for ((s, words) in runs) {

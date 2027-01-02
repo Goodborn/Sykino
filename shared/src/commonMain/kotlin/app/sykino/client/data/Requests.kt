@@ -244,7 +244,7 @@ class Requests(private val api: Jellyfin) {
     /**
      * Something said yes to that isn't downloading: why, when it can be told. Not out to watch at home yet; no sources
      * (the owner's devices); or looked for and no source had it (the owner's devices ask Radarr; everyone else, and
-     * shows, go by nothing downloading an hour after the yes). Null while it may just be on its way.
+     * shows, go by nothing downloading a while after the yes). Null while it may just be on its way.
      */
     suspend fun whyNotYet(tmdbId: Int, tv: Boolean): NotYet? {
         val seerr = seerr() ?: return null
@@ -255,8 +255,20 @@ class Requests(private val api: Jellyfin) {
             if (!tv) board.noCopyYet(tmdbId)?.let { return if (it) NotYet.NotFound else null }
         }
         val since = runCatching { seerr.standing(tmdbId, tv) }.getOrNull()?.takeIf { it.progress == null }?.since ?: return null
-        return if (since.isBefore(kotlin.time.Clock.System.now().minusSeconds(3600))) NotYet.NotFound else null
+        return if (since.isBefore(kotlin.time.Clock.System.now().minusSeconds(QUIET_SECONDS))) NotYet.NotFound else null
     }
+
+    /**
+     * The owner's devices, for a film on any poster: true when Radarr looked and found no copy, false when one is here or
+     * downloading; null for everyone else, or when Radarr can't say. Asked once for all films, kept two minutes.
+     */
+    suspend fun noCopy(tmdbId: Int): Boolean? = copiesLock.withLock {
+        if (nowMs() - copiesAt > 120_000) { copiesAt = nowMs(); copies = ownerBoard()?.copyStates() }
+        copies
+    }?.get(tmdbId)
+    private val copiesLock = Mutex()
+    private var copiesAt = 0L
+    private var copies: Map<Int, Boolean>? = null
 
     /** The owner's way to pick a copy by hand ([Board.copies], [Board.take]); null for everyone else or without automation. */
     suspend fun copyPicker(): Board? = if (Edition.downloadTools) ownerBoard() else null

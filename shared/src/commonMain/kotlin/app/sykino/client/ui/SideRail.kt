@@ -215,18 +215,28 @@ fun RailSwitch(on: Boolean, modifier: Modifier = Modifier) {
 
 /** A small coloured word in a soft pill: Connected, Original · 4K, Paused. */
 @Composable
-fun StatusChip(label: String, color: Color, modifier: Modifier = Modifier) {
-    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp))
+fun StatusChip(label: String, color: Color, modifier: Modifier = Modifier, /** A small "i" after it: there's more to say. */ info: Boolean = false) {
+    Row(modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
+        if (info) ChipInfo(color)
+    }
 }
+
+/** The small "i" in a chip that has more to say. */
+@Composable
+internal fun ChipInfo(color: Color, size: Dp = 13.dp) =
+    Image(JbIcons.info, null, Modifier.padding(start = 5.dp).size(size), colorFilter = ColorFilter.tint(color))
 
 /** [StatusChip] on a poster: a darker backing, a little more of its colour and a fine edge, so it reads on any picture without shouting over it. */
 @Composable
-fun PosterChip(label: String, color: Color, modifier: Modifier = Modifier) {
+fun PosterChip(label: String, color: Color, modifier: Modifier = Modifier, info: Boolean = false) {
     val shape = RoundedCornerShape(50)
-    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false,
-        modifier = modifier.clip(shape).background(Color.Black.copy(alpha = 0.7f)).background(color.copy(alpha = 0.2f))
-            .border(1.dp, color.copy(alpha = 0.45f), shape).padding(horizontal = 10.dp, vertical = 4.dp))
+    Row(modifier.clip(shape).background(Color.Black.copy(alpha = 0.7f)).background(color.copy(alpha = 0.2f))
+        .border(1.dp, color.copy(alpha = 0.45f), shape).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
+        if (info) ChipInfo(color)
+    }
 }
 
 /** An icon on a small glass square, at the start of a row. */

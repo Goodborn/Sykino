@@ -103,7 +103,6 @@ Asking…	Wird angefragt…
 Audio	Ton
 Aug	Aug.
 Automation	Automatisierung
-Automation didn't finish: {} Try again in Server admin → Automation.	Automatisierung wurde nicht fertig: {} Versuch es nochmal unter Server-Admin → Automatisierung.
 Automation is on	Automatisierung ist an
 Automation isn't set up on this PC.	Automatisierung ist auf diesem PC nicht eingerichtet.
 Automation isn't set up.	Automatisierung ist nicht eingerichtet.
@@ -463,6 +462,7 @@ It isn't downloading any more	Es lädt nicht mehr herunter
 It isn't in Radarr, Jellyfin or Seerr	Es ist nicht in Radarr, Jellyfin oder Seerr
 It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Es braucht etwa 1 GB mehr Arbeitsspeicher und Platz auf der Filmfestplatte. Du kannst es später abschalten.
 It needs at least {} GB free on your films' drive ({} GB now).	Es braucht mindestens {} GB frei auf der Filmfestplatte (jetzt {} GB).
+It needs at least {} GB free on this PC's own drive ({} GB now).	Es braucht mindestens {} GB frei auf dem eigenen Laufwerk dieses PCs (jetzt {} GB).
 It pops up on every connected device for a few seconds.	Es erscheint ein paar Sekunden auf jedem verbundenen Gerät.
 It pops up on {} for a few seconds.	Es erscheint ein paar Sekunden auf {}.
 It's not on the server just yet. Try again in a minute.	Es ist noch nicht auf dem Server. Versuch es in einer Minute nochmal.
@@ -1212,10 +1212,10 @@ Who's watching	Wer schaut
 Who's watching?	Wer schaut?
 Wide	Breit
 Width	Breite
-Windows asks you to allow it	Windows bittet dich, es zu erlauben
+Windows asks about PowerShell: that's Sykino, press Yes	Windows fragt nach PowerShell: Das ist Sykino, drücke Ja
 Windows couldn't start the setup.	Windows konnte die Einrichtung nicht starten.
 Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows lässt dich Docker noch nicht nutzen. Melde dich bei Windows ab und wieder an und versuch es dann nochmal.
-Windows wasn't allowed to make the change, so nothing was changed.	Windows durfte die Änderung nicht vornehmen, also wurde nichts geändert.
+Nothing was changed: Windows needs your Yes. It asks about PowerShell, and that's Sykino setting things up.	Nichts wurde geändert: Windows braucht dein Ja. Es fragt nach PowerShell, und das ist Sykino beim Einrichten.
 Working	Funktioniert
 Writer	Autor
 Writers	Autoren
@@ -1566,7 +1566,6 @@ Off: sources that show a site check find nothing until it's on again.	Aus: Quell
 Asking Prowlarr…	Frage Prowlarr…
 Prowlarr has it but doesn't use it for any source.	Prowlarr hat es, nutzt es aber für keine Quelle.
 Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr hat es gerade erreicht. {} von {} Quellen laufen darüber, wenn eine Seite nach einem Menschen fragt.
-Welcome back: Windows is ready	Willkommen zurück: Windows ist bereit
 Type your password once more and press Set it all up. It carries on where it stopped.	Gib dein Passwort noch einmal ein und drücke Alles einrichten. Es macht dort weiter, wo es aufgehört hat.
 {} already run on this PC	{} laufen schon auf diesem PC
 One restart, then it carries on	Ein Neustart, dann geht es weiter
@@ -1687,9 +1686,9 @@ Couldn't find that on the server.	Das wurde auf dem Server nicht gefunden.
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr hat diese Seite nicht erreicht, daher wurde sie nicht hinzugefügt. Die Seite ist vielleicht nicht erreichbar, oder dein Internetanbieter sperrt sie (ein VPN umgeht das). Versuch es später noch einmal.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Die Seite hat die Anmeldedaten nicht angenommen, daher wurde sie nicht hinzugefügt. Prüf sie und versuch es noch einmal.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Die Seite prüft zuerst, ob ein Mensch da ist, und lässt Prowlarr nicht hinein, daher wurde sie nicht hinzugefügt.
-About 10 minutes · Windows asks you to allow it twice	Etwa 10 Minuten · Windows fragt zweimal um Erlaubnis
+About 10 minutes · Windows asks about PowerShell twice: press Yes	Etwa 10 Minuten · Windows fragt zweimal nach PowerShell: drücke Ja
 About 10 minutes · this PC asks for its password once	Etwa 10 Minuten · dieser PC fragt einmal nach seinem Passwort
-Under 5 minutes · Windows asks you to allow it once	Unter 5 Minuten · Windows fragt einmal um Erlaubnis
+Under 5 minutes · Windows asks about PowerShell once: press Yes	Unter 5 Minuten · Windows fragt einmal nach PowerShell: drücke Ja
 Under 5 minutes · this PC asks for its password once	Unter 5 Minuten · dieser PC fragt einmal nach seinem Passwort
 On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	An, mit Kill-Switch: Downloads gehen nur über dein VPN raus und stoppen, wenn es nicht funktioniert
 Kill switch: downloads paused	Kill-Switch: Downloads pausiert
@@ -1964,7 +1963,7 @@ Couldn't reach the server. Trying again…	Server nicht erreichbar. Neuer Versuc
 Can't look for it yet	Kann noch nicht danach suchen
 Your request is saved. Sykino needs a place to find films first.	Deine Anfrage ist gespeichert. Sykino braucht zuerst einen Ort, an dem es Filme findet.
 Not found yet	Noch nicht gefunden
-No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Noch keine Kopie aufgetaucht. Sykino schaut jeden Tag wieder nach, und es kommt von selbst.
+Approved, but no good copy is available yet. Sykino keeps searching and downloads it by itself as soon as there is one.	Genehmigt, aber es gibt noch keine gute Kopie. Sykino sucht weiter und lädt sie von selbst, sobald es eine gibt.
 Still in cinemas	Noch im Kino
 Not out yet	Noch nicht erschienen
 It comes by itself once it's out to watch at home.	Es kommt von selbst, sobald es für zu Hause erscheint.
@@ -2090,7 +2089,7 @@ More settings like this are in Advanced, at the bottom of Server admin.	Mehr sol
 Open Advanced	Erweitert öffnen
 Not enough room. {}	Nicht genug Platz. {}
 Clear finished	Fertige entfernen
-No copy yet	Noch keine Kopie
+Requested	Angefragt
 Not on the server	Nicht auf dem Server
 Show · S{}	Serie · S{}
 It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Es läuft und Prowlarr erreicht es, aber eine Seite brauchte über eine Minute. Es hilft trotzdem; wenn Seiten weiter scheitern, gib seinem Docker-Container mehr Speicher oder CPU.
@@ -2207,3 +2206,49 @@ Couldn't: {}. Answer it in Server admin → Requests.	Ging nicht: {}. Beantworte
 Sykino's version, and this device's model and system	Die Version von Sykino sowie Modell und System dieses Geräts
 A number that only shows which reports come from the same device	Eine Nummer, die nur zeigt, welche Berichte vom selben Gerät kommen
 Reports are deleted after 180 days.	Berichte werden nach 180 Tagen gelöscht.
+Everything is off	Alles ist aus
+Need this PC for something else?	Brauchst du diesen PC für etwas anderes?
+Nobody can watch until you start it again. It stays off after a restart too.	Niemand kann schauen, bis du alles wieder startest. Auch nach einem Neustart bleibt es aus.
+Stop Jellyfin and all its apps on this PC, so they use none of its power or memory. Start them again here whenever you like.	Halte Jellyfin und alle seine Apps auf diesem PC an, damit sie weder Leistung noch Speicher brauchen. Starte sie hier wieder, wann immer du willst.
+Start everything	Alles starten
+Stop everything	Alles anhalten
+The dashboard that watches over your server	Das Dashboard, das über deinen Server wacht
+Your server's apps as people in a 3D office	Die Apps deines Servers als Leute in einem 3D-Büro
+Stop everything?	Alles anhalten?
+Nobody can watch or ask for films until you start it again. Films, settings and downloads stay as they are.	Niemand kann schauen oder sich Filme wünschen, bis du alles wieder startest. Filme, Einstellungen und Downloads bleiben, wie sie sind.
+Someone is watching a film right now. It stops for them.	Gerade schaut jemand einen Film. Er bricht dann ab.
+Something is downloading right now. It carries on once you start everything again.	Gerade wird etwas heruntergeladen. Es geht weiter, sobald du alles wieder startest.
+It leaves this PC. Your server, films and downloads aren't touched.	Es verschwindet von diesem PC. Dein Server, deine Filme und Downloads bleiben unberührt.
+Its settings too	Auch seine Einstellungen
+Your server is switched off	Dein Server ist ausgeschaltet
+{} · switched off	{} · ausgeschaltet
+Still running: {}. Try again in a moment.	Läuft noch: {}. Versuch es gleich noch einmal.
+Didn't start: {}. Restarting the computer usually sorts it out.	Nicht gestartet: {}. Ein Neustart des Computers hilft meistens.
+Jellyfin couldn't be stopped.	Jellyfin ließ sich nicht anhalten.
+Nothing of the server runs on this PC.	Auf diesem PC läuft nichts vom Server.
+Docker isn't running on this PC. Restart the computer, then try again.	Docker läuft auf diesem PC nicht. Starte den Computer neu und versuch es dann noch einmal.
+Everything is started, but Jellyfin is taking long to answer. Give it a few minutes.	Alles ist gestartet, aber Jellyfin braucht lange zum Antworten. Gib ihm ein paar Minuten.
+{} couldn't be removed.	{} konnte nicht entfernt werden.
+That didn't work. Try again in a moment.	Das hat nicht geklappt. Versuch es gleich noch einmal.
+Dashboards	Dashboards
+Open {}	{} öffnen
+Welcome back: this isn't finished yet	Willkommen zurück: Das ist noch nicht fertig
+Automation isn't finished yet	Die Automatisierung ist noch nicht fertig
+It stopped halfway. Carry on, and it picks up where it was.	Sie ist auf halbem Weg stehen geblieben. Mach weiter, und es geht da weiter, wo es war.
+Finish setting it up	Fertig einrichten
+That isn't your password. It's the one you sign in to Sykino with.	Das ist nicht dein Passwort. Es ist das, mit dem du dich bei Sykino anmeldest.
+Sykino couldn't look this PC over. Try again.	Sykino konnte sich diesen PC nicht ansehen. Versuch es noch einmal.
+Automation didn't finish: {} Everything else works. Try again now, or later in Server admin → Automation.	Automatisierung wurde nicht fertig: {} Alles andere funktioniert. Versuch es jetzt noch einmal oder später unter Server-Admin → Automatisierung.
+Try automation again	Automatisierung noch einmal versuchen
+Something went wrong on the way.	Unterwegs ging etwas schief.
+No internet right now. It carries on by itself once it's back.	Gerade kein Internet. Es geht von selbst weiter, sobald es wieder da ist.
+Putting in what Jellyfin needs. This can take a few minutes.	Installiert, was Jellyfin braucht. Das kann ein paar Minuten dauern.
+More options	Mehr Optionen
+Fewer options	Weniger Optionen
+Nothing to fill in here: just press Add.	Hier gibt es nichts auszufüllen: drücke einfach Hinzufügen.
+Starting	Startet
+Waking up, give it a minute	Wird wach, gib ihr eine Minute
+Phones and TVs at home can't ask for films	Handys und Fernseher zu Hause können keine Filme anfragen
+Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Die Windows-Firewall blockiert Docker, worin diese Apps laufen. „Beheben“ lässt die Geräte bei dir zu Hause wieder rein, sonst niemanden.
+Windows' firewall couldn't be changed.	Die Windows-Firewall konnte nicht geändert werden.
+Ask for a film or show, and it comes by itself.	Frag nach einem Film oder einer Serie, und es kommt von selbst.

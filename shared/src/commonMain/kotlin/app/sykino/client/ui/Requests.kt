@@ -400,6 +400,52 @@ internal fun wantedLabel(tmdbId: Int, tv: Boolean, wanted: Wanted): Pair<String,
     return if (ongoing == true) ongoingLabel else wanted.label()
 }
 
+/** Said yes to, but it can't come yet: no good copy anywhere, or not out to watch at home. In place of "On its way", which it isn't. */
+internal val requestedLabel = "Requested" to Color(0xFFE6B36B)
+
+/**
+ * Whether something said yes to is still waiting for a copy: what the owner's Radarr says of it, else Seerr's own word
+ * ([quiet]: nothing has downloaded since a while after the yes).
+ */
+@Composable
+internal fun stillWaiting(tmdbId: Int, tv: Boolean, wanted: Wanted, quiet: Boolean): Boolean {
+    val requests = LocalRequests.current
+    val look = wanted == Wanted.Coming && !tv && requests != null
+    val noCopy by produceState<Boolean?>(null, tmdbId, look, quiet) { value = if (look) runCatching { requests?.noCopy(tmdbId) }.getOrNull() else null }
+    return wanted == Wanted.Coming && (noCopy ?: quiet)
+}
+
+/**
+ * Around the "Requested" chip ([chip]): a mouse resting on it says why it isn't coming yet and that it's looked for by
+ * itself. With [tap] a tap says it too (where the chip isn't on something that opens its page, which says the same).
+ */
+@Composable
+internal fun WhyRequested(tmdbId: Int, tv: Boolean, modifier: Modifier = Modifier, tap: Boolean = false, chip: @Composable () -> Unit) {
+    val requests = LocalRequests.current
+    val h = rememberHint()
+    // the exact reason (not out yet, nowhere to look…) is only looked up once someone wants to know
+    val why by produceState<String?>(null, tmdbId, tv, h.shown) {
+        if (h.shown && value == null) value = (runCatching { requests?.whyNotYet(tmdbId, tv) }.getOrNull() ?: app.sykino.client.data.NotYet.NotFound).words(tv).second
+    }
+    if (tap) LaunchedEffect(h.shown) { if (h.shown) { delay(8000); h.shown = false } }
+    Box(modifier.hint(h, 200).then(if (tap && !LocalIsTv.current) Modifier.clip(RoundedCornerShape(50)).clickable { h.shown = !h.shown } else Modifier)) {
+        chip()
+        HintBubble(h, why)
+    }
+}
+
+/** Where a film or show that isn't here stands, as a chip: "Requested" with its reason, else its usual label ([otherwise] when it has none). */
+@Composable
+internal fun WantedChip(tmdbId: Int, tv: Boolean, wanted: Wanted, quiet: Boolean, modifier: Modifier = Modifier, onPoster: Boolean = false,
+                        otherwise: Pair<String, Color>? = null) {
+    if (stillWaiting(tmdbId, tv, wanted, quiet)) WhyRequested(tmdbId, tv, modifier) {
+        val (text, color) = requestedLabel
+        if (onPoster) PosterChip(text, color, info = true) else StatusChip(text, color, info = true)
+    } else (wantedLabel(tmdbId, tv, wanted) ?: otherwise)?.let { (text, color) ->
+        if (onPoster) PosterChip(text, color, modifier) else StatusChip(text, color, modifier)
+    }
+}
+
 /**
  * Under a search: films and shows that match but aren't on the server, from Seerr, each one tile to ask for it.
  * Shows nothing at all when there's no Seerr, the feature is off for this person, or nothing matches.
@@ -509,9 +555,7 @@ internal fun AskTile(f: Findable, width: Dp, onClick: () -> Unit) {
             if (f.poster != null) coil3.compose.AsyncImage(f.poster, f.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text(f.title, fontSize = 14.sp, color = Jb.textDim, modifier = Modifier.align(Alignment.Center).padding(10.dp))
             if (lit) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.08f)))
-            wantedLabel(f.tmdbId, f.tv, f.wanted)?.let { (text, color) ->
-                PosterChip(text, color, Modifier.align(Alignment.BottomStart).padding(6.dp))
-            }
+            WantedChip(f.tmdbId, f.tv, f.wanted, f.quiet, Modifier.align(Alignment.BottomStart).padding(6.dp), onPoster = true)
         }
         Text(f.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(width))
         Text(listOfNotNull(f.year, if (f.tv) "Series" else "Film").joinToString(" · "), fontSize = 12.sp, color = Jb.textFaint, maxLines = 1)
@@ -621,7 +665,7 @@ internal fun AskSheet(f: Findable, requests: Requests, onDone: (Findable) -> Uni
             }
         },
         extra = {
-            wantedLabel(f.tmdbId, f.tv, wanted)?.let { (text, color) -> StatusChip(text, color) }
+            WantedChip(f.tmdbId, f.tv, wanted, f.quiet)
             if (f.tv && wanted == Wanted.Some) ShowGapsNote(f.tmdbId)
             // the facts first; the story is a line that opens when pressed
             val m = more
@@ -719,7 +763,7 @@ private fun shortDay(d: kotlinx.datetime.LocalDate): String = runCatching {
 /** Why it isn't coming yet, as a short title and one plain sentence (whole sentences, so each language says them its own way). */
 internal fun app.sykino.client.data.NotYet.words(tv: Boolean): Pair<String, String> = when (this) {
     app.sykino.client.data.NotYet.NoSources -> "Can't look for it yet" to "Your request is saved. Sykino needs a place to find films first."
-    app.sykino.client.data.NotYet.NotFound -> "Not found yet" to "No copy has turned up yet. Sykino keeps checking every day, and it comes by itself."
+    app.sykino.client.data.NotYet.NotFound -> "Not found yet" to "Approved, but no good copy is available yet. Sykino keeps searching and downloads it by itself as soon as there is one."
     is app.sykino.client.data.NotYet.NotOutYet -> {
         val o = out; val d = o.date
         val title = if (o.inCinemas) "Still in cinemas" else "Not out yet"

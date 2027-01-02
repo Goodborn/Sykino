@@ -103,7 +103,6 @@ Asking…	正在请求…
 Audio	音频
 Aug	8月
 Automation	自动化
-Automation didn't finish: {} Try again in Server admin → Automation.	自动化未完成：{} 请到 服务器管理 → 自动化 中重试。
 Automation is on	自动化已开启
 Automation isn't set up on this PC.	此电脑上未设置自动化。
 Automation isn't set up.	尚未设置自动化。
@@ -463,6 +462,7 @@ It isn't downloading any more	已不再下载
 It isn't in Radarr, Jellyfin or Seerr	它不在 Radarr、Jellyfin 或 Seerr 中
 It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	大约需要额外 1 GB 内存以及电影磁盘空间。之后可以关闭。
 It needs at least {} GB free on your films' drive ({} GB now).	电影磁盘至少需要 {} GB 可用空间（当前 {} GB）。
+It needs at least {} GB free on this PC's own drive ({} GB now).	这台电脑自身的磁盘至少需要 {} GB 可用空间（当前 {} GB）。
 It pops up on every connected device for a few seconds.	会在每台已连接设备上弹出几秒钟。
 It pops up on {} for a few seconds.	会在 {} 上弹出几秒钟。
 It's not on the server just yet. Try again in a minute.	它还没上传到服务器，请一分钟后再试。
@@ -1212,10 +1212,10 @@ Who's watching	谁在看
 Who's watching?	谁在看？
 Wide	横版
 Width	宽度
-Windows asks you to allow it	Windows 会请你允许
+Windows asks about PowerShell: that's Sykino, press Yes	Windows 会询问 PowerShell：那就是 Sykino，请按“是”
 Windows couldn't start the setup.	Windows 无法启动安装。
 Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows 暂不允许你使用 Docker。请注销 Windows 后重新登录再试。
-Windows wasn't allowed to make the change, so nothing was changed.	Windows 未获准更改，因此未做任何更改。
+Nothing was changed: Windows needs your Yes. It asks about PowerShell, and that's Sykino setting things up.	未做任何更改：Windows 需要你按“是”。它询问的是 PowerShell，那就是 Sykino 在进行设置。
 Working	正常
 Writer	编剧
 Writers	编剧
@@ -1566,7 +1566,6 @@ Off: sources that show a site check find nothing until it's on again.	关闭：�
 Asking Prowlarr…	正在询问 Prowlarr…
 Prowlarr has it but doesn't use it for any source.	Prowlarr 里有它，但没有来源在用。
 Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr 刚刚连上了它。网站验证真人时，{} / {} 个来源经由它。
-Welcome back: Windows is ready	欢迎回来：Windows 已就绪
 Type your password once more and press Set it all up. It carries on where it stopped.	再输入一次密码，然后按“全部设置”。会从停下的地方继续。
 {} already run on this PC	{} 已在这台电脑上运行
 One restart, then it carries on	重启一次，然后继续
@@ -1687,9 +1686,9 @@ Couldn't find that on the server.	在服务器上找不到它。
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr 无法访问此网站，因此未添加。网站可能已关闭，或者你的网络服务商屏蔽了它（使用 VPN 可以绕过）。请稍后再试。
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	网站不接受这些登录信息，因此未添加。请检查后重试。
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	网站会先验证是否为真人，不让 Prowlarr 进入，因此未添加。
-About 10 minutes · Windows asks you to allow it twice	约 10 分钟 · Windows 会两次请求你的允许
+About 10 minutes · Windows asks about PowerShell twice: press Yes	约 10 分钟 · Windows 会两次询问 PowerShell：请按“是”
 About 10 minutes · this PC asks for its password once	约 10 分钟 · 这台电脑会询问一次密码
-Under 5 minutes · Windows asks you to allow it once	不到 5 分钟 · Windows 会请求一次你的允许
+Under 5 minutes · Windows asks about PowerShell once: press Yes	不到 5 分钟 · Windows 会询问一次 PowerShell：请按“是”
 Under 5 minutes · this PC asks for its password once	不到 5 分钟 · 这台电脑会询问一次密码
 On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	已开启，带 kill switch：下载只通过你的 VPN 进行，VPN 不工作时下载会停止
 Kill switch: downloads paused	Kill switch：下载已暂停
@@ -1964,7 +1963,7 @@ Couldn't reach the server. Trying again…	无法连接服务器。正在重试�
 Can't look for it yet	暂时无法查找
 Your request is saved. Sykino needs a place to find films first.	你的请求已保存。Sykino 需要先有一个找电影的地方。
 Not found yet	暂未找到
-No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	还没有出现副本。Sykino 每天都会再找，找到后会自动到来。
+Approved, but no good copy is available yet. Sykino keeps searching and downloads it by itself as soon as there is one.	已批准，但目前还没有好的副本。Sykino 会继续搜索，一有就自动下载。
 Still in cinemas	仍在影院上映
 Not out yet	尚未上映
 It comes by itself once it's out to watch at home.	一旦可以在家观看，它会自动到来。
@@ -2090,7 +2089,7 @@ More settings like this are in Advanced, at the bottom of Server admin.	更多�
 Open Advanced	打开高级
 Not enough room. {}	空间不足。{}
 Clear finished	清除已完成
-No copy yet	还没有副本
+Requested	已请求
 Not on the server	不在服务器上
 Show · S{}	剧集 · S{}
 It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	它在运行，Prowlarr 也能连上，但打开一个页面花了一分多钟。它仍然有用；如果网站一直失败，请给它的 Docker 容器更多内存或 CPU。
@@ -2207,3 +2206,49 @@ Couldn't: {}. Answer it in Server admin → Requests.	未能完成：{}。请到
 Sykino's version, and this device's model and system	Sykino 的版本，以及此设备的型号和系统
 A number that only shows which reports come from the same device	一个编号，仅用于识别哪些报告来自同一设备
 Reports are deleted after 180 days.	报告会在 180 天后删除。
+Everything is off	一切已关闭
+Need this PC for something else?	需要用这台电脑做别的事？
+Nobody can watch until you start it again. It stays off after a restart too.	在你重新启动之前，谁都无法观看。重启电脑后也会保持关闭。
+Stop Jellyfin and all its apps on this PC, so they use none of its power or memory. Start them again here whenever you like.	停止这台电脑上的 Jellyfin 及其所有应用，让它们不再占用性能和内存。随时可以在这里重新启动。
+Start everything	全部启动
+Stop everything	全部停止
+The dashboard that watches over your server	照看你的服务器的仪表板
+Your server's apps as people in a 3D office	你服务器上的应用，化身 3D 办公室里的人物
+Stop everything?	要全部停止吗？
+Nobody can watch or ask for films until you start it again. Films, settings and downloads stay as they are.	在你重新启动之前，谁都无法观看或请求影片。影片、设置和下载都保持原样。
+Someone is watching a film right now. It stops for them.	现在有人正在看影片，对方的播放会中断。
+Something is downloading right now. It carries on once you start everything again.	现在有内容正在下载。全部重新启动后会继续。
+It leaves this PC. Your server, films and downloads aren't touched.	它会从这台电脑上移除。你的服务器、影片和下载不受影响。
+Its settings too	连同它的设置
+Your server is switched off	你的服务器已关闭
+{} · switched off	{} · 已关闭
+Still running: {}. Try again in a moment.	仍在运行：{}。请稍后再试。
+Didn't start: {}. Restarting the computer usually sorts it out.	未能启动：{}。重启电脑通常可以解决。
+Jellyfin couldn't be stopped.	无法停止 Jellyfin。
+Nothing of the server runs on this PC.	这台电脑上没有运行任何服务器程序。
+Docker isn't running on this PC. Restart the computer, then try again.	这台电脑上的 Docker 没有运行。请重启电脑，然后再试。
+Everything is started, but Jellyfin is taking long to answer. Give it a few minutes.	已全部启动，但 Jellyfin 响应较慢。请等几分钟。
+{} couldn't be removed.	无法移除 {}。
+That didn't work. Try again in a moment.	没有成功。请稍后再试。
+Dashboards	仪表板
+Open {}	打开 {}
+Welcome back: this isn't finished yet	欢迎回来：设置还没完成
+Automation isn't finished yet	自动化还没设置完
+It stopped halfway. Carry on, and it picks up where it was.	它中途停下了。继续，就会从停下的地方接着来。
+Finish setting it up	完成设置
+That isn't your password. It's the one you sign in to Sykino with.	这不是你的密码。请输入你登录 Sykino 时用的密码。
+Sykino couldn't look this PC over. Try again.	Sykino 没能检查这台电脑。请再试一次。
+Automation didn't finish: {} Everything else works. Try again now, or later in Server admin → Automation.	自动化没有完成：{} 其他一切正常。现在再试一次，或稍后在 服务器管理 → 自动化 中重试。
+Try automation again	再试一次自动化
+Something went wrong on the way.	途中出了点问题。
+No internet right now. It carries on by itself once it's back.	现在没有网络。恢复后会自动继续。
+Putting in what Jellyfin needs. This can take a few minutes.	正在安装 Jellyfin 需要的东西。可能要几分钟。
+More options	更多选项
+Fewer options	收起选项
+Nothing to fill in here: just press Add.	这里无需填写：直接按“添加”即可。
+Starting	正在启动
+Waking up, give it a minute	正在启动，请稍等一分钟
+Phones and TVs at home can't ask for films	家里的手机和电视无法请求影片
+Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Windows 防火墙阻止了运行这些应用的 Docker。“修复”只会让家里的设备重新连接，其他人不行。
+Windows' firewall couldn't be changed.	无法更改 Windows 防火墙。
+Ask for a film or show, and it comes by itself.	请求一部影片或剧集，它就会自动出现。

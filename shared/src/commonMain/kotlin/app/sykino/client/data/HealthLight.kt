@@ -81,8 +81,8 @@ object HealthLight {
 
     /** The worst thing wrong, said plainly; red stops films coming in, orange is something to look at. */
     fun of(all: List<ServiceHealth>, disk: DiskGuard.State?, sources: Boolean? = null): Light {
-        // what only the server's own computer can see isn't a fault seen from here, nor a service given time to update
-        val health = settled(all).filter { !it.onlyOnServer }
+        // what only the server's own computer can see isn't a fault seen from here, nor a service given time to update or to start
+        val health = settled(all).filter { !it.onlyOnServer && !it.starting }
         fun down(s: Service) = health.firstOrNull { it.link.service == s && !it.ok }
         val downloader = health.firstOrNull { it.link.service.downloads && it.link.service != Service.Vpn && !it.ok }
         return when {

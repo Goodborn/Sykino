@@ -47,8 +47,8 @@ class WindowsServerInstaller(
             portTaken = !portFree() && !answers(),
             firewall = if (firewallOn) WindowsInstall.firewallCommands(port, Discovery.hasTailscale()) else emptyList(),
             homeNetworks = if (firewallOn) networks else emptyList(),
-            asks = "Windows asks you to allow it",
-            asksShort = "Windows asks you to allow it",
+            asks = "Windows asks about PowerShell: that's Sykino, press Yes",
+            asksShort = "Windows asks about PowerShell: that's Sykino, press Yes",
             shell = "In PowerShell, as administrator",
             missing = "This PC can't install Jellyfin by itself.",
         )
@@ -133,7 +133,7 @@ class WindowsServerInstaller(
         } finally { follow(log) { progressLine(it, progress) }; dir.deleteRecursively() }
         return when {
             code == 0 -> null
-            code == null -> "Windows wasn't allowed to make the change, so nothing was changed."
+            code == null -> "Nothing was changed: Windows needs your Yes. It asks about PowerShell, and that's Sykino setting things up."
             step == null -> "Windows couldn't start the setup."
             else -> explain(otherwise)
         }
@@ -196,7 +196,7 @@ class WindowsServerInstaller(
     private fun explain(otherwise: String): String {
         val text = recent.text()
         return when {
-            WindowsInstall.DISK_FULL.lowercase() in text -> "This PC's disk is full."
+            WindowsInstall.DISK_FULL.lowercase() in text || diskFull(System.getenv("SystemDrive")?.plus("\\"), System.getProperty("user.home")) -> "This PC's disk is full."
             WindowsInstall.NO_DOWNLOAD.lowercase() in text || listOf("remote name could not be resolved", "unable to connect", "could not establish trust",
                 "the operation has timed out", "underlying connection was closed").any { it in text } -> NO_DOWNLOAD
             "not enough space" in text || "disk is full" in text -> "This PC's disk is full."
@@ -263,8 +263,11 @@ class WindowsServerInstaller(
         return if (run(cmd, seconds = seconds, quiet = true) { out.appendLine(it) } == 0) out.toString() else null
     }
 
-    /** Runs [cmd], nothing to type into, each output line to [log]. Its exit code; -1 when it couldn't start or ran too long. */
-    internal fun run(cmd: List<String>, seconds: Long = 60, quiet: Boolean = false, log: ((String) -> Unit)? = null): Int = runCatching {
+    /**
+     * Runs [cmd], nothing to type into, each output line to [log]. Its exit code; -1 when it couldn't start, ran too long,
+     * or [stop] (asked every few seconds) said to end it.
+     */
+    internal fun run(cmd: List<String>, seconds: Long = 60, quiet: Boolean = false, stop: (() -> Boolean)? = null, log: ((String) -> Unit)? = null): Int = runCatching {
         val p = ProcessBuilder(cmd.map(::windowsArg)).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("NUL"))).start()
         val reader = Thread {
             p.inputStream.bufferedReader().forEachLine { line ->
@@ -273,10 +276,49 @@ class WindowsServerInstaller(
                 log?.invoke(line)
             }
         }.apply { isDaemon = true; start() }
-        if (!p.waitFor(seconds, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1 }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
+        while (true) {
+            val left = until - System.nanoTime()
+            if (p.waitFor(if (stop == null) left else minOf(left, TimeUnit.SECONDS.toNanos(5)), TimeUnit.NANOSECONDS)) break
+            if (System.nanoTime() >= until || stop?.invoke() == true) { p.destroyForcibly(); return -1 }
+        }
         reader.join(2000)
         p.exitValue()
     }.getOrDefault(-1)
+}
+
+/**
+ * Watches the internet while something downloads. Docker says nothing of a line that went away in the middle, and after
+ * a long while it hangs for minutes more once it's back. This says so ([say], once it's been gone for two looks) and, back
+ * after a longer time, tells to start that download anew (what it had is kept); a short gap Docker gets over by itself.
+ * A PC that never reaches [reach] directly (a proxy) is left alone.
+ */
+internal class LineWatch(private val say: (String) -> Unit, private val reach: () -> Boolean) {
+    private var seen = false
+    private var missed = 0
+
+    /** One look: true when the line was gone for long and is back. */
+    fun back(): Boolean {
+        if (reach()) {
+            val gone = missed
+            seen = true; missed = 0
+            if (gone in 2 until LONG) say("Trying the download again…")
+            return gone >= LONG
+        }
+        if (seen && ++missed == 2) say(JellyfinInstall.WAITING)
+        return false
+    }
+
+    companion object {
+        /** Looks missed in a row, about half a minute, after which Docker isn't waited for. */
+        const val LONG = 5
+
+        /** Whether the place [image] comes from can be reached at all. */
+        fun reaches(image: String): Boolean {
+            val host = image.substringBefore('/', "").takeIf { '.' in it } ?: "registry-1.docker.io"
+            return runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, 443), 4_000) } }.isSuccess
+        }
+    }
 }
 
 private const val NO_DOWNLOAD = "The download didn't work. Is the internet on?"
@@ -377,6 +419,23 @@ object WindowsInstall {
     }
 
     /**
+     * Waits for Jellyfin's installer (\$p), answering what it asks. Silent or not, it asks "Could not start the Jellyfin
+     * Server service: Abort, Retry, Ignore?" when the service takes more than some seconds, as on a slow or busy PC,
+     * and waits for ever. The service is there and starting, so that's Ignore (5), the last thing it does; any other
+     * question is closed. After ten minutes it's stopped, which ends in words and Try again.
+     */
+    private val ANSWERS = listOf(
+        "\$null = \$p.Handle",
+        "try { Add-Type -Namespace Sykino -Name Win -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(System.IntPtr w, uint m, System.IntPtr a, System.IntPtr b);' } catch {}",
+        "\$asked = 0; \$until = (Get-Date).AddMinutes(10)",
+        "while (-not \$p.WaitForExit(2000)) {",
+        "  if ((Get-Date) -gt \$until) { try { \$p.Kill() } catch {}; Say 'The Jellyfin installer took too long.'; exit 4 }",
+        "  \$p.Refresh(); \$w = \$p.MainWindowHandle",
+        "  if (\$w -ne [IntPtr]::Zero) { \$asked++; try { if (\$asked -le 5) { [void][Sykino.Win]::PostMessage(\$w, 0x111, [IntPtr]5, [IntPtr]::Zero) } else { [void][Sykino.Win]::PostMessage(\$w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } } catch {} }",
+        "}",
+    )
+
+    /**
      * Everything that needs an administrator, in order: the firewall, the film folders, then Jellyfin's
      * installer downloaded (into a fresh folder only administrators can change) and run silently.
      */
@@ -392,10 +451,21 @@ object WindowsInstall {
         appendLine("Fetch ${quote(url)} \$exe")
         appendLine("Say ${quote(JellyfinInstall.MARK + "Start")}")
         // its own answers when silent: a service, started now and with the computer, as Network Service
-        appendLine("\$p = Start-Process -FilePath \$exe -ArgumentList '/S' -Wait -PassThru")
+        appendLine("\$p = Start-Process -FilePath \$exe -ArgumentList '/S' -PassThru")
+        ANSWERS.forEach(::appendLine)
         appendLine("Remove-Item -LiteralPath \$dir -Recurse -Force -ErrorAction SilentlyContinue")
         appendLine("if (\$p.ExitCode -ne 0) { Say ('The Jellyfin installer stopped (' + \$p.ExitCode + ').'); exit 4 }")
         appendLine("Start-Service -Name ${quote(SERVICE)} -ErrorAction SilentlyContinue")
+    }
+
+    /**
+     * Jellyfin's service stopped and kept from starting with the computer, or both put back. (Its installer makes it
+     * start by itself, so that's how it goes back.)
+     */
+    fun switchScript(on: Boolean): String = buildString {
+        appendLine("Say ${quote(JellyfinInstall.MARK + "Prepare")}")
+        appendLine("Set-Service -Name ${quote(SERVICE)} -StartupType ${if (on) "Automatic" else "Manual"}")
+        appendLine(if (on) "Start-Service -Name ${quote(SERVICE)}" else "Stop-Service -Name ${quote(SERVICE)} -Force")
     }
 
     /** Only the film folders (a library added later, on folders they couldn't open up themselves). */

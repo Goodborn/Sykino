@@ -85,8 +85,7 @@ internal fun TopRankCard(api: Jellyfin, e: TopEntry, rank: Int, posterHeight: Dp
             if (picture != null) RowImage(picture, Modifier.fillMaxSize())
             // only when it isn't here yet: where it stands
             if (item == null && f.wanted != Wanted.Here) {
-                val (text, color) = wantedLabel(f.tmdbId, f.tv, f.wanted) ?: ("Request" to accent)
-                PosterChip(text, color, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+                WantedChip(f.tmdbId, f.tv, f.wanted, f.quiet, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), onPoster = true, otherwise = "Request" to accent)
             }
         }
     }

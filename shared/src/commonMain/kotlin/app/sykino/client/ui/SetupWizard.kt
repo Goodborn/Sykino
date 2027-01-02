@@ -142,8 +142,10 @@ internal class SetupWork(private val post: (() -> Unit) -> Unit) : SetupProgress
     val log = mutableStateListOf<String>()
 
     private var moved = false
+    /** The furthest [overall] has been: a ring that goes back looks like something was lost. */
+    private var furthest = 0f
 
-    fun reset(s: List<SetupStep>) { steps = s; current = s.firstOrNull(); fraction = null; problem = null; log.clear(); moved = false }
+    fun reset(s: List<SetupStep>) { steps = s; current = s.firstOrNull(); fraction = null; problem = null; log.clear(); moved = false; furthest = 0f }
     fun fail(p: String) { problem = p }
 
     override fun step(s: SetupStep) = post {
@@ -159,7 +161,8 @@ internal class SetupWork(private val post: (() -> Unit) -> Unit) : SetupProgress
         fun weight(s: SetupStep) = when (s) { SetupStep.Download, SetupStep.Automation -> 5f; SetupStep.Start, SetupStep.Connect -> 2f; else -> 1f }
         val i = steps.indexOf(current).takeIf { it >= 0 } ?: return 0f
         val total = steps.sumOf { weight(it).toDouble() }.toFloat()
-        return (steps.take(i).sumOf { weight(it).toDouble() }.toFloat() + weight(steps[i]) * (fraction ?: creep)) / total
+        furthest = maxOf(furthest, (steps.take(i).sumOf { weight(it).toDouble() }.toFloat() + weight(steps[i]) * (fraction ?: creep)) / total)
+        return furthest
     }
 }
 
@@ -265,6 +268,23 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
     var hideUnfinished by remember { mutableStateOf(true) }
     // what went in, said on the last page
     var found by remember { mutableStateOf<String?>(null) }
+    val unfinished = remember { app.sykino.client.data.AutomationUnfinished(platform) }
+    suspend fun runAutomation() {
+        val auto = autoInstaller ?: return
+        work.step(SetupStep.Automation)
+        autoProblem = try {
+            app.sykino.client.data.AutomationSetup(api, auto, installer, unfinished).run(name.trim(), password, openFirewall, work, hideUnfinished = hideUnfinished)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { work.log("$e"); "Something went wrong on the way." }
+        autoProblem?.let { work.log("Automation: $it") }
+        work.step(SetupStep.Connect)
+    }
+    /** Automation once more from the last page, when only that didn't get through: everything else is in already. */
+    fun automationAgain() {
+        if (phase == Phase.Work) return
+        work.reset(listOf(SetupStep.Automation, SetupStep.Connect))
+        phase = Phase.Work
+        scope.launch { runAutomation(); work.fraction(1f); kotlinx.coroutines.delay(600); phase = Phase.Done }
+    }
     LaunchedEffect(phase) { if (phase == Phase.Done) found = runCatching { foundWords(api) }.getOrNull() }
     fun start() {
         // one at a time: a double click must not set two going
@@ -287,6 +307,7 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
             }
         }
         attempt work@{
+            val withAutomation = asksAuto && automate && autoInstaller != null
             val address = if (here) {
                 // remembered first, so a setup cut short (the app closed halfway) carries on the same way next time
                 prefs.putString("way", way.name)
@@ -295,19 +316,14 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                 installer.install(way, folders.map { it.path }.distinct(), openFirewall, work, extra)?.let { work.fail(it); return@work }
                 installer.address
             } else target?.address ?: return@work
+            // closed from here on, they're signed in already: the next start goes back to automation's set-up by itself
+            if (withAutomation) api.probe(address)?.id?.let { unfinished.begin(it, hideUnfinished) }
             ServerSetup(api, address).finish(null, name.trim(), password, librariesOf(folders), app.sykino.sys.deviceLanguage() + app.sykino.sys.deviceCountry().let { if (it.isEmpty()) "" else "-$it" }) { work.step(it) }
                 ?.let { work.fail(it); return@work }
             // the PC's own server goes by its home-network address from now on (127.0.0.1 kept as a spare)
             reachAt = (if (here) api.adoptHomeAddress() else address.takeIf { app.sykino.client.data.isHomeNetwork(it) })?.let(::shortAddress)
             // new films by themselves: the apps next to Jellyfin, connected to it; a problem there doesn't stop the rest
-            if (asksAuto && automate && autoInstaller != null) {
-                work.step(SetupStep.Automation)
-                autoProblem = runCatching {
-                    app.sykino.client.data.AutomationSetup(api, autoInstaller, installer).run(name.trim(), password, openFirewall, work, hideUnfinished = hideUnfinished)
-                }.getOrElse { it.message ?: "it stopped" }
-                autoProblem?.let { work.log("Automation: $it") }
-                work.step(SetupStep.Connect)
-            }
+            if (withAutomation) runAutomation()
             work.step(SetupStep.Films); work.fraction(1f)
             // no "drive nearly full" or other warnings greeting a family that has just set it all up
             app.sykino.client.data.DiskGuard.quietAfterSetup(platform.prefs("ready"))
@@ -386,9 +402,9 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                             // whole sentences; Windows asks twice with automation (Jellyfin, then Docker Desktop), a Linux PC once
                             val windows = check?.asksShort?.startsWith("Windows") == true
                             Text(when {
-                                asksAuto && automate && windows -> "About 10 minutes · Windows asks you to allow it twice"
+                                asksAuto && automate && windows -> "About 10 minutes · Windows asks about PowerShell twice: press Yes"
                                 asksAuto && automate -> "About 10 minutes · this PC asks for its password once"
-                                password4pc && windows -> "Under 5 minutes · Windows asks you to allow it once"
+                                password4pc && windows -> "Under 5 minutes · Windows asks about PowerShell once: press Yes"
                                 password4pc -> "Under 5 minutes · this PC asks for its password once"
                                 here -> "Under 5 minutes"
                                 else -> "Under a minute"
@@ -402,11 +418,12 @@ fun SetupWizard(api: Jellyfin, server: ServerInfo?, onDone: () -> Unit, onHaveOn
                     onOpen = { openFirewall = true; start() }, onSelf = { openFirewall = false; start() }, onBack = { phase = Phase.Ask })
                 Phase.Work -> Working(work, compact, onRetry = ::start, onBack = { phase = Phase.Ask })
                 Phase.Filling -> FilmsGoingIn(api, compact, onSkip = { phase = Phase.Done }, onFinished = { filled = true; phase = Phase.Done })
-                Phase.Done -> Done(name.trim(), reachAt, compact, filled, found = found, onDone = onDone, note = when {
+                Phase.Done -> Done(name.trim(), reachAt, compact, filled, found = found, onDone = onDone,
+                    onAgain = if (asksAuto && automate && autoProblem != null && autoInstaller?.restartPending != true) ::automationAgain else null, note = when {
                     !(asksAuto && automate) -> null
                     autoProblem != null && autoInstaller?.restartPending == true ->
                         "Automation needs one restart of Windows to finish. Restart whenever it suits you: Sykino opens again by itself, straight back at Automation's set-up."
-                    autoProblem != null -> "Automation didn't finish: $autoProblem Try again in Server admin → Automation."
+                    autoProblem != null -> "Automation didn't finish: $autoProblem Everything else works. Try again now, or later in Server admin → Automation."
                     else -> "New films by themselves is on. Add where downloads come from in Server admin → Automation → Sources."
                 })
             }
@@ -764,7 +781,7 @@ internal fun FirewallStep(commands: List<String>, networks: List<String>, compac
             }
             Column(Modifier.rise(4).padding(top = 28.dp).widthIn(max = 380.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 GoButton("Open them for me", true, onOpen)
-                Text("$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
+                Text(if (asks.startsWith("Windows")) asks else "$asks once", fontSize = 13.sp, color = Jb.textFaint, modifier = Modifier.padding(top = 8.dp))
                 if (showing) GlassButton("I've run them myself", null, onSelf, Modifier.padding(top = 18.dp))
                 else Text("Show the commands", fontSize = 13.sp, color = lavender,
                     modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable { showing = true }.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -796,7 +813,7 @@ internal fun Working(work: SetupWork, compact: Boolean, onRetry: () -> Unit, onB
     val creep = remember { Animatable(0f) }
     LaunchedEffect(work.current, work.problem) {
         creep.snapTo(0f)
-        if (work.problem == null) creep.animateTo(0.92f, tween(50_000, easing = CubicBezierEasing(0.1f, 0.6f, 0.3f, 1f)))
+        if (work.problem == null) creep.animateTo(if (work.current == SetupStep.Automation || work.current == SetupStep.Download) 0.12f else 0.92f, tween(50_000, easing = CubicBezierEasing(0.1f, 0.6f, 0.3f, 1f)))
     }
     val target = work.overall(creep.value)
     val shown by animateFloatAsState(target, tween(700, easing = ease), label = "overall")
@@ -811,7 +828,12 @@ internal fun Working(work: SetupWork, compact: Boolean, onRetry: () -> Unit, onB
                 modifier = Modifier.widthIn(max = 520.dp))
         }
         if (!failed && work.current == SetupStep.Prepare)
-            Text(work.asks, fontSize = 15.sp, color = Jb.textDim, modifier = Modifier.padding(top = 8.dp))
+            // (the first line is the asking itself; more means it was given, and the PC is busy)
+            Text(if (work.log.size < 2) work.asks else "Putting in what Jellyfin needs. This can take a few minutes.",
+                fontSize = 15.sp, color = Jb.textDim, modifier = Modifier.padding(top = 8.dp))
+        // the internet went: nothing to do but wait, and it says so
+        if (!failed && work.log.lastOrNull() == app.sykino.client.data.JellyfinInstall.WAITING)
+            Text(app.sykino.client.data.JellyfinInstall.WAITING, fontSize = 15.sp, color = Jb.textDim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(28.dp))
         Column(Modifier.widthIn(max = 320.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val at = work.steps.indexOf(work.current)
@@ -901,7 +923,9 @@ internal suspend fun foundWords(api: Jellyfin): String? {
 @Composable
 internal fun Done(name: String, address: String?, compact: Boolean, filled: Boolean = false, note: String? = null,
                   /** What went in, in words ("5 films and 1 show"), so the person can see it guessed right. */
-                  found: String? = null, onDone: () -> Unit) {
+                  found: String? = null,
+                  /** Tries automation again, when that's what didn't get through. */
+                  onAgain: (() -> Unit)? = null, onDone: () -> Unit) {
     val ring = remember { Animatable(0f) }
     val tick = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -930,6 +954,7 @@ internal fun Done(name: String, address: String?, compact: Boolean, filled: Bool
         note?.let { Text(it, fontSize = 14.sp, color = Jb.textDim, textAlign = TextAlign.Center, lineHeight = 20.sp,
             modifier = Modifier.rise(4).padding(top = 18.dp).widthIn(max = 460.dp)) }
         Box(Modifier.rise(4).padding(top = 36.dp).widthIn(max = 360.dp)) { GoButton("Start watching", true, onDone) }
+        onAgain?.let { Box(Modifier.rise(4).padding(top = 12.dp)) { GlassButton("Try automation again", null, it) } }
     }
 }
 

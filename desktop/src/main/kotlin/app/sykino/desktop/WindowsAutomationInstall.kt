@@ -27,6 +27,7 @@ import app.sykino.client.data.UsenetProvider
 import app.sykino.client.data.VpnSettings
 import app.sykino.client.data.findServices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -76,12 +77,20 @@ class WindowsAutomationInstaller(
      */
     private fun waitForRestart() {
         restartPending = true
+        WindowsDocker.quietWelcome()
         root.mkdirs(); resume.writeText(System.currentTimeMillis().toString())
-        Os.windowsExe?.let { exe ->
-            server.run(listOf("reg", "add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "/v", "Sykino", "/t", "REG_SZ",
-                "/d", "\"${exe.path}\"", "/f"), 20, quiet = true)
-        }
+        openOnce(true)
     }
+
+    private fun openOnce(on: Boolean) {
+        val exe = Os.windowsExe ?: return
+        val key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"
+        server.run(if (on) listOf("reg", "add", key, "/v", "Sykino", "/t", "REG_SZ", "/d", "\"${exe.path}\"", "/f")
+            else listOf("reg", "delete", key, "/v", "Sykino", "/f"), 20, quiet = true)
+    }
+
+    // (waiting for a restart, the entry stays)
+    override suspend fun comesBack(on: Boolean) = withContext(Dispatchers.IO) { if (on || !restartPending) openOnce(on) }
 
     override fun restartNow(): String? {
         if (!restartPending) return "Nothing needs a restart."
@@ -102,16 +111,20 @@ class WindowsAutomationInstaller(
     /** True once Docker answers; opens Docker Desktop itself when it's installed but not running (after a restart, say). */
     override suspend fun keepRunning() = withContext(Dispatchers.IO) {
         if (!installed() || !WindowsDocker.installed()) return@withContext
-        // set to start at sign-in from now on, and started now if a restart left it off (requests wait meanwhile)
-        WindowsDocker.noWindow()
-        if (dockerStarted()) WindowsDocker.settle { dockerUp(10) }
+        // started now if a restart left it off (requests wait meanwhile), and set to start at sign-in from now on. (Not
+        // written while it runs: it'd look settled, and Docker Desktop writes its own back over it)
+        if (dockerStarted()) {
+            WindowsDocker.settle { dockerUp(10) }
+            // an update cut short last time (the PC switched off in the middle): what it had set aside runs again
+            recorded().links.forEach { mend(it.service) }
+        }
         Unit
     }
 
     private fun dockerStarted(): Boolean {
         if (dockerUp()) return true
         if (!WindowsDocker.installed()) return false
-        runCatching { WindowsDocker.noWindow(); ProcessBuilder(WindowsDocker.app).start() }
+        WindowsDocker.open()
         repeat(60) { if (dockerUp(10)) return true; Thread.sleep(3000) }
         return false
     }
@@ -119,40 +132,66 @@ class WindowsAutomationInstaller(
     private fun docker(vararg args: String, seconds: Long = 120, log: ((String) -> Unit)? = null) =
         server.run(listOf(docker) + args, seconds, quiet = false, log = log)
 
-    /** [image] downloaded: three tries (a connection that drops halfway carries on where it was), and one already here will do. */
-    private fun pull(image: String): Boolean {
-        repeat(3) { i ->
-            if (i > 0) Thread.sleep(5000)
-            if (docker("pull", image, seconds = LONG_DOWNLOAD) { server.remember(it) } == 0) return true
+    /** [image] downloaded: patiently (without internet it waits for it, and carries on where it was), and one already here will do. */
+    private suspend fun pull(image: String, progress: SetupProgress? = null): Boolean =
+        // (one named by its exact contents that's here is that very one)
+        "@sha256:" in image && dockerOut("image", "inspect", image) != null || JellyfinInstall.patiently({ line -> progress?.log(line) }, here = { dockerOut("image", "inspect", image) != null }) {
+            val said = StringBuilder()
+            val line = LineWatch({ progress?.log(it) }) { LineWatch.reaches(image) }
+            val code = server.run(listOf(docker, "pull", image), LONG_DOWNLOAD,
+                // (ended by us: said in the words that mean "no internet", so it's tried again like any other lost line)
+                stop = { line.back().also { if (it) said.appendLine("connection reset") } }) { server.remember(it); said.appendLine(it) }
+            (code == 0) to said.toString()
         }
-        return dockerOut("image", "inspect", image) != null
-    }
 
     private fun dockerOut(vararg args: String, seconds: Long = 30): String? = server.output(listOf(docker) + args, seconds)
 
+    /** The apps of a set-up that stopped halfway which run already: Sykino's own, not ones to offer connecting instead. */
+    private fun halfMade(): Set<Service> {
+        if (installed()) return emptySet()
+        val names = dockerOut("ps", "--filter", "label=$label=yes", "--format", "{{.Names}}")?.lines()?.map { it.trim() }.orEmpty()
+        return AutomationStack.services.filter { AutomationStack.container(it, prefix) in names }.toSet()
+    }
+
+    /** An update that was cut short left [s]'s old container aside: it worked, so it has its name again and runs. */
+    private fun mend(s: Service) {
+        val name = AutomationStack.container(s, prefix)
+        if (dockerOut("inspect", "-f", "{{.Name}}", "$name-old") == null) return
+        docker("rm", "-f", name, seconds = 60)
+        docker("stop", "$name-old", seconds = 120)   // (it may still be stopping: what's started now would end with it)
+        if (docker("rename", "$name-old", name) == 0) docker("start", name)
+    }
+
     // --- check ----------------------------------------------------------------------------------------
 
-    override suspend fun check(folders: AutoFolders): AutoCheck = withContext(Dispatchers.IO) {
+    override suspend fun check(folders: AutoFolders, resuming: Boolean): AutoCheck = withContext(Dispatchers.IO) {
         val installedDocker = WindowsDocker.installed()
+        // (each question to Windows starts a PowerShell of its own, seconds on a slow PC: asked side by side, so the page is there sooner)
+        val on = async { lookAtFirewall && firewallOn() }
+        val entry = async { !lookAtFirewall || firewallEntryThere() }
+        val home = async { if (lookAtFirewall) homeEntry() else null }
+        val facts = async { if (installedDocker) "" else server.output(WindowsInstall.powershell(WindowsDocker.FACTS), 30).orEmpty() }
         val up = installedDocker && dockerUp()
         val free = existing(File(folders.films))?.usableSpace?.div(1_000_000_000)
-        val facts = if (installedDocker) "" else server.output(WindowsInstall.powershell(WindowsDocker.FACTS), 30).orEmpty()
         // Docker Desktop and Windows' Linux part take about 8 GB of the room asked for: once they're in (after the
         // restart, say) that part is used, so the rest isn't stopped for lacking it again
         val needGb = if (installedDocker) minFreeGb - DOCKER_GB else minFreeGb
+        // Docker Desktop goes on Windows' own drive, which needn't be the films'
+        val own = if (installedDocker) null else System.getenv("SystemDrive")?.let { existing(File("$it\\")) }?.usableSpace?.div(1_000_000_000)
         val missing = when {
-            !installedDocker && !WindowsDocker.canRunLinux(facts) ->
+            !installedDocker && !WindowsDocker.canRunLinux(facts.await()) ->
                 "This PC can't run Docker Desktop. Turn on virtualization (VT-x or SVM) in the PC's firmware settings, then try again."
-            free != null && free < needGb -> "It needs at least $needGb GB free on your films' drive ($free GB now)."
-            else -> null
+            else -> AutomationStack.roomShort(free, needGb, own, resuming, docker = DOCKER_GB)
         }
-        val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
+        val half = if (up) halfMade() else emptySet()
+        val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList()).filter { it.service !in half }
         val ports = ports()
-        // the Yes: for Docker Desktop, and for the one firewall entry that lets the apps reach Jellyfin
-        val needsYes = !up || lookAtFirewall && !firewallEntryThere()
+        // the Yes: for Docker Desktop (not for opening one that's only closed), and for the one firewall entry that lets the apps reach Jellyfin
+        val needsYes = !installedDocker || !up && !WindowsDocker.wslReady() || !entry.await()
         AutoCheck(up, needsYes, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
-            firewall = if (lookAtFirewall && firewallOn()) WindowsDocker.firewallCommands(ports.values.toList(), Discovery_hasTailscale()) else emptyList(),
-            asks = "Windows asks you to allow it")
+            // (already let through, by a set-up that stopped halfway, say: not asked again, and no second Yes for it)
+            firewall = if (on.await() && !WindowsDocker.opens(home.await(), ports.values, Discovery_hasTailscale())) WindowsDocker.firewallCommands(ports.values.toList(), Discovery_hasTailscale()) else emptyList(),
+            asks = "Windows asks about PowerShell: that's Sykino, press Yes")
     }
 
     private fun Discovery_hasTailscale() = runCatching { app.sykino.client.data.Discovery.hasTailscale() }.getOrDefault(false)
@@ -162,6 +201,24 @@ class WindowsAutomationInstaller(
 
     private fun firewallEntryThere() = server.output(WindowsInstall.powershell(
         "if (Get-NetFirewallRule -Group ${WindowsInstall.quote(WindowsDocker.GROUP)} -ErrorAction SilentlyContinue) { 'yes' }"))?.trim() == "yes"
+
+    override suspend fun shutOut() = withContext(Dispatchers.IO) {
+        // (only once they were let in: who chose to keep them out isn't asked again)
+        lookAtFirewall && installed() && server.output(WindowsInstall.powershell(WindowsDocker.HOME_LET_IN))?.trim() == "yes" &&
+            !server.output(WindowsInstall.powershell(WindowsDocker.BLOCKS)).isNullOrBlank() && firewallOn()
+    }
+
+    override suspend fun letBackIn() = withContext(Dispatchers.IO) {
+        server.asAdmin(WindowsDocker.unblock().joinToString("\n"), Silent, "Windows' firewall couldn't be changed.")
+    }
+
+    private object Silent : SetupProgress {
+        override fun step(s: SetupStep) {}
+        override fun fraction(f: Float?) {}
+        override fun log(line: String) {}
+    }
+
+    private fun homeEntry() = server.output(WindowsInstall.powershell(WindowsDocker.HOME_ENTRY))
 
     // --- install --------------------------------------------------------------------------------------
 
@@ -182,20 +239,25 @@ class WindowsAutomationInstaller(
         val qbitUser = before[Service.QBittorrent]?.user?.ifBlank { null } ?: "sykino"
         val qbitPassword = before[Service.QBittorrent]?.password?.ifBlank { null } ?: AutomationStack.newPassword()
         val (shares, seen) = WindowsDocker.layout(folders)
+        val tz = java.util.TimeZone.getDefault().id
+        val id = DesktopDocker.ID
+        // everything is pulled first, then given its settings and started: making a container downloads what's missing by
+        // itself, but with two minutes for it, nothing on the ring, and no waiting for an internet that's gone
+        for ((i, s) in AutomationStack.services.withIndex()) {
+            progress.log("Downloading ${s.label}…")
+            progress.fraction(i.toFloat() / AutomationStack.services.size)
+            if (!pull(images.getValue(s), progress)) return@withContext null to explain("${s.label} couldn't be downloaded.")
+        }
+        progress.step(SetupStep.Connect)
         // settings before their first start (in a volume of the service's own; one with settings but no key of ours is made again)
         for (s in AutomationStack.services) {
             val files = seedFiles(s, ports.getValue(s), keys.getValue(s), qbitUser, qbitPassword, seen) ?: continue
-            if (before[s] == null) { docker("rm", "-f", AutomationStack.container(s, prefix), seconds = 60); docker("volume", "rm", volume(s)) }
+            // (a set-up stopped right in [seed] leaves its helper, which keeps the volume from going: the app would then start
+            // with that go's key and never answer to this one's)
+            docker("rm", "-f", helper(s), seconds = 60)
+            if (before[s] == null) { docker("rm", "-f", AutomationStack.container(s, prefix), seconds = 60); docker("volume", "rm", "-f", volume(s)) }
             if (dockerOut("volume", "inspect", volume(s)) == null) seed(s, files)?.let { return@withContext null to it }
         }
-        val tz = java.util.TimeZone.getDefault().id
-        val id = DesktopDocker.ID
-        // everything is pulled first, then started
-        for (s in AutomationStack.services) {
-            progress.log("Downloading ${s.label}…")
-            if (!pull(images.getValue(s))) return@withContext null to explain("${s.label} couldn't be downloaded.")
-        }
-        progress.step(SetupStep.Connect)
         for (s in AutomationStack.services) {
             val run = AutomationStack.dockerRun(s, "", emptyList(), id, id, tz, ports.getValue(s), prefix, label, images.getValue(s),
                 desktop = DesktopDocker(shares))
@@ -228,9 +290,11 @@ class WindowsAutomationInstaller(
         val linux = WindowsDocker.wslReady()
         var restart = false
         restartPending = false
+        // (Try again, after it was let through: no second Yes for what's already open)
+        val letIn = openFirewall && lookAtFirewall && !WindowsDocker.opens(homeEntry(), ports().values, Discovery_hasTailscale())
         val firewall = (if (lookAtFirewall) WindowsDocker.jellyfinEntry() else emptyList()) +
-            (if (openFirewall) WindowsDocker.firewallCommands(ports().values.toList(), Discovery_hasTailscale()) else emptyList())
-        if (!installedDocker || !linux || openFirewall && lookAtFirewall || lookAtFirewall && !firewallEntryThere()) {
+            (if (letIn) WindowsDocker.firewallCommands(ports().values.toList(), Discovery_hasTailscale()) else emptyList())
+        if (!installedDocker || !linux || letIn || lookAtFirewall && !firewallEntryThere()) {
             val user = (System.getenv("USERDOMAIN")?.let { "$it\\" } ?: "") + System.getProperty("user.name")
             val watch = object : SetupProgress by progress {
                 override fun log(line: String) { if (line.trim() == WindowsDocker.RESTART) restart = true else progress.log(line) }
@@ -244,10 +308,16 @@ class WindowsAutomationInstaller(
             waitForRestart()
             return RESTART_WORDS
         }
-        if (dockerUp()) return null
+        if (dockerUp()) {
+            // up already (it opens by itself after set-up's restart): its settings still have to say that it starts with
+            // Windows, and without its window, or the apps would be gone after the next restart
+            WindowsDocker.settle { dockerUp(10) }
+            return if (dockerUp()) null else "Docker Desktop didn't start. Open it from the Start menu, then try again."
+        }
+        WindowsDocker.quietWelcome()
         progress.step(SetupStep.Automation)
         progress.log("Starting Docker Desktop…")
-        runCatching { WindowsDocker.noWindow(); ProcessBuilder(WindowsDocker.app).start() }
+        WindowsDocker.open()
         repeat(100) { if (dockerUp(10)) { withContext(Dispatchers.IO) { WindowsDocker.settle { dockerUp(10) } }; return null }; delay(3000) }
         if (!installedDocker) { waitForRestart(); return RESTART_WORDS }
         return if (restart) "Docker Desktop is installed. Restart this PC, then open Sykino and press Set it up again."
@@ -262,10 +332,13 @@ class WindowsAutomationInstaller(
         else -> null
     }
 
+    /** The container that only carries [s]'s first settings into its volume, gone right after. */
+    private fun helper(s: Service) = "$prefix-seed-${s.name.lowercase()}"
+
     /** A volume for [s] holding [files], put there through a container that never starts. */
     private fun seed(s: Service, files: Map<String, String>): String? {
         val dir = File(System.getenv("TEMP") ?: root.path, "sykino-seed-${s.name.lowercase()}").apply { deleteRecursively(); mkdirs() }
-        val temp = "$prefix-seed-${s.name.lowercase()}"
+        val temp = helper(s)
         try {
             for ((path, text) in files) File(dir, path).apply { parentFile.mkdirs() }.writeText(text)
             if (docker("volume", "create", "--label", "$label=yes", volume(s)) != 0) return explain("Docker couldn't make a place for ${s.label}'s settings.")
@@ -292,12 +365,16 @@ class WindowsAutomationInstaller(
     // --- remove -----------------------------------------------------------------------------------------
 
     override suspend fun remove(settings: Boolean): String? = withContext(Dispatchers.IO) {
-        if (!WindowsDocker.installed() || !dockerUp()) {
-            // nothing of ours can be running when Docker isn't
-            if (!dockerUp()) { if (settings) root.deleteRecursively() else record.delete(); return@withContext null }
+        if (!dockerUp()) {
+            // Docker Desktop taken off the PC: nothing of ours is left in it
+            if (!WindowsDocker.installed()) { if (settings) root.deleteRecursively() else record.delete(); return@withContext null }
+            // only closed: the apps would be back the next time it opens, so it's opened to take them off for real
+            if (!dockerStarted()) return@withContext "Docker Desktop didn't start. Open it from the Start menu, then try again."
         }
         val names = dockerOut("ps", "-aq", "--filter", "label=$label=yes")?.lines()?.filter { it.isNotBlank() }.orEmpty()
-        for (n in names) docker("rm", "-f", n, seconds = 60)
+        // (and the helpers of a set-up that was stopped: they'd keep the settings' places from going)
+        val helpers = dockerOut("ps", "-aq", "--filter", "name=^/?$prefix-seed-")?.lines()?.filter { it.isNotBlank() }.orEmpty()
+        for (n in names + helpers) docker("rm", "-f", n, seconds = 60)
         if (settings) {
             dockerOut("volume", "ls", "-q", "--filter", "label=$label=yes")?.lines()?.filter { it.isNotBlank() }?.forEach { docker("volume", "rm", "-f", it) }
             docker("network", "rm", network)
@@ -371,15 +448,18 @@ class WindowsAutomationInstaller(
         server.recent.clear()
         progress.step(SetupStep.Automation)
         // every new version first (a failed download changes nothing), then each swapped, the old one kept aside
+        todo.forEach { mend(it) }
         for (s in todo) {
             progress.log("Downloading ${s.label}…")
-            if (!pull(images.getValue(s))) return@withContext "The update couldn't download ${s.label}: " + explain("no connection")
+            if (!pull(images.getValue(s), progress)) return@withContext "The update couldn't download ${s.label}: " + explain("no connection")
         }
         for (s in todo) {
             val name = AutomationStack.container(s, prefix)
             val run = runFor(s, setup, keys, vpn)
-            docker("rm", "-f", "$name-old", seconds = 60)
-            if (docker("rename", name, "$name-old") != 0) return@withContext "The update couldn't start: ${s.label}'s old version couldn't be set aside."
+            if (docker("rename", name, "$name-old") != 0) {
+                todo.forEach { mend(it) }
+                return@withContext "The update couldn't start: ${s.label}'s old version couldn't be set aside."
+            }
             docker("stop", "$name-old", seconds = 120)
             if (server.run(listOf(docker) + run.drop(1), 300) != 0) { server.remember("start failed") }
         }
@@ -463,11 +543,13 @@ class WindowsAutomationInstaller(
         val s = Service.Sabnzbd
         val port = keys[s]?.url?.let { portOf(it) } ?: (AutomationStack.SABNZBD_PORT + portOffset).let { want -> (want until want + 50).first { free(it) } }
         val key = keys[s]?.key?.ifBlank { null } ?: AutomationStack.newKey()
+        // (downloaded before anything is taken away: without internet the one that's there stays)
+        progress.step(SetupStep.Automation)
+        if (!pull(images.getValue(s), progress)) return@withContext null to explain("SABnzbd couldn't be downloaded.")
         // the provider's details are SABnzbd's own settings, made fresh each time (a new provider replaces the old)
-        docker("rm", "-f", AutomationStack.container(s, prefix), seconds = 60)
+        for (c in listOf(AutomationStack.container(s, prefix), helper(s))) docker("rm", "-f", c, seconds = 60)
         docker("volume", "rm", "-f", volume(s))
         seed(s, mapOf("sabnzbd.ini" to AutomationStack.sabConfig(port, key, AutomationStack.newKey(), setup.optString("seenDownloads"), provider)))?.let { return@withContext null to it }
-        progress.step(SetupStep.Automation)
         replaceAndRun(s, runFor(s, setup, keys.with(ServiceLink(s, "http://127.0.0.1:$port", key)), null))?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
         val link = waitFor(s, "http://127.0.0.1:$port", key, "", "") ?: return@withContext null to "SABnzbd was installed but didn't start."
@@ -498,7 +580,7 @@ class WindowsAutomationInstaller(
         for (sub in listOf("films", "shows")) File(setup.optString("downloads") + "\\direct\\" + sub).mkdirs()
         progress.step(SetupStep.Automation)
         for (x in listOf(Service.JDownloader, Service.Downarr)) {
-            if (!pull(images.getValue(x))) return@withContext null to explain("${x.label} couldn't be downloaded.")
+            if (!pull(images.getValue(x), progress)) return@withContext null to explain("${x.label} couldn't be downloaded.")
         }
         for (x in listOf(Service.JDownloader, Service.Downarr)) replaceAndRun(x, runFor(x, setup, keys, null))?.let { return@withContext null to it }
         progress.step(SetupStep.Connect)
@@ -538,7 +620,7 @@ class WindowsAutomationInstaller(
             setup.getJSONObject("images").remove(Service.Vpn.name)
         }
         progress.step(SetupStep.Automation)
-        if (vpn != null && !pull(images.getValue(Service.Vpn))) return@withContext null to explain("The VPN couldn't be downloaded.")
+        if (vpn != null && !pull(images.getValue(Service.Vpn), progress)) return@withContext null to explain("The VPN couldn't be downloaded.")
         // kill switch: a VPN being turned on counts as on from here, so a failure below leaves downloads stopped
         // rather than going out without it
         if (vpn != null) { record.writeSafely(keys.toJson()); made.writeSafely(setup.toString()) }
@@ -557,9 +639,11 @@ class WindowsAutomationInstaller(
     /** Each service's usual port (plus the tests' offset), or the next free one when something else has it. */
     private fun ports(): Map<Service, Int> {
         val taken = mutableSetOf<Int>()
+        // (a set-up that stopped halfway holds its own ports: it's made again there)
+        val half = if (dockerUp()) halfMade() else emptySet()
         return AutomationStack.services.associateWith { s ->
             val want = s.port + portOffset
-            val p = (want until want + 50).firstOrNull { it !in taken && free(it) } ?: want
+            val p = (want until want + 50).firstOrNull { it !in taken && (free(it) || it == want && s in half) } ?: want
             taken += p
             p
         }
@@ -579,7 +663,8 @@ class WindowsAutomationInstaller(
     private fun explain(otherwise: String): String {
         val text = server.recent.text()
         return when {
-            listOf("no such host", "i/o timeout", "tls handshake", "connection refused", "dial tcp", "temporary failure").any { it in text } ->
+            diskFull(System.getenv("SystemDrive")?.plus("\\"), System.getProperty("user.home")) -> "This PC's disk is full."
+            JellyfinInstall.noInternet(text) ->
                 "Docker couldn't download the apps. Is the internet on?"
             "toomanyrequests" in text || "rate limit" in text -> BUSY_DOCKER
             "no space left" in text || "disk is full" in text -> "Docker Desktop's disk is full."
@@ -631,18 +716,40 @@ private const val RESTART_WORDS = "Windows needs one restart to finish getting r
 object WindowsDocker {
     private val programFiles get() = System.getenv("ProgramFiles") ?: "C:\\Program Files"
     val app: String get() = "$programFiles\\Docker\\Docker\\Docker Desktop.exe"
+    /** Sykino's own automation is set up on this PC, so Docker Desktop has to run whenever the PC does. */
+    val hasAutomation: Boolean get() = System.getenv("LOCALAPPDATA")?.let { File(it, "Sykino\\automation\\keys.json").isFile } == true
 
     /**
      * Docker Desktop as automation needs it: started when someone signs in to Windows (its own default is off, so after
      * a restart Seerr, Radarr and the rest stayed down until someone opened it, and requests from phones failed), and
      * without its own window (it opened over Sykino, asking to sign in, at every start). Its other settings stay.
      */
-    fun noWindow() = runCatching {
+    private fun noWindow() = runCatching {
+        // (while it runs they wouldn't count, only look right: it keeps its own in memory)
+        if (isOpen()) return@runCatching
         val f = settingsFile() ?: return@runCatching
         val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: JSONObject()
         if (settled(o)) return@runCatching
         f.parentFile.mkdirs()
         f.writeText(o.put("OpenUIOnStartupDisabled", true).put("AutoStart", true).put("DisplayedOnboarding", true).toString(2))
+    }
+
+    /**
+     * Keeps the welcome pages away that would open over Sykino the first time Windows' Linux part and Docker Desktop run
+     * (after set-up's restart, "Welcome to WSL" and Docker's "sign in" both stood in front of it): WSL is told its
+     * welcome was seen, Docker Desktop's settings are there before it first starts, and it isn't started at the next
+     * sign-in by its installer's own entry. Sykino starts it itself, and it starts with Windows from then on ([noWindow]).
+     */
+    fun quietWelcome() {
+        fun reg(vararg words: String) = runCatching {
+            ProcessBuilder("reg", *words).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val windows = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion"
+        reg("add", "$windows\\Lxss", "/v", "OOBEComplete", "/t", "REG_DWORD", "/d", "1", "/f")
+        // (when its own settings say it starts with Windows, the entry is right and stays)
+        val starts = settingsFile()?.let { f -> runCatching { JSONObject(f.readText()).optBoolean("AutoStart") }.getOrNull() } == true
+        if (installed() && !starts) reg("delete", "$windows\\Run", "/v", "Docker Desktop", "/f")
+        noWindow()
     }
 
     private fun settingsFile() = System.getenv("APPDATA")?.let { java.io.File(it, "Docker\\settings-store.json") }
@@ -652,18 +759,70 @@ object WindowsDocker {
     /**
      * Docker Desktop keeps its settings in memory while it runs and writes them all back, so [noWindow] written before its
      * first start or while it runs was lost (its window then opened over Sykino with "Welcome to Docker, sign in", and
-     * it didn't start with Windows). Once it's up: when they didn't stick, its window app is closed, they're written
-     * and it's started again (the containers keep running meanwhile). True when nothing was needed or it's back up.
+     * it didn't start with Windows). Once it's up: when they didn't stick, it's closed, they're written and it's started
+     * again. All that runs in it stops meanwhile, so what ran is started again after, the person's own containers too.
+     * True when nothing was needed or it's back up.
      */
     fun settle(up: () -> Boolean): Boolean {
         val f = settingsFile() ?: return true
         if (runCatching { settled(JSONObject(f.readText())) }.getOrDefault(false)) return true
-        runCatching { ProcessBuilder("taskkill", "/IM", "Docker Desktop.exe", "/F").redirectErrorStream(true).start().waitFor() }
-        Thread.sleep(5000)
+        val ran = runCatching {
+            val p = ProcessBuilder(cli(), "ps", "-q", "--no-trunc").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            p.inputStream.bufferedReader().readLines().map { it.trim() }.filter { it.isNotEmpty() }.also { p.waitFor() }
+        }.getOrDefault(emptyList())
+        close()
+        open()
+        repeat(60) {
+            if (up()) {
+                // (one that runs again already is left as it is)
+                if (ran.isNotEmpty()) run(cli(), "start", *ran.toTypedArray())
+                return true
+            }
+            Thread.sleep(3000)
+        }
+        return false
+    }
+
+    /** Docker Desktop itself is open, whether or not it answers yet. */
+    private fun isOpen() = ProcessHandle.allProcesses().anyMatch { it.info().command().orElse("").endsWith("\\Docker Desktop.exe", ignoreCase = true) }
+
+    /**
+     * Opens Docker Desktop without its window, and with Windows from then on. One that's open already is left alone: on a
+     * busy PC it takes its time to answer, and starting it again only brought its window up over Sykino.
+     */
+    fun open() {
+        if (isOpen()) return
         noWindow()
         runCatching { ProcessBuilder(app).start() }
-        repeat(60) { if (up()) return true; Thread.sleep(3000) }
-        return false
+    }
+
+    private fun run(vararg cmd: String) = runCatching {
+        ProcessBuilder(*cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+            .let { p -> if (p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS)) p.exitValue() else { p.destroyForcibly(); -1 } }
+    }.getOrDefault(-1)
+
+    /** Closes Docker Desktop and its Linux part: its own command (4.37 and later), an older one the hard way. */
+    private fun close() {
+        if (run(cli(), "desktop", "stop") == 0) return
+        for (exe in listOf("Docker Desktop.exe", "com.docker.backend.exe")) run("taskkill", "/IM", exe, "/F", "/T")
+        run("wsl.exe", "--terminate", "docker-desktop")
+    }
+
+    /** Whether Docker Desktop starts when someone signs in to Windows. (Only while it's closed: it writes its settings back when it closes.) */
+    fun autoStart(on: Boolean) = runCatching {
+        val f = settingsFile()?.takeIf { it.isFile } ?: return@runCatching
+        f.writeText(JSONObject(f.readText()).put("AutoStart", on).toString(2))
+    }
+
+    /**
+     * Closes Docker Desktop, its Linux part with it (that holds the memory), and keeps it from starting at sign-in.
+     * Whether it did start then, to put back later; null when that isn't known.
+     */
+    fun quit(): Boolean? {
+        val was = settingsFile()?.let { f -> runCatching { JSONObject(f.readText()).optBoolean("AutoStart") }.getOrNull() }
+        close()
+        autoStart(false)
+        return was
     }
     private val cliPath: String get() = "$programFiles\\Docker\\Docker\\resources\\bin\\docker.exe"
     /** Docker Desktop's own installer (always the current one). */
@@ -740,10 +899,39 @@ object WindowsDocker {
     fun firewallCommands(ports: List<Int>, tailscale: Boolean): List<String> {
         val from = "LocalSubnet" + if (tailscale) "," + JellyfinInstall.TAILSCALE else ""
         return listOf(
+            *unblock().toTypedArray(),
             "Remove-NetFirewallRule -DisplayName 'Sykino automation (home network)' -ErrorAction SilentlyContinue",
             "New-NetFirewallRule -DisplayName 'Sykino automation (home network)' -Group ${WindowsInstall.quote("$GROUP (home)")} -Direction Inbound -Action Allow " +
                 "-Protocol TCP -LocalPort ${ports.distinct().sorted().joinToString(",")} -RemoteAddress $from -Profile Any | Out-Null",
         )
+    }
+
+    /**
+     * The names of Windows' own entries that block Docker for everyone. It writes them when it asks "allow Docker Desktop
+     * Backend?" (for any container on a port no entry covers) and gets Cancel, or no answer; a block wins from
+     * [firewallCommands]' entry, so phones then couldn't reach Seerr. Read from where Windows keeps them: asking for
+     * them takes many seconds.
+     */
+    val BLOCKS = "\$r = Get-Item 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules'; " +
+        "\$r.Property | Where-Object { \$v = \$r.GetValue(\$_); \$v -like '*|Action=Block|*' -and \$v -like '*|Active=TRUE|*' -and \$v -like '*|Dir=In|*' -and \$v -like '*\\com.docker.backend.exe|*' }"
+
+    /** Takes [BLOCKS]' entries away. What no entry lets in stays out all the same: that's how Windows' firewall starts. */
+    fun unblock() = listOf("$BLOCKS | ForEach-Object { Remove-NetFirewallRule -Name \$_ -ErrorAction SilentlyContinue }")
+
+    /** Prints "yes" when [firewallCommands]' entry is there and on. */
+    val HOME_LET_IN = "if (Get-NetFirewallRule -Group ${WindowsInstall.quote("$GROUP (home)")} -ErrorAction SilentlyContinue | " +
+        "Where-Object { \$_.Enabled -eq 'True' -and \$_.Action -eq 'Allow' }) { 'yes' }"
+
+    /** The entry [firewallCommands] made, as "ports|addresses"; nothing when there is none, it was switched off or Docker is blocked ([BLOCKS]). */
+    val HOME_ENTRY = "if (-not @($BLOCKS)) { Get-NetFirewallRule -Group ${WindowsInstall.quote("$GROUP (home)")} -ErrorAction SilentlyContinue | " +
+        "Where-Object { \$_.Enabled -eq 'True' -and \$_.Action -eq 'Allow' } | ForEach-Object { " +
+        "((\$_ | Get-NetFirewallPortFilter).LocalPort -join ',') + '|' + ((\$_ | Get-NetFirewallAddressFilter).RemoteAddress -join ',') } }"
+
+    /** Whether what [HOME_ENTRY] printed lets the house through to all of [ports] (and Tailscale's devices, where it's used). */
+    fun opens(entry: String?, ports: Collection<Int>, tailscale: Boolean): Boolean = entry.orEmpty().lines().any { line ->
+        val open = line.substringBefore('|').split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+        val from = line.substringAfter('|', "")
+        open.containsAll(ports) && from.contains("LocalSubnet", ignoreCase = true) && (!tailscale || from.contains(JellyfinInstall.TAILSCALE.substringBefore('/')))
     }
 
     /**

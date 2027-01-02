@@ -438,7 +438,10 @@ private fun PlayerBody(
 
     // mpv's events arrive on its own thread
     DisposableEffect(engine) {
+        // this film's file was opened (a broken one never is): what fails after that can be the picture's output
+        val opened = java.util.concurrent.atomic.AtomicBoolean(false)
         engine.onLoaded = {
+            opened.set(true)
             engine.log("loaded · decoder ${engine.get("hwdec-current") ?: "?"} · ${engine.get("video-params/gamma") ?: "?"} · DV ${videoTrack(engine, "dolby-vision-profile") ?: "no"}")
             scope.launch {
                 info?.subtitles?.forEach { s -> engine.command("sub-add", withKey(s.url), "auto", s.title, s.language ?: "") }
@@ -468,11 +471,24 @@ private fun PlayerBody(
                 }
             }
         }
-        engine.onEnded = { reason, _ ->
-            if (reason == 4) engine.log("stream ended with an error ($reason)")
+        engine.onEnded = { reason, code ->
+            val wasOpened = opened.getAndSet(false)
+            if (reason == 4) engine.log("stream ended with an error ($reason, $code)")
             if (reason == 4) scope.launch {
                 // couldn't load / lost the stream
-                if (started) reconnecting = true else { networkLost = !api.reachable(); error = "load" }
+                if (started) { reconnecting = true; return@launch }
+                networkLost = !api.reachable()
+                // no picture output opened, and nothing to play the sound on either: mpv calls that a film that failed,
+                // before the look above gets its turn. The copied frames are tried first (drawn without a graphics card too)
+                if (!networkLost && onNativeFailed != null && wasOpened && code !in BROKEN_FILE && engine.get("vo-configured") != "yes") {
+                    engine.log("no output of mpv's own opened: copying frames instead")
+                    XErrors.restore()
+                    onNativeFailed(position / 1000.0)
+                } else {
+                    // the backup way couldn't play it either: it's the film, and the next one gets the better picture again
+                    if (onNativeFailed == null && wasOpened && nativeFailures > 0) nativeFailures--
+                    error = "load"
+                }
             }
         }
         // the film opens in the window as it is; full screen only when asked for (F, double-click, the button)
@@ -1153,6 +1169,11 @@ private fun videoTrack(engine: MpvEngine, prop: String): String? {
 
 /** The player's error for a film that plays without a picture this device can draw. */
 private const val NO_PICTURE = "no picture"
+/**
+ * mpv's reasons that are the film's own: it couldn't be loaded (-13), or isn't a kind mpv knows (-17, -18). An output that
+ * won't open has reasons of its own only in newer ones (an older mpv says just "something", -20).
+ */
+private val BROKEN_FILE = setOf(-13, -17, -18)
 
 /** Whether the file has a picture to show (a video track that isn't a cover image), chosen or not. */
 private fun hasPicture(engine: MpvEngine): Boolean {

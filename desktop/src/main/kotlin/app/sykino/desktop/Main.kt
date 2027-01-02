@@ -58,8 +58,9 @@ fun main(args: Array<String>) {
     else runCatching { LibC.lib }
     // Keep server awake is gone: a PC that still has its helper loses it (in the background, once)
     Thread({ KeepAwake.removeOld() }, "old-helper").apply { isDaemon = true }.start()
-    // automation on this PC: what keeps it running is put right, and started after a restart (in the background)
-    Thread({ runCatching { kotlinx.coroutines.runBlocking { platform.automationInstaller?.keepRunning() } } }, "keep-automation").apply { isDaemon = true }.start()
+    // automation on this PC: what keeps it running is put right, and started after a restart (in the background), unless
+    // it was stopped on purpose (Health's Stop everything)
+    Thread({ runCatching { kotlinx.coroutines.runBlocking { if (platform.thisPc?.off != true) platform.automationInstaller?.keepRunning() } } }, "keep-automation").apply { isDaemon = true }.start()
     val api = Jellyfin(Session(platform.prefs("session")), platform.deviceName)
     // what this PC has to work with, before anything is sized by it (see DeviceClass)
     runCatching {

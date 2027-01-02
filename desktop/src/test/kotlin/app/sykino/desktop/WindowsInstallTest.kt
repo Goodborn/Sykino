@@ -55,6 +55,41 @@ class WindowsInstallTest {
 class WindowsAutomationTest {
     private fun f(films: String, shows: String, dl: String) = app.sykino.client.data.AutoFolders(films, shows, dl)
 
+    /** Docker says nothing of a line that went away, and hangs on after a long gap: said once, and the download started anew once. */
+    @Test
+    fun aLostLineIsSaidAndPickedUpAgain() {
+        fun looks(vararg there: Boolean): Pair<List<Boolean>, Int> {
+            val said = mutableListOf<String>()
+            val left = there.toMutableList()
+            val watch = LineWatch({ said += it }) { left.removeAt(0) }
+            return there.map { watch.back() } to said.size
+        }
+        kotlin.test.assertEquals(listOf(false, false, false, false, false, false, true, false) to 1, looks(true, false, false, false, false, false, true, true))
+        // a short gap: said, and said that it goes on, but Docker gets over it by itself
+        kotlin.test.assertEquals(listOf(false, false, false, false) to 2, looks(true, false, false, true))
+        // one miss is nothing; one that never answers (everything through a proxy) says nothing and stops nothing
+        kotlin.test.assertEquals(listOf(false, false, false) to 0, looks(true, false, true))
+        kotlin.test.assertEquals(listOf(false, false, false, false) to 0, looks(false, false, false, true))
+    }
+
+    /** A set-up that stopped halfway has let the house in already: neither the page nor Windows asks for it again. */
+    @Test
+    fun theFirewallIsNotAskedAboutTwice() {
+        val ports = listOf(5055, 7878, 8989)
+        kotlin.test.assertTrue(WindowsDocker.opens("5055,7878,8989,9696|LocalSubnet\r\n", ports, tailscale = false))
+        // none there, a port that moved since, other devices that should get in too: asked
+        kotlin.test.assertFalse(WindowsDocker.opens(null, ports, false))
+        kotlin.test.assertFalse(WindowsDocker.opens("", ports, false))
+        kotlin.test.assertFalse(WindowsDocker.opens("5055,7878|LocalSubnet", ports, false))
+        kotlin.test.assertFalse(WindowsDocker.opens("5055,7878,8989|LocalSubnet", ports, tailscale = true))
+        kotlin.test.assertTrue(WindowsDocker.opens("5055,7878,8989|LocalSubnet,100.64.0.0/255.192.0.0", ports, tailscale = true))
+        // Windows' own block on Docker wins from the entry: it counts as not let in, and letting in takes it away first
+        kotlin.test.assertTrue("Action=Block" in WindowsDocker.HOME_ENTRY)
+        val lines = WindowsDocker.firewallCommands(ports, tailscale = false)
+        kotlin.test.assertTrue("com.docker.backend.exe" in lines.first() && "Remove-NetFirewallRule -Name" in lines.first(), lines.first())
+        kotlin.test.assertTrue("\$_.Enabled" in WindowsDocker.HOME_ENTRY && "(home)'" in WindowsDocker.HOME_ENTRY, WindowsDocker.HOME_ENTRY)
+    }
+
     @Test
     fun foldersWithAParentShareOneData() {
         val (shares, seen) = WindowsDocker.layout(f("C:\\Users\\Mia\\Videos\\Films", "C:\\Users\\Mia\\Videos\\Shows", "C:\\Users\\Mia\\Videos\\Sykino downloads"))

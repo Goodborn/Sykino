@@ -84,6 +84,9 @@ data class SourceKind(val name: String, val description: String, val protocol: S
     companion object { private val ASKED = setOf("textbox", "password", "select", "checkbox", "url") }
 }
 
+/** What Radarr says of its films ([ArrClient.copyReport]): which have nothing on its way, and which were looked for in vain. */
+class CopyReport(val waits: Map<Int, Boolean> = emptyMap(), val looked: Set<Int> = emptySet(), val nowhere: Boolean = false)
+
 /** A source in Prowlarr: [ok] false when Prowlarr has paused it after failures. */
 data class Indexer(val id: Int, val name: String, val protocol: String, val enabled: Boolean, val ok: Boolean = true)
 
@@ -497,9 +500,30 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
      * Radarr: the TMDB ids of films it wants and has looked for, but found no copy of: no file, nothing downloading.
      * (Radarr keeps looking by itself as new copies turn up.)
      */
-    suspend fun noCopyYet(): Set<Int> {
+    suspend fun noCopyYet(): Set<Int> = copyReport().looked
+
+    /**
+     * Radarr: for each of its films (TMDB ids) whether nothing of it is on its way: looked for without a copy ([noCopy]),
+     * not out to watch at home yet, or no source to look on at all. False when one is here or downloading. Films it
+     * can't say of (looked for this minute) are left out.
+     */
+    suspend fun copyStates(): Map<Int, Boolean> = copyReport().waits
+
+    /** Both at once, for one look at Radarr's whole list; [CopyReport.nowhere]: it has no source to look on. */
+    suspend fun copyReport(): CopyReport {
         val queued = queuedIds()
-        return arr("$api/movie").objects().filter { noCopy(it, queued) }.map { it.optInt("tmdbId") }.filter { it > 0 }.toSet()
+        val nowhere = runCatching { !searchesAnywhere() }.getOrDefault(false)
+        val waits = mutableMapOf<Int, Boolean>(); val looked = mutableSetOf<Int>()
+        for (m in arr("$api/movie").objects()) {
+            val id = m.optInt("tmdbId").takeIf { it > 0 } ?: continue
+            val none = noCopy(m, queued)
+            if (none) looked += id
+            when {
+                m.optBoolean("hasFile") || m.optInt("id") in queued -> waits[id] = false
+                none || nowhere || !m.optBoolean("isAvailable", true) -> waits[id] = true
+            }
+        }
+        return CopyReport(waits, looked, nowhere)
     }
 
     /** Radarr: whether film [tmdbId] was looked for and no source had a copy ([noCopyYet], for one film); null when Radarr doesn't have it. */
@@ -511,8 +535,9 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
     private fun noCopy(m: JSONObject, queued: Set<Int>): Boolean {
         val now = kotlin.time.Clock.System.now()
         return m.optBoolean("monitored") && !m.optBoolean("hasFile") && m.optInt("id") !in queued && m.optBoolean("isAvailable", true) &&
-            // looked for at least once: its last search, else added over ten minutes ago (Seerr's add searches at once)
-            (m.optString("lastSearchTime").isNotBlank() ||
+            // looked for at least once: its last search (one begun this minute may still be finding it), else added over
+            // ten minutes ago (Seerr's add searches at once)
+            (runCatching { kotlin.time.Instant.parse(m.optString("lastSearchTime")).isBefore(now.minusSeconds(120)) }.getOrDefault(false) ||
                 runCatching { kotlin.time.Instant.parse(m.optString("added")).isBefore(now.minusSeconds(600)) }.getOrDefault(false))
     }
 

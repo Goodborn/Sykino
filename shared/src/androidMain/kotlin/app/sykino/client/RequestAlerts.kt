@@ -59,6 +59,8 @@ object RequestAlerts {
         runCatching { app.sykino.client.data.DiskGuard(p.prefs("ready"), session.serverId).look(api) }
         // once a day, also with Sykino closed: Sonarr looks again for episodes that aired this week but never came in
         runCatching { api.automationKeys()?.let { app.sykino.client.data.Board(it).dailyLateSearch(p.prefs("ready"), session.serverId) } }
+        // once a day, also with Sykino closed: what had no good copy yet is looked for again
+        runCatching { api.automationKeys()?.let { app.sykino.client.data.Board(it) }?.let { b -> b.keepLooking(p.prefs("ready"), session.serverId, b.hasSources()) } }
         // dead downloads, also with Sykino closed: dropped, and Radarr or Sonarr look for another copy
         runCatching { api.automationKeys()?.let { app.sykino.client.data.DeadDownloads(p.prefs("ready"), session.serverId).look(app.sykino.client.data.Board(it)) } }
         val fresh = check.fresh(api) ?: return true

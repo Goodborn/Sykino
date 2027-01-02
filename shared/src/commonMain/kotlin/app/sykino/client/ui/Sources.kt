@@ -161,7 +161,10 @@ private fun EditSource(kind: SourceKind, onClose: () -> Unit, onRemove: suspend 
     Text(kind.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Text("Where Radarr and Sonarr look for films and shows. Off: kept, but not searched.", fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
     ToggleRow("On", on) { on = it }
-    Fields(kind, values)
+    // (what was typed for it, a name or a password, stays in sight; the site's own choices are folded away)
+    val (asked, rest) = remember(kind) { kind.fields.partition { mustFill(it) || it.optString("type") == "password" || it.optString("name").contains("user", true) } }
+    Fields(asked, values)
+    MoreFields(rest, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
     if (sure) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Remove ${kind.name}? Searches stop looking there. You can add it again any time.", fontSize = 13.5.sp, color = Jb.text, lineHeight = 19.sp)
@@ -198,7 +201,10 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
     var problem by remember { mutableStateOf<String?>(null) }
     Text(kind.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     if (kind.description.isNotBlank()) Text(kind.description, fontSize = 13.sp, color = Jb.textDim, lineHeight = 19.sp)
-    Fields(kind, values)
+    val (asked, rest) = remember(kind) { kind.fields.partition(::mustFill) }
+    Fields(asked, values)
+    if (asked.isEmpty()) Text("Nothing to fill in here: just press Add.", fontSize = 14.sp)
+    MoreFields(rest, values)
     problem?.let { Text(it, fontSize = 13.sp, color = bad) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
         GlassButton("Back", JbIcons.back, onBack)
@@ -210,10 +216,23 @@ private fun SourceForm(kind: SourceKind, onBack: () -> Unit, onAdd: suspend (Map
     }
 }
 
-/** [kind]'s fields, each as its own kind of control, writing into [values]. */
+/** Whether a source can't work until someone fills [f] in (a user name, a key): a line to type in that comes empty. */
+private fun mustFill(f: JSONObject) = f.optString("type") !in setOf("checkbox", "select") && (f.isNull("value") || f.optString("value").isBlank())
+
+/** The fields that are fine as they come (how the site sorts, say), behind "More options". */
 @Composable
-private fun Fields(kind: SourceKind, values: MutableMap<String, Any?>) {
-    for (f in kind.fields) {
+private fun MoreFields(fields: List<JSONObject>, values: MutableMap<String, Any?>) {
+    // (a list with one choice shows nothing, so it's no reason for the button)
+    if (fields.none { it.optString("type") != "select" || it.optJSONArray("selectOptions").objects().size > 1 }) return
+    var open by remember(fields) { mutableStateOf(false) }
+    GlassButton(if (open) "Fewer options" else "More options", null, { open = !open }, small = true)
+    if (open) Fields(fields, values)
+}
+
+/** [fields], each as its own kind of control, writing into [values]. */
+@Composable
+private fun Fields(fields: List<JSONObject>, values: MutableMap<String, Any?>) {
+    for (f in fields) {
         val name = f.optString("name")
         val label = f.optString("label").ifBlank { name }
         when (f.optString("type")) {

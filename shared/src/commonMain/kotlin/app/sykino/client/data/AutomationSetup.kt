@@ -18,7 +18,9 @@ import app.sykino.sys.pathParent
  * other and to Jellyfin, and the keys kept for the owner's other devices. Safe to run again after it stopped
  * halfway: every part looks before it adds.
  */
-class AutomationSetup(private val api: Jellyfin, private val installer: AutomationInstaller, private val server: ServerInstaller?) {
+class AutomationSetup(private val api: Jellyfin, private val installer: AutomationInstaller, private val server: ServerInstaller?,
+                      /** Told when it starts and when it all works, so one that stopped halfway is found again. */
+                      private val unfinished: AutomationUnfinished? = null) {
 
     /**
      * Where new ones go: into the films and shows folders Jellyfin already has (the first of each), with downloads
@@ -47,7 +49,14 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
                     subtitles: List<String>? = null,
                     /** qBittorrent keeps downloads out of Jellyfin until they're whole ([QBittorrent.hideUnfinished]); null leaves it. */
                     hideUnfinished: Boolean? = null): String? {
-        val folders = where ?: folders()
+        unfinished?.begin(api.session.serverId, hideUnfinished, subtitles)
+        installer.comesBack(true)
+        try { return setUp(owner, password, openFirewall, progress, where ?: folders(), subtitles, hideUnfinished) }
+        finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { installer.comesBack(false) } }
+    }
+
+    private suspend fun setUp(owner: String, password: String, openFirewall: Boolean, progress: SetupProgress, folders: AutoFolders,
+                              subtitles: List<String>?, hideUnfinished: Boolean?): String? {
         val (keys, problem) = installer.install(folders, openFirewall, progress)
         if (keys == null) return problem ?: "The automation apps couldn't be installed."
         progress.step(SetupStep.Connect)
@@ -64,7 +73,9 @@ class AutomationSetup(private val api: Jellyfin, private val installer: Automati
         }
         runCatching { api.saveAutomationKeys(keys) }.onFailure { return "Installed, but the keys couldn't be saved on the server." }
         runCatching { kidsOff() }
-        return problems.firstOrNull()?.let { "Installed, but not everything connected. $it" }
+        problems.firstOrNull()?.let { return "Installed, but not everything connected. $it" }
+        unfinished?.done()
+        return null
     }
 
     /**

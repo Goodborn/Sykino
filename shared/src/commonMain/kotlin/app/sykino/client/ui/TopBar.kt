@@ -497,7 +497,7 @@ fun HealthAsk() {
         checking = true
         runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
             val board = app.sykino.client.data.Board(keys)
-            val now = app.sykino.client.data.HealthLight.of(board.health(), app.sykino.client.data.HealthLight.disk, board.hasSources())
+            val now = app.sykino.client.data.HealthLight.of(PcSwitch.settling(board.health()), app.sykino.client.data.HealthLight.disk, board.hasSources())
             app.sykino.client.data.HealthLight.checked(now)
             if (now.level == app.sykino.client.data.HealthLight.Level.Green) app.sykino.client.data.HealthLight.asking = false
         }

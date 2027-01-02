@@ -260,10 +260,20 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
     }
 
     private fun render() {
-        val gl = Gl.lib
-        val glc = openGl() ?: run {
+        // (one of the PC's graphics libraries missing is as good as no context: a film plays without any of them)
+        val gl = runCatching { Gl.lib }.onFailure { log("video: ${it.message?.lineSequence()?.firstOrNull()}") }.getOrNull()
+        val glc = gl?.let { runCatching { openGl() }.onFailure { e -> log("video: $e") }.getOrNull() }
+        if (gl == null || glc == null) {
             // no GPU context next to the window's own drawing: mpv draws on the processor instead
             log("video: no OpenGL context, drawing on the CPU")
+            return softwareLoop()
+        }
+
+        // OpenGL played by the processor (no graphics driver, a virtual PC): mpv's own drawing there is right and far lighter
+        val card = runCatching { gl.glGetString(0x1F01) }.getOrNull().orEmpty()
+        if (listOf("llvmpipe", "softpipe", "swrast", "software rasterizer").any { card.contains(it, ignoreCase = true) }) {
+            log("video: $card, drawing on the CPU")
+            glc.release()
             return softwareLoop()
         }
 
@@ -272,7 +282,11 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
         val init = Memory(16); init.setPointer(0, CallbackReference.getFunctionPointer(proc)); init.setPointer(8, null)
         val api = Memory(7); api.setString(0, "opengl")
         val res = arrayOfNulls<Pointer>(1)
-        check(mpv.mpv_render_context_create(res, h, renderParams(1 to api, 2 to init)) >= 0) { "mpv render context" }
+        if (mpv.mpv_render_context_create(res, h, renderParams(1 to api, 2 to init)) < 0) {
+            log("video: mpv can't draw with this PC's OpenGL, drawing on the CPU")
+            glc.release()
+            return softwareLoop()
+        }
         val rctx = res[0]!!
         val onUpdate = Mpv.UpdateCb { lock.withLock { pending = true; wake.signal() } }
         keep += onUpdate
@@ -298,6 +312,7 @@ class MpvEngine(options: Map<String, String>, val wid: Long? = null) {
                 gl.glBindFramebuffer(0x8D40, fbo)
                 gl.glFramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, tex, 0)
                 buf = Memory(w.toLong() * hh * 4)
+                gl.glCheckFramebufferStatus(0x8D40).let { if (it != 0x8CD5) log("video: framebuffer not complete ($it) on $card") }
             }
             fboParam.setInt(0, fbo); fboParam.setInt(4, w); fboParam.setInt(8, hh); fboParam.setInt(12, 0)
             mpv.mpv_render_context_render(rctx, renderParams(3 to fboParam, 4 to flip))

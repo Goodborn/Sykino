@@ -95,7 +95,7 @@ internal object AskedFor {
     /** The owner said no: it can be asked for again (unlike a deletion, a fresher list saying it's asked for again wins). */
     fun declined(tv: Boolean, tmdbId: Int) {
         val k = "$tv/$tmdbId"
-        latest[k]?.let { latest[k] = it.copy(wanted = Wanted.None) }
+        latest[k]?.let { latest[k] = it.copy(wanted = Wanted.None, quiet = false) }
         deletedAt.remove(k)
     }
     /**
@@ -106,7 +106,7 @@ internal object AskedFor {
         val k = key(f)
         val noted = latest[k] ?: return f
         val deleted = deletedAt[k]?.let { nowMs() - it < 10 * 60_000 } == true
-        return if (!deleted && f.wanted.ordinal > noted.wanted.ordinal && f.wanted != Wanted.Blocked) f else f.copy(wanted = noted.wanted)
+        return if (!deleted && f.wanted.ordinal > noted.wanted.ordinal && f.wanted != Wanted.Blocked) f else f.copy(wanted = noted.wanted, quiet = noted.quiet)
     }
     /** Their own requests as Seerr has them now ([app.sykino.client.data.ReadyCheck]): tiles noted as asked for move on (approved, on its way, here). */
     fun sync(mine: List<app.sykino.client.data.FilmRequest>) {
@@ -117,10 +117,12 @@ internal object AskedFor {
             if (!seen.add(k)) continue
             val noted = latest[k] ?: continue
             if (r.state == 3) { if (noted.wanted == Wanted.Asked) declined(r.tv, r.tmdbId); continue }
-            if (r.wanted != Wanted.None && r.wanted != noted.wanted && k !in deletedAt) latest[k] = noted.copy(wanted = r.wanted)
+            if (r.wanted != Wanted.None && (r.wanted != noted.wanted || r.quiet != noted.quiet) && k !in deletedAt) latest[k] = noted.copy(wanted = r.wanted, quiet = r.quiet)
         }
     }
 }
+
+private const val ON_ITS_WAY = "On its way. It shows up in Sykino by itself when it's here."
 
 /**
  * A film or show that isn't on the server yet, drawn like a film's own page (big picture, title, facts, story) but
@@ -203,7 +205,12 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
         if (!waitingNow || requests == null) { notYet = null; return@LaunchedEffect }
         while (true) {
             app.sykino.client.AppVisibility.awaitShown(pageTop)
-            notYet = runCatching { requests.whyNotYet(f.tmdbId, f.tv) }.getOrNull()
+            runCatching { requests.whyNotYet(f.tmdbId, f.tv) }.onSuccess { why ->
+                notYet = why
+                // the chip here and the tiles it came from say "Requested", not "On its way", while it can't come
+                if (f.quiet != (why != null)) { f = f.copy(quiet = why != null); AskedFor.note(f) }
+                if (why != null && said == ON_ITS_WAY) said = null
+            }
             delay(120_000)
         }
     }
@@ -224,9 +231,10 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 state == null -> "Can't reach the requests server right now."
                 state.isFailure -> state.exceptionOrNull()?.message ?: "That didn't work."
                 waits -> "Asked. It comes as soon as the server's owner says yes."
-                else -> "On its way. It shows up in Sykino by itself when it's here."
+                else -> ON_ITS_WAY
             }
             if (state?.isSuccess == true) {
+                f = f.copy(quiet = false)
                 // now there is something to be told about: a phone asks to show notifications (once) and starts looking
                 platform.readyAlertsChanged(true)
                 moved(if (waits) Wanted.Asked else Wanted.Coming)
@@ -290,7 +298,9 @@ fun WantedScreen(start: Findable, onOpen: (Item) -> Unit, onBack: () -> Unit,
                 Text(f.title, fontSize = if (compact) 30.sp else 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp,
                     lineHeight = if (compact) 34.sp else 44.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FactLine(f, more)
-                wantedLabel(f.tmdbId, f.tv, f.wanted)?.let { (text, color) -> StatusChip(text, color) }
+                // (what this page found out itself counts first: a running download is on its way, whatever the last look said)
+                if (f.wanted == Wanted.Coming && progress != null) wantedLabel(f.tmdbId, f.tv, f.wanted)?.let { (text, color) -> StatusChip(text, color) }
+                else WantedChip(f.tmdbId, f.tv, f.wanted, f.quiet)
                 if (f.tv && f.wanted == Wanted.Some) ShowGapsNote(f.tmdbId, jellyfinId)
                 // asked for and not here yet: whether they're told when it is
                 if (f.wanted == Wanted.Asked || f.wanted == Wanted.Coming) ReadyAlertPill(f.tv, f.tmdbId)

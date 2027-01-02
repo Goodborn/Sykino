@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.sykino.client.ui.Text
 import androidx.compose.runtime.Composable
@@ -80,8 +81,9 @@ fun HintBubble(h: HintState, text: String?) {
         val appear = remember { Animatable(0f) }
         LaunchedEffect(Unit) { appear.animateTo(1f, tween(160)) }
         Text(
-            text, fontSize = 13.sp, color = Jb.text, maxLines = 2,
-            modifier = Modifier.graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * -4.dp.toPx() }
+            text, fontSize = 13.sp, color = Jb.text, maxLines = 6,
+            // (a whole sentence wraps instead of running across the window)
+            modifier = Modifier.widthIn(max = 320.dp).graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * -4.dp.toPx() }
                 .shadow(10.dp, RoundedCornerShape(8.dp))
                 .background(Color(0xF21C1C21), RoundedCornerShape(8.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))

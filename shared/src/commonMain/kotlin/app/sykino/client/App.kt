@@ -435,9 +435,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     }
     // a film this device was casting when the app last closed (an update): its remote comes back while the TV plays it
     LaunchedEffect(signedIn) { if (signedIn) app.sykino.client.cast.Casting.resume(api) }
-    // the computer restarted in the middle of automation's set-up (Windows): straight back to it
-    LaunchedEffect(signedIn, session.isAdmin) {
-        if (signedIn && session.isAdmin && platform.automationInstaller?.resumeAfterRestart() == true) {
+    // automation's set-up stopped halfway (the computer restarted in the middle of it, Sykino was closed, a download
+    // failed): straight back to it, once the server answers. Only one that was unfinished when Sykino opened: the
+    // first set-up signs in on its own way there
+    val unfinished = remember { app.sykino.client.data.AutomationUnfinished(platform) }
+    val stoppedAt = remember { unfinished.server }
+    LaunchedEffect(signedIn, session.isAdmin, offline) {
+        if (!signedIn || !session.isAdmin || offline || stack.lastOrNull() is Screen.SetupWizard) return@LaunchedEffect
+        val auto = platform.automationInstaller ?: return@LaunchedEffect
+        val restarted = auto.resumeAfterRestart()
+        if (restarted || stoppedAt == session.serverId && unfinished.comeBack(session.serverId)) {
             app.sykino.client.ui.AdminStart.tab = 5; app.sykino.client.ui.AdminStart.setUp = true
             go(Screen.Admin)
         }
@@ -540,6 +547,11 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             kotlinx.coroutines.delay(600_000)
             // (not while a film plays in a minimised window either: it may be on another screen)
             if (AppVisibility.playing) continue
+            // the owner's PC, which is often the one left running: what had no good copy yet is looked for again (once a day)
+            if (session.isAdmin) runCatching { api.automationKeys() }.getOrNull()?.let { keys ->
+                val board = app.sykino.client.data.Board(keys)
+                runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, board.hasSources()) }
+            }
             if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
                 news.forEach { n ->
                     app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
@@ -628,7 +640,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             else {
                 val board = app.sykino.client.data.Board(keys)
                 val sources = board.hasSources()
-                app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(board.health(), disk, sources))
+                app.sykino.client.data.HealthLight.looked(app.sykino.client.data.HealthLight.of(app.sykino.client.ui.PcSwitch.settling(board.health()), disk, sources))
                 // the first source added: what was asked for is looked for at once; and once a day what wasn't found yet
                 runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, sources) }
                 // never a copy below 720p or one filmed in a cinema, on any setup (every few hours)
@@ -974,7 +986,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         val h = hosts.getOrPut(page) { HostedPage(enter = false, dir = 0) }
         val s = page.screen
         val above = built.getOrNull(index + 1)?.let { hosts[it] }
-        val onTop = !h.exiting && page == now.last()
+        // (under the language picker of the very first start, no page is: the remote's start on it would be used up unseen)
+        val onTop = !h.exiting && page == now.last() && !languageShown
         val ms = fadeMs(s)
         // the fade and glide run on the page's own clock, from the frame after its first one is drawn (still invisible):
         // timed from the tap instead, a page that took longer to build than that (a slower phone, a TV) showed up
@@ -1157,9 +1170,14 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             app.sykino.client.ui.CastBar(api, casting, onOpen = { go(Screen.Cast) })
         }
     // (over the casting bar when there is one, and not over a film)
-    androidx.compose.animation.AnimatedVisibility(offline && signedIn && !splash && stack.last() !is Screen.Player && stack.last() !is Screen.Cast,
+    // the server was switched off on this very PC (Health's Stop everything): the sign starts it again, before signing in too
+    val thisPc = platform.thisPc
+    val pcOff by androidx.compose.runtime.produceState(false, thisPc?.off, session.serverUrl) {
+        value = thisPc?.off == true && (session.serverUrl.isEmpty() || thisPc.isHere(session.serverUrl))
+    }
+    androidx.compose.animation.AnimatedVisibility((if (signedIn) offline else pcOff) && !splash && stack.last() !is Screen.Player && stack.last() !is Screen.Cast,
         enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        Box(Modifier.fillMaxSize().padding(bottom = if (casting != null) 92.dp else 16.dp), contentAlignment = Alignment.BottomCenter) { app.sykino.client.ui.OfflineSign() }
+        Box(Modifier.fillMaxSize().padding(bottom = if (casting != null) 92.dp else 16.dp), contentAlignment = Alignment.BottomCenter) { app.sykino.client.ui.OfflineSign(off = thisPc?.takeIf { pcOff }) }
     }
     // Home's ⓘ: the film's page as a popup over Home (only while Home is the page on top)
     if (stack.last() !is Screen.Home) infoPopup = null

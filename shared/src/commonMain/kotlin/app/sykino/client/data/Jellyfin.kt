@@ -829,6 +829,27 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         emptyList()
     }
 
+    /**
+     * Whether [password] is [name]'s, asked as a device of its own (the same one would end the sign-in this app has) and
+     * signed out again. Null when the server can't say right now.
+     */
+    suspend fun passwordRight(name: String, password: String): Boolean? = try {
+        val me = authHeader(withToken = false).replace("DeviceId=\"${session.deviceId}\"", "DeviceId=\"${session.deviceId}-check\"")
+        withContext(Dispatchers.IO) {
+            val r = http.send("POST", session.serverUrl + "/Users/AuthenticateByName", mapOf("Authorization" to me),
+                JSONObject().put("Username", name).put("Pw", password).toString().encodeToByteArray(), "application/json")
+            when {
+                r.code == 401 -> false
+                r.code !in 200..299 -> null
+                else -> {
+                    val token = JSONObject(r.text).getString("AccessToken")
+                    runCatching { http.send("POST", session.serverUrl + "/Sessions/Logout", mapOf("Authorization" to "$me, Token=\"$token\"")) }
+                    true
+                }
+            }
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
     /** Returns null on success, or a message to show. */
     suspend fun login(name: String, password: String): String? = try {
         val o = JSONObject(post("/Users/AuthenticateByName", JSONObject().put("Username", name).put("Pw", password)))
@@ -1404,6 +1425,16 @@ class Jellyfin(val session: Session, val deviceName: String, val http: Http = de
         filtered(q, filter, term)
         q.append("&StartIndex=$start&Limit=$limit")
         val o = getObj(q.toString())
+        val named = if (o.optInt("TotalRecordCount") == 0) nameAndYear(term) else null
+        // nothing is called that: a name with its year after it ("nosferatu 1922")
+        if (named != null && "&Years=" !in q) {
+            val (name, year) = named
+            val y = StringBuilder("/Items?userId=${session.userId}&Recursive=true&IncludeItemTypes=$types&SortBy=SortName&SortOrder=Ascending" +
+                "&Fields=$FIELDS,Genres,ProductionLocations,OriginalTitle&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
+            filtered(y, filter, name)
+            val of = getObj(y.append("&Years=$year&StartIndex=$start&Limit=$limit").toString())
+            return of.optJSONArray("Items").objects().parsedOff() to of.optInt("TotalRecordCount")
+        }
         o.optJSONArray("Items").objects().parsedOff() to o.optInt("TotalRecordCount")
     } catch (e: kotlinx.coroutines.CancellationException) { throw e
     } catch (_: Exception) { null }

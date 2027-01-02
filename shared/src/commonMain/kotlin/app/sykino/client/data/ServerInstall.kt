@@ -27,7 +27,7 @@ data class PcCheck(
     val portTaken: Boolean = false,
     val firewall: List<String> = emptyList(),
     val homeNetworks: List<String> = emptyList(),
-    /** How this PC asks before a change only its owner may make ("Windows asks you to allow it"). */
+    /** How this PC asks before a change only its owner may make ("Windows asks about PowerShell: that's Sykino, press Yes"). */
     val asks: String = "Your computer asks for its password",
     /** The same, said after "Under 5 minutes · ", with "once" after it. */
     val asksShort: String = "this PC asks for its password",
@@ -130,7 +130,8 @@ object JellyfinInstall {
                 Pacman -> listOf("pacman -S --needed --noconfirm $n || { echo 'Updating this PC first…'; " +
                     "pacman -Sy --needed --noconfirm archlinux-keyring; pacman -Su --noconfirm && pacman -S --needed --noconfirm $n; }")
                 // another program installing something (a fresh system updates itself in the background) is waited for
-                Apt -> listOf("apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y $n")
+                // (a power cut in the middle of an install leaves apt refusing everything until dpkg has finished it)
+                Apt -> listOf("DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true", "apt-get update || true", "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y $n")
                 Dnf -> listOf("dnf install -y $n")
                 Zypper -> listOf("ZYPP_LOCK_TIMEOUT=300 zypper --non-interactive install $n")
             }.let { if (this == Pacman) PACMAN_LOCK + it else it }
@@ -483,9 +484,53 @@ object JellyfinInstall {
      */
     val NO_LABELS = listOf("--security-opt", "label=disable")
 
-    /** A sh function, `pull <image>`: three tries, and an image that's already here will do when the download won't. */
-    const val PULL = "pull() { for t in 1 2 3; do docker pull \"\$1\" && return 0; [ \"\$t\" = 3 ] || { echo 'Trying the download again…'; sleep 5; }; done; " +
-        "docker image inspect \"\$1\" >/dev/null 2>&1; }"
+    /** What programs say (in lower case) when the internet is gone, rather than the thing asked for. */
+    private val NO_NET = listOf("could not resolve", "couldn't resolve", "unable to connect", "could not connect", "couldn't connect", "name resolution", "temporary failure",
+        "network is unreachable", "tls handshake", "no route to host", "i/o timeout", "no such host", "dial tcp", "connection reset", "connection timed out", "unexpected eof")
+    fun noInternet(said: String): Boolean = said.lowercase().let { t -> NO_NET.any { it in t } }
+    /** Said while a download waits for the internet (the set-up page shows it under its ring). */
+    const val WAITING = "No internet right now. It carries on by itself once it's back."
+    /** How often the internet is looked for, 10 s apart, before a download gives up: a good quarter of an hour. */
+    const val WAITS = 90
+
+    /**
+     * A sh function, `pull <image>`: three tries, and an image that's already here will do when the download won't.
+     * One named by its exact contents (@sha256) that's here is that very one: nothing is asked online, so a set-up that
+     * carries on goes straight to what's missing. With the internet gone it waits and carries on by itself once it's back (Docker keeps what it had).
+     * (What went wrong is kept in the script itself: a file of it stayed empty on a full disk, the very thing to be told.)
+     */
+    val PULL = """
+        pull() {
+          case "${'$'}1" in *@sha256:*) docker image inspect "${'$'}1" >/dev/null 2>&1 && return 0 ;; esac
+          n=0
+          while ! { said=${'$'}(docker pull "${'$'}1" 2>&1 >&3 3>&-); } 3>&1; do
+            printf '%s\n' "${'$'}said"; n=${'$'}((n+1))
+            if [ ${'$'}n -lt 3 ]; then echo 'Trying the download again…'; sleep 5; continue; fi
+            if docker image inspect "${'$'}1" >/dev/null 2>&1; then break; fi
+            if [ ${'$'}n -lt $WAITS ] && printf '%s' "${'$'}said" | grep -qiE ${quote(NO_NET.joinToString("|"))}; then echo ${quote(WAITING)}; sleep 10; continue; fi
+            return 1
+          done
+        }
+    """.trimIndent()
+
+    /** In a script's output, "@@Part 2/7": which of its downloads it's on, so the progress is of all of them. */
+    const val PART = MARK + "Part "
+    /** [images] downloaded one after the other, each saying which it is. */
+    fun pulls(images: List<String>): String = images.withIndex().joinToString("") { (i, image) -> "echo '$PART${i + 1}/${images.size}'\npull $image\n" }
+
+    /** The same for what isn't a script: [get] says whether it worked and what it said. True once it has. */
+    suspend fun patiently(log: (String) -> Unit, wait: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }, here: () -> Boolean = { false },
+                          get: suspend () -> Pair<Boolean, String>): Boolean {
+        for (n in 1..WAITS) {
+            val (worked, said) = get()
+            if (worked) return true
+            if (n < 3) { log("Trying the download again…"); wait(5_000); continue }
+            if (here()) return true
+            if (!noInternet(said)) return false
+            log(WAITING); wait(10_000)
+        }
+        return false
+    }
 
     /** The `docker run` words (already quoted for sh); the name comes from the script's `$name`. */
     fun dockerRun(job: DockerJob): List<String> = buildList {
@@ -536,16 +581,28 @@ object JellyfinInstall {
         appendLine("fi")
     }
 
-    /** How far `docker pull` is, from its lines ("a1b2c3d4e5f6: Pull complete"): layers done of layers seen. */
-    class PullProgress {
+    /**
+     * How far `docker pull` is, from its lines ("a1b2c3d4e5f6: Pull complete"): layers done of layers seen, one downloaded
+     * but not unpacked yet for a half. As one of several ([part] of [of], from a [PART] line), how far all of them are.
+     */
+    class PullProgress(private val part: Int = 1, private val of: Int = 1) {
+        private val half = mutableSetOf<String>()
+        /** Before its first line: the ones before it are in. */
+        val start: Float get() = (part - 1f) / of
         private val layers = mutableSetOf<String>()
         private val done = mutableSetOf<String>()
+        companion object {
+            /** From a [PART] line; null for any other. */
+            fun part(l: String): PullProgress? = l.takeIf { it.startsWith(PART) }?.removePrefix(PART)?.split('/')?.mapNotNull { it.trim().toIntOrNull() }
+                ?.takeIf { it.size == 2 && it[0] in 1..it[1] }?.let { PullProgress(it[0], it[1]) }
+        }
         fun line(l: String): Float? {
             val m = Regex("^([0-9a-f]{12}): (.+)$").find(l.trim()) ?: return null
             val (id, what) = m.destructured
             layers += id
             if (what.startsWith("Pull complete") || what.startsWith("Already exists")) done += id
-            return done.size.toFloat() / layers.size
+            if (what.startsWith("Download complete")) half += id
+            return start + (done.size + (half - done).size / 2f) / layers.size / of
         }
     }
 }

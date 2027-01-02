@@ -154,6 +154,14 @@ class JellyfinInstallTest {
         p.line("aaaaaaaaaaaa: Pulling fs layer"); p.line("bbbbbbbbbbbb: Already exists")
         p.line("cccccccccccc: Waiting")
         assertEquals(2f / 3, p.line("aaaaaaaaaaaa: Pull complete"))
+        // downloaded, not unpacked yet: half of it
+        assertEquals(2.5f / 3, p.line("cccccccccccc: Download complete"))
+        // the third of four downloads: two are in
+        val third = JellyfinInstall.PullProgress.part(JellyfinInstall.PART + "3/4")!!
+        assertEquals(0.5f, third.start)
+        assertEquals(0.75f, third.line("aaaaaaaaaaaa: Pull complete"))
+        assertNull(JellyfinInstall.PullProgress.part("aaaaaaaaaaaa: Pull complete"))
+        assertNull(JellyfinInstall.PullProgress.part(JellyfinInstall.PART + "x"))
     }
 
     @Test

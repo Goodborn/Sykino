@@ -35,7 +35,7 @@ import kotlin.test.assertNull
 class AutomationRenderTest {
     /** Looks like a PC with Docker and a firewall, where Radarr already runs; installs nothing. */
     private val pretend = object : app.sykino.client.data.AutomationInstaller {
-        override suspend fun check(folders: app.sykino.client.data.AutoFolders) = app.sykino.client.data.AutoCheck(
+        override suspend fun check(folders: app.sykino.client.data.AutoFolders, resuming: Boolean) = app.sykino.client.data.AutoCheck(
             docker = true, password = true, freeGb = 812, firewall = listOf("sudo ufw allow from 192.168.1.0/24 to any app Sykino-Automation comment Sykino"))
         override suspend fun install(folders: app.sykino.client.data.AutoFolders, openFirewall: Boolean, progress: app.sykino.client.data.SetupProgress) =
             null to "not in a render"
@@ -44,10 +44,10 @@ class AutomationRenderTest {
         override suspend fun outdated() = listOf(app.sykino.client.data.Service.Radarr)
     }
 
-    private fun paint(dir: File, name: String, tv: Boolean, w: Int, h: Int, density: Float, api: Jellyfin, seconds: Int = 6, content: @Composable () -> Unit) {
+    private fun paint(dir: File, name: String, tv: Boolean, w: Int, h: Int, density: Float, api: Jellyfin, seconds: Int = 6, pc: app.sykino.client.data.ThisPc? = null, press: Pair<Float, Float>? = null, content: @Composable () -> Unit) {
         val requests = Requests(api)
         val scene = ImageComposeScene(w, h, Density(density)) {
-            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv, automationInstaller = pretend), LocalIsTv provides tv) {
+            CompositionLocalProvider(LocalPlatform provides ScreensTest.FakePlatform(tv, automationInstaller = pretend, thisPc = pc), LocalIsTv provides tv) {
                 SykinoTheme {
                     CompositionLocalProvider(LocalApi provides api, LocalSettings provides Settings(ScreensTestPrefs()), LocalRequests provides requests,
                         content = content)
@@ -56,12 +56,49 @@ class AutomationRenderTest {
         }
         var t = 0L
         repeat(seconds * 10) { scene.render(t); t += 100_000_000L; Thread.sleep(100) }
+        press?.let { (x, y) ->
+            val at = androidx.compose.ui.geometry.Offset(x * density, y * density)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at); scene.render(t)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+            repeat(20) { scene.render(t); t += 100_000_000L; Thread.sleep(100) }
+        }
         scene.render(t).encodeToData()?.bytes?.let { File(dir, "$name.png").writeBytes(it) }
         runCatching { scene.close() }
     }
 
     private fun signedIn(name: String, password: String) = runBlocking {
         Jellyfin(Session(MemoryPrefs()).apply { setServer(System.getenv("SY_TEST_JELLYFIN"), "Test") }, "Test").also { assertNull(it.login(name, password)) }
+    }
+
+    /** The server's own PC, all of it running or all of it stopped; stops nothing. */
+    private class PretendPc(override val off: Boolean) : app.sykino.client.data.ThisPc {
+        override suspend fun isHere(url: String) = true
+        override suspend fun look(server: String, links: List<app.sykino.client.data.ServiceLink>) =
+            app.sykino.client.data.PcState(if (off) 0 else 9, 9, app.sykino.client.data.Monitor.entries.toSet())
+        override suspend fun stop(server: String, links: List<app.sykino.client.data.ServiceLink>): String? = null
+        override suspend fun start(): String? = null
+        override suspend fun remove(monitor: app.sykino.client.data.Monitor, settings: Boolean): String? = null
+    }
+
+    @Test fun paintStopEverything() {
+        val root = System.getenv("JB_RENDER_DIR") ?: return
+        if (System.getenv("SY_TEST_JELLYFIN") == null) return
+        val dir = File(root, "stop-everything").apply { mkdirs() }
+        val owner = signedIn("owner", "owner-pass")
+        runBlocking { owner.saveAutomationKeys(AutomationStackTest().stackKeys()) }
+        System.setProperty("sykino.automationTab", "Health")
+        val on = PretendPc(false); val off = PretendPc(true)
+        paint(dir, "pc-on", false, 1600, 1000, 1.25f, owner, 5, on) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "pc-asks", false, 1600, 1000, 1.25f, owner, 5, on, press = 450f to 330f) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "pc-removes", false, 1600, 1000, 1.25f, owner, 5, on, press = 1183f to 404f) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "pc-off", false, 1600, 1000, 1.25f, owner, 5, off) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        paint(dir, "narrow-on", false, 860, 1600, 2f, owner, 5, on) { AdminScreen(owner, onBack = {}, startTab = 5) }
+        // (the test server is on this PC, so what's found is whatever really runs here)
+        paint(dir, "advanced", false, 1600, 1300, 1.25f, owner, 6, on) { AdminScreen(owner, onBack = {}, startTab = 8) }
+        paint(dir, "advanced-narrow", false, 760, 2400, 2f, owner, 6, on) { AdminScreen(owner, onBack = {}, startTab = 8) }
+        paint(dir, "sign", false, 800, 160, 2f, owner, 1, off) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { app.sykino.client.ui.OfflineSign(off = off) }
+        }
     }
 
     @Test fun paintAutomation() {

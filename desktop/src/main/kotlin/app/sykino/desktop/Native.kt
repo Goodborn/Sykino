@@ -117,7 +117,12 @@ interface Gl : Library {
     fun glFramebufferTexture2D(target: Int, attach: Int, texTarget: Int, tex: Int, level: Int)
     fun glReadPixels(x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, data: Pointer)
     fun glPixelStorei(name: Int, value: Int)
-    companion object { val lib: Gl by lazy { Native.load("OpenGL", Gl::class.java) } }
+    fun glGetString(name: Int): String?
+    fun glCheckFramebufferStatus(target: Int): Int
+    companion object {
+        // (libOpenGL is a package of its own, missing on some PCs; libGL, which nearly all have, holds the same)
+        val lib: Gl by lazy { runCatching { Native.load("OpenGL", Gl::class.java) }.getOrElse { Native.load("GL", Gl::class.java) } }
+    }
 }
 
 /** An mpv_render_param[] array: (int type, void* data) pairs, ended by type 0. */

@@ -20,7 +20,7 @@ object LocalContainers {
         else -> listOf(s.name.lowercase())
     }
 
-    private fun here(host: String): Boolean = runCatching {
+    internal fun here(host: String): Boolean = runCatching {
         val a = InetAddress.getByName(host)
         a.isLoopbackAddress || NetworkInterface.getByInetAddress(a) != null
     }.getOrDefault(false)

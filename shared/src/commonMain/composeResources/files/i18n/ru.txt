@@ -103,7 +103,6 @@ Asking…	Запрашиваем…
 Audio	Звук
 Aug	авг.
 Automation	Автоматизация
-Automation didn't finish: {} Try again in Server admin → Automation.	Автоматизация не завершилась: {} Попробуйте снова в «Админ сервера → Автоматизация».
 Automation is on	Автоматизация включена
 Automation isn't set up on this PC.	Автоматизация на этом ПК не настроена.
 Automation isn't set up.	Автоматизация не настроена.
@@ -463,6 +462,7 @@ It isn't downloading any more	Больше не скачивается
 It isn't in Radarr, Jellyfin or Seerr	Его нет ни в Radarr, ни в Jellyfin, ни в Seerr
 It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Нужно около 1 ГБ памяти и место на диске с фильмами. Позже можно выключить.
 It needs at least {} GB free on your films' drive ({} GB now).	Нужно не меньше {} ГБ свободного места на диске с фильмами (сейчас {} ГБ).
+It needs at least {} GB free on this PC's own drive ({} GB now).	Нужно не меньше {} ГБ свободного места на собственном диске этого компьютера (сейчас {} ГБ).
 It pops up on every connected device for a few seconds.	Появится на несколько секунд на каждом подключённом устройстве.
 It pops up on {} for a few seconds.	Появится на {} на несколько секунд.
 It's not on the server just yet. Try again in a minute.	Его ещё нет на сервере. Попробуйте через минуту.
@@ -1212,10 +1212,10 @@ Who's watching	Кто смотрит
 Who's watching?	Кто смотрит?
 Wide	Широко
 Width	Ширина
-Windows asks you to allow it	Windows попросит разрешения
+Windows asks about PowerShell: that's Sykino, press Yes	Windows спросит о PowerShell: это Sykino, нажмите «Да»
 Windows couldn't start the setup.	Windows не смог запустить установку.
 Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows пока не даёт пользоваться Docker. Выйдите из Windows и войдите снова, затем попробуйте.
-Windows wasn't allowed to make the change, so nothing was changed.	Windows не разрешили внести изменение, поэтому ничего не изменено.
+Nothing was changed: Windows needs your Yes. It asks about PowerShell, and that's Sykino setting things up.	Ничего не изменено: Windows нужно ваше «Да». Она спрашивает о PowerShell, а это Sykino всё настраивает.
 Working	Работает
 Writer	Сценарист
 Writers	Сценаристы
@@ -1566,7 +1566,6 @@ Off: sources that show a site check find nothing until it's on again.	Выкл.:
 Asking Prowlarr…	Спрашиваю Prowlarr…
 Prowlarr has it but doesn't use it for any source.	В Prowlarr он есть, но не используется ни одним источником.
 Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr только что связался с ним. {} из {} источников идут через него, когда сайт проверяет, человек ли вы.
-Welcome back: Windows is ready	С возвращением: Windows готова
 Type your password once more and press Set it all up. It carries on where it stopped.	Введите пароль ещё раз и нажмите «Настроить всё». Продолжится с того места, где остановилось.
 {} already run on this PC	{} уже работают на этом ПК
 One restart, then it carries on	Одна перезагрузка, и всё продолжится
@@ -1687,9 +1686,9 @@ Couldn't find that on the server.	Не удалось найти это на с�
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr не смог открыть этот сайт, поэтому он не добавлен. Сайт может быть недоступен, или его блокирует ваш интернет-провайдер (VPN это обходит). Попробуйте позже.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Сайт не принял данные для входа, поэтому он не добавлен. Проверьте их и попробуйте снова.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Сайт сначала проверяет, человек ли вы, и не пускает Prowlarr, поэтому он не добавлен.
-About 10 minutes · Windows asks you to allow it twice	Около 10 минут · Windows дважды попросит разрешения
+About 10 minutes · Windows asks about PowerShell twice: press Yes	Около 10 минут · Windows дважды спросит о PowerShell: нажмите «Да»
 About 10 minutes · this PC asks for its password once	Около 10 минут · этот ПК один раз спросит пароль
-Under 5 minutes · Windows asks you to allow it once	Меньше 5 минут · Windows один раз попросит разрешения
+Under 5 minutes · Windows asks about PowerShell once: press Yes	Меньше 5 минут · Windows один раз спросит о PowerShell: нажмите «Да»
 Under 5 minutes · this PC asks for its password once	Меньше 5 минут · этот ПК один раз спросит пароль
 On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	Включено, с kill switch: загрузки идут только через ваш VPN и останавливаются, когда он не работает
 Kill switch: downloads paused	Kill switch: загрузки приостановлены
@@ -1964,7 +1963,7 @@ Couldn't reach the server. Trying again…	Не удалось связатьс�
 Can't look for it yet	Пока негде искать
 Your request is saved. Sykino needs a place to find films first.	Ваш запрос сохранён. Сначала Sykino нужно место, где искать фильмы.
 Not found yet	Пока не найдено
-No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Копия пока не появилась. Sykino проверяет каждый день, и всё придёт само.
+Approved, but no good copy is available yet. Sykino keeps searching and downloads it by itself as soon as there is one.	Одобрено, но хорошей копии пока нет. Sykino продолжает искать и скачает её сам, как только она появится.
 Still in cinemas	Ещё в кинотеатрах
 Not out yet	Ещё не вышло
 It comes by itself once it's out to watch at home.	Придёт само, как только выйдет для домашнего просмотра.
@@ -2090,7 +2089,7 @@ More settings like this are in Advanced, at the bottom of Server admin.	Друг
 Open Advanced	Открыть «Дополнительно»
 Not enough room. {}	Не хватает места. {}
 Clear finished	Убрать завершённые
-No copy yet	Копии пока нет
+Requested	Запрошено
 Not on the server	Нет на сервере
 Show · S{}	Сериал · S{}
 It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Работает, и Prowlarr его видит, но страница шла больше минуты. Он всё равно помогает; если сайты по-прежнему не открываются, дайте его контейнеру Docker больше памяти или процессора.
@@ -2207,3 +2206,49 @@ Couldn't: {}. Answer it in Server admin → Requests.	Не удалось: {}. �
 Sykino's version, and this device's model and system	Версия Sykino, модель и система этого устройства
 A number that only shows which reports come from the same device	Номер, который лишь показывает, какие отчёты пришли с одного устройства
 Reports are deleted after 180 days.	Отчёты удаляются через 180 дней.
+Everything is off	Всё выключено
+Need this PC for something else?	Этот ПК нужен для другого?
+Nobody can watch until you start it again. It stays off after a restart too.	Никто не сможет смотреть, пока вы не запустите всё снова. После перезагрузки всё тоже останется выключенным.
+Stop Jellyfin and all its apps on this PC, so they use none of its power or memory. Start them again here whenever you like.	Остановите Jellyfin и все его приложения на этом ПК, чтобы они не занимали ни мощность, ни память. Запустить их снова можно здесь в любой момент.
+Start everything	Запустить всё
+Stop everything	Остановить всё
+The dashboard that watches over your server	Панель, которая следит за вашим сервером
+Your server's apps as people in a 3D office	Приложения вашего сервера в виде людей в 3D-офисе
+Stop everything?	Остановить всё?
+Nobody can watch or ask for films until you start it again. Films, settings and downloads stay as they are.	Никто не сможет смотреть или заказывать фильмы, пока вы не запустите всё снова. Фильмы, настройки и загрузки останутся как есть.
+Someone is watching a film right now. It stops for them.	Кто-то сейчас смотрит фильм. Он прервётся.
+Something is downloading right now. It carries on once you start everything again.	Сейчас что-то загружается. Загрузка продолжится, когда вы запустите всё снова.
+It leaves this PC. Your server, films and downloads aren't touched.	Программа будет удалена с этого ПК. Ваш сервер, фильмы и загрузки не затрагиваются.
+Its settings too	И его настройки
+Your server is switched off	Ваш сервер выключен
+{} · switched off	{} · выключен
+Still running: {}. Try again in a moment.	Ещё работает: {}. Попробуйте снова через минуту.
+Didn't start: {}. Restarting the computer usually sorts it out.	Не запустилось: {}. Обычно помогает перезагрузка компьютера.
+Jellyfin couldn't be stopped.	Не удалось остановить Jellyfin.
+Nothing of the server runs on this PC.	На этом ПК ничего от сервера не работает.
+Docker isn't running on this PC. Restart the computer, then try again.	Docker на этом ПК не работает. Перезагрузите компьютер и попробуйте снова.
+Everything is started, but Jellyfin is taking long to answer. Give it a few minutes.	Всё запущено, но Jellyfin долго не отвечает. Подождите несколько минут.
+{} couldn't be removed.	{} не удалось удалить.
+That didn't work. Try again in a moment.	Не получилось. Попробуйте снова через минуту.
+Dashboards	Панели
+Open {}	Открыть {}
+Welcome back: this isn't finished yet	С возвращением: настройка ещё не закончена
+Automation isn't finished yet	Автоматизация ещё не настроена до конца
+It stopped halfway. Carry on, and it picks up where it was.	Настройка остановилась на полпути. Продолжите, и она пойдёт с того же места.
+Finish setting it up	Закончить настройку
+That isn't your password. It's the one you sign in to Sykino with.	Это не ваш пароль. Нужен тот, с которым вы входите в Sykino.
+Sykino couldn't look this PC over. Try again.	Sykino не смог проверить этот компьютер. Попробуйте ещё раз.
+Automation didn't finish: {} Everything else works. Try again now, or later in Server admin → Automation.	Автоматизация не завершилась: {} Всё остальное работает. Попробуйте ещё раз сейчас или позже в «Админ сервера → Автоматизация».
+Try automation again	Повторить автоматизацию
+Something went wrong on the way.	По пути что-то пошло не так.
+No internet right now. It carries on by itself once it's back.	Сейчас нет интернета. Всё продолжится само, как только он появится.
+Putting in what Jellyfin needs. This can take a few minutes.	Устанавливается то, что нужно Jellyfin. Это может занять несколько минут.
+More options	Больше параметров
+Fewer options	Меньше параметров
+Nothing to fill in here: just press Add.	Здесь ничего заполнять не нужно: просто нажмите «Добавить».
+Starting	Запускается
+Waking up, give it a minute	Просыпается, подождите минуту
+Phones and TVs at home can't ask for films	Телефоны и телевизоры дома не могут запрашивать фильмы
+Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Брандмауэр Windows блокирует Docker, в котором работают эти приложения. «Исправить» снова впустит устройства вашего дома и никого больше.
+Windows' firewall couldn't be changed.	Не удалось изменить брандмауэр Windows.
+Ask for a film or show, and it comes by itself.	Запросите фильм или сериал, и он появится сам.

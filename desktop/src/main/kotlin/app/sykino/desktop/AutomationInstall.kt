@@ -67,6 +67,28 @@ class LinuxAutomationInstaller(
 
     override fun installed() = record.exists()
 
+    /** An update cut short last time (the PC switched off in the middle): the apps it had set aside run again. */
+    override suspend fun keepRunning() = withContext(Dispatchers.IO) {
+        // only where Docker works without a password: nothing is asked just for opening Sykino
+        if (!installed() || !server.facts().dockerMine) return@withContext
+        val aside = server.output(listOf("docker", "ps", "-a", "--filter", "label=$label=yes", "--format", "{{.Names}}"))?.lines()?.map { it.trim() }.orEmpty()
+        val cut = Service.entries.filter { AutomationStack.container(it, prefix) + "-old" in aside }
+        if (cut.isNotEmpty()) docker(cut.joinToString("") { AutomationStack.mend(it, prefix) }, true, Quiet)
+        Unit
+    }
+
+    private object Quiet : SetupProgress {
+        override fun step(s: SetupStep) {}
+        override fun fraction(f: Float?) {}
+        override fun log(line: String) {}
+    }
+
+    /** The apps of a set-up that stopped halfway which run already: Sykino's own, not ones to offer connecting instead. */
+    private fun halfMade(): Set<Service> {
+        val names = server.output(server.docker("ps", "--filter", "label=$label=yes", "--format", "{{.Names}}"))?.lines()?.map { it.trim() }.orEmpty()
+        return AutomationStack.services.filter { AutomationStack.container(it, prefix) in names }.toSet()
+    }
+
     /** [root], for this person only: the apps' keys are in it. */
     private fun privateRoot() {
         root.mkdirs()
@@ -99,20 +121,22 @@ class LinuxAutomationInstaller(
         }
     }
 
-    override suspend fun check(folders: AutoFolders): AutoCheck = withContext(Dispatchers.IO) {
+    override suspend fun check(folders: AutoFolders, resuming: Boolean): AutoCheck = withContext(Dispatchers.IO) {
         val f = server.facts()
         val canRoot = f.pkexec != null
         val docker = f.docker != null
-        val password = !docker || !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless)
+        val password = !docker || !f.dockerRunning || !f.dockerEnabled || (!f.dockerMine && !f.dockerRootless && !server.inDockerGroup())
         val free = existing(File(folders.films))?.usableSpace?.div(1_000_000_000)
+        // the apps themselves go on the PC's own drive, which needn't be the films'
+        val own = existing(File("/var/lib/docker"))?.usableSpace?.div(1_000_000_000)
         val missing = when {
             f.dockerRootless -> "This PC runs Docker rootless, which can't share the PC's network. Connect services you run yourself instead."
             !docker && (f.packages == null || !canRoot) -> "This PC can't install Docker by itself. Install Docker, then try again."
             password && !canRoot -> "This PC can't ask for its password (pkexec is missing)."
-            free != null && free < MIN_FREE_GB -> "It needs at least $MIN_FREE_GB GB free on your films' drive ($free GB now)."
-            else -> null
+            else -> AutomationStack.roomShort(free, MIN_FREE_GB, own, resuming)
         }
         val found = if (installed()) emptyList() else runCatching { findServices(jellyfin) }.getOrDefault(emptyList())
+            .let { all -> if (all.isEmpty()) all else halfMade().let { ours -> all.filter { it.service !in ours } } }
         val ports = ports(before())
         AutoCheck(docker, password, found, ports.filter { (s, p) -> p != s.port + portOffset }, free, missing,
             firewall = firewallFor(f, ports.filterKeys { it != Service.FlareSolverr }.values.toList(), sudo = true))
@@ -136,6 +160,8 @@ class LinuxAutomationInstaller(
     }
 
     override suspend fun install(folders: AutoFolders, openFirewall: Boolean, progress: SetupProgress): Pair<AutomationKeys?, String?> = withContext(Dispatchers.IO) {
+        // (what went wrong is read from the last lines: not from a go before this one)
+        server.recent.clear()
         val f = server.facts()
         if (f.dockerRootless) return@withContext null to "This PC runs Docker rootless, which Sykino's automation doesn't support."
         for (dir in listOf(folders.films, folders.shows, folders.downloads)) {
@@ -299,12 +325,23 @@ class LinuxAutomationInstaller(
         progress.step(SetupStep.Automation)
         // every swap in one go (one password at most), then each one checked
         val runs = todo.associateWith { s -> runFor(s, setup, keys, mounts, vpn) }
-        docker(runs.entries.joinToString("") { (s, run) -> AutomationStack.swap(s, run, prefix) }, f.dockerMine, progress)
-            ?.let { return@withContext "The update couldn't start: $it" }
+        val unstarted = mutableSetOf<Service>()
+        val watch = object : SetupProgress by progress {
+            override fun log(line: String) {
+                if (line.startsWith(AutomationStack.NOT_STARTED)) Service.named(line.removePrefix(AutomationStack.NOT_STARTED).trim())?.let { unstarted += it }
+                progress.log(line)
+            }
+        }
+        docker(AutomationStack.updateScript(runs, prefix), f.dockerMine, watch)?.let { problem ->
+            // whatever it got to, the versions from before run again (without asking for the password once more)
+            if (f.dockerMine || server.inDockerGroup()) docker(todo.joinToString("") { AutomationStack.mend(it, prefix) }, f.dockerMine, progress)
+            return@withContext "The update couldn't start: $problem"
+        }
         progress.step(SetupStep.Connect)
         val back = mutableListOf<Service>()
         for (s in todo) {
             val l = keys[s] ?: continue
+            if (s in unstarted) { back += s; continue }
             progress.log("Waiting for ${s.label}…")
             if (waitFor(s, l.url, l.key, l.user, l.password) == null) back += s
         }

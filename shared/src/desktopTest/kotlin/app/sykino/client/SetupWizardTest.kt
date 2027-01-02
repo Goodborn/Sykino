@@ -225,7 +225,7 @@ class SetupWizardTest {
         val api = Jellyfin(Session(ScreensTest.MemoryPrefs()), "Test")
         // a PC that can run the automation apps (installs nothing)
         val automation = object : app.sykino.client.data.AutomationInstaller {
-            override suspend fun check(folders: app.sykino.client.data.AutoFolders) = app.sykino.client.data.AutoCheck(docker = true, password = true)
+            override suspend fun check(folders: app.sykino.client.data.AutoFolders, resuming: Boolean) = app.sykino.client.data.AutoCheck(docker = true, password = true)
             override suspend fun install(folders: app.sykino.client.data.AutoFolders, openFirewall: Boolean, progress: app.sykino.client.data.SetupProgress) =
                 null to "not in a picture"
             override suspend fun remove(settings: Boolean): String? = null

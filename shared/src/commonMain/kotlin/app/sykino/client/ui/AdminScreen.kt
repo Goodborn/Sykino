@@ -141,7 +141,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
     var addingSource by remember { mutableStateOf(false) }
     // a source being changed or removed (its Prowlarr id), in the same popup
     var sourceId by remember { mutableStateOf<Int?>(null) }
-    // the Library Folders page's popups (folder picker, naming, removing), drawn here so they cover the screen
+    // the popups of Library Folders (folder picker, naming, removing) and Health's Stop everything, drawn here so they cover the screen
     val librariesPopups = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val w = watching.orEmpty()
     val films = w.filter { it.film != null }
@@ -214,7 +214,7 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
                     "an older computer it can take days and slow films down meanwhile. You can turn it off again here.", "Turn on") { yes() }
             })
             5 -> androidx.compose.runtime.key(automationRound) {
-                AutomationPart(api, compact, ::tell, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ }, onAdvanced = { toAdvanced = true },
+                AutomationPart(api, compact, ::tell, popups = librariesPopups, onConnect = { connecting = true }, onAddSource = { sourceId = it; addingSource = true }, onRemoved = { automationRound++ }, onAdvanced = { toAdvanced = true },
                     onSetUp = app.sykino.client.LocalPlatform.current.automationInstaller?.let { { settingUp = true } }) { automationCount = it }
             }
         }
@@ -246,7 +246,8 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
     val groups = listOf("Right now" to listOf(0, 2), "Your server" to listOf(1, 4, 6), "New films" to listOf(5), "Advanced" to listOf(8))
     // the address to tell the family, when their devices don't find the server by themselves
     val reach = api.session.serverUrl.takeIf { app.sykino.client.data.isHomeNetwork(it) }?.let { " · " + shortAddress(it) }.orEmpty()
-    val status = if (failed) "$server · can't reach it right now, trying again…"
+    val status = if (failed && app.sykino.client.LocalPlatform.current.thisPc?.off == true) "$server · switched off"
+        else if (failed) "$server · can't reach it right now, trying again…"
         else "$server$reach"
     val groupOf = { i: Int -> groups.first { i in it.second }.first }
     val actions: @Composable (Boolean) -> Unit = { small ->
@@ -319,8 +320,9 @@ fun AdminScreen(api: Jellyfin, onBack: () -> Unit, startTab: Int = sysEnv("JB_TE
     }
 
     librariesPopups.value?.invoke()
+    val automationUnfinished = app.sykino.client.LocalPlatform.current.let { p -> remember { app.sykino.client.data.AutomationUnfinished(p) } }
     Leaving(settingUp) {
-        AutomationSetUp(api, resumed = resumed, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { settingUp = false })
+        AutomationSetUp(api, resumed = resumed, onDone = { settingUp = false; automationRound++ }, onConnect = { settingUp = false; connecting = true }, onBack = { automationUnfinished.left(); settingUp = false })
     }
     Leaving(addingSource) {
         AddSource(api, ::tell, edit = sourceId) { added -> addingSource = false; if (added) { AdminStart.automationTab = "Sources"; automationRound++ } }

@@ -13,6 +13,8 @@ import app.sykino.sys.HttpHeaders
 import app.sykino.json.JSONArray
 import app.sykino.json.JSONObject
 import kotlin.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /** Where a film or show stands in Seerr, from nothing yet to ready to watch. */
 enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
@@ -20,6 +22,22 @@ enum class Wanted { None, Asked, Coming, Some, Here, Blocked;
         /** Seerr's media status (1 unknown … 5 available, 6 blocklisted, 7 deleted). */
         fun of(status: Int) = when (status) { 2 -> Asked; 3 -> Coming; 4 -> Some; 5 -> Here; 6 -> Blocked; else -> None }
     }
+}
+
+/** How long after a yes nothing may be downloading before it counts as not found: a copy found starts within minutes. */
+internal const val QUIET_SECONDS = 20 * 60L
+
+/**
+ * Whether Seerr's own record of a film or show ([info], its "mediaInfo") says it was said yes to a while ago and still
+ * nothing downloads: no good copy yet, or not out to watch at home. False when it can't be told.
+ */
+internal fun quiet(info: JSONObject?, now: Instant = kotlin.time.Clock.System.now()): Boolean {
+    if (info == null || Wanted.of(info.optInt("status")) != Wanted.Coming) return false
+    // (a Seerr that doesn't list downloads at all can't say there is none)
+    val downloads = info.optJSONArray("downloadStatus") ?: return false
+    if (downloads.length() > 0) return false
+    val since = info.optString("updatedAt").ifBlank { info.optString("createdAt") }
+    return runCatching { Instant.parse(since) < now - kotlin.time.Duration.parse("${QUIET_SECONDS}s") }.getOrDefault(false)
 }
 
 /** A film or show Seerr knows of (from TMDB): what a search or Discover row shows, with its [wanted] state. */
@@ -42,6 +60,11 @@ fun nameRank(title: String, query: String): Int {
     }
 }
 
+private val YEAR_AFTER = Regex("^(.*[^\\s,(])[\\s,]*[\\s,(]((?:18|19|20)\\d\\d)\\)?$")
+
+/** "nosferatu 1922" or "Nosferatu (1922)" as its name and year, or null: neither server finds a film by both in one search. */
+fun nameAndYear(query: String): Pair<String, Int>? = YEAR_AFTER.find(query.trim())?.let { it.groupValues[1] to it.groupValues[2].toInt() }
+
 data class Findable(
     val tmdbId: Int, val tv: Boolean, val title: String, val year: String?, val overview: String,
     val poster: String?, val backdrop: String?, val wanted: Wanted, val mediaId: Int?, val date: String? = null, val original: String? = null,
@@ -49,6 +72,8 @@ data class Findable(
     val genreIds: List<Int> = emptyList(),
     /** TMDB's score out of 10, when the list carried it. */
     val rating: Double? = null,
+    /** Said yes to, but nothing is downloading ([quiet]): "Requested", not "On its way". */
+    val quiet: Boolean = false,
 ) {
     companion object {
         const val IMAGES = "https://image.tmdb.org/t/p/"
@@ -66,7 +91,7 @@ data class Findable(
                 Wanted.of(info?.optInt("status") ?: 1), info?.optInt("id"),
                 o.optString(if (tv) "firstAirDate" else "releaseDate").ifBlank { null }, o.optString("originalLanguage").ifBlank { null },
                 o.optJSONArray("genreIds")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty(),
-                o.optDouble("voteAverage").takeIf { !it.isNaN() && it > 0 })
+                o.optDouble("voteAverage").takeIf { !it.isNaN() && it > 0 }, quiet(info))
         }
     }
 }
@@ -79,6 +104,8 @@ data class FilmRequest(
     val jellyfinId: String? = null, val byOther: Boolean = false,
     /** The Radarr (Sonarr) folder Seerr put it in when it was asked for; null when it has none. */
     val rootFolder: String? = null,
+    /** Said yes to, but nothing is downloading ([app.sykino.client.data.quiet]). */
+    val quiet: Boolean = false,
 ) {
     val waiting get() = state == 1
     /** No real name could be found yet ([SeerrClient.named]): [title] is only a stand-in ("A film"), so it isn't announced yet. */
@@ -227,7 +254,16 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
     }
 
     /** Films and shows matching [query]: Seerr gives 20 a page (people too), so the first [pages] of them. */
-    suspend fun search(query: String, language: String? = null, pages: Int = 3): List<Findable> {
+    suspend fun search(query: String, language: String? = null, pages: Int = 3): List<Findable> = coroutineScope {
+        // with a year after the name: that name's films of that year first, then what the whole of it finds ("Blade Runner 2049")
+        val ofYear = nameAndYear(query)?.let { (name, year) ->
+            async { runCatching { found(name, language, pages) }.getOrDefault(emptyList()).filter { it.year == year.toString() } }
+        }
+        val all = found(query, language, pages)
+        (ofYear?.await().orEmpty() + all).distinctBy { it.tv to it.tmdbId }
+    }
+
+    private suspend fun found(query: String, language: String?, pages: Int): List<Findable> {
         val first = obj("/api/v1/search?query=${enc(query)}&page=1" + lang(language))
         val more = (2..minOf(pages, first.optInt("totalPages", 1))).flatMap { pg ->
             runCatching { obj("/api/v1/search?query=${enc(query)}&page=$pg" + lang(language)).optJSONArray("results").objects() }.getOrDefault(emptyList())
@@ -498,7 +534,7 @@ class SeerrClient(link: ServiceLink, var cookie: String? = null, private val act
                 Wanted.of(m.optInt("status")), o.optJSONArray("seasons").objects().map { it.optInt("seasonNumber") },
                 jellyfinId = m.optString("jellyfinMediaId").takeIf { it.isNotBlank() && it != "null" },
                 byOther = approver != 0 && approver != asker,
-                rootFolder = o.optString("rootFolder").takeIf { it.isNotBlank() && it != "null" })
+                rootFolder = o.optString("rootFolder").takeIf { it.isNotBlank() && it != "null" }, quiet = quiet(m))
         }
 
     /**

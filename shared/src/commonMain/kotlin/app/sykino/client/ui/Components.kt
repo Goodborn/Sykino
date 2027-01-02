@@ -326,6 +326,15 @@ fun rememberAppear(): androidx.compose.runtime.State<Float> {
     return appear.asState()
 }
 
+/** Hands [content], a scrolling page's popups, to [popups]: drawn there over the whole screen, not in the page at the bottom of it. */
+@Composable
+internal fun OverPage(popups: androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>, content: @Composable () -> Unit) {
+    val latest by androidx.compose.runtime.rememberUpdatedState(content)
+    val shown: @Composable () -> Unit = remember { { latest() } }
+    androidx.compose.runtime.SideEffect { if (popups.value !== shown) popups.value = shown }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (popups.value === shown) popups.value = null } }
+}
+
 /** Small centred question with a confirm button (remote- and touch-friendly). */
 @Composable
 fun ConfirmDialog(

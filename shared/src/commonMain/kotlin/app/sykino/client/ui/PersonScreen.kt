@@ -622,15 +622,22 @@ private fun WorkCard(api: Jellyfin, w: Work, phone: Boolean, picking: Picking, o
             else Text(w.title, color = Jb.textFaint, fontSize = 13.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             if (!w.here) {
                 Box(Modifier.fillMaxSize().background(Jb.bg.copy(alpha = 0.32f)))
-                val (label, color) = when (w.find?.wanted) {
+                val waits = w.find?.let { stillWaiting(it.tmdbId, it.tv, it.wanted, it.quiet) } == true
+                val (label, color) = if (waits) requestedLabel else when (w.find?.wanted) {
                     Wanted.Asked -> "Asked" to Jb.accent
                     Wanted.Coming -> "On its way" to Jb.accent
                     Wanted.Here, Wanted.Some -> "Here" to Jb.text
                     else -> "Not here" to Jb.textDim
                 }
-                Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50))
-                        .background(Color(0xD90A0A0C)).padding(horizontal = 7.dp, vertical = 2.dp))
+                val chip = @Composable {
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xD90A0A0C)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+                        if (waits) ChipInfo(color, 11.dp)
+                    }
+                }
+                val at = Modifier.align(Alignment.TopStart).padding(6.dp)
+                if (waits && w.find != null) WhyRequested(w.find.tmdbId, w.find.tv, at) { chip() } else Box(at) { chip() }
             } else if (played) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape)
                 .background(Jb.accent), contentAlignment = Alignment.Center) {
                 Image(JbIcons.check, "Watched", Modifier.size(13.dp), colorFilter = ColorFilter.tint(Jb.onAccent))

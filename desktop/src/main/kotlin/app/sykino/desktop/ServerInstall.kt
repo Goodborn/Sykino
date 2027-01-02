@@ -34,13 +34,13 @@ internal const val BUSY_DOCKER = "Docker's download service is busy right now. T
  * The parameters are for tests, which install into a corner of their own.
  */
 class LinuxServerInstaller(
-    private val home: File = File(System.getProperty("user.home")),
+    internal val home: File = File(System.getProperty("user.home")),
     internal val user: String = System.getProperty("user.name"),
     private val port: Int = 8096,
     /** Extra environment for flatpak, written into the service too (FLATPAK_USER_DIR, HOME for tests). */
-    private val flatpakEnv: Map<String, String> = emptyMap(),
-    private val unitName: String = JellyfinInstall.FLATPAK_UNIT,
-    private val unitDir: File = File(System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null } ?: "$home/.config", "systemd/user"),
+    internal val flatpakEnv: Map<String, String> = emptyMap(),
+    internal val unitName: String = JellyfinInstall.FLATPAK_UNIT,
+    internal val unitDir: File = File(System.getenv("XDG_CONFIG_HOME")?.ifEmpty { null } ?: "$home/.config", "systemd/user"),
     /** The Docker container's settings live here (its config folder, owned by the person). */
     private val dockerDir: File = File(home, "jellyfin"),
     private val containerNames: List<String> = listOf("jellyfin", "jellyfin-sykino"),
@@ -403,14 +403,15 @@ class LinuxServerInstaller(
         val flatpak = which("flatpak") ?: return "Flatpak couldn't be put on this PC."
         progress.step(SetupStep.Download)
         for (cmd in JellyfinInstall.flatpakGet(flatpak)) {
-            // three tries: a connection that drops halfway carries on where it was
-            var code = -1
-            for (i in 0 until 3) {
-                if (i > 0) { progress.log("Trying the download again…"); delay(5000) }
-                code = run(cmd, env = flatpakEnv, seconds = LONG_DOWNLOAD) { line -> progress.log(line); JellyfinInstall.flatpakProgress(line)?.let(progress::fraction) }
-                if (code == 0) break
+            // a connection that drops halfway carries on where it was
+            val got = JellyfinInstall.patiently(progress::log) {
+                val said = StringBuilder()
+                val code = run(cmd, env = flatpakEnv, seconds = LONG_DOWNLOAD) { line ->
+                    said.appendLine(line); progress.log(line); JellyfinInstall.flatpakProgress(line)?.let(progress::fraction)
+                }
+                (code == 0) to said.toString()
             }
-            if (code != 0) return explain("Jellyfin couldn't be downloaded.")
+            if (!got) return explain("Jellyfin couldn't be downloaded.")
         }
         progress.step(SetupStep.Start)
         progress.fraction(null)
@@ -468,12 +469,13 @@ class LinuxServerInstaller(
     // --- shared -----------------------------------------------------------------------------------
 
     /** The lines most recently seen, to say why something stopped. */
-    private val recent = LastLines()
+    internal val recent = LastLines()
     private var pull = JellyfinInstall.PullProgress()
     private var step: SetupStep? = null
 
     /** A line from a script: "@@ Step" moves the checklist on; Docker's download lines move its bar. */
     internal fun progressLine(line: String, progress: SetupProgress) {
+        JellyfinInstall.PullProgress.part(line)?.let { pull = it; progress.fraction(it.start); return }
         if (line.startsWith(JellyfinInstall.MARK)) {
             val s = runCatching { SetupStep.valueOf(line.removePrefix(JellyfinInstall.MARK).trim()) }.getOrNull() ?: return
             step = s; progress.step(s); progress.fraction(null)
@@ -533,13 +535,13 @@ class LinuxServerInstaller(
     internal fun explain(otherwise: String): String {
         val text = recent.text()
         return when {
-            listOf("could not resolve", "unable to connect", "could not connect", "name resolution", "network is unreachable",
-                "tls handshake", "no route to host", "i/o timeout", "no such host", "failure in name resolution").any { it in text } ->
+            // (a full disk makes everything else fail too, and often leaves no room to say why)
+            "no space left" in text || diskFull("/var/lib/docker", "/var/lib", "/tmp", System.getProperty("user.home")) -> "This PC's disk is full."
+            JellyfinInstall.noInternet(text) ->
                 "The download didn't work. Is the internet on?"
             "toomanyrequests" in text || "rate limit" in text -> BUSY_DOCKER
             listOf("unable to lock database", "could not get lock", "unable to acquire the dpkg", "system management is locked", "waiting for process with pid").any { it in text } ->
                 "This PC is installing something else right now. Wait until that's done, then try again."
-            "no space left" in text -> "This PC's disk is full."
             "target not found" in text || "failed retrieving file" in text || "404" in text && "pacman" in text ->
                 "This PC's software list is out of date. Update the system, then try again."
             else -> otherwise
@@ -579,7 +581,7 @@ class LinuxServerInstaller(
     private fun ufwOn(): Boolean = runCatching { File("/etc/ufw/ufw.conf").readLines() }.getOrNull()
         ?.lastOrNull { it.trim().startsWith("ENABLED=") }?.let { "yes" in it.lowercase() } ?: true
 
-    internal fun active(unit: String) = output(listOf("systemctl", "is-active", unit))?.trim() == "active"
+    internal fun active(unit: String, user: Boolean = false) = output(listOfNotNull("systemctl", "--user".takeIf { user }, "is-active", unit))?.trim() == "active"
 
     internal fun id(flag: String) = output(listOf("id", flag))?.trim()?.toIntOrNull() ?: 1000
 
@@ -618,8 +620,13 @@ class LinuxServerInstaller(
         p.exitValue()
     }.getOrDefault(-1)
 
-    private companion object {
+    internal companion object {
         /** Starts the Flatpak Jellyfin at sign-in on PCs without systemd. */
         const val AUTOSTART = "jellyfin-sykino.desktop"
     }
+}
+
+/** Hardly anything left (under 50 MB) on a drive one of these folders is on. */
+internal fun diskFull(vararg folders: String?): Boolean = folders.any { f ->
+    f != null && File(f).let { it.exists() && it.totalSpace > 0 && it.usableSpace < 50_000_000 }
 }

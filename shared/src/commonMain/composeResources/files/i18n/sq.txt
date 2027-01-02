@@ -103,7 +103,6 @@ Asking…	Po kërkohet…
 Audio	Audio
 Aug	Gus
 Automation	Automatizimi
-Automation didn't finish: {} Try again in Server admin → Automation.	Automatizimi nuk përfundoi: {} Provo përsëri te Administrimi i serverit → Automatizimi.
 Automation is on	Automatizimi është aktiv
 Automation isn't set up on this PC.	Automatizimi nuk është konfiguruar në këtë PC.
 Automation isn't set up.	Automatizimi nuk është konfiguruar.
@@ -463,6 +462,7 @@ It isn't downloading any more	Nuk po shkarkon më
 It isn't in Radarr, Jellyfin or Seerr	Nuk është në Radarr, Jellyfin ose Seerr
 It needs about 1 GB more memory, and room on your films' drive. You can switch it off later.	Ka nevojë për rreth 1 GB më shumë memorie dhe hapësirë në diskun e filmave. Mund ta fikësh më vonë.
 It needs at least {} GB free on your films' drive ({} GB now).	Ka nevojë për të paktën {} GB të lira në diskun e filmave ({} GB tani).
+It needs at least {} GB free on this PC's own drive ({} GB now).	Ka nevojë për të paktën {} GB të lira në diskun e vetë këtij PC-je ({} GB tani).
 It pops up on every connected device for a few seconds.	Shfaqet për disa sekonda në çdo pajisje të lidhur.
 It pops up on {} for a few seconds.	Shfaqet për disa sekonda në {}.
 It's not on the server just yet. Try again in a minute.	Nuk është ende në server. Provo pas një minute.
@@ -1212,10 +1212,10 @@ Who's watching	Kush po shikon
 Who's watching?	Kush po shikon?
 Wide	E gjerë
 Width	Gjerësia
-Windows asks you to allow it	Windows të kërkon ta lejosh
+Windows asks about PowerShell: that's Sykino, press Yes	Windows pyet për PowerShell: ky është Sykino, shtyp Po
 Windows couldn't start the setup.	Windows nuk e nisi dot konfigurimin.
 Windows hasn't let you use Docker yet. Sign out of Windows and back in, then try again.	Windows nuk të ka lejuar ende të përdorësh Docker. Dil nga Windows dhe hyr përsëri, pastaj provo.
-Windows wasn't allowed to make the change, so nothing was changed.	Windows nuk u lejua të bëjë ndryshimin, ndaj asgjë nuk u ndryshua.
+Nothing was changed: Windows needs your Yes. It asks about PowerShell, and that's Sykino setting things up.	Asgjë nuk u ndryshua: Windows ka nevojë për Po-në tënde. Pyet për PowerShell, dhe ky është Sykino që po rregullon gjithçka.
 Working	Funksionon
 Writer	Shkrimtari
 Writers	Shkrimtarët
@@ -1566,7 +1566,6 @@ Off: sources that show a site check find nothing until it's on again.	Fikur: bur
 Asking Prowlarr…	Po pyes Prowlarr…
 Prowlarr has it but doesn't use it for any source.	Prowlarr e ka, por nuk e përdor për asnjë burim.
 Prowlarr reached it just now. {} of {} sources go through it when a site checks for a person.	Prowlarr e arriti tani. {} nga {} burime kalojnë përmes tij kur një faqe kontrollon për një person.
-Welcome back: Windows is ready	Mirë se u ktheve: Windows është gati
 Type your password once more and press Set it all up. It carries on where it stopped.	Shkruaj fjalëkalimin edhe një herë dhe shtyp Vendosi të gjitha. Vazhdon aty ku ndaloi.
 {} already run on this PC	{} po punojnë tashmë në këtë PC
 One restart, then it carries on	Një rinisje, pastaj vazhdon
@@ -1687,9 +1686,9 @@ Couldn't find that on the server.	Kjo nuk u gjet në server.
 Prowlarr couldn't reach this site, so it wasn't added. The site may be down, or your internet provider may block it (a VPN gets round that). Try again later.	Prowlarr nuk e arriti dot këtë faqe, ndaj nuk u shtua. Faqja mund të jetë jashtë funksioni, ose ofruesi yt i internetit mund ta bllokojë (një VPN e kalon këtë). Provo sërish më vonë.
 The site didn't accept the sign-in details, so it wasn't added. Check them and try again.	Faqja nuk i pranoi të dhënat e hyrjes, ndaj nuk u shtua. Kontrolloji dhe provo sërish.
 The site checks for a person first and won't let Prowlarr in, so it wasn't added.	Faqja kontrollon fillimisht nëse je njeri dhe nuk e lë Prowlarr të hyjë, ndaj nuk u shtua.
-About 10 minutes · Windows asks you to allow it twice	Rreth 10 minuta · Windows të kërkon leje dy herë
+About 10 minutes · Windows asks about PowerShell twice: press Yes	Rreth 10 minuta · Windows pyet dy herë për PowerShell: shtyp Po
 About 10 minutes · this PC asks for its password once	Rreth 10 minuta · ky PC të kërkon fjalëkalimin një herë
-Under 5 minutes · Windows asks you to allow it once	Nën 5 minuta · Windows të kërkon leje një herë
+Under 5 minutes · Windows asks about PowerShell once: press Yes	Nën 5 minuta · Windows pyet një herë për PowerShell: shtyp Po
 Under 5 minutes · this PC asks for its password once	Nën 5 minuta · ky PC të kërkon fjalëkalimin një herë
 On, with a kill switch: downloads only go out through your VPN, and stop when it isn't working	Aktiv, me kill switch: shkarkimet dalin vetëm përmes VPN-së tënde dhe ndalen kur ajo nuk punon
 Kill switch: downloads paused	Kill switch: shkarkimet u ndalën
@@ -1964,7 +1963,7 @@ Couldn't reach the server. Trying again…	Serveri nuk u arrit. Po provohet për
 Can't look for it yet	Ende s'mund ta kërkojë
 Your request is saved. Sykino needs a place to find films first.	Kërkesa jote u ruajt. Sykino ka nevojë fillimisht për një vend ku të gjejë filma.
 Not found yet	Ende nuk u gjet
-No copy has turned up yet. Sykino keeps checking every day, and it comes by itself.	Ende nuk është shfaqur asnjë kopje. Sykino kontrollon çdo ditë dhe vjen vetë.
+Approved, but no good copy is available yet. Sykino keeps searching and downloads it by itself as soon as there is one.	U miratua, por ende nuk ka një kopje të mirë. Sykino vazhdon të kërkojë dhe e shkarkon vetë sapo të ketë një.
 Still in cinemas	Ende në kinema
 Not out yet	Ende nuk ka dalë
 It comes by itself once it's out to watch at home.	Vjen vetë sapo të dalë për t'u parë në shtëpi.
@@ -2090,7 +2089,7 @@ More settings like this are in Advanced, at the bottom of Server admin.	Më shum
 Open Advanced	Hap Të avancuara
 Not enough room. {}	S'ka vend të mjaftueshëm. {}
 Clear finished	Pastro të përfunduarat
-No copy yet	Ende asnjë kopje
+Requested	Kërkuar
 Not on the server	Jo në server
 Show · S{}	Serial · S{}
 It's running and Prowlarr reaches it, but it took over a minute to get a page through. It still helps; if sites keep failing, give its Docker container more memory or CPU.	Punon dhe Prowlarr e arrin, por iu desh mbi një minutë për një faqe. Prapë ndihmon; nëse faqet vazhdojnë të dështojnë, jepi kontejnerit Docker më shumë memorie ose CPU.
@@ -2207,3 +2206,49 @@ Couldn't: {}. Answer it in Server admin → Requests.	Nuk u bë: {}. Përgjigju 
 Sykino's version, and this device's model and system	Versioni i Sykino-s, modeli dhe sistemi i kësaj pajisjeje
 A number that only shows which reports come from the same device	Një numër që tregon vetëm cilat raporte vijnë nga e njëjta pajisje
 Reports are deleted after 180 days.	Raportet fshihen pas 180 ditësh.
+Everything is off	Gjithçka është e fikur
+Need this PC for something else?	Të duhet ky PC për diçka tjetër?
+Nobody can watch until you start it again. It stays off after a restart too.	Askush s'mund të shikojë derisa ta nisësh sërish. Mbetet e fikur edhe pas rinisjes.
+Stop Jellyfin and all its apps on this PC, so they use none of its power or memory. Start them again here whenever you like.	Ndalo Jellyfin dhe të gjitha aplikacionet e tij në këtë PC, që të mos përdorin as fuqinë as memorien e tij. Nisi sërish këtu kur të duash.
+Start everything	Nis gjithçka
+Stop everything	Ndalo gjithçka
+The dashboard that watches over your server	Paneli që ruan serverin tënd
+Your server's apps as people in a 3D office	Aplikacionet e serverit tënd si njerëz në një zyrë 3D
+Stop everything?	Të ndalet gjithçka?
+Nobody can watch or ask for films until you start it again. Films, settings and downloads stay as they are.	Askush s'mund të shikojë a të kërkojë filma derisa ta nisësh sërish. Filmat, cilësimet dhe shkarkimet mbeten siç janë.
+Someone is watching a film right now. It stops for them.	Dikush po shikon një film tani. Atij do t'i ndalet.
+Something is downloading right now. It carries on once you start everything again.	Diçka po shkarkohet tani. Vazhdon sapo ta nisësh gjithçka sërish.
+It leaves this PC. Your server, films and downloads aren't touched.	Largohet nga ky PC. Serveri, filmat dhe shkarkimet e tua nuk preken.
+Its settings too	Edhe cilësimet e tij
+Your server is switched off	Serveri yt është i fikur
+{} · switched off	{} · i fikur
+Still running: {}. Try again in a moment.	Ende punon: {}. Provo sërish pas pak.
+Didn't start: {}. Restarting the computer usually sorts it out.	S'u nis: {}. Rinisja e kompjuterit zakonisht e zgjidh.
+Jellyfin couldn't be stopped.	Jellyfin s'u ndal dot.
+Nothing of the server runs on this PC.	Asgjë e serverit nuk punon në këtë PC.
+Docker isn't running on this PC. Restart the computer, then try again.	Docker nuk punon në këtë PC. Rinise kompjuterin, pastaj provo sërish.
+Everything is started, but Jellyfin is taking long to answer. Give it a few minutes.	Gjithçka u nis, por Jellyfin po vonon të përgjigjet. Jepi disa minuta.
+{} couldn't be removed.	{} s'u hoq dot.
+That didn't work. Try again in a moment.	Kjo s'funksionoi. Provo sërish pas pak.
+Dashboards	Panelet
+Open {}	Hap {}
+Welcome back: this isn't finished yet	Mirë se u ktheve: kjo s'ka mbaruar ende
+Automation isn't finished yet	Automatizimi s'ka mbaruar ende
+It stopped halfway. Carry on, and it picks up where it was.	U ndal në gjysmë. Vazhdo, dhe merret aty ku mbeti.
+Finish setting it up	Përfundo konfigurimin
+That isn't your password. It's the one you sign in to Sykino with.	Ky s'është fjalëkalimi yt. Është ai me të cilin hyn në Sykino.
+Sykino couldn't look this PC over. Try again.	Sykino s'e kontrolloi dot këtë PC. Provo përsëri.
+Automation didn't finish: {} Everything else works. Try again now, or later in Server admin → Automation.	Automatizimi nuk përfundoi: {} Gjithçka tjetër punon. Provo përsëri tani, ose më vonë te Administrimi i serverit → Automatizimi.
+Try automation again	Provo automatizimin përsëri
+Something went wrong on the way.	Diçka shkoi keq gjatë rrugës.
+No internet right now. It carries on by itself once it's back.	Tani s'ka internet. Vazhdon vetë sapo të kthehet.
+Putting in what Jellyfin needs. This can take a few minutes.	Po instalohet ajo që i duhet Jellyfin. Mund të zgjasë disa minuta.
+More options	Më shumë mundësi
+Fewer options	Më pak mundësi
+Nothing to fill in here: just press Add.	Këtu s'ka asgjë për të plotësuar: thjesht shtyp Shto.
+Starting	Po niset
+Waking up, give it a minute	Po zgjohet, jepi një minutë
+Phones and TVs at home can't ask for films	Telefonat dhe televizorët në shtëpi nuk mund të kërkojnë filma
+Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Firewall-i i Windows bllokon Docker-in, ku punojnë këto aplikacione. "Rregulloje" i lejon sërish pajisjet e shtëpisë sate, askënd tjetër.
+Windows' firewall couldn't be changed.	Firewall-i i Windows nuk u ndryshua dot.
+Ask for a film or show, and it comes by itself.	Kërko një film ose serial dhe vjen vetë.

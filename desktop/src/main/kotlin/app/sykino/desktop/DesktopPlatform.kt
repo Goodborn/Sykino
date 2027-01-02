@@ -54,6 +54,11 @@ class DesktopPlatform(override val versionName: String, override val versionCode
             is WindowsServerInstaller -> WindowsAutomationInstaller(server)
             else -> null
         }
+    override val thisPc: app.sykino.client.data.ThisPc? = when (val server = serverInstaller) {
+        is LinuxServerInstaller -> LinuxThisPc(server)
+        is WindowsServerInstaller -> WindowsThisPc(server)
+        else -> null
+    }
     override var onForeground: (() -> Unit)? = null
 
     /** ~/.config/sykino (%APPDATA%\Sykino): only this user can read it (the sign-in token lives there). */
