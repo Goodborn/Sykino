@@ -52,7 +52,9 @@ data class Missing(val service: Service, val id: Int, val title: String, val det
  * prefers (HEVC); [fullSeason] when it's a whole season.
  */
 data class Release(val guid: String, val indexerId: Int, val title: String, val torrent: Boolean, val seeders: Int,
-                   val resolution: Int, val score: Int, val infoHash: String?, val fullSeason: Boolean, val usable: Boolean) {
+                   val resolution: Int, val score: Int, val infoHash: String?, val fullSeason: Boolean, val usable: Boolean,
+                   /** Bytes, and whether its size is the only thing the profile has against it (someone is sharing it). */
+                   val size: Long = 0, val onlyTooBig: Boolean = false) {
     companion object {
         fun of(o: JSONObject): Release? {
             val guid = o.optString("guid").ifBlank { return null }
@@ -60,10 +62,12 @@ data class Release(val guid: String, val indexerId: Int, val title: String, val 
             val seeders = o.optInt("seeders")
             // a copy already downloading makes every other one "not wanted": that's the one being swapped, so it doesn't count
             val refused = o.optJSONArray("rejections").strings().filter { "queue" !in it.lowercase() }
-            val usable = refused.isEmpty() && o.optBoolean("downloadAllowed", true) && (!torrent || seeders > 0)
+            val able = o.optBoolean("downloadAllowed", true) && (!torrent || seeders > 0)
+            val usable = refused.isEmpty() && able
+            val onlyTooBig = able && refused.isNotEmpty() && refused.all { "larger than maximum allowed" in it.lowercase() }
             return Release(guid, o.optInt("indexerId"), o.optString("title"), torrent, seeders,
                 o.optJSONObject("quality")?.optJSONObject("quality")?.optInt("resolution") ?: 0, o.optInt("customFormatScore"),
-                o.optString("infoHash").lowercase().ifBlank { null }, o.optBoolean("fullSeason"), usable)
+                o.optString("infoHash").lowercase().ifBlank { null }, o.optBoolean("fullSeason"), usable, o.optLong("size"), onlyTooBig)
         }
     }
 }
@@ -124,8 +128,7 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
 
     /** What's downloading right now, newest first as the service keeps it. */
     suspend fun queue(): List<QueueEntry> {
-        val with = if (films) "includeMovie=true" else "includeSeries=true&includeEpisode=true"
-        return obj("$api/queue?page=1&pageSize=100&$with").optJSONArray("records").objects().map { r ->
+        return queueRecords(100).map { r ->
             val art = (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optJSONArray("images").objects()
                 .firstOrNull { it.optString("coverType") == "poster" }?.optString("remoteUrl")?.takeIf { it.startsWith("http") }
             val (title, detail) = if (films) {
@@ -149,6 +152,30 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
                 (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optInt("tmdbId")?.takeIf { it > 0 },
                 if (films) null else (r.optJSONObject("episode")?.optInt("seasonNumber", -1) ?: r.optInt("seasonNumber", -1)).takeIf { it >= 0 },
                 if (films) null else r.optJSONObject("episode")?.optInt("episodeNumber")?.takeIf { it > 0 })
+        }
+    }
+
+    /**
+     * The queue as the service lists it, each download with its film or its show and episode. After any change to a film
+     * or show (another quality, say) the service reads the file's own name again, and one it can't read ("Всегда
+     * говори ДА.mkv") belongs to nothing for up to a minute: its history still says what it was fetched for.
+     */
+    private suspend fun queueRecords(size: Int): List<JSONObject> {
+        val with = if (films) "includeMovie=true" else "includeSeries=true&includeEpisode=true"
+        val unknown = if (films) "includeUnknownMovieItems=true" else "includeUnknownSeriesItems=true"
+        val owner = if (films) "movieId" else "episodeId"
+        return obj("$api/queue?page=1&pageSize=$size&$with&$unknown").optJSONArray("records").objects().flatMap { r ->
+            if (r.optInt(owner) > 0) return@flatMap listOf(r)
+            val id = r.optString("downloadId").ifBlank { return@flatMap emptyList() }
+            // (a season in one download: an entry for each of its episodes, as it's listed otherwise)
+            runCatching { obj("$api/history?page=1&pageSize=100&downloadId=$id&$with").optJSONArray("records").objects() }.getOrDefault(emptyList())
+                .filter { it.optString("eventType") == "grabbed" && it.optInt(owner) > 0 }.distinctBy { it.optInt(owner) }
+                .map { h ->
+                    val whole = JSONObject(r.toString())
+                    for (k in listOf("movieId", "seriesId", "episodeId")) if (h.optInt(k) > 0) whole.put(k, h.optInt(k))
+                    for (k in listOf("movie", "series", "episode", "quality")) h.optJSONObject(k)?.let { whole.put(k, it) }
+                    whole
+                }
         }
     }
 
@@ -196,7 +223,7 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
      * copy that started, or null when there's none (the old one keeps going and the profile is put back).
      */
     suspend fun findAnother(id: Int, profileId: Int?): Release? {
-        val all = obj("$api/queue?page=1&pageSize=1000").optJSONArray("records").objects()
+        val all = queueRecords(1000)
         val rec = all.firstOrNull { it.optInt("id") == id } ?: throw IllegalStateException("It isn't downloading any more")
         val hash = rec.optString("downloadId").lowercase().ifBlank { null }
         // a season pack is one download for many episodes: its replacement has to be a whole season too
@@ -220,8 +247,12 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
         val pick = try {
             // Radarr and Sonarr ask every source, which can take a minute or two
             val found = patient.arr(path).objects().mapNotNull { Release.of(it) }
-                .filter { r -> r.usable && (hash == null || r.infoHash != hash) && r.guid !in hadGuids && r.title !in hadTitles && (!pack || r.fullSeason) }
-            startFirst(found.sortedWith(compareByDescending<Release> { it.resolution }.thenByDescending { it.score }.thenByDescending { it.seeders }))
+                .filter { r -> (r.usable || r.onlyTooBig) && (hash == null || r.infoHash != hash) && r.guid !in hadGuids && r.title !in hadTitles && (!pack || r.fullSeason) }
+            // none within the quality's size: one only a little over it (at most half as big again as the one it
+            // replaces) is better than a download nobody is sharing
+            val size = rec.optLong("size")
+            val fits = found.filter { it.usable }.ifEmpty { found.filter { it.size in 1..(size + size / 2) } }
+            startFirst(fits.sortedWith(compareByDescending<Release> { it.resolution }.thenByDescending { it.score }.thenByDescending { it.seeders }))
         } catch (e: Exception) {
             if (changed) runCatching { setProfile(ownerId, before) }
             throw e

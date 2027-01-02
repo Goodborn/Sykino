@@ -172,11 +172,19 @@ object ReadyAlerts {
         val approved = look.approved.filter { it.id !in readyIds }
         // the bell keeps them for when the app is opened
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+        // (known first: what another of their devices said, read or cleared isn't said here again)
+        app.sykino.client.data.BellSync.sync(api, inbox, owner)
+        val say = look.unsaid(inbox, owner)
         ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = true) }
         ReadyCheck.together(approved).forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = false) }
         look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inbox, owner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
-        if (look.fresh.isNotEmpty() || approved.isNotEmpty() || look.stuck.isNotEmpty())
-            post(ctx, nm, ReadyCheck.together(look.fresh), ReadyCheck.together(approved), look.stuck, look.notOut)
+        val sayYes = ReadyCheck.together(say.approved.filter { it.id !in readyIds }); val sayReady = ReadyCheck.together(say.fresh)
+        if (sayReady.isNotEmpty() || sayYes.isNotEmpty() || say.stuck.isNotEmpty()) {
+            post(ctx, nm, owner, sayReady, sayYes, say.stuck, look.notOut)
+            app.sykino.client.data.Inbox.seen(inbox, owner, sayReady.flatMap { r -> r.ids.map { "ready:$it" } } + sayYes.flatMap { r -> r.ids.map { "yes:$it" } } +
+                say.stuck.map { "stuck:${it.id}" }, app.sykino.client.data.BellSync.Seen.Said)
+            app.sykino.client.data.BellSync.sync(api, inbox, owner)
+        }
         check.told(look.fresh); check.told(look.approved, approved = true); check.told(look.stuck, stuck = true)
         // said once: the app doesn't show it again as a card when it's opened
         if (look.fresh.isNotEmpty() || approved.isNotEmpty() || look.stuck.isNotEmpty()) ReadyCheck(p.prefs("ready"), session.serverId, session.userId)
@@ -188,17 +196,22 @@ object ReadyAlerts {
     private suspend fun episodes(ctx: Context, nm: NotificationManager, p: AndroidPlatform, session: Session, requests: Requests) {
         val api = Jellyfin(session, p.deviceName)
         val ep = app.sykino.client.data.EpisodeCheck(p.prefs("ready"), session.serverId, session.userId)
-        val news = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
-        if (news.isEmpty() || inFront(ctx)) return
+        val all = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
+        if (all.isEmpty() || inFront(ctx)) return
         val inbox = p.prefs("inbox"); val owner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
-        news.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-            app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
+        app.sykino.client.data.BellSync.sync(api, inbox, owner)
+        val news = all.mapNotNull { it.unsaid(inbox, owner) }
+        all.map { it.unsaid(inbox, owner) ?: it }.forEach { n -> app.sykino.client.data.Inbox.keep(inbox, owner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
+            app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster, n.stamps) }
+        if (news.isEmpty()) { ep.told(all); return }
         nm.createNotificationChannel(NotificationChannel(EPISODES, t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a show or film series you watch has something new ready to watch") })
         Simple.post(ctx, nm, EPISODES, "episodes",
-            news.map { n -> Simple.Entry(n.stamp, n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link, n.poster, if (n.film) "film" else "episode") }
+            news.map { n -> Simple.Entry(n.stamp, n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link, n.poster, if (n.film) "film" else "episode", owner, n.stamps) }
         ) { kinds -> t(if ("film" in kinds) "New for you" else "New episodes") }
-        ep.told(news)
+        ep.told(all)
+        app.sykino.client.data.Inbox.seen(inbox, owner, news.flatMap { it.stamps }, app.sykino.client.data.BellSync.Seen.Said)
+        app.sykino.client.data.BellSync.sync(api, inbox, owner)
     }
 
     private const val EPISODES = "episodes"
@@ -210,7 +223,7 @@ object ReadyAlerts {
      * "Dune · Ready to watch", "Alien · Request approved", each with its poster; a tap opens its page (one approved
      * that isn't on the server yet: its request's page). Ready and approved ones are one group.
      */
-    private suspend fun post(ctx: Context, nm: NotificationManager, ready: List<FilmRequest>, approved: List<FilmRequest>,
+    private suspend fun post(ctx: Context, nm: NotificationManager, owner: String, ready: List<FilmRequest>, approved: List<FilmRequest>,
                              stuck: List<FilmRequest> = emptyList(), notOut: Set<Int> = emptySet()) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Your requests"), NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = t("When a film or show you asked for is approved or ready to watch") })
@@ -218,9 +231,9 @@ object ReadyAlerts {
         fun page(r: FilmRequest) = if (r.jellyfinId == null && r.tmdbId > 0) app.sykino.client.ui.Arrivals.wanted(r.tv, r.tmdbId, name(r))
             else app.sykino.client.data.Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId)
         Simple.post(ctx, nm, CHANNEL, "requests",
-            ready.map { Simple.Entry("ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "ready") } +
-                approved.map { Simple.Entry("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "approved") } +
-                stuck.map { Simple.Entry("stuck:${it.id}", name(it), t(ReadyCheck.stuckLine(it.id in notOut)), page(it), it.poster, "stuck") }
+            ready.map { Simple.Entry("ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "ready", owner, it.ids.map { id -> "ready:$id" }) } +
+                approved.map { Simple.Entry("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "approved", owner, it.ids.map { id -> "yes:$id" }) } +
+                stuck.map { Simple.Entry("stuck:${it.id}", name(it), t(ReadyCheck.stuckLine(it.id in notOut)), page(it), it.poster, "stuck", owner, listOf("stuck:${it.id}")) }
         ) { kinds -> when {
             kinds.all { it == "ready" } -> t("Ready to watch")
             kinds.all { it == "approved" } -> t("Requests approved")
@@ -252,6 +265,40 @@ object ReadyAlerts {
 
     /** The intent extra with the Jellyfin id of the film a notification opens. */
     const val OPEN_ITEM = "openItem"
+    /** The intent extras saying which of the bell's notices ([STAMPS]) of whose bell ([OWNER]) a notification was. */
+    const val STAMPS = "bellStamps"
+    const val OWNER = "bellOwner"
+
+    /** A notification was tapped or swiped away ([intent] is its own): read, so the bell doesn't call it new. */
+    fun noticeSeen(ctx: Context, intent: Intent?): String? {
+        val owner = intent?.getStringExtra(OWNER) ?: return null
+        val stamps = intent.getStringArrayExtra(STAMPS)?.toList().orEmpty()
+        intent.removeExtra(OWNER); intent.removeExtra(STAMPS)
+        app.sykino.client.data.Inbox.seen(platform(ctx).prefs("inbox"), owner, stamps, app.sykino.client.data.BellSync.Seen.Read)
+        return owner
+    }
+
+    /** What was read on this phone, on their other devices too. */
+    internal suspend fun shareSeen(ctx: Context, owner: String) {
+        val p = platform(ctx)
+        val session = Session(p.prefs("session"))
+        if (session.signedIn && app.sykino.client.data.Inbox.owner(session.serverId, session.userId) == owner)
+            app.sykino.client.data.BellSync.sync(Jellyfin(session, p.deviceName), p.prefs("inbox"), owner)
+    }
+}
+
+/** A notification was swiped away (or cleared with all the others): read in the bell, on all their devices. */
+class NoticeGone : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ctx = context.applicationContext
+        val owner = runCatching { ReadyAlerts.noticeSeen(ctx, intent) }.getOrNull() ?: return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            // (one that doesn't get through goes along with the next look)
+            try { runCatching { kotlinx.coroutines.withTimeoutOrNull(8_000) { ReadyAlerts.shareSeen(ctx, owner) } } }
+            finally { runCatching { pending.finish() } }
+        }
+    }
 }
 
 /**
@@ -265,15 +312,20 @@ internal object Simple {
 
     /**
      * One thing to tell: [key] (the same one again replaces it), its name, a short line, what a tap opens (null: just
-     * the app), its poster, and its [kind] (for the group's heading).
+     * the app), its poster, and its [kind] (for the group's heading). [owner] and [stamps]: whose bell has it, and as what.
      */
-    data class Entry(val key: String, val title: String, val line: String, val open: String?, val poster: String?, val kind: String)
+    data class Entry(val key: String, val title: String, val line: String, val open: String?, val poster: String?, val kind: String,
+                     val owner: String? = null, val stamps: List<String> = emptyList())
 
     fun icon(ctx: Context) =
         ctx.resources.getIdentifier("ic_launcher_monochrome", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_notify_more
 
-    fun open(ctx: Context, code: Int, item: String?): PendingIntent? = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(ReadyAlerts.OPEN_ITEM, it) } }
+    private fun Intent.about(e: Entry?) = apply {
+        if (e?.owner != null) putExtra(ReadyAlerts.OWNER, e.owner).putExtra(ReadyAlerts.STAMPS, e.stamps.toTypedArray())
+    }
+
+    fun open(ctx: Context, code: Int, item: String?, about: Entry? = null): PendingIntent? = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)?.apply { item?.let { putExtra(ReadyAlerts.OPEN_ITEM, it) }; about(about) }
         ?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
 
     /** Small posters for the notifications, fetched side by side, never holding the look up for more than a few seconds. */
@@ -302,9 +354,11 @@ internal object Simple {
             val id = (group + e.key).hashCode().let { if (it == 0) 1 else it }
             val b = Notification.Builder(ctx, channel).setSmallIcon(icon(ctx)).setColor(ACCENT).setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_RECOMMENDATION).setShowWhen(true).setGroup(group)
-                .setContentTitle(e.title).setContentText(e.line).setContentIntent(open(ctx, id, e.open))
+                .setContentTitle(e.title).setContentText(e.line).setContentIntent(open(ctx, id, e.open, e))
                 .addExtras(android.os.Bundle().apply { putString(KIND, e.kind) })
             pictures.getOrNull(i)?.let { b.setLargeIcon(it) }
+            if (e.owner != null) b.setDeleteIntent(PendingIntent.getBroadcast(ctx, id, Intent(ctx, NoticeGone::class.java).about(e),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             nm.notify(group, id, b.build())
         }
         summary(ctx, nm, channel, group, heading)

@@ -3,6 +3,7 @@
 
 package app.sykino.client
 
+import kotlinx.coroutines.flow.collectLatest
 import app.sykino.sys.nowMs
 import app.sykino.sys.sysEnv
 import app.sykino.client.data.muted
@@ -476,6 +477,16 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
     // the bell's own list (see Inbox), per server and profile
     val inboxPrefs = remember { platform.prefs("inbox") }
     val inboxOwner = app.sykino.client.data.Inbox.owner(session.serverId, session.userId)
+    // one seen, read or cleared here is so on all their devices: told to the server a moment later
+    LaunchedEffect(signedIn, inboxOwner) {
+        if (!signedIn || test != null) return@LaunchedEffect
+        app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)
+        app.sykino.client.data.Inbox.toShare.collectLatest { n ->
+            if (n > 0) { kotlinx.coroutines.delay(800); app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner) }
+        }
+    }
+    fun saw(stamps: List<String>, how: app.sykino.client.data.BellSync.Seen = app.sykino.client.data.BellSync.Seen.Read) =
+        app.sykino.client.data.Inbox.seen(inboxPrefs, inboxOwner, stamps, how)
     // new episodes of shows they follow, once they're on the server (EpisodeCheck): a card here, kept in the bell; a
     // phone with Sykino closed notifies instead (ReadyJob), and neither says one the other did
     val episodeCheck = remember(session.serverId, session.userId) { app.sykino.client.data.EpisodeCheck(platform.prefs("ready"), session.serverId, session.userId) }
@@ -486,10 +497,13 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             AppVisibility.awaitQuiet()
             val news = runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()
             if (!news.isNullOrEmpty()) {
-                episodes.removeAll { e -> news.any { it.seriesId == e.seriesId } }
-                episodes += news
-                news.forEach { n -> app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-                    app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster) }
+                // what another of their devices already said gets no card here; the bell has it, unless it was cleared there
+                app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)
+                val unsaid = news.mapNotNull { it.unsaid(inboxPrefs, inboxOwner) }
+                episodes.removeAll { e -> unsaid.any { it.seriesId == e.seriesId } }
+                episodes += unsaid
+                news.map { it.unsaid(inboxPrefs, inboxOwner) ?: it }.forEach { n -> app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
+                    app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster, n.stamps) }
                 episodeCheck.told(news)
                 // the first new episode is when a phone that may not notify yet says why it would
                 if (platform.notificationsBlocked)
@@ -508,16 +522,20 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
             AppVisibility.awaitQuiet()
             val look = runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) }.getOrNull()
             if (look != null) {
+                // what another of their devices said, read or cleared is known here first: no card for it again
+                val news = look.fresh.isNotEmpty() || look.approved.isNotEmpty() || look.stuck.isNotEmpty()
+                app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner, every = if (news) 0 else 60_000L)
+                val say = look.unsaid(inboxPrefs, inboxOwner)
                 // ready supersedes approved; the phone needn't say what the card already did
                 val readyIds = look.fresh.map { it.id }.toSet()
                 arrivals.removeAll { it.request.id in readyIds }
                 // one card per film or show, however many of its seasons came at once
                 val shows = look.fresh.map { it.tv to it.tmdbId }.toSet()
                 arrivals.removeAll { it.request.tv to it.request.tmdbId in shows }
-                arrivals += app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).map { app.sykino.client.ui.Arrival(it, false) } +
-                    app.sykino.client.data.ReadyCheck.together(look.fresh).map { app.sykino.client.ui.Arrival(it, true) } +
+                arrivals += app.sykino.client.data.ReadyCheck.together(say.approved.filter { it.id !in readyIds }).map { app.sykino.client.ui.Arrival(it, false) } +
+                    app.sykino.client.data.ReadyCheck.together(say.fresh).map { app.sykino.client.ui.Arrival(it, true) } +
                     // said yes to, but nothing could be fetched: told once, Sykino keeps looking
-                    look.stuck.map { app.sykino.client.ui.Arrival(it, false, stuck = true, notOut = it.id in look.notOut) }
+                    say.stuck.map { app.sykino.client.ui.Arrival(it, false, stuck = true, notOut = it.id in look.notOut) }
                 look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
                 ready.told(look.stuck, stuck = true); phone.told(look.stuck, stuck = true)
                 // the bell keeps them, whether the card is seen, closed or tapped away
@@ -552,21 +570,26 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 val board = app.sykino.client.data.Board(keys)
                 runCatching { board.keepLooking(platform.prefs("ready"), session.serverId, board.hasSources()) }
             }
-            if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { news ->
-                news.forEach { n ->
+            if (settings.episodeAlerts) runCatching { episodeCheck.look(api, runCatching { requests.seerr() }.getOrNull()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { all ->
+                app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)
+                val news = all.mapNotNull { it.unsaid(inboxPrefs, inboxOwner) }
+                all.map { it.unsaid(inboxPrefs, inboxOwner) ?: it }.forEach { n ->
                     app.sykino.client.data.Inbox.keep(inboxPrefs, inboxOwner, app.sykino.client.data.Inbox.Kind.Episodes, n.stamp,
-                        app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster)
+                        app.sykino.client.data.EpisodeCheck.sentence(n), n.link, n.poster, n.stamps)
                 }
-                if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].link)
+                if (news.isEmpty()) {} else if (news.size == 1) platform.notifyAway(news[0].series, t(news[0].line), news[0].link)
                 else platform.notifyAway(t(if (news.any { it.film }) "New for you" else "New episodes"), app.sykino.client.ui.namesInWords(news.map { it.series }), news[0].link)
-                episodeCheck.told(news)
+                episodeCheck.told(all)
             }
             runCatching { ready.look(requests.seerr(), requests.known, api.muted(app.sykino.client.data.READY_MUTED), api.onServer) }.getOrNull()?.let { look ->
                 val readyIds = look.fresh.map { it.id }.toSet()
-                val approved = app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds })
-                val fresh = app.sykino.client.data.ReadyCheck.together(look.fresh)
-                fresh.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = true) }
-                approved.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false) }
+                app.sykino.client.data.BellSync.sync(api, inboxPrefs, inboxOwner)
+                // (told only what none of their devices said yet)
+                val say = look.unsaid(inboxPrefs, inboxOwner)
+                val approved = app.sykino.client.data.ReadyCheck.together(say.approved.filter { it.id !in readyIds })
+                val fresh = app.sykino.client.data.ReadyCheck.together(say.fresh)
+                app.sykino.client.data.ReadyCheck.together(look.fresh).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = true) }
+                app.sykino.client.data.ReadyCheck.together(look.approved.filter { it.id !in readyIds }).forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false) }
                 fun name(r: app.sykino.client.data.FilmRequest) = r.title.ifBlank { t("Your request") }
                 when {
                     fresh.size == 1 -> platform.notifyAway(name(fresh[0]), t(if (fresh[0].tv && fresh[0].wanted == app.sykino.client.data.Wanted.Some)
@@ -579,8 +602,8 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 }
                 look.stuck.forEach { app.sykino.client.data.Inbox.keepRequest(inboxPrefs, inboxOwner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
                 when {
-                    look.stuck.size == 1 -> platform.notifyAway(name(look.stuck[0]), t(app.sykino.client.data.ReadyCheck.stuckLine(look.stuck[0].id in look.notOut)), null)
-                    look.stuck.size > 1 -> platform.notifyAway(t("${look.stuck.size} of your requests can't come yet"), app.sykino.client.ui.namesInWords(look.stuck.map(::name)), null)
+                    say.stuck.size == 1 -> platform.notifyAway(name(say.stuck[0]), t(app.sykino.client.data.ReadyCheck.stuckLine(say.stuck[0].id in look.notOut)), null)
+                    say.stuck.size > 1 -> platform.notifyAway(t("${say.stuck.size} of your requests can't come yet"), app.sykino.client.ui.namesInWords(say.stuck.map(::name)), null)
                 }
                 ready.told(look.stuck, stuck = true); phone.told(look.stuck, stuck = true)
                 ready.told(look.fresh); ready.told(look.approved, approved = true)
@@ -963,6 +986,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                         if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                            saw(arrivals.flatMap { it.stamps } + episodes.flatMap { it.stamps }, app.sykino.client.data.BellSync.Seen.Said)
                             arrivals.clear(); episodes.clear(); asking.clear()
                             disk?.takeIf { it.low }?.let { diskLater = it.paused }
                         }
@@ -1257,7 +1281,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 arrivals.remove(shown)
                 app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, "ready:" + shown.request.id)
                 scope.launch { openRequest(api, shown.request)?.let { go(Screen.Details(it)) } }
-            }, onClose = { arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
+            }, onClose = { saw(shown.stamps); arrivals.remove(shown) }, modifier = Modifier.padding(20.dp))
         }
         androidx.compose.animation.AnimatedVisibility(pile != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(pile) }.apply { pile?.let { value = it } }.value
@@ -1270,6 +1294,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     app.sykino.client.data.Inbox.readKept(inboxPrefs, inboxOwner, "ready:" + r.id)
                     scope.launch { openRequest(api, r)?.let { go(Screen.Details(it)) } }
                 }
+                fun done() { saw(arrivals.filter { it.kind == kind }.flatMap { it.stamps }); arrivals.removeAll { it.kind == kind } }
                 app.sykino.client.ui.PileCard(
                     eyebrow = when (kind) { 2 -> "${shown.size} CAN'T COME YET"; 1 -> "${shown.size} READY TO WATCH"; else -> "${shown.size} APPROVED" },
                     eyebrowColor = when (kind) { 2 -> androidx.compose.ui.graphics.Color(0xFFE6B36B); 1 -> app.sykino.client.ui.Jb.accent; else -> androidx.compose.ui.graphics.Color(0xFF8FB5E6) },
@@ -1281,12 +1306,12 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                         else -> "Downloading. You'll hear when they're ready."
                     },
                     onPoster = if (kind == 1) ::watch else null, key = shown.size to kind,
-                    onDismiss = { arrivals.removeAll { it.kind == kind } },
+                    onDismiss = ::done,
                     buttons = { main ->
                         if (kind == 1) {
-                            app.sykino.client.ui.JbButton("Later", { arrivals.removeAll { it.kind == 1 } })
+                            app.sykino.client.ui.JbButton("Later", ::done)
                             app.sykino.client.ui.JbButton("Watch the first", { watch(0) }, primary = true, modifier = main)
-                        } else app.sykino.client.ui.JbButton("OK", { arrivals.removeAll { it.kind == kind } }, primary = true, modifier = main)
+                        } else app.sykino.client.ui.JbButton("OK", ::done, primary = true, modifier = main)
                     }, modifier = Modifier.padding(20.dp))
             }
         }
@@ -1302,7 +1327,7 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
         androidx.compose.animation.AnimatedVisibility(episode != null && episodePile == null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(episode) }.apply { episode?.let { value = it } }.value
             if (shown != null) app.sykino.client.ui.EpisodeCard(shown, onWatch = { watchEpisode(shown) },
-                onClose = { episodes.remove(shown) }, modifier = Modifier.padding(20.dp))
+                onClose = { saw(shown.stamps); episodes.remove(shown) }, modifier = Modifier.padding(20.dp))
         }
         androidx.compose.animation.AnimatedVisibility(episodePile != null, enter = fadeIn(), exit = fadeOut()) {
             val shown = remember { mutableStateOf(episodePile) }.apply { episodePile?.let { value = it } }.value
@@ -1312,9 +1337,9 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                 title = app.sykino.client.ui.namesInWords(shown.map { it.series }),
                 line = if (shown.any { it.film }) "New films and episodes are in. Tap a poster to watch." else "New episodes are in. Tap a poster to watch.",
                 onPoster = { i -> shown.getOrNull(i)?.let(::watchEpisode) }, key = "ep" + shown.size,
-                onDismiss = { episodes.clear() },
+                onDismiss = { saw(episodes.flatMap { it.stamps }); episodes.clear() },
                 buttons = { main ->
-                    app.sykino.client.ui.JbButton("Later", { episodes.clear() })
+                    app.sykino.client.ui.JbButton("Later", { saw(episodes.flatMap { it.stamps }); episodes.clear() })
                     app.sykino.client.ui.JbButton("Watch the first", { watchEpisode(shown.first()) }, primary = true, modifier = main)
                 }, modifier = Modifier.padding(20.dp))
         }

@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private fun openFrom(intent: Intent?) {
         intent?.getStringExtra(ReadyAlerts.OPEN_ITEM)?.let { app.sykino.client.ui.Arrivals.open = it }
         intent?.removeExtra(ReadyAlerts.OPEN_ITEM)
+        // read by that tap (the open app tells their other devices)
+        runCatching { ReadyAlerts.noticeSeen(applicationContext, intent) }
         // a TV's sign-in QR code, opened from the phone's camera app
         intent?.data?.toString()?.let { app.sykino.client.data.TvAsk.parse(it) }?.let { app.sykino.client.data.TvAsks.heard(it) }
     }

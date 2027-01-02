@@ -14,15 +14,17 @@ import app.sykino.json.JSONObject
 /**
  * The top bar's bell, for everyone: what they were told (a request ready or approved, new episodes of a show they
  * follow), kept here whether its card was seen, closed with its × or tapped away, or its phone notification was; and
- * for admins what they should know now (requests waiting for a yes, something wrong with the automation). Each one is
- * read or cleared on this device, per server and profile. A cleared admin one comes back only when there's something
+ * for admins what they should know now (requests waiting for a yes, something wrong with the automation). What they were
+ * told is read or cleared for that person, on all their devices ([BellSync]); an admin's own on this one. A cleared admin one comes back only when there's something
  * new: more requests waiting than when it was cleared, or a different thing wrong.
  */
 object Inbox {
     enum class Kind { Requests, Health, Ready, Approved, Episodes, Report }
     data class Note(val kind: Kind, val text: String, val red: Boolean, val unread: Boolean, internal val stamp: String,
                     /** What a kept one opens: a Jellyfin id, or [Find] when only its name is known. */
-                    val open: String? = null, val poster: String? = null, val at: Long = 0)
+                    val open: String? = null, val poster: String? = null, val at: Long = 0,
+                    /** Every stamp it stands for (a few episodes, a show's seasons), its own among them. */
+                    internal val all: List<String> = listOf(stamp))
 
     /** A kept one's [Note.open] when the server's id isn't known yet: "@find:tv:Name" or "@find:film:Name". */
     object Find {
@@ -51,6 +53,8 @@ object Inbox {
     /** Bumped on every read, clear or new one, so the bell shows it at once. */
     var version by mutableIntStateOf(0)
         private set
+    /** Bumped when something was seen, read or cleared here, so their other devices are told (see [BellSync.sync]). */
+    val toShare = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     // the kept ones: the newest 40, none older than a month
     private const val KEEP = 40
@@ -60,11 +64,15 @@ object Inbox {
      * Keeps one for the bell (unread). [stamp] says what it is ("ready:12", "ep:<episode id>"): the same stamp again
      * replaces the old one instead of showing twice, and one already cleared doesn't come back.
      */
-    fun keep(prefs: Prefs, owner: String, kind: Kind, stamp: String, text: String, open: String? = null, poster: String? = null) {
+    fun keep(prefs: Prefs, owner: String, kind: Kind, stamp: String, text: String, open: String? = null, poster: String? = null,
+             all: List<String> = listOf(stamp)) {
         val gone = EpisodeCheck.getList(prefs, goneKey(owner))
         if (stamp in gone) return
+        // cleared on another of their devices: never here either; read there: not new here
+        val seen = BellSync.state(prefs, owner, all)
+        if (seen == BellSync.Seen.Cleared) return
         val now = nowMs()
-        val list = kept(prefs, owner).filterNot { it.stamp == stamp } + Note(kind, text, false, true, stamp, open, poster, now)
+        val list = kept(prefs, owner).filterNot { it.stamp == stamp } + Note(kind, text, false, seen != BellSync.Seen.Read, stamp, open, poster, now, all)
         save(prefs, owner, list)
         version++
     }
@@ -84,21 +92,46 @@ object Inbox {
     }
 
     fun read(prefs: Prefs, owner: String, n: Note) {
-        if (n.kind.isKept) save(prefs, owner, kept(prefs, owner).map { if (it.stamp == n.stamp) it.copy(unread = false) else it })
-        else prefs.putString(key(owner, n.kind, "read"), n.stamp)
+        if (n.kind.isKept) return seen(prefs, owner, n.all, BellSync.Seen.Read)
+        prefs.putString(key(owner, n.kind, "read"), n.stamp)
         version++
     }
 
     /** A kept one ([stamp]) was opened from its card: read in the bell too. */
-    fun readKept(prefs: Prefs, owner: String, stamp: String) {
-        save(prefs, owner, kept(prefs, owner).map { if (it.stamp == stamp) it.copy(unread = false) else it }); version++
+    fun readKept(prefs: Prefs, owner: String, stamp: String) =
+        seen(prefs, owner, kept(prefs, owner).firstOrNull { it.stamp == stamp }?.all ?: listOf(stamp), BellSync.Seen.Read)
+
+    /** [stamps] were said, read or cleared here ([how]): so on all their devices. */
+    fun seen(prefs: Prefs, owner: String, stamps: List<String>, how: BellSync.Seen) {
+        if (stamps.isEmpty()) return
+        BellSync.mark(prefs, owner, stamps, how)
+        follow(prefs, owner)
+        toShare.value++
     }
+
+    /** The kept ones as [BellSync] has them now: cleared ones go, read ones aren't new any more. */
+    internal fun follow(prefs: Prefs, owner: String) {
+        val now = kept(prefs, owner)
+        val then = now.mapNotNull { n -> when (BellSync.state(prefs, owner, n.all)) {
+            BellSync.Seen.Cleared -> null
+            BellSync.Seen.Read -> if (n.unread) n.copy(unread = false) else n
+            else -> n
+        } }
+        if (then != now) save(prefs, owner, then)
+        version++
+    }
+
+    /** What this device had already read or cleared before its devices shared it. */
+    internal fun already(prefs: Prefs, owner: String): Map<String, BellSync.Seen> =
+        EpisodeCheck.getList(prefs, goneKey(owner)).associateWith { BellSync.Seen.Cleared } +
+            kept(prefs, owner).filter { !it.unread }.flatMap { n -> n.all.map { it to BellSync.Seen.Read } }
 
     fun clear(prefs: Prefs, owner: String, n: Note) {
         if (n.kind.isKept) {
             save(prefs, owner, kept(prefs, owner).filterNot { it.stamp == n.stamp })
             // a cleared one isn't kept again when the same thing is said once more (the phone, then the app)
             EpisodeCheck.putList(prefs, goneKey(owner), (EpisodeCheck.getList(prefs, goneKey(owner)) + n.stamp).distinct().takeLast(200))
+            seen(prefs, owner, n.all, BellSync.Seen.Cleared)
         } else { prefs.putString(key(owner, n.kind, "cleared"), n.stamp); prefs.putString(key(owner, n.kind, "read"), n.stamp) }
         version++
     }
@@ -114,7 +147,8 @@ object Inbox {
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val kind = runCatching { Kind.valueOf(o.optString("kind")) }.getOrNull() ?: return@mapNotNull null
                 Note(kind, o.optString("text"), false, o.optBoolean("unread", true), o.optString("stamp"),
-                    o.optString("open").ifBlank { null }, o.optString("poster").ifBlank { null }, o.optLong("at"))
+                    o.optString("open").ifBlank { null }, o.optString("poster").ifBlank { null }, o.optLong("at"),
+                    o.optString("all").split('|').filter { it.isNotBlank() }.ifEmpty { listOf(o.optString("stamp")) })
             }.filter { it.at >= since }
         }.getOrDefault(emptyList())
     }
@@ -123,7 +157,8 @@ object Inbox {
         val a = JSONArray()
         list.sortedBy { it.at }.takeLast(KEEP).forEach { n ->
             a.put(JSONObject().put("kind", n.kind.name).put("text", n.text).put("unread", n.unread).put("stamp", n.stamp)
-                .put("open", n.open ?: "").put("poster", n.poster ?: "").put("at", n.at))
+                .put("open", n.open ?: "").put("poster", n.poster ?: "").put("at", n.at)
+                .put("all", if (n.all.size > 1) n.all.joinToString("|") else ""))
         }
         prefs.putString(keptKey(owner), a.toString())
     }
@@ -157,7 +192,8 @@ object Inbox {
             r.tv && r.wanted == Wanted.Some -> "$name · episodes are in, more as they air"
             else -> "$name is ready to watch"
         }
-        keep(prefs, owner, if (ready) Kind.Ready else Kind.Approved, (if (ready) "ready:" else "yes:") + r.id, text,
-            Find.of(r.tv, name, r.jellyfinId), r.poster)
+        val what = if (ready) "ready:" else "yes:"
+        keep(prefs, owner, if (ready) Kind.Ready else Kind.Approved, what + r.id, text,
+            Find.of(r.tv, name, r.jellyfinId), r.poster, r.ids.map { what + it })
     }
 }

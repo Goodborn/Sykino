@@ -33,6 +33,15 @@ class EpisodeCheck(private val prefs: Prefs, serverId: String, private val userI
         val line get() = if (starring != null) starring else if (newSeason != null) "Season $newSeason is out" else if (film) within.orEmpty()
             else if (count == 1) first.subtitle.ifBlank { "New episode" } else "$count new episodes"
         val stamp get() = if (release != null) "star:$release" else if (newSeason != null) "season:$seriesId:$newSeason" else "ep:${first.id}"
+        /** What the bell knows each thing in it by. */
+        val stamps get() = if (release != null || newSeason != null || film) listOf(stamp) else (listOf(stamp) + all.map { "ep:${it.id}" }).distinct()
+        /** Without the episodes another of their devices already told them about ([BellSync]); null when that's all of it. */
+        fun unsaid(prefs: Prefs, owner: String): News? {
+            fun said(stamp: String) = BellSync.state(prefs, owner, listOf(stamp)) != null
+            if (release != null || newSeason != null || film) return takeIf { !said(stamp) }
+            val rest = all.filter { !said("ep:${it.id}") }
+            return if (rest.isEmpty()) null else if (rest.size == all.size) this else copy(first = rest.first(), count = rest.size, all = rest)
+        }
         /** What a tap opens: the episode (or film), or, when the server renumbered it (a better copy came), the show found by name. */
         val link get() = release ?: Inbox.Find.of(if (first.type == "Series") true else !film, series, first.id)
     }

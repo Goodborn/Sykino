@@ -4,6 +4,7 @@
 package app.sykino.client
 
 import app.sykino.client.data.AskCheck
+import app.sykino.client.data.BellSync
 import app.sykino.client.data.EpisodeCheck
 import app.sykino.client.data.FilmRequest
 import app.sykino.client.data.Inbox
@@ -44,7 +45,9 @@ import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationAction
 import platform.UserNotifications.UNNotificationAttachment
 import platform.UserNotifications.UNNotificationCategory
+import platform.UserNotifications.UNNotificationCategoryOptionCustomDismissAction
 import platform.UserNotifications.UNNotificationDefaultActionIdentifier
+import platform.UserNotifications.UNNotificationDismissActionIdentifier
 import platform.UserNotifications.UNNotificationPresentationOptionBanner
 import platform.UserNotifications.UNNotificationPresentationOptionList
 import platform.UserNotifications.UNNotificationPresentationOptionSound
@@ -67,6 +70,7 @@ object IosAlerts {
     /** The background look's name, as Info.plist lists it (BGTaskSchedulerPermittedIdentifiers). */
     const val TASK = "app.sykino.refresh"
     private const val ASK = "ask"
+    private const val NEWS = "news"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val center get() = UNUserNotificationCenter.currentNotificationCenter()
     private val platform get() = iosPlatform
@@ -82,7 +86,10 @@ object IosAlerts {
             actions = listOf(
                 UNNotificationAction.actionWithIdentifier("yes", title = t("Yes"), options = 0u),
                 UNNotificationAction.actionWithIdentifier("no", title = t("No"), options = 0u)),
-            intentIdentifiers = emptyList<String>(), options = 0u)))
+            intentIdentifiers = emptyList<String>(), options = 0u),
+            // (iOS only says a notice was swiped away when its kind asks for it)
+            UNNotificationCategory.categoryWithIdentifier(NEWS, actions = emptyList<UNNotificationAction>(),
+                intentIdentifiers = emptyList<String>(), options = UNNotificationCategoryOptionCustomDismissAction)))
         refresh()
         runCatching {
             BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(TASK, usingQueue = null) { task ->
@@ -151,15 +158,18 @@ object IosAlerts {
         val readyIds = look.fresh.map { it.id }.toSet()
         val approved = look.approved.filter { it.id !in readyIds }
         val inbox = p.prefs("inbox"); val owner = Inbox.owner(session.serverId, session.userId)
+        // (known first: what another of their devices said, read or cleared isn't said here again)
+        BellSync.sync(api, inbox, owner)
+        val say = look.unsaid(inbox, owner)
         ReadyCheck.together(look.fresh).forEach { Inbox.keepRequest(inbox, owner, it, ready = true) }
         ReadyCheck.together(approved).forEach { Inbox.keepRequest(inbox, owner, it, ready = false) }
         look.stuck.forEach { Inbox.keepRequest(inbox, owner, it, ready = false, stuck = true, notOut = it.id in look.notOut) }
         fun name(r: FilmRequest) = r.title.ifBlank { t("Your request") }
         fun page(r: FilmRequest) = if (r.jellyfinId == null && r.tmdbId > 0) app.sykino.client.ui.Arrivals.wanted(r.tv, r.tmdbId, name(r))
             else Inbox.Find.of(r.tv, r.title.ifBlank { "Your request" }, r.jellyfinId)
-        ReadyCheck.together(look.fresh).forEach { post("ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "requests") }
-        ReadyCheck.together(approved).forEach { post("approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "requests") }
-        look.stuck.forEach { post("stuck:${it.id}", name(it), t(ReadyCheck.stuckLine(it.id in look.notOut)), page(it), it.poster, "requests") }
+        ReadyCheck.together(say.fresh).forEach { tell(api, inbox, owner, it.ids.map { id -> "ready:$id" }, "ready:${it.id}", name(it), t("Ready to watch"), page(it), it.poster, "requests") }
+        ReadyCheck.together(say.approved.filter { it.id !in readyIds }).forEach { tell(api, inbox, owner, it.ids.map { id -> "yes:$id" }, "approved:${it.id}", name(it), t("Request approved"), page(it), it.poster, "requests") }
+        say.stuck.forEach { tell(api, inbox, owner, listOf("stuck:${it.id}"), "stuck:${it.id}", name(it), t(ReadyCheck.stuckLine(it.id in look.notOut)), page(it), it.poster, "requests") }
         check.told(look.fresh); check.told(look.approved, approved = true); check.told(look.stuck, stuck = true)
         if (look.fresh.isNotEmpty() || approved.isNotEmpty() || look.stuck.isNotEmpty())
             ReadyCheck(p.prefs("ready"), session.serverId, session.userId).run { told(look.fresh); told(approved, approved = true); told(look.stuck, stuck = true) }
@@ -167,12 +177,14 @@ object IosAlerts {
 
     private suspend fun episodes(p: IosPlatform, session: Session, api: Jellyfin, requests: Requests) {
         val ep = EpisodeCheck(p.prefs("ready"), session.serverId, session.userId)
-        val news = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
-        if (news.isEmpty() || AppVisibility.visible) return
+        val all = ep.look(api, runCatching { requests.seerr() }.getOrNull()) ?: return
+        if (all.isEmpty() || AppVisibility.visible) return
         val inbox = p.prefs("inbox"); val owner = Inbox.owner(session.serverId, session.userId)
-        news.forEach { n -> Inbox.keep(inbox, owner, Inbox.Kind.Episodes, n.stamp, EpisodeCheck.sentence(n), n.link, n.poster) }
-        news.forEach { n -> post(n.stamp, n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link, n.poster, "episodes") }
-        ep.told(news)
+        BellSync.sync(api, inbox, owner)
+        val news = all.mapNotNull { it.unsaid(inbox, owner) }
+        all.map { it.unsaid(inbox, owner) ?: it }.forEach { n -> Inbox.keep(inbox, owner, Inbox.Kind.Episodes, n.stamp, EpisodeCheck.sentence(n), n.link, n.poster, n.stamps) }
+        news.forEach { n -> tell(api, inbox, owner, n.stamps, n.stamp, n.series, if (n.count == 1 && n.newSeason == null) n.line else t(n.line), n.link, n.poster, "episodes") }
+        ep.told(all)
     }
 
     /** Admins: "Mia asked for Dune" with Yes and No, plus the drive and download checks the phone's look does too. */
@@ -188,6 +200,22 @@ object IosAlerts {
                 app.sykino.client.ui.Arrivals.REQUESTS, r.poster, "asks", category = ASK, extra = mapOf("requestId" to r.id.toString(), "title" to r.title))
         }
         check.told(fresh)
+    }
+
+    /** One the bell has too, as [stamps]: said here, so none of their other devices says it again. */
+    private suspend fun tell(api: Jellyfin, inbox: Prefs, owner: String, stamps: List<String>, id: String, title: String, body: String,
+                             open: String?, poster: String?, thread: String) {
+        post(id, title, body, open, poster, thread, category = NEWS, extra = mapOf("owner" to owner, "stamps" to stamps.joinToString("|")))
+        Inbox.seen(inbox, owner, stamps, BellSync.Seen.Said)
+        BellSync.sync(api, inbox, owner)
+    }
+
+    /** A notice was tapped or swiped away: read in the bell, on all their devices. */
+    private suspend fun read(owner: String, stamps: List<String>) {
+        val session = Session(platform.prefs("session"))
+        val inbox = platform.prefs("inbox")
+        Inbox.seen(inbox, owner, stamps, BellSync.Seen.Read)
+        if (session.signedIn && Inbox.owner(session.serverId, session.userId) == owner) BellSync.sync(Jellyfin(session, platform.deviceName), inbox, owner)
     }
 
     /** One notification; [open] is what a tap opens (as [app.sykino.client.ui.Arrivals.open] takes it). */
@@ -250,7 +278,11 @@ object IosAlerts {
             if (action == UNNotificationDefaultActionIdentifier) (info["open"] as? String)?.let { open ->
                 scope.launch(Dispatchers.Main) { app.sykino.client.ui.Arrivals.open = open }
             }
-            withCompletionHandler()
+            val owner = info["owner"] as? String
+            if (owner != null && (action == UNNotificationDefaultActionIdentifier || action == UNNotificationDismissActionIdentifier)) scope.launch {
+                withTimeoutOrNull(8_000) { runCatching { read(owner, (info["stamps"] as? String).orEmpty().split('|').filter { it.isNotBlank() }) } }
+                withCompletionHandler()
+            } else withCompletionHandler()
         }
     }
 

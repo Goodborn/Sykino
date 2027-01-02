@@ -110,6 +110,8 @@ data class FilmRequest(
     val waiting get() = state == 1
     /** No real name could be found yet ([SeerrClient.named]): [title] is only a stand-in ("A film"), so it isn't announced yet. */
     var unnamed = false
+    /** Every request this one stands for when several are said as one ([ReadyCheck.together]), itself among them. */
+    var ids: List<Int> = listOf(id)
 }
 
 /** A request's name and poster from the Jellyfin server, by its Jellyfin id: for when Seerr can't reach TMDB. */

@@ -26,7 +26,13 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
                 * Said yes to, but nothing could be fetched: no source has a copy yet, or it isn't out to watch at home
                 * yet (ids in [notOut]). Told once; Sykino keeps looking, and the ready notice still comes if it turns up.
                 */
-               val stuck: List<FilmRequest> = emptyList(), val notOut: Set<Int> = emptySet())
+               val stuck: List<FilmRequest> = emptyList(), val notOut: Set<Int> = emptySet()) {
+        /** Only what none of this person's devices has told them yet ([BellSync]): what a card or notification is for. */
+        fun unsaid(prefs: Prefs, owner: String): Look {
+            fun List<FilmRequest>.new(what: String) = filter { BellSync.state(prefs, owner, listOf(what + it.id)) == null }
+            return Look(fresh.new("ready:"), waiting, approved.new("yes:"), mine, asking, stuck.new("stuck:"), notOut)
+        }
+    }
 
     // the app keeps the keys it always had
     private val pre = if (channel == "app") "" else "$channel-"
@@ -152,6 +158,7 @@ class ReadyCheck(private val prefs: Prefs, private val serverId: String, private
             val seasons = if (same.any { it.seasons.isEmpty() }) emptyList() else same.flatMap { it.seasons }.distinct().sorted()
             val name = first.title.ifBlank { "Your request" }
             first.copy(seasons = seasons).also {
+                it.ids = same.map { r -> r.id }
                 it.poster = first.poster
                 it.unnamed = first.unnamed
                 it.title = when (seasons.size) {

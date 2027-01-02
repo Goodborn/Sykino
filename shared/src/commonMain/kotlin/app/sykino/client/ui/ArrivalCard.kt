@@ -47,6 +47,8 @@ data class Arrival(val request: FilmRequest, val ready: Boolean,
                    val stuck: Boolean = false, val notOut: Boolean = false) {
     /** Cards of one kind pile into one: approved (0), ready (1), or can't come yet (2). */
     val kind get() = if (stuck) 2 else if (ready) 1 else 0
+    /** What the bell knows it by, on all their devices. */
+    val stamps get() = request.ids.map { (if (stuck) "stuck:" else if (ready) "ready:" else "yes:") + it }
 }
 
 /** Where the app is told to open a film from outside (a phone notification): its Jellyfin id, until it's opened. */
