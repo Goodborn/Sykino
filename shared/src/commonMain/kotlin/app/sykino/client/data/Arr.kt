@@ -21,6 +21,8 @@ data class QueueEntry(
     val poster: String? = null,
     /** Radarr's film id, or Sonarr's show and episode ids, and the film's or show's TMDB id (what Seerr knows it by). */
     val movieId: Int? = null, val seriesId: Int? = null, val episodeId: Int? = null, val tmdbId: Int? = null,
+    /** An episode's place in its show, for a show's downloads shown together. */
+    val season: Int? = null, val episode: Int? = null,
 ) {
     val fraction get() = if (size <= 0) 0f else ((size - left).toFloat() / size).coerceIn(0f, 1f)
 }
@@ -144,7 +146,9 @@ class ArrClient(link: ServiceLink, http: Http = ServiceHttp.client) : ServiceHtt
                 r.optString("estimatedCompletionTime").ifBlank { null }?.let { runCatching { Instant.parse(it) }.getOrNull() },
                 r.optString("downloadClient").ifBlank { null }, r.optString("downloadId").ifBlank { null }, art,
                 r.optInt("movieId").takeIf { it > 0 }, r.optInt("seriesId").takeIf { it > 0 }, r.optInt("episodeId").takeIf { it > 0 },
-                (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optInt("tmdbId")?.takeIf { it > 0 })
+                (if (films) r.optJSONObject("movie") else r.optJSONObject("series"))?.optInt("tmdbId")?.takeIf { it > 0 },
+                if (films) null else (r.optJSONObject("episode")?.optInt("seasonNumber", -1) ?: r.optInt("seasonNumber", -1)).takeIf { it >= 0 },
+                if (films) null else r.optJSONObject("episode")?.optInt("episodeNumber")?.takeIf { it > 0 })
         }
     }
 

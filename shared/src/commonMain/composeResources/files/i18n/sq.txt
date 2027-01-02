@@ -2252,3 +2252,13 @@ Phones and TVs at home can't ask for films	Telefonat dhe televizorët në shtëp
 Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Firewall-i i Windows bllokon Docker-in, ku punojnë këto aplikacione. "Rregulloje" i lejon sërish pajisjet e shtëpisë sate, askënd tjetër.
 Windows' firewall couldn't be changed.	Firewall-i i Windows nuk u ndryshua dot.
 Ask for a film or show, and it comes by itself.	Kërko një film ose serial dhe vjen vetë.
+Season {} · {} episodes	Sezoni {} · {} episode
+Seasons {} · {} episodes	Sezonet {} · {} episode
+Expand	Zgjero
+Collapse	Palos
+Specials	Speciale
+{} paused	{} në pauzë
+{} with a problem	{} me problem
+Nobody's sharing {} of them	Askush nuk po ndan {} prej tyre
+{} episodes in one download	{} episode në një shkarkim
+Not downloading yet	Ende nuk po shkarkohet

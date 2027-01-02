@@ -40,6 +40,8 @@ data class ServiceHealth(val link: ServiceLink, val version: String?, val proble
 data class Fetching(val title: String, val detail: String?, val fraction: Float, val speed: Long, val etaSeconds: Long?,
                     val state: TransferState, val problem: String?, val queue: QueueEntry?, val transfer: Transfer?) {
     val key get() = transfer?.id ?: "q${queue?.service}/${queue?.id}"
+    /** The same for every episode of a season that comes as one download. */
+    val download get() = queue?.downloadId?.lowercase() ?: key
     val poster get() = queue?.poster
     /** Bytes in all, from the download program or else from Radarr's or Sonarr's queue. */
     val size get() = transfer?.size?.takeIf { it > 0 } ?: queue?.size ?: 0L
@@ -371,12 +373,13 @@ class Board(val keys: AutomationKeys) {
     /**
      * Gone from the queue and the program, and no longer wanted: Radarr or Sonarr don't fetch it again by themselves
      * (that release is blocklisted, the film or episode unmonitored), and when nothing of it is on the disk Seerr
-     * forgets it, so its poster offers a request again.
+     * forgets it, so its poster offers a request again. [others]: the rest of the episodes in the same download.
      */
-    suspend fun remove(d: Fetching) {
+    suspend fun remove(d: Fetching, others: List<Fetching> = emptyList()) {
         val q = d.queue ?: run { d.transfer?.let { program(it)?.remove(it.id, files = true) }; return }
         val arr = (if (q.service == Service.Radarr) radarr else sonarr) ?: return
         arr.removeFromQueue(q.id, findAnother = false)
+        others.forEach { o -> o.queue?.let { runCatching { arr.stopWanting(it) } } }
         val tmdbId = runCatching { arr.stopWanting(q) }.getOrNull() ?: return
         seerr?.let { s -> s.details(tmdbId, q.service == Service.Sonarr)?.mediaId?.let { s.forget(it) } }
     }

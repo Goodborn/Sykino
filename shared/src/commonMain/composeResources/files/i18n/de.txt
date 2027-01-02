@@ -2252,3 +2252,13 @@ Phones and TVs at home can't ask for films	Handys und Fernseher zu Hause können
 Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Die Windows-Firewall blockiert Docker, worin diese Apps laufen. „Beheben“ lässt die Geräte bei dir zu Hause wieder rein, sonst niemanden.
 Windows' firewall couldn't be changed.	Die Windows-Firewall konnte nicht geändert werden.
 Ask for a film or show, and it comes by itself.	Frag nach einem Film oder einer Serie, und es kommt von selbst.
+Season {} · {} episodes	Staffel {} · {} Folgen
+Seasons {} · {} episodes	Staffeln {} · {} Folgen
+Expand	Ausklappen
+Collapse	Einklappen
+Specials	Specials
+{} paused	{} pausiert
+{} with a problem	{} mit einem Problem
+Nobody's sharing {} of them	{} davon teilt gerade niemand
+{} episodes in one download	{} Folgen in einem Download
+Not downloading yet	Lädt noch nicht

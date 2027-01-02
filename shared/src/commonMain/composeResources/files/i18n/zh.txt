@@ -2252,3 +2252,13 @@ Phones and TVs at home can't ask for films	家里的手机和电视无法请求�
 Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Windows 防火墙阻止了运行这些应用的 Docker。“修复”只会让家里的设备重新连接，其他人不行。
 Windows' firewall couldn't be changed.	无法更改 Windows 防火墙。
 Ask for a film or show, and it comes by itself.	请求一部影片或剧集，它就会自动出现。
+Season {} · {} episodes	第 {} 季 · {} 集
+Seasons {} · {} episodes	第 {} 季 · {} 集
+Expand	展开
+Collapse	收起
+Specials	特别篇
+{} paused	{} 个已暂停
+{} with a problem	{} 个有问题
+Nobody's sharing {} of them	其中 {} 个暂时无人分享
+{} episodes in one download	一个下载包含 {} 集
+Not downloading yet	尚未开始下载

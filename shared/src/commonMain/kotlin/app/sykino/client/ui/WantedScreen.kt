@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
 /** The film or show on the server already, found by its name and TMDB id; null when it isn't there (yet). */
-private suspend fun onServer(api: app.sykino.client.data.Jellyfin, f: Findable): String? {
+internal suspend fun onServer(api: app.sykino.client.data.Jellyfin, f: Findable): String? {
     val q = urlEncode(f.title)
     val o = api.getObj("/Items?searchTerm=$q&IncludeItemTypes=${if (f.tv) "Series" else "Movie"}&Recursive=true&Fields=ProviderIds&Limit=20")
     return o.optJSONArray("Items").objects()

@@ -681,6 +681,18 @@ fun SykinoApp(api: Jellyfin, settings: Settings, test: TestRun?) {
                     return@launch
                 }
             }
+            // a film or show tapped in Downloads: its own page when the server has (some of) it, else its request's page
+            if (id.startsWith("@title:")) {
+                val parts = id.removePrefix("@title:").split(":", limit = 3)
+                val tmdb = parts.getOrNull(1)?.toIntOrNull()
+                if (parts.size == 3 && tmdb != null) {
+                    val find = app.sykino.client.data.Findable(tmdb, parts[0] == "tv", parts[2], null, "", null, null,
+                        app.sykino.client.data.Wanted.Coming, null)
+                    val here = runCatching { app.sykino.client.ui.onServer(api, find)?.let { api.item(it) } }.getOrNull()
+                    go(if (here != null) Screen.Details(here) else Screen.Wanted(find))
+                    return@launch
+                }
+            }
             // a request approved but not on the server yet: its request's page (where it stands, its download)
             if (id.startsWith("@wanted:")) {
                 val parts = id.removePrefix("@wanted:").split(":", limit = 3)

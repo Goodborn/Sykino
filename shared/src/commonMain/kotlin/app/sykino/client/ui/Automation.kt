@@ -441,7 +441,7 @@ private fun AutomationOn(api: Jellyfin, keys: AutomationKeys, compact: Boolean, 
                 scope.launch { approve(board, r, place, tell) { refresh++ } }
             }) { refresh++ }
             Tab.Downloads -> {
-                DownloadsTab(board, downloads, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
+                DownloadsTab(board, downloads, recent, compact, tell, ask = { q, a -> ask = q to a }, finding = finding,
                 onFindAnother = { d -> if (d.key !in finding) scope.launch {
                     // the quality it downloads in now is ticked first
                     val now = board.qualityOf(d)
@@ -881,59 +881,210 @@ private fun ago(t: kotlin.time.Instant): String {
 // --- Downloads -------------------------------------------------------------------------------------
 
 @Composable
-private fun DownloadsTab(board: Board, list: List<Fetching>?, compact: Boolean, tell: (String, Boolean) -> Unit,
+private fun DownloadsTab(board: Board, list: List<Fetching>?, asked: List<FilmRequest>, compact: Boolean, tell: (String, Boolean) -> Unit,
                          ask: (String, suspend () -> Unit) -> Unit, finding: Set<String>, onFindAnother: (Fetching) -> Unit, changed: () -> Unit) {
     val scope = rememberActionScope()
+    // which shows, and which of their seasons, are folded out
+    val open = remember { mutableStateMapOf<String, Boolean>() }
     if (list == null) { Waiting(); return }
-    if (list.isEmpty()) { NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take."); return }
-    val green = Color(0xFF8FD2B0)
-    val active = list.filter { it.state == TransferState.Downloading }
+    if (list.isEmpty()) NothingHere(JbIcons.download, "Nothing downloading", "Films and episodes on their way show here, with how long they'll take.")
+    val active = list.filter { it.state == TransferState.Downloading }.distinctBy { it.download }
     // the whole picture first: how many are coming in and how fast
     if (active.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusChip("${active.size} downloading", Jb.accent)
-        speed(active.sumOf { it.speed })?.let { StatusChip("\u2193 $it in all", green) }
+        speed(active.sumOf { it.speed })?.let { StatusChip("\u2193 $it in all", coming) }
     }
-    GroupCard {
-        list.forEachIndexed { i, d ->
+
+    @Composable fun OneDownload(d: Fetching, others: List<Fetching> = emptyList(), inShow: Boolean = false) =
+        DownloadRow(d, others.size + 1, inShow, compact, d.key in finding,
+            onPause = { scope.launch { runCatching { if (d.state == TransferState.Paused) board.resume(d) else board.pause(d) }
+                .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
+            onFindAnother = { onFindAnother(d) },
+            onRemove = {
+                val q = d.queue
+                val name = if (!inShow || q?.season == null) d.title else "${d.title} S${q.season}" + if (others.isEmpty() && q.episode != null) " E${q.episode}" else ""
+                ask(if (q != null) "Stop downloading $name? It can be requested again later." else "Remove $name?") { board.remove(d, others) }
+            })
+
+    if (list.isNotEmpty()) GroupCard {
+        // a show's episodes together in one row, folded up until asked for; everything else by itself
+        list.groupBy { d -> d.queue?.seriesId?.let { "show$it" } ?: d.key }.entries.forEachIndexed { i, (id, items) ->
             if (i > 0) RowLine()
-            val paused = d.state == TransferState.Paused
-            val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (d.poster != null) AsyncImage(d.poster, null, Modifier.width(46.dp).height(69.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    else IconTile(when { paused -> JbIcons.pause; d.queue?.service == Service.Sonarr || d.transfer?.name?.contains(Regex("S\\d\\d", RegexOption.IGNORE_CASE)) == true -> JbIcons.tv; else -> JbIcons.film }, tint, 38.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = listOfNotNull(d.detail, d.problem).joinToString(" \u00b7 ")
-                        if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = if (d.problem != null) bad else Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text("${(d.fraction * 100).toInt()}%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
-                    Spacer(Modifier.width(10.dp))
-                    if (d.transfer != null) JbButton(null, { scope.launch { runCatching { if (paused) board.resume(d) else board.pause(d) }
-                        .onFailure { tell("Couldn't: ${it.message}", true) }; changed() } },
-                        icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
-                    if (d.queue != null) JbButton(null, { onFindAnother(d) }, icon = JbIcons.refresh, round = true,
-                        description = if (d.key in finding) "Looking for another copy" else "Find another copy")
-                    JbButton(null, {
-                        ask(if (d.queue != null) "Stop downloading ${d.title}? It can be requested again later." else "Remove ${d.title}?") {
-                            board.remove(d)
-                        }
-                    }, icon = JbIcons.trash, round = true, description = "Remove")
+            if (items.size == 1) { OneDownload(items[0]); return@forEachIndexed }
+            val seasons = items.groupBy { it.queue?.season ?: 0 }.toList().sortedBy { it.first }
+            val shown = open[id] == true
+            ShowDownloads(items, seasons.map { it.first }, shown) { open[id] = !shown }
+            if (shown) seasons.forEach { (season, episodes) ->
+                // one season only: its episodes at once, without a second fold
+                val seasonId = "$id/$season"
+                val unfolded = seasons.size == 1 || open[seasonId] == true
+                if (seasons.size > 1) { RowLine(); SeasonLine(season, episodes, unfolded) { open[seasonId] = !unfolded } }
+                // (a whole season in one download is one line, not the same line for every episode)
+                if (unfolded) episodes.sortedBy { it.queue?.episode ?: 0 }.groupBy { it.download }.values.forEach { same ->
+                    RowLine(); OneDownload(same[0], same.drop(1), inShow = true)
                 }
-                DownloadBar(d.fraction, d.problem != null, d.state == TransferState.Downloading)
-                // speed, time left and size as little tags, the state when it isn't simply downloading
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (d.state == TransferState.Downloading) {
-                        speed(d.speed)?.let { StatusChip("\u2193 $it", green) }
-                        d.etaSeconds?.let { StatusChip("${duration(it)} left", Jb.text) }
-                    } else StatusChip(stateWords(d), tint)
-                    if (d.key in finding) StatusChip("Looking for another copy\u2026", Color(0xFF8FB5E6))
-                    if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
-                    (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
+            }
+        }
+    }
+
+    // said yes to, but nothing to download yet: listed too, with why, or it looks as if the request got lost
+    val moving = list.mapNotNull { d -> d.queue?.tmdbId?.let { (d.queue.service == Service.Sonarr) to it } }.toSet()
+    val later = asked.filter { it.state == 2 && (it.wanted == app.sykino.client.data.Wanted.Asked || it.wanted == app.sykino.client.data.Wanted.Coming) &&
+        (it.tv to it.tmdbId) !in moving }.distinctBy { it.tv to it.tmdbId }
+    if (later.isNotEmpty()) {
+        Eyebrow("Not downloading yet", Modifier.padding(top = 6.dp))
+        GroupCard { later.forEachIndexed { i, r -> if (i > 0) RowLine(); LaterRow(r) } }
+    }
+}
+
+private val coming = Color(0xFF8FD2B0)
+
+/** Opens the film's or show's own page from Downloads; Back comes back to Downloads, not to Server admin's first page. */
+private fun openTitle(tv: Boolean, tmdbId: Int, title: String) {
+    AdminStart.tab = 5; AdminStart.automationTab = Tab.Downloads.name
+    Arrivals.open = Arrivals.title(tv, tmdbId, title)
+}
+
+/** A download's poster and words, opening the film's or show's page (not an episode's) when it's known which one it is. */
+@Composable
+private fun TitleSpot(d: Fetching, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val tmdbId = d.queue?.tmdbId
+    if (tmdbId == null) Row(modifier, verticalAlignment = Alignment.CenterVertically, content = content)
+    else Hit({ openTitle(d.queue.service == Service.Sonarr, tmdbId, d.title) }, RoundedCornerShape(10.dp), modifier) { lit ->
+        Row(Modifier.fillMaxWidth().background(if (lit) Color.White.copy(alpha = 0.05f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+@Composable
+private fun DownloadPoster(d: Fetching, tint: Color) {
+    if (d.poster != null) AsyncImage(d.poster, null, Modifier.width(46.dp).height(69.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
+        contentScale = ContentScale.Crop)
+    else IconTile(when { d.state == TransferState.Paused -> JbIcons.pause; d.queue?.service == Service.Sonarr || d.transfer?.name?.contains(Regex("S\\d\\d", RegexOption.IGNORE_CASE)) == true -> JbIcons.tv; else -> JbIcons.film }, tint, 38.dp)
+}
+
+/** One download: a film or an episode, or ([episodes] over 1) a season that comes as one. [inShow]: under its show's row, so smaller and without the poster. */
+@Composable
+private fun DownloadRow(d: Fetching, episodes: Int, inShow: Boolean, compact: Boolean, finding: Boolean, onPause: () -> Unit, onFindAnother: () -> Unit, onRemove: () -> Unit) {
+    val paused = d.state == TransferState.Paused
+    val tint = when { d.problem != null || d.state == TransferState.Failed -> bad; d.state == TransferState.Downloading -> Jb.accent; else -> Jb.textDim }
+    Column(Modifier.fillMaxWidth().padding(start = if (inShow && !compact) 32.dp else 14.dp, end = 14.dp, top = if (inShow) 8.dp else 14.dp, bottom = if (inShow) 10.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (inShow) 6.dp else 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (inShow) Column(Modifier.weight(1f)) {
+                Text(if (episodes > 1) "$episodes episodes in one download" else d.detail ?: d.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
+                d.problem?.let { Text(it, fontSize = 12.sp, color = bad, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            } else TitleSpot(d, Modifier.weight(1f)) {
+                DownloadPoster(d, tint)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val line = listOfNotNull(d.detail, d.problem).joinToString(" \u00b7 ")
+                    if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = if (d.problem != null) bad else Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("${(d.fraction * 100).toInt()}%", fontSize = if (inShow) 15.sp else 20.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            if (d.transfer != null) JbButton(null, onPause, icon = if (paused) JbIcons.play else JbIcons.pause, round = true, description = if (paused) "Go on" else "Pause")
+            if (d.queue != null) JbButton(null, onFindAnother, icon = JbIcons.refresh, round = true,
+                description = if (finding) "Looking for another copy" else "Find another copy")
+            JbButton(null, onRemove, icon = JbIcons.trash, round = true, description = "Remove")
+        }
+        DownloadBar(d.fraction, d.problem != null, d.state == TransferState.Downloading, if (inShow) 5.dp else 8.dp)
+        // speed, time left and size as little tags, the state when it isn't simply downloading
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d.state == TransferState.Downloading) {
+                speed(d.speed)?.let { StatusChip("\u2193 $it", coming) }
+                d.etaSeconds?.let { StatusChip("${duration(it)} left", Jb.text) }
+            } else StatusChip(stateWords(d), tint)
+            if (finding) StatusChip("Looking for another copy\u2026", Color(0xFF8FB5E6))
+            if (d.size > 0) StatusChip("${bytes((d.size * d.fraction).toLong())} of ${bytes(d.size)}", Jb.textDim)
+            if (!inShow) (d.transfer?.service ?: d.queue?.service)?.let { StatusChip(it.label, Jb.textFaint) }
+        }
+    }
+}
+
+/** How far several downloads are together, by their sizes (a season in one download counts once). */
+private fun together(items: List<Fetching>): Float {
+    val each = items.distinctBy { it.download }
+    val size = each.sumOf { it.size }
+    return if (size > 0) (each.sumOf { it.size * it.fraction.toDouble() } / size).toFloat() else each.map { it.fraction }.average().toFloat()
+}
+
+/** A show with several episodes on their way, as one row: how far they are together, and Expand for each of them. */
+@Composable
+private fun ShowDownloads(items: List<Fetching>, seasons: List<Int>, open: Boolean, onToggle: () -> Unit) {
+    val first = items[0]
+    val each = items.distinctBy { it.download }
+    val active = each.filter { it.state == TransferState.Downloading }
+    val fraction = together(items)
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TitleSpot(first, Modifier.weight(1f)) {
+                DownloadPoster(first, Jb.textDim)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(first.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // "2–6" when they follow on from each other, else "2, 4, 5"
+                    val which = if (seasons.size > 2 && seasons.last() - seasons.first() == seasons.size - 1) "${seasons.first()}\u2013${seasons.last()}" else seasons.joinToString(", ")
+                    Text(if (seasons.size == 1) "Season $which \u00b7 ${items.size} episodes" else "Seasons $which \u00b7 ${items.size} episodes",
+                        fontSize = 12.5.sp, color = Jb.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("${(fraction * 100).toInt()}%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (active.isNotEmpty()) Jb.accent else Jb.textDim, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            GlassButton(if (open) "Collapse" else "Expand", null, onToggle, small = true)
+        }
+        DownloadBar(fraction, false, active.isNotEmpty())
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val bytesPerSecond = active.sumOf { it.speed }
+            val size = each.sumOf { it.size }
+            if (active.isNotEmpty()) StatusChip("${active.size} downloading", Jb.accent)
+            speed(bytesPerSecond)?.let { StatusChip("\u2193 $it", coming) }
+            each.count { it.state == TransferState.Waiting }.let { if (it > 0) StatusChip("$it waiting", Jb.textDim) }
+            each.count { it.state == TransferState.Paused }.let { if (it > 0) StatusChip("$it paused", Jb.textDim) }
+            each.count { it.state == TransferState.Stuck }.let { if (it > 0) StatusChip("Nobody's sharing $it of them", Color(0xFFE6B36B)) }
+            each.count { it.state == TransferState.Failed || it.problem != null }.let { if (it > 0) StatusChip("$it with a problem", bad) }
+            if (size > 0) StatusChip("${bytes((size * fraction.toDouble()).toLong())} of ${bytes(size)}", Jb.textDim)
+        }
+    }
+}
+
+/** One season of an expanded show, opening onto its episodes. */
+@Composable
+private fun SeasonLine(season: Int, episodes: List<Fetching>, open: Boolean, onToggle: () -> Unit) =
+    Hit(onToggle, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) { lit ->
+        Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = if (lit) 0.06f else 0.02f)).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(JbIcons.chevron, null, Modifier.size(13.dp).rotate(if (open) 90f else 0f), colorFilter = ColorFilter.tint(Jb.textDim))
+            Spacer(Modifier.width(10.dp))
+            Text(if (season == 0) "Specials" else "Season $season", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(10.dp))
+            Text(if (episodes.size == 1) "1 episode" else "${episodes.size} episodes", fontSize = 12.5.sp, color = Jb.textFaint, modifier = Modifier.weight(1f), maxLines = 1)
+            Text("${(together(episodes) * 100).toInt()}%", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                color = if (episodes.any { it.state == TransferState.Downloading }) Jb.accent else Jb.textDim)
+        }
+    }
+
+/** Something said yes to that nothing downloads for yet, with why; opens its page. */
+@Composable
+private fun LaterRow(r: FilmRequest) {
+    val requests = LocalRequests.current
+    val why by androidx.compose.runtime.produceState<Pair<String, String>?>(null, r.tv, r.tmdbId, requests) {
+        value = runCatching { requests?.whyNotYet(r.tmdbId, r.tv) }.getOrNull()?.words(r.tv)
+    }
+    Hit({ openTitle(r.tv, r.tmdbId, r.title) }, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) { lit ->
+        Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = if (lit) 0.05f else 0f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp, 51.dp).clip(RoundedCornerShape(6.dp)).background(Jb.surface), contentAlignment = Alignment.Center) {
+                Image(if (r.tv) JbIcons.tv else JbIcons.film, null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(Jb.textFaint))
+                r.poster?.let { RowImage(it, Modifier.fillMaxSize()) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                why?.let { Text(it.first, fontSize = 12.5.sp, color = Color(0xFFE6B36B), maxLines = 1) }
+                Text(why?.second ?: "Looking now. It comes by itself if a copy turns up.", fontSize = 12.5.sp, color = Jb.textFaint, lineHeight = 17.sp)
             }
         }
     }

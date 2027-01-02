@@ -2252,3 +2252,13 @@ Phones and TVs at home can't ask for films	Телефоны и телевизо�
 Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Брандмауэр Windows блокирует Docker, в котором работают эти приложения. «Исправить» снова впустит устройства вашего дома и никого больше.
 Windows' firewall couldn't be changed.	Не удалось изменить брандмауэр Windows.
 Ask for a film or show, and it comes by itself.	Запросите фильм или сериал, и он появится сам.
+Season {} · {} episodes	Сезон {} · серий: {}
+Seasons {} · {} episodes	Сезоны {} · серий: {}
+Expand	Развернуть
+Collapse	Свернуть
+Specials	Спецвыпуски
+{} paused	На паузе: {}
+{} with a problem	С проблемой: {}
+Nobody's sharing {} of them	Никто не раздаёт: {}
+{} episodes in one download	Серий в одной загрузке: {}
+Not downloading yet	Ещё не скачивается

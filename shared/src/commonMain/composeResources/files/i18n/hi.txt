@@ -2252,3 +2252,13 @@ Phones and TVs at home can't ask for films	घर के फ़ोन और ट
 Windows' firewall blocks Docker, which runs these apps. Fix it lets your home's devices in again, nobody else.	Windows का फ़ायरवॉल Docker को रोक रहा है, जो ये ऐप चलाता है। "ठीक करें" सिर्फ़ आपके घर के डिवाइस को फिर से आने देता है, किसी और को नहीं।
 Windows' firewall couldn't be changed.	Windows का फ़ायरवॉल बदला नहीं जा सका।
 Ask for a film or show, and it comes by itself.	कोई फ़िल्म या शो माँगें, वह अपने आप आ जाएगा।
+Season {} · {} episodes	सीज़न {} · {} एपिसोड
+Seasons {} · {} episodes	सीज़न {} · {} एपिसोड
+Expand	खोलें
+Collapse	समेटें
+Specials	विशेष एपिसोड
+{} paused	{} रुके हुए
+{} with a problem	{} में समस्या
+Nobody's sharing {} of them	इनमें से {} को कोई साझा नहीं कर रहा
+{} episodes in one download	एक ही डाउनलोड में {} एपिसोड
+Not downloading yet	अभी डाउनलोड नहीं हो रहा
